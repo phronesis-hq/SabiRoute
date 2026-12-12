@@ -23,6 +23,7 @@ from typing import Any, Protocol
 
 __all__ = [
     "AuditEntry",
+    "LedgerWriter",
     "AuditSink",
     "CapabilityChecker",
     "CapabilityResolution",
@@ -274,6 +275,30 @@ class HarnessPlaneView:
             team_budget_cap_usd=getattr(settings, "team_budget_cap_usd", None),
         )
 
+
+
+# SC-T8-01: plugin-owned credit-ledger write contract. The gateway's
+# CreditLedger (sabiroute.credits) satisfies this protocol structurally;
+# the plugin never imports it (see test_harness_couples_to_host_only_
+# through_facade). Amounts are micro-USD ints; kind is the gateway's
+# EntryKind *value* ("spend"), converted by value at the adapter seam.
+
+LEDGER_KIND_SPEND = "spend"
+
+class LedgerWriter(Protocol):
+    """Append one entry to a tenant-keyed credit ledger."""
+
+    def append(
+        self,
+        *,
+        tenant_id: str,
+        kind: Any,
+        amount_micro_usd: int,
+        reference: str | None = None,
+        note: str | None = None,
+        supersedes: str | None = None,
+        now: datetime | None = None,
+    ) -> Any: ...
 
 def run_seat_cli(argv: Sequence[str] | None = None) -> int:
     """Run the host ``seat`` CLI handler.

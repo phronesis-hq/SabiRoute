@@ -27,7 +27,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
-from ..credits import CreditLedger, EntryKind, LedgerError
+from .host import LEDGER_KIND_SPEND, LedgerWriter
 
 #: Worst-case micro-USD per 1k tokens charged against a seat budget when a
 #: usage sample carries no cost figure. Deliberately high: unknown cost is
@@ -206,7 +206,7 @@ def resolve_route(
 
 
 def attribute_spend(
-    ledger: CreditLedger,
+    ledger: LedgerWriter,
     spend: SeatSpend,
     *,
     reference: str | None = None,
@@ -223,13 +223,13 @@ def attribute_spend(
     try:
         entry = ledger.append(
             tenant_id=tenant,
-            kind=EntryKind.SPEND,
+            kind=LEDGER_KIND_SPEND,
             amount_micro_usd=charged,
             reference=reference or f"seat-spend:{spend.seat_id}:{spend.request_count}",
             note=f"{spend.request_count} requests, {spend.total_tokens} tokens",
         )
-    except LedgerError as exc:
-        raise RuntimeError(f"seat spend attribution refused: {exc.kind}") from exc
+    except Exception as exc:  # gateway LedgerError or store failure
+        raise RuntimeError(f"seat spend attribution refused: {exc}") from exc
     return {
         "tenant_id": tenant,
         "appended": True,
