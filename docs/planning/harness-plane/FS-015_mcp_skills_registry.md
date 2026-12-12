@@ -21,7 +21,7 @@ This spec bounds that catalog. It does not add hosting, distribution, ranking, o
 ## Goals
 
 1. A declarative **catalog file** naming MCP servers and skills, loaded through the same two-source discipline as harness manifests (built-in + user paths, invalid entries quarantined with reasons, never silently dropped).
-2. The catalog **feeds the ADR-003 proxy policy**: a server/tool not in the catalog is not callable through the proxy, full stop. Deny-wins and empty-allow-denies-all are unchanged.
+2. The catalog is a **projection** of policy, never its source: it renders what a seat may call from declared entries, but the ADR-003 proxy policy is unchanged and **not derived from the catalog**. Deny-wins and empty-allow-denies-all are unchanged. *(Amended 2026-12-12 by the FS-015 Option A resolution; see `APPROVALS.md`.)*
 3. **Badges, not trust**: a catalog entry may carry a conformance-style evidence record (derived, content-addressed by entry sha256, never hand-written, never rounds up) following FS-009's rule. A claim with no evidence renders `untested`.
 4. One read-only operator surface: `seat registry` gains a catalog section (or a sibling verb — see D-49-B), rendered with honest `unknown`/`stale` states per FS-014.
 
@@ -138,7 +138,7 @@ One slice per PR; each slice off-by-default (`catalog_paths` empty = today's beh
 - **D-49-A:** Catalog is files-on-disk only; no hosting, distribution, fetch, or ranking. *(Recommended: yes — same non-goals as FS-009.)*
 - **D-49-B:** Surface is a new section of the existing `seat registry` verb, not a new verb and not a dashboard panel. *(Recommended: yes — one registry surface.)*
 - **D-49-C:** New config key `harness_plane.catalog_paths`, default `[]`, same non-empty-string validation as `registry_paths`. *(Recommended: yes.)*
-- **D-49-D:** The catalog derives ADR-003 proxy policy; it never launches servers or installs skills. *(Recommended: yes — ADR-003 unchanged.)*
+- **D-49-D:** The catalog is **projection-only**: it never derives ADR-003 proxy policy and never launches servers or installs skills. ADR-003 stands unchanged; no proxy policy is derived from the catalog until a later tranche amends ADR-003 with its own spec. *(Amended 2026-12-12 by the FS-015 Option A resolution; originally "catalog derives policy".)*
 - **D-49-E:** Badges reuse FS-009 derivation (`verified/stale/untested/local`), content-addressed, never round up. *(Recommended: yes.)*
 - **Phase 49 (P-3) is authorised to build** — only when the owner checks this line in APPROVALS.md.
 

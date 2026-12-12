@@ -551,14 +551,26 @@ merged in #115-#117 is built but not authorised; it stays off by default. The
 owner's decision is pending and no further Phase 49 work will start until it is
 recorded.*
 
-*Resolution note 2026-12-12: the owner reaffirms acceptance-documentary (option C).
-The 2026-12-10 acceptance stands; the correction note above is superseded by
-this decision. Code from #115-#117 is authorised as built, off by default
-(`harness_plane.catalog_paths` = []); D-49-D stands (catalog derives the
-ADR-003 proxy policy; ADR-003 unchanged; no firewall widening). No proxy
-wiring or enablement until a separate dated entry. Recorded by agent from the
-owner's instruction: "Lock-in option C because you will build it" and
-"canonical = main".*
+## FS-015 (Phase 49) resolution: Option A-documentary — **Accepted (2026-12-12, owner)**
+
+* [x] I ratify FS-015 as built in #115-#117 (catalog loader/validator, proxy
+      derivation, badges + acceptance table), off by default via
+      `harness_plane.catalog_paths` default `[]`.
+* [x] Amendment to D-49-D: the catalog is a **projection** of policy, not its
+      source. ADR-003 stands unchanged; no proxy policy is derived from the
+      catalog until a later tranche amends ADR-003 with its own spec.
+* [x] No further Phase 49 wiring (proxy derivation enforcement, dashboard
+      surface) starts until its own tranche spec is Accepted.
+* [x] The disputed 2026-12-10 acceptance above is superseded by this entry;
+      the correction note stays as history, not deleted.
+
+Approved by: owner Date: 2026-12-12 Conditions: none. Phase 49 taken to
+COMPLETED under this resolution; catalog stays off by default.
+
+*Recording note 2026-12-12: transcribed from the owner's instruction to
+implement Option A-documentary for Phase 49 (ratify retroactively, D-49-D
+amended to projection-only, catalog off by default) and take Phase 49 to
+COMPLETED; the acceptance is the owner's, the agent recorded it.*
 
 ## Parking lot P-1, P-2, P-4..P-8: **Accepted (2026-12-11, owner)**
 

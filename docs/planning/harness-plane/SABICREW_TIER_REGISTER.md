@@ -212,3 +212,81 @@ Suggested factory order (owner to confirm): **T1-02/T1-03 → T2-01/T2-02 → T1
 3. Plugins folder home: repo-root `plugins/` (as registered here) — confirm.
 4. Release cadence: per-merge (working-tree habit, OpenRig-style, many small releases) vs batched?
 5. T7-01 packaging timing: now, or after T1+T2 so the packaged plugin ships with the folder/releases shape from day one? *(Recommendation: after T2.)*
+## 8. Proposed additions from the capability-expansion build spec (PROPOSED — registered 2026-12-12)
+
+### 8.0 Status and freeze note
+
+- **Source:** `docs/planning/harness-plane/SABICREW_CAPABILITY_EXPANSION_BUILD_SPEC.md` (Proposed,
+  not approved for implementation) — §3–§4 capability specs and the §4A pitch merger under owner
+  Scheme A (2026-12-12). IDs below use the §4A.1 final ID map exactly.
+- **Freeze rule (2026-12-12):** every item in this section is registered as **PROPOSED / future
+  state**. Nothing here is built, partial, or verified on the strength of existing code; existing
+  in-progress SabiCrew work is ignored for this registration. The ✅/🟡 markers elsewhere in this
+  register are inherited draft text and are not re-verified here. Implementation readiness is the
+  owner's call, in a later phase under separate explicit authorization.
+- **Retired IDs:** the §4A.1 alias table retires four chat-derived pitch IDs; they are never reused
+  and never appear as live items in this register. The alias table itself stays in build spec
+  §4A.1 until the owner closes it out.
+- **No new items were created for merged pitches:** the four merged pitches are recorded as slices
+  of the items below, per the §4A.1 overlap verdicts.
+
+### 8.1 Baseline items from the build spec (§3–§4) — PROPOSED
+
+| ID | Item | Purpose | Size (build spec) | Merged slices / relationships (§4A scheme A) | Status |
+|---|---|---|---|---|---|
+| SC-T1-05 | Live Activity Feed | Show what seats are doing, waiting for and escalating | n/e | Includes the "For You" attention digest as a filtered view slice: one read-only roll-up of blocked seats, pending permission/approval rows, failed/quarantined seats, completed-awaiting-verification; dismissal is a recorded action, "all clear" is an explicit empty state | PROPOSED |
+| SC-T3-04 | Mission and Task Factory | Turn broad objectives into accountable, verifiable work | Medium/Large | Consumes completion receipts from SC-T6-08; lifecycle transitions are ledger events | PROPOSED |
+| SC-T3-05 | Agent Recovery and Continuity | Recover interrupted seat execution without losing ownership, context or safety | Large | depends_on: durable task/assignment state, execution checkpoints, lease ownership (SC-T4-05), idempotent operation records | PROPOSED |
+| SC-T4-05 | Lease-Based Task Ownership | Prevent multiple seats executing the same assignment unintentionally | n/e | Supports SC-T3-05 recovery; fencing tokens govern SC-T4-11 refocus | PROPOSED |
+| SC-T4-06 | Pause, Resume and Cancellation | Allow safe interruption of missions and assignments | n/e | Complementary to SC-T4-09 (assignment-level vs seat/session-level) | PROPOSED |
+| SC-T5-04 | Memory Governance | Separate personal, project, team and seat memories with provenance, permissions and retention | n/e | Includes context recap / compaction packet as a producer sub-item: recap packets are written into `seat`/`mission` scopes under its provenance/retention/redaction policy — no parallel memory store | PROPOSED |
+| SC-T5-05 | Knowledge Handoff | Transfer verified findings between teams without sharing conversation histories | n/e | Policy checks reused by SC-T8-10 task-content sharing | PROPOSED |
+| SC-T6-04 | Human Approval and Intervention Centre | One policy-controlled place for the owner to review sensitive agent actions | Medium/Large | Includes the permission-request queue as the seat-protocol slice: typed queue rows, owner answers on the row (`allow-once`/`allow-session`/`deny`), fail-closed TTL, every request/answer a ledger event. This slice gates any live `connect --exec` beyond stub seats. depends_on: policy enforcement and durable audit events | PROPOSED |
+| SC-T6-05 | Project Isolation and Workspace Management | Prevent unintended access between projects, teams, seats and environments | Large | Prerequisite for SC-T3-07 (worktree-per-seat checks its grants); prerequisite for safely scaling multi-project execution and community plugins | PROPOSED |
+| SC-T6-06 | Agent Performance and Evaluation Engine | Evaluate seats, harnesses and model configurations on measured task outcomes | Large | Metrics reconcile with source task records; small samples labelled insufficient | PROPOSED |
+| SC-T7-05 | Plugin Trust and Revocation | Publisher identity, artifact integrity, compatibility and revocation | n/e | Gates ACP registry entries: SC-T7-06 discovery sequences first, trust gating second | PROPOSED |
+| SC-T8-05 | Intelligent Harness/Model Matching | Match work requirements to capabilities while preserving SabiRoute's routing ownership | n/e | depends_on: a stable SabiRoute capability/catalog interface; never duplicates provider routing | PROPOSED |
+| SC-T8-06 | Task-Level Cost Envelopes | Estimate, reserve, monitor and enforce budget per mission and assignment | n/e | Includes the gateway budget circuit-breaker as the enforcement half: hard-stop + auto-park (via SC-T4-09) on gateway-reported usage at the hard threshold. One item, two halves — the breaker never lands without the accounting it reads | PROPOSED |
+| SC-T8-07 | Evidence-Driven Routing Feedback | Provide verified task outcomes to SabiRoute so routing policies can be evaluated | n/e | depends_on: verified outcomes and authoritative SabiRoute telemetry; consumes SC-T6-08 receipts; excludes SC-T8-11 divergent runs; never changes production routing automatically | PROPOSED |
+| SC-T8-08 | Cross-Seat Collaboration | Different seats and harnesses exchange verified work products | n/e | Its artifact/handoff contracts are reused by SC-T8-10 (A2A is team↔external, this is seat↔seat) | PROPOSED |
+
+### 8.2 Standalone items from the §4A pitch merger — final IDs — PROPOSED
+
+Effort is the §4A/§4A.1 S/M/L proxy (S ≤1 slice, M 2–3 slices, L 4+ slices, per §3 of this register).
+
+| ID | Item | Purpose | Effort | Proof gate | depends_on / feeds / blocks | Status |
+|---|---|---|---|---|---|---|
+| SC-T1-07 | Adopt / Preflight for Existing Sessions | Discover and adopt tmux/harness sessions that already exist; preflight reports what adoption would entail before anything is touched | S | Fixture session discovered and adoptable in test; foreign/ambiguous sessions refused with named reasons; discover sends no input to any session | — | PROPOSED |
+| SC-T1-08 | Per-Seat Progress and Work Slices | Show progress *within* a task, not just seat state | M | Dashboard progress matches journal events for a stub seat; a silent seat shows stale/unknown, never a frozen percentage | — | PROPOSED |
+| SC-T1-09 | Mission Control (Cross-Team Owner Page) | One read-only page across all teams: attention, cost, health | M | Page aggregates two fixture teams; every count reconciles with `sabicrew ps`; budget totals equal ledger sums | Related: SC-T1-05 digest count; SC-T8-02 cost parity | PROPOSED |
+| SC-T3-06 | Team Snapshot / Restore-Point | A point-in-time undo of a whole team on this host, distinct from bundle export (portable archives) | M | Snapshot → mutate → restore returns `ps` output identical to pre-mutation; restore-check on drifted state exits non-zero naming drift | Distinct from SC-T3-02 | PROPOSED |
+| SC-T3-07 | Worktree-per-Seat Execution | Each seat gets its own Git worktree by default; seats stop colliding in one checkout | M | Two stub seats edit concurrently with zero file collisions; merges recorded in the ledger; dirty teardown refused with named files | depends_on: SC-T6-05 (isolation governs access grants; worktrees govern concurrency) | PROPOSED |
+| SC-T3-08 | Elastic Team: Fork / Grow / Shrink | Change team size at runtime instead of editing spec and restarting everything | M | Grown seat appears in roster and completes a queued task; shrunk seat drains then exits cleanly; spec diff matches live roster | Related: SC-T3-07, SC-T8-04 | PROPOSED |
+| SC-T4-07 | Blocking Wait (`sabicrew wait`) | Scripts, CI and seats block until work exists instead of polling the inbox | S | `wait` returns the row within one poll interval of enqueue; timeout path proven; row remains unconsumed after `wait` exits | Complements SC-T4-02 (ask blocks on an answer; wait observes availability) | PROPOSED |
+| SC-T4-09 | Park / Unpark Idle Seat | Freeze an idle seat and its session — cheaper than stop, cleaner than burning budget | S | Parked stub seat resumes with context intact; unsupported provider refuses park by name; parked seat claims no queue work | Consumed by the SC-T8-06 enforcement half (auto-park, reason `budget_exhausted`); related: SC-T4-05, SC-T4-06 | PROPOSED |
+| SC-T4-10 | Declarative Workflow Specs | Multi-seat pipelines declared once — stages, handoffs, verification gates | L | A 3-seat workflow runs on stub seats; a failed verification gate halts in `needs_owner`; replaying the ledger reconstructs run state | Deferred until the queue/ask items land (SC-T4-01, SC-T4-02) | PROPOSED |
+| SC-T4-11 | Steering / Refocus | Redirect a *running* seat mid-task and hand its baton to another seat | M | Refocused seat continues the same assignment from the packet; double-execution after refocus is impossible (fencing token advanced) | depends_on: SC-T4-01 (delivery), SC-T4-05 (lease fencing), SC-T1-08 (progress in the handoff packet) | PROPOSED |
+| SC-T6-07 | Watchdog + Heartbeat Supervisor | No silent seat death: the liveness loop that notices missed beats | M | Killed stub seat revived exactly once with reason recorded; second kill quarantines with reason visible in `ps`; owner-stopped seats are never revived | Related: digest rows on SC-T1-05; the SC-T8-06 budget breaker applies independently | PROPOSED |
+| SC-T6-08 | Proof Receipts per Run | Every completed task carries a verifiable receipt — conformance badges become evidence, not assertion | M | Receipt verifies against journal + gateway ledger; any tampered field fails verification; unverified outcomes cannot feed routing feedback | Shared primitive: consumed by SC-T3-04 completion receipts and SC-T8-07 feedback — build once, consumers reference receipt IDs | PROPOSED |
+| SC-T6-09 | Behavioural Scenario Library | One scenario per command family, run in CI against stub seats | M | Every shipped verb family has a green CI scenario; the kill-mid-handoff scenario proves no lost or duplicated assignment | — | PROPOSED |
+| SC-T6-10 | Agent Images (Containerized Seats) | Reproducible, portable seat environments: a versioned image carrying harness + tools + skills | L | Fresh-host simulation: pull-by-digest → seat boots → smoke task passes; missing container tool refuses cleanly; mutable tags refused | depends_on: SC-T6-03 (sandbox backends), SC-T5-01 (skill packs) | PROPOSED |
+| SC-T7-06 | ACP Registry Package | Discover ACP-compatible harnesses by the standard shape, for ecosystem interoperability | S | Fixture ACP harness listed in the catalogue; malformed descriptors refused with named reasons; existing entry-point discovery unchanged | depends_on: SC-T2-01 (plugin folder convention); SC-T7-05 trust gating sequences after this | PROPOSED |
+| SC-T8-10 | A2A Handoff / Fronting | Seats become callable by outside agents, and can delegate to them | M | Stub A2A peer receives a task and returns an artifact; result recorded with provenance and *not* auto-accepted; non-allowlisted peer refused | depends_on: SC-T8-08 artifact/handoff contracts (trust boundary differs: external/untrusted vs internal) | PROPOSED |
+| SC-T8-11 | Model-Divergence Detection | A seat *claims* model X; gateway logs prove what actually ran | S | Deliberate mismatch flagged in `ps` + dashboard with both values; matching seats silent; divergent runs excluded from routing feedback | feeds: SC-T8-07 (divergent runs excluded — producer, not consumer) | PROPOSED |
+
+### 8.3 Counts and delivery-sequence notes (proposed, owner to approve)
+
+- **Baseline items (§8.1):** 15, all PROPOSED.
+- **Standalone items (§8.2):** 17 — S: 5 (SC-T1-07, SC-T4-07, SC-T4-09, SC-T7-06, SC-T8-11);
+  M: 10 (SC-T1-08, SC-T1-09, SC-T3-06, SC-T3-07, SC-T3-08, SC-T4-11, SC-T6-07, SC-T6-08, SC-T6-09,
+  SC-T8-10); L: 2 (SC-T4-10, SC-T6-10). 5 + 10 + 2 = 17.
+- **Merged pitches:** 4, recorded as slices of SC-T1-05, SC-T5-04, SC-T6-04 and SC-T8-06 — no new
+  items, no duplicates, per the §4A.1 overlap verdicts.
+- **Delivery-sequence notes (build spec §4A.1, owner to approve in build spec §8):** SC-T4-07
+  `wait` and SC-T8-11 divergence detection are cheap early wins after T2; the SC-T6-04
+  permission-queue slice gates any live `connect --exec` beyond stub seats; SC-T3-07
+  worktree-per-seat lands before more than one seat edits one checkout; the SC-T8-06
+  circuit-breaker half lands together with Cost Envelope accounting.
+- **Status of this whole section:** PROPOSED. Nothing here is authorised for design, planning,
+  build, review, or testing until the owner says SabiCrew is ready and explicitly authorizes a
+  later implementation phase.

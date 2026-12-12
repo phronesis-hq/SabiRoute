@@ -385,8 +385,16 @@ Every phase below is built and merged. The status column records the evidence le
 | 46 | SabiCrew: seat TUI or dashboard | Complete (2026-12-10) | SabiCrew; spans 15. Read-only web dashboard extension |
 | 47 | SabiCrew: sandboxed execution platforms | Complete (2026-12-10) | SabiCrew; spans 17, 20. Declare-and-refuse isolation |
 | 48 | SabiCrew: remote hosts for seats | Complete (2026-12-10) | SabiCrew; spans 17, 20. Seats are local-only: `--host` is refused `remote_seats_unsupported`; workaround is running SabiRoute on that host as a separate installation |
+| 49 | MCP / skills registry (bounded catalog, FS-015) | Completed (Option A resolution 2026-12-12) | Built #115-#117; acceptance ratified retroactively, D-49-D projection-only; `harness_plane.catalog_paths` default off |
+| 50 | Automatic model onboarding / capability metadata (P-1) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #123, #136, #143 |
+| 51 | Semantic caching for agent traffic (P-2) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #127, #137, #144; semantic layer off by default |
+| 52 | Traffic distillation (P-4) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #132, #138, #150; `training_authorized` stays false |
+| 53 | Hedged / speculative requests (P-5) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #129, #139, #145 |
+| 54 | Tenant RBAC, SSO, compliance pack (P-6) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #131, #140, #148 |
+| 55 | Unified batch scheduler (P-7) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #134, #141, #154; off unless `queue.enabled` |
+| 56 | Credits, reseller margins, A2A payments (P-8) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #133, #142, #156; A2A hook off by default, review-gated |
 
-The ordering above follows decision **D-07** (accepted 2026-12-09; SabiCrew Harness Connect before memory). Seven further candidates remain parked without a number at all (automatic model onboarding, semantic caching for agent traffic, traffic distillation, hedged requests, tenant RBAC/SSO, a unified batch scheduler, and credits or payment rails); the MCP/skills registry was numbered phase 49 and built. A parked item gets a number only after an owner decision, a written spec, and a threat review.
+The ordering above follows decision **D-07** (accepted 2026-12-09; SabiCrew Harness Connect before memory). The seven former parking-lot candidates were approved by the owner on 2026-12-11 ("Approve all") and numbered 50-56 above; the MCP/skills registry was numbered phase 49 and built. A parked item gets a number only after an owner decision, a written spec, and a threat review.
 
 Phase 13's gates are unaffected by any of this: no phase authorises training.
 
