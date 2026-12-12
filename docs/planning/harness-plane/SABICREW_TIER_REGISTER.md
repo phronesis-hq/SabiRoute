@@ -158,7 +158,7 @@ A **Tier** is a product layer that must be provably done before the next is clai
 | ID | Item | From OpenRig | Slice | Effort | Proof gate |
 |---|---|---|---|---|---|
 | SC-T6-01 ✅ | `sabicrew doctor`: read-only env health checks (plane flag, harness binaries on PATH, supervisor socket, state dir, isolation level, gateway /health) each with evidence; exit 3 on any warn/fail; degraded-safe | doctor | build | M | stub + clean-env runs name every failing check |
-| SC-T6-02 | Conformance badges earned by CI runs (FS-009 levels), published with fixtures | runner-conformance, badges | build | M | stub + real harness runs produce badge records |
+| SC-T6-02 ✅ | Conformance badges earned by runs (FS-009 write half): evidence->record writer + badge derivation end-to-end (record_from_evidence/write_record/earn_badge_for_evidence in badges.py; conformance_records.run_and_record); stub-harness fixture completes a real loopback run earning verified; real pinned binary path likewise; incomplete/mismatched runs write nothing and raise; shipped conformance-records/ stays empty (no unearned claims) | conformance_records.py, badges.py, tests/fixtures/stub_conformance_harness.py | build | M | stub + real harness runs produce badge records (9 tests); 58 passed incl. FS-009/H4/catalog-slice3 |
 | SC-T6-03 | Sandbox backends per ADR-005 Option C (delegate: seatbelt/landlock/containers) behind declared isolation | execution-platform-contract | build | L | seat escapes fail in test; declared==enforced |
 
 ### Tier 7 — Distribution & community (globally accepted product)

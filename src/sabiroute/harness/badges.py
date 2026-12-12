@@ -375,3 +375,105 @@ def render_index(index: RegistryIndex) -> str:
     for problem in index.problems:
         lines.append(f"! unreadable record {problem.path}: {problem.reason}")
     return "\n".join(lines)
+
+
+# --- SC-T6-02: earning a record (the write half FS-009 left to callers) ---
+
+RECORD_RUNNER = "sabiroute-conformance/1"
+
+
+def record_from_evidence(
+    evidence: Mapping[str, Any],
+    *,
+    manifest_id: str,
+    manifest_sha256: str,
+    harness_version: str,
+    protocols_tested: Iterable[str] = (),
+    ran_at: str,
+    runner: str = RECORD_RUNNER,
+) -> ConformanceRecord:
+    """Build the FS-009 record for one completed conformance run.
+
+    ``evidence`` is the redacted ``ConformanceEvidence.as_dict()`` mapping;
+    its canonical digest becomes the record's ``evidence_sha256``. The
+    record refuses (``ValueError``) when the evidence disagrees with the
+    manifest identity it claims to certify, when it did not complete, or
+    when the version disagrees — a record that does not match its run must
+    never be written, because everything downstream would trust it.
+    """
+    if evidence.get("manifest_id") != manifest_id:
+        raise ValueError(
+            f"evidence manifest_id {evidence.get('manifest_id')!r} != {manifest_id!r}"
+        )
+    if evidence.get("manifest_sha256") != manifest_sha256:
+        raise ValueError("evidence manifest_sha256 does not match the manifest")
+    if evidence.get("harness_version") != harness_version:
+        raise ValueError("evidence harness_version does not match the pinned version")
+    if evidence.get("completed") is not True:
+        raise ValueError("evidence does not show a completed run")
+    return ConformanceRecord(
+        manifest_id=manifest_id,
+        manifest_sha256=manifest_sha256,
+        harness_version=harness_version,
+        completed=True,
+        ran_at=ran_at,
+        evidence_sha256=evidence_digest(evidence),
+        protocols_tested=tuple(protocols_tested),
+        runner=runner,
+    )
+
+
+def write_record(record: ConformanceRecord, records_dir: Path) -> Path:
+    """Write one record to ``<records_dir>/<id>/<manifest_sha256>.json``.
+
+    Content-addressed by the manifest sha256 (FS-009 D-2), so a manifest
+    edit cannot inherit this record's badge. Returns the written path.
+    Rewriting the same manifest sha256 overwrites the identical slot.
+    """
+    target = records_dir / record.manifest_id / f"{record.manifest_sha256}.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        json.dumps(record.as_dict(), indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    return target
+
+
+def earn_badge_for_evidence(
+    evidence: Mapping[str, Any],
+    *,
+    manifest_id: str,
+    manifest_sha256: str,
+    pinned_version: str | None,
+    claimed_tested: bool,
+    source: str,
+    protocols_tested: Iterable[str] = (),
+    ran_at: str,
+    runner: str = RECORD_RUNNER,
+) -> Badge:
+    """End-to-end: evidence -> record -> derived badge (never rounds up).
+
+    The badge is derived by :func:`derive_badge` from the very record the
+    evidence produced, so ``verified`` is earned by the run — a mismatched
+    or incomplete run raises ``ValueError`` instead of earning anything.
+    """
+    if pinned_version is None:
+        raise ValueError("manifest pins no harness_version; cannot earn a badge")
+    record = record_from_evidence(
+        evidence,
+        manifest_id=manifest_id,
+        manifest_sha256=manifest_sha256,
+        harness_version=pinned_version,
+        protocols_tested=protocols_tested,
+        ran_at=ran_at,
+        runner=runner,
+    )
+    return derive_badge(
+        manifest_id=manifest_id,
+        name=manifest_id,
+        manifest_sha256=manifest_sha256,
+        pinned_version=pinned_version,
+        claimed_tested=claimed_tested,
+        source=source,
+        records=[record],
+    )
