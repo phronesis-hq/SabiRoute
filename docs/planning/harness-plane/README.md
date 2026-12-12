@@ -22,6 +22,7 @@ Everything here is **Proposed** until you sign `APPROVALS_ADDENDUM.md`. If a doc
 | `FS-014_seat_dashboard.md` | L-7: extend the read-only web dashboard, no TUI — phase 46, **Proposed** |
 | `ADR-005_sandboxed_execution_platforms.md` | L-8: declare isolation and refuse, do not build a sandbox — phase 47, **Proposed** |
 | `ADR-006_remote_hosts_for_seats.md` | L-9: defer remote seats, record the preconditions — phase 48, **Proposed** |
+| `ADR-007_queue_scheduler_integration.md` | SC-T8-04: supervisor owns seat lifecycle/ordering/admission; P-7 stays the request scheduler — **Accepted** (decision slice) |
 | `reference/OPENRIG_TEARDOWN.md` | Evidence-based teardown of OpenRig |
 | `reference/HARNESS_COMPAT_MATRIX.md` | How each harness connects to a gateway, with verification status |
 | `manifests/examples/` | Three illustrative manifests (all `untested`) |
