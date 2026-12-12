@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 import os
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -67,6 +67,7 @@ SUPERVISOR_VERBS = frozenset(
         "pending",
         "context-pack",
         "doctor",
+        "mcp",
         "inbox",
  "terminal",
  "roster",
@@ -80,7 +81,7 @@ DEGRADED_SAFE_VERBS = frozenset(
     {
         "ps", "logs", "undo", "export", "import", "registry",
         "inbox", "send", "terminal", "roster",
-        "context-pack", "doctor",
+        "context-pack", "doctor", "mcp",
         "ask", "answer", "pending",
     }
 )
@@ -364,6 +365,8 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             code = _send(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "inbox":
             code = _inbox(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "mcp":
+            code = _mcp(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "unquarantine":
             sha = _option(rest, "--sha256")
             reason = _option(rest, "--reason")
@@ -774,6 +777,161 @@ def _inbox(
     )
     return EXIT_OK
 
+
+
+def _mcp_firewall_settings(cli: SupervisorCliDependencies) -> Any:
+    """ADR-003 tool_firewall settings from deps, or None (disabled)."""
+    settings = getattr(cli.deps, "tool_firewall", None)
+    if settings is None:
+        # deps.settings is the harness-plane view; the gateway settings
+        # object carrying tool_firewall lives beside it on deps when wired.
+        settings = getattr(getattr(cli.deps, "settings", None), "tool_firewall", None)
+    return settings
+
+
+def _mcp(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T5-02: ``seat mcp serve`` — the seat MCP surface over stdio.
+
+    ``sabicrew mcp serve --as <seat>`` serves JSON-RPC lines on stdin /
+    stdout for that one seat identity. Without ``serve`` it prints the
+    tool list (the operator-facing equivalent of tools/list).
+    """
+    from .harness.messaging import MessagingRefused, build_envelope, resolve_recipients
+    from .harness.render import Journal
+    from .harness.seat_mcp import (
+        SeatMcpContext,
+        SeatMcpProxy,
+        default_audit_sink,
+        handle_rpc,
+        list_tools,
+    )
+    from .security.tool_firewall_proxy import FirewallPolicy
+
+    sub = positional[0] if positional else None
+    fw = _mcp_firewall_settings(cli)
+    enabled = bool(getattr(fw, "enabled", False)) if fw is not None else False
+    if fw is not None:
+        policy_obj = getattr(fw, "policy", None)
+        allow = frozenset(getattr(policy_obj, "allow", ()) or ())
+        deny = frozenset(getattr(policy_obj, "deny", ()) or ())
+    else:
+        allow, deny = frozenset(), frozenset()
+    policy = FirewallPolicy(allow=allow, deny=deny)
+
+    if sub != "serve":
+        tools = list_tools()
+        if as_json:
+            _emit(cli.stdout, {"tools": tools, "firewall_enabled": enabled}, as_json=True)
+        else:
+            cli.stdout(f"mcp tools (firewall {'enabled' if enabled else 'disabled'}):")
+            for tool in tools:
+                cli.stdout(f"  {tool['name']}: {tool['description']}")
+        return EXIT_OK
+
+    as_seat = _option(rest, "--as")
+    if not as_seat:
+        raise SupervisorRefused(
+            "usage", "seat mcp serve requires --as <seat> (the seat identity)"
+        )
+    row = daemon.store.get_row(as_seat)
+    if row is None:
+        raise SupervisorRefused(
+            "unknown_seat", f"seat {as_seat!r} is unknown; cannot serve its MCP surface"
+        )
+    messaging_on = True
+    try:
+        _messaging_settings(cli)
+    except SupervisorRefused:
+        messaging_on = False
+
+    rows = daemon.store.list_rows(daemon.options.project)
+    known = {r.name: r.seat_id for r in rows}
+    known.update({r.seat_id: r.seat_id for r in rows})
+    role_members: dict[str, list[str]] = {}
+    for r in rows:
+        if r.role:
+            role_members.setdefault(r.role, []).append(r.seat_id)
+
+    def _send_message(*, from_seat: str, to: str, body: str) -> Any:
+        transport = _transport(daemon, cli)
+        try:
+            recipients = list(
+                resolve_recipients(to, known_seats=known, role_members=role_members)
+            )
+        except MessagingRefused as exc:
+            return {"error": exc.code}
+        receipts = []
+        for seat_id in recipients:
+            envelope = build_envelope(
+                from_seat=from_seat,
+                to_seat=seat_id,
+                body=body,
+                sent_at=daemon.options.clock(),
+            )
+            try:
+                receipts.append(transport.send(envelope).as_dict())
+            except MessagingRefused as exc:
+                return {"error": exc.code}
+        return {"receipts": receipts}
+
+    def _read_inbox(seat_id: str, *, consume: bool, limit: int) -> Any:
+        try:
+            msgs = _transport(daemon, cli).inbox(seat_id, consume=consume, limit=limit)
+        except MessagingRefused as exc:
+            return {"error": exc.code}
+        return [m.as_dict() for m in msgs]
+
+    def _read_journal(seat_id: str, *, limit: int) -> Any:
+        try:
+            records = Journal(daemon._journal_dir / f"{seat_id}.jsonl").records()
+        except Exception:  # noqa: BLE001 - a broken journal reads as empty
+            return []
+        return list(reversed(records))[:limit]
+
+    context = SeatMcpContext(
+        seat_name=row.name,
+        seat_id=row.seat_id,
+        project=daemon.options.project,
+        send_message=_send_message,
+        read_inbox=_read_inbox,
+        own_row=lambda: row.to_dict(),
+        read_journal=_read_journal,
+        messaging_enabled=messaging_on,
+    )
+    proxy = SeatMcpProxy(
+        enabled=enabled,
+        policy=policy,
+        audit=default_audit_sink(daemon.options.state_dir),
+        context=context,
+        now=daemon.options.clock,
+    )
+    import json as _json
+    import sys as _sys
+
+    for line in _sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            request = _json.loads(line)
+        except ValueError:
+            continue
+        response = handle_rpc(
+            proxy,
+            str(request.get("method", "")),
+            request.get("params") if isinstance(request.get("params"), Mapping) else None,
+            request.get("id", 1),
+        )
+        _sys.stdout.write(_json.dumps(response) + "\n")
+        _sys.stdout.flush()
+    return EXIT_OK
 
 def _default_daemon(cli: SupervisorCliDependencies) -> SupervisorDaemon:
     injected = getattr(cli, "daemon", None)

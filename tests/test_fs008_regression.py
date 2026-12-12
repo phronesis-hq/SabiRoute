@@ -74,6 +74,7 @@ def test_flag_off_all_seat_ops_refuse(tmp_path: Path) -> None:
         "pending": ["pending", "dev"],
         "context-pack": ["context-pack"],
         "doctor": ["doctor"],
+            "mcp": ["mcp"],
         "prune-journal": ["prune-journal"],
         "unquarantine": [
             "unquarantine",

@@ -183,6 +183,10 @@ class SeatCliDependencies:
     # catalog_from_config. None means "not wired" (existing test
     # doubles); the registry verb then renders an honest empty section.
     catalog: Any = None
+    # SC-T5-02: ADR-003 tool_firewall settings for `seat mcp serve`.
+    # None means "not wired": the MCP surface then refuses
+    # firewall_disabled for every call (fail closed, ADR-003).
+    tool_firewall: Any = None
     now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
 
 
@@ -593,6 +597,7 @@ def _build_dependencies(options: ConnectOptions, *, require_key: bool) -> SeatCl
         known_models=frozenset(routes),
         seat_messaging=config.seat_messaging,
         catalog=catalog,
+        tool_firewall=getattr(config, "tool_firewall", None),
     )
 
 
