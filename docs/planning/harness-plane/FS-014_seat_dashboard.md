@@ -1,6 +1,6 @@
 # FS-014: Seat dashboard (TUI or web)
 
-- **Status:** Accepted (2026-12-10, owner)
+- **Status:** Accepted (2026-12-10, owner); D-1 amended 2026-12-12 (owner) — see Amendment below
 - **Date:** 2026-12-09
 - **Phase:** 46 (L-7)
 - **Depends on:** phase 36 (R-3 seat supervisor, merged), phase 15 (dashboard, merged)
@@ -170,3 +170,23 @@ Accepted (2026-12-10, owner). See APPROVALS.md.
 - **Frontend slice 46.3 (F46-5):** built as `web/dashboard/seats-panel.js`,
   a read-only panel consuming `GET /dashboard/seats`; it renders `unknown`
   honestly (never `stopped`, never a fake `$0.00`).
+
+
+## Amendment (2026-12-12, owner): SSH-only TUI (SC-T1-04)
+
+D-1 ("extend the web dashboard, do not build a TUI") is overturned for
+the SSH-only case by explicit owner decision. The web dashboard remains
+the primary surface (§Cover). A read-only curses TUI, `sabicrew tui`
+(`harness/tui.py`), is a second *view* of the same files under the same
+rules — it is not a second truth:
+
+- **Read-only** (no mutating verb exists) and **files only** (never the
+  supervisor socket), per §3/D-4.
+- **Honest states** per §2/D-3 via the dashboard's own row/journal
+  helpers: unknown renders unknown, stale renders Stale, empty panels
+  say so inline.
+- **Flag-gated** identically to the web panels: refuses
+  `seat_dashboard_disabled` unless `harness_plane.enabled` and
+  `seat_dashboard.enabled` are both on.
+- **Deliberately not a supervisor verb**: it never spawns or queries
+  the daemon; degraded posture is its normal posture.
