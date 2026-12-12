@@ -20,6 +20,7 @@ from types import SimpleNamespace
 from fs008_support import Harness, make_harness, up_default
 
 from sabiroute.config.models import SeatMessagingSettings, ToolFirewallPolicy, ToolFirewallSettings
+from sabiroute.harness.host import FirewallPolicy, InMemoryAuditSink
 from sabiroute.harness.messaging import FileTransport, build_envelope
 from sabiroute.harness.render import Journal
 from sabiroute.harness.seat_mcp import (
@@ -33,7 +34,6 @@ from sabiroute.harness.seat_mcp import (
     handle_rpc,
     list_tools,
 )
-from sabiroute.security.tool_firewall_proxy import FirewallPolicy, InMemoryAuditSink
 
 
 def _two_seats(tmp_path: Path) -> tuple[Harness, object, object]:

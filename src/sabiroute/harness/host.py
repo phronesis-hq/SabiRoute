@@ -22,14 +22,111 @@ from decimal import Decimal
 from typing import Any, Protocol
 
 __all__ = [
+    "AuditEntry",
+    "AuditSink",
     "CapabilityChecker",
     "CapabilityResolution",
+    "FirewallPolicy",
     "HarnessPlaneView",
+    "InMemoryAuditSink",
+    "ProxyDecision",
     "SeatKeyBudget",
     "SeatKeyRateLimit",
     "SeatKeyRecord",
     "run_seat_cli",
 ]
+
+# SC-T5-02 (ADR-003): plugin-owned firewall contract types for the
+# seat MCP surface. These mirror the gateway proxy vocabulary by value
+# (same reason words, same decide semantics) but are NOT aliases: the
+# gateway adapters in seat_cli convert at the boundary, exactly like
+# SeatKeyBudget above. The plugin therefore imports cleanly with zero
+# gateway modules loaded (see test_sabicrew_plugin).
+
+REASON_ALLOWED = "allowed"
+REASON_NOT_ALLOWED = "tool_not_allowed"
+REASON_FIREWALL_DISABLED = "firewall_disabled"
+REASON_SERVER_UNKNOWN = "server_unknown"
+
+
+class FirewallPolicy:
+    """ADR-003 policy vocabulary: deny wins; empty allow denies all."""
+
+    def __init__(
+        self,
+        *,
+        allow: frozenset[str] = frozenset(),
+        deny: frozenset[str] = frozenset(),
+    ) -> None:
+        self.allow = frozenset(allow)
+        self.deny = frozenset(deny)
+
+    def decide(self, tool: str) -> tuple[bool, str]:
+        if tool in self.deny:
+            return False, REASON_NOT_ALLOWED
+        if tool not in self.allow:
+            return False, REASON_NOT_ALLOWED
+        return True, REASON_ALLOWED
+
+    @classmethod
+    def from_any(cls, policy: Any) -> FirewallPolicy:
+        """Copy fields off any gateway-shaped policy (duck-typed)."""
+        if isinstance(policy, cls):
+            return policy
+        return cls(
+            allow=frozenset(getattr(policy, "allow", ()) or ()),
+            deny=frozenset(getattr(policy, "deny", ()) or ()),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ProxyDecision:
+    """One ADR-003 decide() outcome (content-free by construction)."""
+
+    server: str
+    tool: str
+    allowed: bool
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class AuditEntry:
+    """One content-free ADR-003 audit row (no arguments, ever)."""
+
+    project_id: str
+    seat_id: str
+    server: str
+    tool: str
+    decision: str
+    reason: str
+    at: datetime
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "project_id": self.project_id,
+            "seat_id": self.seat_id,
+            "server": self.server,
+            "tool": self.tool,
+            "decision": self.decision,
+            "reason": self.reason,
+            "at": self.at.isoformat(),
+        }
+
+
+class AuditSink(Protocol):
+    """Write one content-free audit row; raise to fail closed."""
+
+    def write(self, entry: AuditEntry) -> None: ...
+
+
+class InMemoryAuditSink:
+    """Process-local audit sink (gateway wiring persists rows)."""
+
+    def __init__(self) -> None:
+        self.rows: list[AuditEntry] = []
+
+    def write(self, entry: AuditEntry) -> None:
+        self.rows.append(entry)
 
 
 @dataclass(frozen=True, slots=True)

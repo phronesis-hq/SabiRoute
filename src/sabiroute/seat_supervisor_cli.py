@@ -803,6 +803,7 @@ def _mcp(
     stdout for that one seat identity. Without ``serve`` it prints the
     tool list (the operator-facing equivalent of tools/list).
     """
+    from .harness.host import FirewallPolicy
     from .harness.messaging import MessagingRefused, build_envelope, resolve_recipients
     from .harness.render import Journal
     from .harness.seat_mcp import (
@@ -812,7 +813,6 @@ def _mcp(
         handle_rpc,
         list_tools,
     )
-    from .security.tool_firewall_proxy import FirewallPolicy
 
     sub = positional[0] if positional else None
     fw = _mcp_firewall_settings(cli)

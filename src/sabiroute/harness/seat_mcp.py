@@ -39,15 +39,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from ..security.tool_firewall_proxy import (
-    REASON_FIREWALL_DISABLED,
+from .host import (
     AuditEntry,
     AuditSink,
     FirewallPolicy,
     InMemoryAuditSink,
     ProxyDecision,
-    ServerSpec,
 )
+
+#: ADR-003 refusal word for a disabled firewall (gateway vocabulary,
+#: re-declared here so the plugin surface owns its contract strings).
+REASON_FIREWALL_DISABLED = "firewall_disabled"
 
 #: The one server this surface holds. Tools are namespaced under it for
 #: the ADR-003 policy vocabulary, exactly like a proxied real server.
@@ -149,9 +151,9 @@ class SeatMcpProxy:
         self.audit = audit
         self.context = context
         self._now = now or (lambda: datetime.now(UTC))
-        # The surface holds exactly one server spec (itself), so an
+        # The surface holds exactly one server (itself), so an
         # uncatalogued-server probe gets server_unknown like any proxy.
-        self.server = ServerSpec(name=SEAT_MCP_SERVER, command="sabicrew-mcp")
+        self.server_name = SEAT_MCP_SERVER
 
     def call(
         self, tool: str, arguments: Mapping[str, Any] | None = None
