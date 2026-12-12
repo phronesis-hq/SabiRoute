@@ -21,6 +21,7 @@ _STATUS_TO_STATE = {
     "blocked": "running",
     "waiting_restart": "starting",
     "down": "stopped",
+    "parked": "stopped",
     "orphaned": "unknown",
     "needs_manual_intervention": "failed",
 }
