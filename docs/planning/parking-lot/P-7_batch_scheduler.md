@@ -1,8 +1,8 @@
 # P-7: Unified batch scheduler
 
-- **Status:** Proposed (awaiting owner)
+- **Status:** Accepted (2026-12-11, owner) — see `docs/planning/APPROVALS.md`
 - **Date:** 2026-12-11
-- **Phase:** TBD (parking lot P-7; catalog score 42)
+- **Phase:** 55 (parking lot P-7; catalog score 42)
 - **Depends on:** phase 44 (FS-013 durable offline queue), phase 10 (budgets)
 - **Why:** async workloads (bulk evaluation, offline distillation exports, large fan-outs) need a scheduler. Today there is no async workload, which is why this is parked. Build it only when one appears.
 - **Non-goals:** no second queue; no scheduler that bypasses budgets or health; no unbounded concurrency.

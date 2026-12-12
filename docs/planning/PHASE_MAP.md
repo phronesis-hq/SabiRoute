@@ -67,6 +67,14 @@ The owner approved all seven remaining candidates on 2026-12-11 ("Approve all");
 | P-7 | Unified batch scheduler | 55 | 42 | Accepted 2026-12-11 - spec `parking-lot/P-7_batch_scheduler.md` | COMPLETE 2026-12-12 — slices 1-3 merged (#134, #141, #154): job facade over FS-013, bounded scheduler, submit/poll/cancel/pause HTTP API (off unless `queue.enabled`) |
 | P-8 | Credits, reseller margins, A2A payments | 56 | 28 | Accepted 2026-12-11 - spec `parking-lot/P-8_credits_payments.md` | COMPLETE 2026-12-12 — slices 1-3 merged (#133, #142, #156): append-only credit ledger, margin over cost provenance, A2A hook interface (off by default, review-gated) |
 
+## Canonical resolution 2026-12-12
+The `main` tree is canonical. FS-015/Phase 49 acceptance-documentary is reaffirmed (see
+`APPROVALS.md` resolution note 2026-12-12; supersedes the 2026-12-11 correction note).
+The parking-lot numbering above (49=P-3, 50=P-1, 51=P-2, 52=P-4, 53=P-5, 54=P-6, 55=P-7,
+56=P-8) is the single register for phases 49-56. D13's phases 49-55 (cloud sequence
+20 -> 50 -> 51) are superseded by this map for numbering purposes; D13 scope remains
+proposed strategy until its slices are individually accepted.
+
 ## Integration into the main architecture (additive only)
 Before any build step, add phases 21 to 48 to the project's roadmap documents. Only append; never edit or renumber phases 00 to 20 or change any existing status.
 1. **Root `README.md` phase table:** append rows 21 to 48 with status `Planned (proposed)`.

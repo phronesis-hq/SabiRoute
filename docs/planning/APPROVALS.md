@@ -551,6 +551,15 @@ merged in #115-#117 is built but not authorised; it stays off by default. The
 owner's decision is pending and no further Phase 49 work will start until it is
 recorded.*
 
+*Resolution note 2026-12-12: the owner reaffirms acceptance-documentary (option C).
+The 2026-12-10 acceptance stands; the correction note above is superseded by
+this decision. Code from #115-#117 is authorised as built, off by default
+(`harness_plane.catalog_paths` = []); D-49-D stands (catalog derives the
+ADR-003 proxy policy; ADR-003 unchanged; no firewall widening). No proxy
+wiring or enablement until a separate dated entry. Recorded by agent from the
+owner's instruction: "Lock-in option C because you will build it" and
+"canonical = main".*
+
 ## Parking lot P-1, P-2, P-4..P-8: **Accepted (2026-12-11, owner)**
 
 Seven specs drafted 2026-12-11 in `docs/planning/parking-lot/`. The owner

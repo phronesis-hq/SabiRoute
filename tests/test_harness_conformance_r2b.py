@@ -33,7 +33,7 @@ from sabiroute.harness.conformance import (
 from sabiroute.harness.loader import BUILTIN_REGISTRY_DIR, load_manifest
 
 CLAUDE_BINARY = Path("/opt/homebrew/bin/claude")
-CLAUDE_VERSION = "2.1.341"
+CLAUDE_VERSION = "2.1.346"
 CODEX_BINARY = Path("/opt/homebrew/bin/codex")
 CODEX_VERSION = "0.173.0"
 SECRET = "sr_live_r2b_must_not_leak"
