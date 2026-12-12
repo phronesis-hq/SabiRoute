@@ -662,3 +662,62 @@ def test_context_pack_guidance_included(tmp_path: Path, monkeypatch) -> None:
     assert run_supervisor_verb(["context-pack", "--write"], cli) == 0
     text = (project / "context-packs" / "lead.md").read_text(encoding="utf-8")
     assert BEGIN_MARKER in text and "Own the plan." in text
+
+
+def test_doctor_reports_checks_and_exit_codes(tmp_path: Path, monkeypatch) -> None:
+    # SC-T6-01: doctor is read-only, names each check with evidence,
+    # exits 3 when anything warns/fails. Gateway probe uses a local
+    # stub via monkeypatched urlopen (no network in tests).
+    import json
+    import urllib.request
+
+    from sabiroute.seat_supervisor_cli import SupervisorCliDependencies, run_supervisor_verb
+
+    h = make_harness(tmp_path)
+    import sabiroute.seat_supervisor_cli as _cli_mod
+
+    monkeypatch.setattr(_cli_mod, "_socket_up", lambda d: True)
+
+    class _Resp:
+        status = 200
+
+        def __enter__(self):  # noqa: ANN204
+            return self
+
+        def __exit__(self, *args):  # noqa: ANN204
+            return False
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda url, timeout=2: _Resp())
+    lines: list[str] = []
+    cli = SupervisorCliDependencies(
+        deps=_cli_deps(h, tmp_path), stdout=lines.append, daemon=h.daemon
+    )
+    code = run_supervisor_verb(["doctor", "--json"], cli)
+    payloads = [json.loads(x) for x in lines if x.startswith("{")]
+    assert payloads
+    checks = {c["name"]: c for c in payloads[-1]["checks"]}
+    assert checks["harness_plane"]["status"] == "ok"
+    assert checks["supervisor_socket"]["status"] == "ok"
+    assert checks["state_dir"]["status"] == "ok"
+    assert checks["gateway"]["status"] == "ok"
+    assert checks["isolation"]["status"] in {"ok", "warn"}
+    # Binary probe may warn for harnesses not installed here; exit
+    # mirrors the bad count exactly.
+    assert code == (3 if payloads[-1]["bad"] else 0)
+    assert payloads[-1]["bad"] == sum(
+        1 for c in checks.values() if c["status"] in {"warn", "fail"}
+    )
+
+    # Text mode names each check; unreachable gateway warns by name.
+    import urllib.error
+
+    def _boom(url, timeout=2):
+        raise urllib.error.URLError("connection refused")
+
+    monkeypatch.setattr(urllib.request, "urlopen", _boom)
+    lines.clear()
+    code = run_supervisor_verb(["doctor"], cli)
+    assert code == 3
+    text = "\n".join(lines)
+    assert "doctor: gateway: warn" in text and "unreachable" in text
+    assert "doctor:" in text

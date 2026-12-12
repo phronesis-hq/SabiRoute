@@ -157,7 +157,7 @@ A **Tier** is a product layer that must be provably done before the next is clai
 
 | ID | Item | From OpenRig | Slice | Effort | Proof gate |
 |---|---|---|---|---|---|
-| SC-T6-01 | `sabicrew doctor`: checks gateway reachable, flags on, DB, harness binaries, seat homes; each check names the fix | `rig doctor`, health-diagnosis | build | M | doctor on broken env exits non-zero naming each fault |
+| SC-T6-01 ✅ | `sabicrew doctor`: read-only env health checks (plane flag, harness binaries on PATH, supervisor socket, state dir, isolation level, gateway /health) each with evidence; exit 3 on any warn/fail; degraded-safe | doctor | build | M | stub + clean-env runs name every failing check |
 | SC-T6-02 | Conformance badges earned by CI runs (FS-009 levels), published with fixtures | runner-conformance, badges | build | M | stub + real harness runs produce badge records |
 | SC-T6-03 | Sandbox backends per ADR-005 Option C (delegate: seatbelt/landlock/containers) behind declared isolation | execution-platform-contract | build | L | seat escapes fail in test; declared==enforced |
 

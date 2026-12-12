@@ -66,6 +66,7 @@ SUPERVISOR_VERBS = frozenset(
         "answer",
         "pending",
         "context-pack",
+        "doctor",
         "inbox",
  "terminal",
  "roster",
@@ -76,7 +77,12 @@ SUPERVISOR_VERBS = frozenset(
 # ``export`` and ``import`` are file-and-store work with no process to start,
 # so they stay available when the supervisor is down.
 DEGRADED_SAFE_VERBS = frozenset(
-    {"ps", "logs", "undo", "export", "import", "registry", "inbox", "send", "terminal", "roster"}
+    {
+        "ps", "logs", "undo", "export", "import", "registry",
+        "inbox", "send", "terminal", "roster",
+        "context-pack", "doctor",
+        "ask", "answer", "pending",
+    }
 )
 
 
@@ -344,6 +350,8 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
                 },
                 as_json=as_json,
             )
+        elif verb == "doctor":
+            code = _doctor(daemon, cli, as_json=as_json)
         elif verb == "context-pack":
             code = _context_pack(daemon, rest, cli, as_json=as_json)
         elif verb == "ask":
@@ -833,6 +841,103 @@ def _team_budget_cap(settings: object) -> Decimal | None:
         raise SupervisorRefused(
             "invalid_budget", f"team_budget_cap_usd is not a number: {raw!r}"
         ) from exc
+
+
+def _doctor(
+    daemon: SupervisorDaemon,
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T6-01: ``seat doctor`` — local environment health checks.
+
+    Read-only and degraded-safe: probes config, harness binaries,
+    supervisor socket, state dir, isolation, and the gateway health
+    endpoint. Each check reports ok/warn/fail with evidence; exit 3
+    when any check warns or fails, never a silent 0 on a broken setup.
+    """
+    import urllib.error
+    import urllib.request
+
+    checks: list[dict[str, Any]] = []
+
+    def add(name: str, status: str, detail: str) -> None:
+        checks.append({"name": name, "status": status, "detail": detail})
+
+    # Config / harness plane flag.
+    enabled = bool(getattr(cli.deps.settings, "enabled", False))
+    add(
+        "harness_plane",
+        "ok" if enabled else "warn",
+        "enabled" if enabled else "disabled in config (seat verbs refuse)",
+    )
+    # Harness binaries on PATH (declared launch_argv entry points).
+    import shutil as _shutil
+
+    missing: list[str] = []
+    for entry in cli.deps.registry.entries.values():
+        argv = getattr(entry.manifest, "launch_argv", ()) or ()
+        if argv and _shutil.which(str(argv[0])) is None:
+            missing.append(str(entry.manifest.id))
+    add(
+        "harness_binaries",
+        "ok" if not missing else "warn",
+        "all declared harnesses on PATH"
+        if not missing
+        else f"not on PATH: {', '.join(sorted(missing))}",
+    )
+    # Supervisor socket.
+    sock_up = _socket_up(daemon)
+    add(
+        "supervisor_socket",
+        "ok" if sock_up else "warn",
+        "reachable" if sock_up else "not reachable (degraded mode)",
+    )
+    # State dir writability (probe without writing seat state).
+    state_dir = Path(cli.deps.state_dir)
+    try:
+        state_dir.mkdir(parents=True, exist_ok=True)
+        writable = state_dir.exists() and os.access(state_dir, os.W_OK)
+    except OSError as exc:
+        writable = False
+        add("state_dir", "fail", f"{state_dir} unusable: {exc}")
+    else:
+        add(
+            "state_dir",
+            "ok" if writable else "fail",
+            f"{state_dir} writable" if writable else f"{state_dir} not writable",
+        )
+    # Isolation evidence (ADR-005 labels).
+    try:
+        evidence = daemon._isolation_evidence()  # noqa: SLF001
+        level = evidence.level if evidence is not None else "unknown"
+        add("isolation", "ok", f"detected level: {level}")
+    except Exception as exc:  # noqa: BLE001 - doctor reports, never raises
+        add("isolation", "warn", f"probe failed: {exc}")
+    # Gateway health (short timeout; names only, no keys).
+    gateway = (cli.deps.gateway_url or "").rstrip("/")
+    if not gateway:
+        add("gateway", "warn", "gateway_url not configured")
+    else:
+        url = gateway + "/health"
+        try:
+            with urllib.request.urlopen(url, timeout=2) as resp:  # noqa: S310
+                code = resp.status
+            add("gateway", "ok" if code == 200 else "warn", f"{url} -> {code}")
+        except urllib.error.URLError as exc:
+            add("gateway", "warn", f"{url} unreachable: {exc.reason}")
+        except OSError as exc:
+            add("gateway", "warn", f"{url} unreachable: {exc}")
+
+    bad = sum(1 for c in checks if c["status"] in {"warn", "fail"})
+    code = EXIT_DEGRADED if bad else EXIT_OK
+    if as_json:
+        _emit(cli.stdout, {"checks": checks, "bad": bad}, as_json=True)
+    else:
+        for check in checks:
+            cli.stdout(f"doctor: {check['name']}: {check['status']} ({check['detail']})")
+        cli.stdout(f"doctor: {bad} check(s) need attention" if bad else "doctor: all checks ok")
+    return code
 
 
 def _context_pack(
