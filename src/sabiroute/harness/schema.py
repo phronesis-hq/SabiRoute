@@ -286,6 +286,26 @@ def _build_schema() -> dict[str, Any]:
                     "evidence the host provides."
                 ),
             },
+            "routing": {
+                "type": "object",
+                "description": (
+                    "SC-T8-01: per-seat routing. preferred_route/fallback_routes "
+                    "pin the virtual model to gateway routes; budget_usd/"
+                    "budget_tokens are ceilings enforced gateway-side against "
+                    "the seat ledger (unknown cost priced at worst tier)."
+                ),
+                "additionalProperties": False,
+                "properties": {
+                    "virtual_model": {"type": "string"},
+                    "preferred_route": {"type": "string"},
+                    "fallback_routes": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                    },
+                    "budget_usd": {"type": "number", "exclusiveMinimum": 0},
+                    "budget_tokens": {"type": "integer", "minimum": 1},
+                },
+            },
             "conformance": {
                 "type": "object",
                 "description": (

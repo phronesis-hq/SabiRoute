@@ -127,6 +127,13 @@ class CreditLedger:
         if not isinstance(tenant_id, str) or not tenant_id.strip():
             raise LedgerError("invalid_tenant", "tenant_id")
         tenant_id = tenant_id.strip()
+        if isinstance(kind, str) and not isinstance(kind, EntryKind):
+            # Adapter seam (SC-T8-01): plugin-owned callers pass the kind
+            # by value ("spend"); convert once, here at the gateway edge.
+            try:
+                kind = EntryKind(kind)
+            except ValueError:
+                raise LedgerError("invalid_kind", "kind") from None
         if not isinstance(kind, EntryKind):
             raise LedgerError("invalid_kind", "kind")
         # bool is an int subclass; money must be a real int, never a float.
