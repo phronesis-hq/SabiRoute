@@ -1,9 +1,7 @@
 {
   "name": "sabicrew",
   "version": "0.1.0",
-  "api_version": 1,
+  "description": "SabiCrew standalone distribution: seat harness connector (SC-T7-01)",
   "cli_command": "seat",
-  "description": "SabiRoute harness connector: seats for OpenCode, Claude Code, Codex",
-  "homepage": "https://github.com/yourfavCHEFP/SabiRoute",
-  "license": "Apache-2.0"
+  "api_version": 1
 }

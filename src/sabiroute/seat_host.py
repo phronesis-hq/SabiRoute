@@ -34,6 +34,7 @@ from .security.keys import (
 __all__ = [
     "GatewayEvidenceChecker",
     "GatewayKeyIssuer",
+    "configure_standalone",
     "contract_budget",
     "contract_limit",
     "contract_record",
@@ -129,3 +130,38 @@ class GatewayKeyIssuer:
 
     def revoke(self, key_id: str, at: datetime) -> bool:
         return self.store.revoke(key_id, at)
+
+
+# --- SC-T7-01: standalone distribution adapter ---------------------------
+#
+# The physically extracted ``sabicrew`` distribution (plugins/sabicrew)
+# speaks to this gateway only through ``sabicrew.host_shim`` protocols.
+# These adapters implement that shim with the same gateway machinery
+# above, so extraction severs exactly: (1) this module's import of the
+# distribution, and (2) the lazy dispatch in harness.host.run_seat_cli.
+
+def configure_standalone(settings: Any, *, known_models: Any = ()) -> Any:
+    """Inject gateway capabilities into the standalone sabicrew shim.
+
+    Returns the ``ConfiguredHost``. Imported lazily: importing the
+    distribution must never happen at plugin import time, and a host
+    without the distribution installed simply skips this step.
+    """
+    import sabicrew.host_shim as shim
+
+    plane = plane_view(settings)
+    view = shim.PlaneView(
+        enabled=plane.enabled,
+        seat_key_ttl_seconds=plane.seat_key_ttl_seconds,
+        max_seats_per_project=plane.max_seats_per_project,
+        registry_paths=plane.registry_paths,
+        seat_messaging_enabled=getattr(plane, "seat_messaging_enabled", False),
+        seat_messaging_retention_days=getattr(plane, "seat_messaging_retention_days", 30),
+        team_budget_cap_usd=plane.team_budget_cap_usd,
+    )
+    host = shim.ConfiguredHost(
+        plane=view,
+        known_models=frozenset(known_models),
+    )
+    shim.configure(host)
+    return host
