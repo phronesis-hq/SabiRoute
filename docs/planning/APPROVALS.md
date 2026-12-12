@@ -628,3 +628,16 @@ spec's slice order, one PR per slice, each off-by-default.
 *Recording note 2026-12-11: transcribed from the owner's verbatim reply
 "Approve all" to the seven-spec approval question. The acceptance is the
 owner's; the agent recorded it and did not author it.*
+
+## FS-016 (`sabicrew terminal open`, harness-plane): **Accepted (2026-12-12, owner)**
+
+- [x] Accept spec `docs/planning/harness-plane/FS-016_terminal_open.md` (SC-T1-01).
+- [x] Slices built and merged: S1 (#153), S2 (#155), S3 (#158) — `harness/terminal.py`,
+  `sabicrew terminal open` in `seat_supervisor_cli.py`, `tests/test_fs016_terminal.py`.
+
+Approved by: SabiRoute owner Date: 2026-12-12 Conditions: none. Ratifies the
+already-merged implementation; no further slices authorised by this entry.
+
+*Recording note 2026-12-12: transcribed from the owner's instruction to
+continue the 49-55 cleanup with FS-016 kept and ratified rather than
+reverted. The acceptance is the owner's; the agent recorded it.*
