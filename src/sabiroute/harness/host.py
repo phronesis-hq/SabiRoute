@@ -19,6 +19,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Any, Protocol
 
 __all__ = [
@@ -299,6 +300,41 @@ class LedgerWriter(Protocol):
         supersedes: str | None = None,
         now: datetime | None = None,
     ) -> Any: ...
+
+def default_seat_state_dir() -> Path:
+    """Default seat state dir, plugin-owned (FS-014/TUI share the CLI path).
+
+    Mirrors seat_cli._default_state_dir exactly (the CLI wires the same
+    override at its boundary): SABIROUTE_SEAT_STATE_DIR wins, else
+    $XDG_STATE_HOME/sabiroute/harness, else ~/.local/state/sabiroute/harness.
+    Defined here so harness modules never import the gateway seat_cli
+    (facade rule); seat_cli keeps its own copy for the connect path.
+    """
+    import os
+
+    override = (os.environ.get("SABIROUTE_SEAT_STATE_DIR") or "").strip()
+    if override:
+        return Path(override).expanduser()
+    xdg = (os.environ.get("XDG_STATE_HOME") or "").strip()
+    base = Path(xdg).expanduser() if xdg else Path.home() / ".local" / "state"
+    return base / "sabiroute" / "harness"
+
+
+def load_harness_plane_config(config_path: str | None = None) -> Any | None:
+    """Load the gateway config for harness-plane settings (facade seam).
+
+    The plugin-owned callers (TUI gate) need harness_plane +
+    seat_dashboard flags without importing config.loader at module scope;
+    host.py is the one sanctioned lazy-import seam (cf. run_seat_cli).
+    Returns None on any load failure (caller refuses fail-closed).
+    """
+    try:
+        from ..config.loader import load_config
+
+        return load_config(Path(config_path) if config_path else None)
+    except Exception:  # noqa: BLE001 - fail closed; caller renders the refusal
+        return None
+
 
 def run_seat_cli(argv: Sequence[str] | None = None) -> int:
     """Run the host ``seat`` CLI handler.

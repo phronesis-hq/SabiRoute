@@ -68,7 +68,7 @@ class TuiSnapshot:
 
 def _dashboard_helpers() -> Any:
     """The FS-014 helpers, imported lazily (plugin import stays clean)."""
-    from ..api import seat_dashboard as dash
+    from . import seat_dashboard_view as dash
 
     return dash
 
@@ -99,7 +99,7 @@ def load_snapshot(
             age_s=0.0,
             refresh_s=refresh_s,
         )
-    from ..harness.isolation import probe
+    from .isolation import probe
 
     detected = probe().level
     seats = tuple(
@@ -349,13 +349,14 @@ def tui_main(
             return args[args.index(name) + 1]
         return None
 
-    from ..config.loader import load_config
+    from .host import load_harness_plane_config
 
-    config_path = _opt("--config")
-    try:
-        config = load_config(config_path)
-    except Exception as exc:  # noqa: BLE001 - broken config is its own refusal
-        stdout(f"seat_dashboard_disabled: config unreadable: {exc}")
+    config = load_harness_plane_config(_opt("--config"))
+    if config is None:
+        stdout(
+            "seat_dashboard_disabled: config unreadable (see stderr); "
+            "the TUI shares the web dashboard gate"
+        )
         return EXIT_REFUSED
     if not (config.harness_plane.enabled and config.seat_dashboard.enabled):
         stdout(
@@ -365,13 +366,13 @@ def tui_main(
         )
         return EXIT_REFUSED
 
-    from ..seat_cli import _default_state_dir
+    from .host import default_seat_state_dir
 
     state_raw = _opt("--state-dir")
     state_dir = (
         Path(state_raw).expanduser().resolve()
         if state_raw
-        else _default_state_dir().resolve()
+        else default_seat_state_dir().resolve()
     )
     refresh_raw = _opt("--refresh-s")
     try:
