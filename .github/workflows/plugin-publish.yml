@@ -1,0 +1,91 @@
+name: plugin-publish
+
+# SC-T7-04: per-plugin GitHub Releases with hashes/integrity, staged.
+# Triggered manually (workflow_dispatch) with a plugin name; dry-run is
+# the default and produces the plan document + release note draft for
+# review. A real publish requires the plan digest reviewed in the run
+# log to be passed back as expected_plan_sha256, and this channel
+# never overwrites: plugin_publish.publish refuses when the release
+# note or plan for that version already exists (immutable versions).
+
+on:
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: "Plugin folder name under plugins/"
+        required: true
+        type: string
+      dry_run:
+        description: "Plan only (no writes, no GitHub release)"
+        required: true
+        default: true
+        type: boolean
+      expected_plan_sha256:
+        description: "Reviewed plan digest (required for a real publish)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build publish plan (dry-run)
+        id: plan
+        env:
+          PLUGIN: ${{ inputs.plugin }}
+        run: |
+          pip install -q pyyaml hatchling
+          PYTHONPATH=src python3 - <<'PY'
+          import json, os
+          from sabiroute.harness.plugin_publish import build_publish_plan
+          plan = build_publish_plan(os.environ["PLUGIN"])
+          path = f"plan-{plan['plugin']}-v{plan['version']}.json"
+          open(path, "w").write(json.dumps(plan, indent=2, sort_keys=True) + "\n")
+          print(f"plan_sha256={plan['plan_sha256']}")
+          print(f"tag={plan['tag']}")
+          PY
+      - name: Upload plan artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: publish-plan-${{ inputs.plugin }}
+          path: plan-*.json
+      - name: Publish (staged, immutable)
+        if: ${{ !inputs.dry_run }}
+        env:
+          PLUGIN: ${{ inputs.plugin }}
+          EXPECTED: ${{ inputs.expected_plan_sha256 }}
+        run: |
+          test -n "$EXPECTED" || { echo "::error::expected_plan_sha256 is required for a real publish"; exit 1; }
+          PYTHONPATH=src python3 - <<'PY'
+          import os
+          from sabiroute.harness.plugin_publish import publish
+          note, plan_path, plan = publish(
+              os.environ["PLUGIN"],
+              expected_plan_sha256=os.environ["EXPECTED"],
+          )
+          print(f"published {plan['tag']}: {note} + {plan_path}")
+          PY
+      - name: Create GitHub release with integrity assets
+        if: ${{ !inputs.dry_run }}
+        env:
+          PLUGIN: ${{ inputs.plugin }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          PLAN=$(ls plan-"$PLUGIN"-v*.json | head -1)
+          TAG=$(python3 -c "import json;print(json.load(open('$PLAN'))['tag'])")
+          NOTE=$(python3 -c "import json;print(json.load(open('$PLAN'))['release_note'])")
+          # Refuse to mutate an existing release: gh errors if the tag
+          # exists remotely, and plugin_publish already refused a
+          # second local publish. Fail loud, never --clobber.
+          gh release create "$TAG" "plugins/$PLUGIN/$NOTE" "$PLAN" \
+            --title "$TAG" --notes-file "plugins/$PLUGIN/$NOTE"
