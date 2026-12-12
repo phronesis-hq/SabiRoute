@@ -180,6 +180,7 @@
       "enum": [
         "none",
         "process",
+        "sandbox",
         "container",
         "vm"
       ]

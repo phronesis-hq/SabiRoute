@@ -82,7 +82,7 @@ READY_KINDS: tuple[str, ...] = ("process", "stdout_regex", "none")
 GUIDANCE_MODES: tuple[str, ...] = ("none", "managed_block")
 VERIFICATION_STATUSES: tuple[str, ...] = ("tested", "untested")
 # ADR-005 (phase 47): declared isolation levels, weakest first.
-ISOLATION_LEVELS: tuple[str, ...] = ("none", "process", "container", "vm")
+ISOLATION_LEVELS: tuple[str, ...] = ("none", "process", "sandbox", "container", "vm")
 DEFAULT_ISOLATION = "none"
 
 # Every top-level field the format defines. Anything else is an error, so a
