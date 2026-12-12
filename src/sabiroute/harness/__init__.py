@@ -36,6 +36,13 @@ from .plugin import (
     sabicrew_main,
     sabicrew_plugin,
 )
+from .receipts import (
+    ProofReceipt,
+    VerificationResult,
+    issue_receipt,
+    verified_for_feedback,
+    verify_receipt,
+)
 from .render import (
     Journal,
     RenderRefused,
@@ -59,13 +66,6 @@ from .seats import (
     SeatRefused,
     SeatService,
     SeatStore,
-)
-from .receipts import (
-    ProofReceipt,
-    VerificationResult,
-    issue_receipt,
-    verify_receipt,
-    verified_for_feedback,
 )
 from .telemetry import (
     InMemoryTelemetryStore,
