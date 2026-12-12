@@ -86,6 +86,11 @@ from .telemetry import (
 from .validator import EXTRA_RULES, validate_manifest
 
 __all__ = [
+    "verified_for_feedback",
+    "verify_receipt",
+    "issue_receipt",
+    "VerificationResult",
+    "ProofReceipt",
     "EXTRA_RULES",
     "MANIFEST_SCHEMA",
     "PROTOCOLS",
