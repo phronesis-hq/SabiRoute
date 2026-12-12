@@ -60,6 +60,13 @@ from .seats import (
     SeatService,
     SeatStore,
 )
+from .receipts import (
+    ProofReceipt,
+    VerificationResult,
+    issue_receipt,
+    verify_receipt,
+    verified_for_feedback,
+)
 from .telemetry import (
     InMemoryTelemetryStore,
     Reconciliation,
