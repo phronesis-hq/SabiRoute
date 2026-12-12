@@ -392,6 +392,86 @@ def run_plugins_release_command(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
+
+def run_plugins_publish_command(argv: Sequence[str] | None = None) -> int:
+    """``sabiroute plugins publish <name>`` (SC-T7-04).
+
+    Default is a dry-run: prints the deterministic publish plan
+    (tag, note hash, per-file manifest, plan digest) and writes
+    nothing. ``--write`` stages the release locally (note + plan
+    JSON) with immutability refusals; ``--verify`` recomputes every
+    hash against the written plan.
+    """
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args in (["-h"], ["--help"]):
+        print(
+            "Usage: sabiroute plugins publish <name> [--write|--verify] "
+            "[--expected-plan-sha256 HEX]\n\n"
+            "Per-plugin publish plan (SC-T7-04). Default: dry-run plan print.\n"
+            "--write stages note+plan (refuses overwrites); --verify checks hashes."
+        )
+        return 0
+    flags = {a for a in args if a.startswith("-")}
+    expected: str | None = None
+    rest: list[str] = []
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "--expected-plan-sha256" and i + 1 < len(args):
+            expected = args[i + 1]
+            i += 2
+            continue
+        if arg.startswith("-"):
+            i += 1
+            continue
+        rest.append(arg)
+        i += 1
+    allowed_flags = {"--write", "--verify", "--json", "--dry-run", "-h", "--help"}
+    if flags - allowed_flags - {"--expected-plan-sha256"} or len(rest) != 1:
+        print(
+            "plugins publish: usage: sabiroute plugins publish <name> "
+            "[--write|--verify] [--expected-plan-sha256 HEX]",
+            file=sys.stderr,
+        )
+        return 2
+    if "--write" in flags and "--verify" in flags:
+        print("plugins publish: --write and --verify are mutually exclusive", file=sys.stderr)
+        return 2
+    from .plugin_publish import PublishRefused, build_publish_plan, publish, verify_published
+
+    name = rest[0]
+    as_json = "--json" in flags
+    try:
+        if "--verify" in flags:
+            defects = verify_published(name)
+            if as_json:
+                print(json.dumps({"ok": not defects, "defects": defects}, indent=2, sort_keys=True))
+            elif defects:
+                for defect in defects:
+                    print(f"plugins publish: {defect}", file=sys.stderr)
+            else:
+                print(f"plugins publish: {name} intact")
+            return 0 if not defects else 1
+        if "--write" in flags:
+            note, plan_path, plan = publish(
+                name, expected_plan_sha256=expected
+            )
+            print(f"published {plan['tag']}: {note} + {plan_path}")
+            return 0
+        plan = build_publish_plan(name)
+        if as_json:
+            print(json.dumps(plan, indent=2, sort_keys=True))
+        else:
+            print(f"dry-run publish plan for {plan['tag']}:")
+            note_sha = plan["release_note_sha256"][:16]
+            print(f"  release_note: {plan['release_note']} sha256={note_sha}…")
+            print(f"  files: {len(plan['files'])}")
+            print(f"  plan_sha256: {plan['plan_sha256']}")
+        return 0
+    except PublishRefused as exc:
+        print(f"plugins publish: refused: {exc}", file=sys.stderr)
+        return 2
+
 def run_plugins_index_command(argv: Sequence[str] | None = None) -> int:
     """``sabiroute plugins index [--write|--check] [--json]`` (SC-T7-02).
 
@@ -454,6 +534,8 @@ def run_plugins_command(argv: Sequence[str] | None = None) -> int:
         return run_plugins_release_command(args[1:])
     if args and args[0] == "index":
         return run_plugins_index_command(args[1:])
+    if args and args[0] == "publish":
+        return run_plugins_publish_command(args[1:])
     if args in (["-h"], ["--help"]):
         print(
             "Usage: sabiroute plugins [--json]\n"
