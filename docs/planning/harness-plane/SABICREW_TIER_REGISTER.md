@@ -103,11 +103,11 @@ A **Tier** is a product layer that must be provably done before the next is clai
 
 | ID | Item | Proof (already green) |
 |---|---|---|
-| SC-T0-01 | Entry-point registration + fail-closed discovery, API v1 | `discover_plugins()` returns `sabicrew`; broken EP refuses |
-| SC-T0-02 | Plugin-owned frozen host contract; zero gateway modules on plugin import | import-isolation test |
-| SC-T0-03 | `seat_host.py` gateway adapters; `seat_cli.py` wiring only | wiring tests |
-| SC-T0-04 | `connect` dry-run + `--exec` ephemeral key + budgets | 312 harness tests @ PR #135 |
-| SC-T0-05 | Headless `--message` via `launch.prompt_argv` (claude `-p`, codex `exec`, opencode `run`) | live stub-exec proof, key revoked on exit |
+| SC-T0-01  ✅ | Entry-point registration + fail-closed discovery, API v1 | `discover_plugins()` returns `sabicrew`; broken EP refuses |
+| SC-T0-02  ✅ | Plugin-owned frozen host contract; zero gateway modules on plugin import | import-isolation test |
+| SC-T0-03  ✅ | `seat_host.py` gateway adapters; `seat_cli.py` wiring only | wiring tests |
+| SC-T0-04  ✅ | `connect` dry-run + `--exec` ephemeral key + budgets | 312 harness tests @ PR #135 |
+| SC-T0-05  ✅ | Headless `--message` via `launch.prompt_argv` (claude `-p`, codex `exec`, opencode `run`) | live stub-exec proof, key revoked on exit |
 
 ### Tier 1 — See your seats (the UI the owner asked for)
 
