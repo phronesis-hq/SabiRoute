@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .errors import HarnessManifestError
+from .team import TeamSpec, parse_team_spec
 
 #: The OpenRig release this module was written against. Recorded in every
 #: export as ``preset_schema_ref`` so a reader can tell which schema the
@@ -458,3 +459,89 @@ def render_sabicrew(imported: RigImport) -> str:
     }
     lines.append(yaml.safe_dump(document, sort_keys=False, default_flow_style=False))
     return "".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# SC-T3-03: conformance bridge between TeamSpec and the OpenRig shapes
+# ---------------------------------------------------------------------------
+
+def rig_spec_from_team(spec: TeamSpec) -> dict[str, Any]:
+    """Export a parsed team as an OpenRig rig-spec document (subset shape).
+
+    Only the fields the importer understands are emitted (name/harness/
+    model per seat), so export->import is lossless *for that subset*;
+    team-only fields (budgets, guidance, permissions, cwd) are SabiRoute's
+    and are disclosed, not smuggled, via :func:`rig_spec_dropped_fields`.
+    """
+    _require_license(check_license(None))
+    return {
+        "format": 1,
+        "name": spec.name,
+        "seats": [
+            {"name": seat.name, "harness": seat.harness, "model": seat.model}
+            for seat in spec.seats
+        ],
+    }
+
+
+def rig_spec_dropped_fields(spec: TeamSpec) -> tuple[str, ...]:
+    """Team fields the rig-spec subset cannot carry, named for disclosure."""
+    dropped: list[str] = []
+    if str(spec.restart_policy) != "none":
+        dropped.append("restart_policy")
+    for seat in spec.seats:
+        if seat.budget_usd is not None:
+            dropped.append(f"seats.{seat.name}.budget_usd")
+        if seat.permissions is not None:
+            dropped.append(f"seats.{seat.name}.permissions")
+        if seat.cwd != ".":
+            dropped.append(f"seats.{seat.name}.cwd")
+        if seat.guidance is not None:
+            dropped.append(f"seats.{seat.name}.guidance")
+        if seat.status == "local":
+            dropped.append(f"seats.{seat.name}.status")
+        if seat.untested:
+            dropped.append(f"seats.{seat.name}.untested")
+    return tuple(dropped)
+
+
+def presets_from_team(
+    spec: TeamSpec,
+    *,
+    maintainer: str = "sabiroute",
+    license_check: LicenseCheck | None = None,
+    validator: str = "untested",
+) -> list[PresetExport]:
+    """One OpenRig preset per team seat, from a parsed TeamSpec."""
+    return export_presets(
+        spec.name,
+        (PresetSeat(name=s.name, harness=s.harness) for s in spec.seats),
+        maintainer=maintainer,
+        license_check=license_check,
+        validator=validator,
+    )
+
+
+def team_spec_from_rig(
+    document: object,
+    *,
+    known_harnesses: Sequence[str] = (),
+    untested_harnesses: Sequence[str] = (),
+    license_check: LicenseCheck | None = None,
+) -> TeamSpec:
+    """Import an OpenRig rig spec straight to a validated TeamSpec.
+
+    Routes through read_rig_spec + render_sabicrew + parse_team_spec, so
+    every section-9 team rule applies to imported crews exactly as to
+    hand-written sabicrew.yaml files; refusals keep their OpenRig codes.
+    """
+    imported = read_rig_spec(
+        document,
+        known_harnesses=known_harnesses,
+        untested_harnesses=untested_harnesses,
+        license_check=license_check,
+    )
+    import yaml
+
+    parsed = yaml.safe_load(render_sabicrew(imported))
+    return parse_team_spec(parsed)
