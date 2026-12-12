@@ -28,6 +28,9 @@ KIND_QUESTION = "question"
 KIND_ANSWER = "answer"
 # SC-T4-01 ask/wake kinds; empty kind reads as a plain message.
 ASK_KINDS = frozenset({KIND_MESSAGE, KIND_QUESTION, KIND_ANSWER})
+# SC-T4-02: blocking ask/wake refusal kinds.
+ASK_TIMEOUT_KIND = "ask_timeout"
+ASK_SELF_KIND = "ask_self"
 DELIVERY_DURABLE_LOG = "durable-log"
 #: Back-compat alias (deprecated name; value is the honest one).
 DELIVERY_AT_MOST_ONCE = DELIVERY_DURABLE_LOG
@@ -415,3 +418,152 @@ def answer_question(
             kind=KIND_ANSWER,
         )
     )
+
+
+# --- SC-T4-02: blocking ask with wake-on-answer ------------------------------
+#
+# T4-01 shipped the envelopes (question/answer kinds, correlation ids,
+# sender-copy mailbox). T4-02 adds the conversational primitive: a seat
+# asks another seat a question and blocks until the answer arrives —
+# implemented as a bounded poll of the asker's own inbox joined on the
+# question correlation id. There is no wake daemon and no busy infinity:
+# ``ask_question`` polls at ``poll_interval_s`` up to ``timeout_s`` and
+# refuses ``ask_timeout`` with the question's correlation id, so the
+# caller can reconcile later via ``pending_questions``.
+
+class AskRefused(MessagingRefused):
+    """A refused ask/wake operation; kind names the refusal, never drops."""
+
+
+@dataclass(frozen=True)
+class AskOutcome:
+    """Result of one blocking ask: the answer, or the timeout identity."""
+
+    question: MessageEnvelope
+    answer: MessageEnvelope | None
+
+    @property
+    def timed_out(self) -> bool:
+        return self.answer is None
+
+    @property
+    def correlation_id(self) -> str:
+        return self.question.correlation_id
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "correlation_id": self.correlation_id,
+            "question": self.question.as_dict(),
+            "answer": self.answer.as_dict() if self.answer else None,
+            "timed_out": self.timed_out,
+        }
+
+def _find_answer(
+    envelopes: list[MessageEnvelope], *, correlation_id: str, from_seat: str
+) -> MessageEnvelope | None:
+    """First answer envelope for this correlation from the asked seat."""
+    for env in envelopes:
+        if (
+            env.kind == KIND_ANSWER
+            and env.correlation_id == correlation_id
+            and env.from_seat == from_seat
+        ):
+            return env
+    return None
+
+def pending_questions(
+    transport: Any, *, asker: str, limit: int = 500
+) -> tuple[AskRecord, ...]:
+    """Unanswered questions sent by ``asker`` (sent-inbox scan joined
+    against the asker's inbox answers by correlation id)."""
+    sent = transport.sent_inbox(asker, limit=limit)
+    inbox = transport.inbox(asker, limit=limit)
+    answered = {
+        env.correlation_id
+        for env in inbox
+        if env.kind == KIND_ANSWER and env.correlation_id
+    }
+    return tuple(
+        AskRecord(question=env, answer=None)
+        for env in sent
+        if env.kind == KIND_QUESTION and env.correlation_id not in answered
+    )
+
+def ask_question(
+    transport: Any,
+    *,
+    from_seat: str,
+    to_seat: str,
+    body: str,
+    team_id: str | None = None,
+    timeout_s: float = 30.0,
+    poll_interval_s: float = 0.05,
+) -> AskOutcome:
+    """Send a question and block (bounded poll) until its answer arrives.
+
+    Refuses before sending when the seat asks itself or sends an empty
+    body; refuses ``ask_timeout`` after ``timeout_s`` — the question
+    stays durably in the target's inbox and remains reconcilable via
+    :func:`pending_questions`. Bodies are data, never executed.
+    """
+    import time
+
+    if from_seat == to_seat:
+        raise AskRefused(ASK_SELF_KIND, "a seat cannot ask itself a question")
+    if not body.strip():
+        raise AskRefused("empty_body", "question body must not be empty")
+    receipt_env = build_envelope(
+        from_seat=from_seat, to_seat=to_seat, body=body,
+        team_id=team_id or "", kind=KIND_QUESTION,
+    )
+    transport.send(receipt_env)
+    deadline = time.monotonic() + max(0.0, timeout_s)
+    while True:
+        inbox = transport.inbox(from_seat, limit=500)
+        answer = _find_answer(
+            inbox, correlation_id=receipt_env.correlation_id, from_seat=to_seat
+        )
+        if answer is not None:
+            return AskOutcome(question=receipt_env, answer=answer)
+        if time.monotonic() >= deadline:
+            raise AskRefused(
+                ASK_TIMEOUT_KIND,
+                f"no answer from {to_seat!r} within {timeout_s}s; "
+                f"correlation_id={receipt_env.correlation_id} "
+                "(question durable in target inbox; see pending_questions)",
+            )
+        time.sleep(min(poll_interval_s, max(0.0, deadline - time.monotonic())))
+
+def wake_on_answer(
+    transport: Any,
+    *,
+    asker: str,
+    correlation_id: str,
+    from_seat: str,
+    timeout_s: float = 30.0,
+    poll_interval_s: float = 0.05,
+) -> MessageEnvelope:
+    """Block for an answer to a previously sent question (the wake side).
+
+    Use after ``ask_question`` timed out and the caller reconciled later:
+    polls the asker's inbox until the matching answer lands, or refuses
+    ``ask_timeout`` with the correlation id.
+    """
+    import time
+
+    deadline = time.monotonic() + max(0.0, timeout_s)
+    while True:
+        answer = _find_answer(
+            transport.inbox(asker, limit=500),
+            correlation_id=correlation_id,
+            from_seat=from_seat,
+        )
+        if answer is not None:
+            return answer
+        if time.monotonic() >= deadline:
+            raise AskRefused(
+                ASK_TIMEOUT_KIND,
+                f"no answer from {from_seat!r} for correlation_id={correlation_id} "
+                f"within {timeout_s}s",
+            )
+        time.sleep(min(poll_interval_s, max(0.0, deadline - time.monotonic())))
