@@ -149,7 +149,7 @@ A **Tier** is a product layer that must be provably done before the next is clai
 
 | ID | Item | From OpenRig | Slice | Effort | Proof gate |
 |---|---|---|---|---|---|
-| SC-T5-01 | Shipped skill packs per harness (install into seat homes; Claude/Codex/OpenCode projections) | `skills/rigs`, `_canonical/*` | build | M | seat home contains projected skills; harness smoke test |
+| SC-T5-01 ✅ | Shipped skill packs per harness: 3 builtin packs (review-discipline, evidence-first, safe-change) declared in the FS-015 builtin catalog and projected into seat homes at the harness-native skills dir (claude/codex/opencode), journaled like render writes; user skills disclosed, never silently dropped; no catalog = prior behaviour | skill_packs.py, catalogs/*.catalog.yaml | build | M | seat home contains projected skills per harness (parametrized claude/codex/opencode); journal undo removes them; 12 tests in test_sc_t5_01_skill_packs.py |
 | SC-T5-02 | MCP server surface for seats (tools: send/inbox/ps/journal) with tool-firewall policy (ADR-003) | `rig mcp serve`, mcp-requests | build | L | MCP client lists tools; denied tool call audited |
 | SC-T5-03 ✅ | Context packs per role: `sabicrew context-pack` generates per-seat packs from the team spec (role/harness/model/budget/permission/files/guidance block, no key material); default/`--check` fails exit 3 naming stale/missing seats, `--write` regenerates | context-packs-src | build | M | `--check` fails on drift, passes on regen |
 

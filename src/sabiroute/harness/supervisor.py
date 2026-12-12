@@ -49,6 +49,7 @@ from .render import (
     seat_environment,
 )
 from .seats import SeatBudget, SeatRefused, SeatService
+from .skill_packs import SkillPackRefused, load_skill_payloads, project_skills
 from .telemetry import TelemetryStore, infer_state
 
 # --- exit codes (§2) -------------------------------------------------------
@@ -972,6 +973,37 @@ class DaemonOptions:
     tmux_runner: Callable[[Sequence[str]], Any] | None = None
     #: ADR-005: host isolation evidence source; defaults to the live probe.
     isolation_probe: Callable[[], Any] | None = None
+    #: SC-T5-01: FS-015 catalog (builtin + user) feeding skill projection.
+    #: ``None`` is today's behaviour: no catalog, no skills projected.
+    catalog: Any = None
+    #: SC-T5-01: shipped skill payload root; defaults to the builtin packs.
+    skill_pack_dir: Path | None = None
+
+
+def _project_catalog_skills(
+    catalog: Any,
+    *,
+    home: Path,
+    harness_id: str,
+    journal: Journal,
+    seat_id: str,
+    pack_dir: Path | None = None,
+) -> tuple[dict[str, Any], ...]:
+    """SC-T5-01: project shipped skill packs for this harness into the home.
+
+    No catalog (the default) means no skills — byte-identical to prior
+    behaviour. With a catalog, builtin skills are projected and user
+    skills are disclosed in the returned records only via the caller;
+    here they are simply not shipped (no payload), never an error.
+    """
+    if catalog is None:
+        return ()
+    payloads, _skipped_user = load_skill_payloads(catalog, pack_dir=pack_dir)
+    if not payloads:
+        return ()
+    return project_skills(
+        home, harness_id=harness_id, payloads=payloads, journal=journal, seat_id=seat_id
+    )
 
 
 def _write_guidance_block(
@@ -1300,6 +1332,14 @@ class SupervisorDaemon:
             render_manifest(manifest, context, journal)
             if guidance:
                 _write_guidance_block(home, name, guidance, journal)
+            skills_projected = _project_catalog_skills(
+                self.options.catalog,
+                home=home,
+                harness_id=manifest.id,
+                journal=journal,
+                seat_id=seat.id,
+                pack_dir=self.options.skill_pack_dir,
+            )
 
             argv = list(manifest.launch_argv)
             mode = manifest.mode(profile)
@@ -1321,6 +1361,9 @@ class SupervisorDaemon:
             raise SupervisorRefused(
                 "spawn_failed", f"up step failed, rolled back: {exc}"
             ) from exc
+        except SkillPackRefused as exc:
+            self._revoke_from_seat(seat)
+            raise SupervisorRefused(exc.code, exc.message) from exc
 
         now = self.options.clock()
         row = SupervisorSeatRow(
@@ -1351,6 +1394,16 @@ class SupervisorDaemon:
         )
         self.handles[name] = handle
         self.store.save_row(row)
+        if skills_projected:
+            self.store.append_event(
+                name,
+                "seat.skills_projected",
+                self.options.clock(),
+                ", ".join(
+                    f"{rec['skill_id']}@{rec['relative_path']}"
+                    for rec in skills_projected
+                ),
+            )
         # Start watching only after the row exists: a fast crash must find
         # its row, or the restart policy would silently miss it.
         self._start_exit_monitor(name, handle)

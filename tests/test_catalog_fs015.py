@@ -108,7 +108,13 @@ def test_config_key_default_and_validation():
     assert HarnessPlaneSettings().catalog_paths == []
     with pytest.raises(Exception):  # noqa: B017 - pydantic ValidationError
         HarnessPlaneSettings(catalog_paths=[""])
-    assert catalog_from_config(HarnessPlaneSettings(catalog_paths=[])).ids() == ()
+    # SC-T5-01: the builtin catalog now ships skill entries, so the
+    # default (no user paths) loads exactly those — still no user entries.
+    assert catalog_from_config(HarnessPlaneSettings(catalog_paths=[])).ids() == (
+        "evidence-first",
+        "review-discipline",
+        "safe-change",
+    )
 
 
 def test_as_dict_stable_keys_no_secrets(tmp_path):

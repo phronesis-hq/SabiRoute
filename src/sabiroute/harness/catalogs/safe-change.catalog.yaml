@@ -1,0 +1,8 @@
+format: 1
+id: safe-change
+kind: skill
+name: Safe change
+maintainer: SabiRoute project
+skill:
+  path_ref: skills/safe-change
+  format: markdown

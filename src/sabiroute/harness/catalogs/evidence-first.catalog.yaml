@@ -1,0 +1,8 @@
+format: 1
+id: evidence-first
+kind: skill
+name: Evidence first
+maintainer: SabiRoute project
+skill:
+  path_ref: skills/evidence-first
+  format: markdown
