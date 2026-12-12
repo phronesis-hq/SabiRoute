@@ -75,6 +75,7 @@ def test_flag_off_all_seat_ops_refuse(tmp_path: Path) -> None:
         "context-pack": ["context-pack"],
         "doctor": ["doctor"],
             "mcp": ["mcp"],
+        "supervisor": ["supervisor", "--ready-file", str(tmp_path / "r.txt")],
         "prune-journal": ["prune-journal"],
         "unquarantine": [
             "unquarantine",
