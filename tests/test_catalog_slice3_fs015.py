@@ -29,7 +29,6 @@ from sabiroute.harness.badges import (
 from sabiroute.harness.catalog import (
     CatalogRegistry,
     build_catalog_badges,
-    derive_proxy_allowlist,
     load_catalog,
 )
 from sabiroute.harness.loader import load_registry
@@ -184,12 +183,16 @@ def test_registry_json_shows_badge(tmp_path: Path) -> None:
     assert entry["badge"]["id"] == "example-fs"
 
 
-# --- acceptance 6/10: derivation feeds the proxy; proxy stays sole path -----
+# --- acceptance 6/10 (amended D-49-D): proxy stays sole path; catalog never widens it ---
 
 def test_catalogued_server_callable_uncatalogued_refused(tmp_path: Path) -> None:
     (tmp_path / "a.catalog.yaml").write_text(SERVER, encoding="utf-8")
-    catalog = _catalog(tmp_path)
-    allow = frozenset(derive_proxy_allowlist(catalog, policy_ref="example-fs"))
+    loaded = _catalog(tmp_path)
+    assert "example-fs" in loaded.entries  # catalogued, yet not an allowlist source
+    # Config is the allowlist source (D-49-D amended: projection-only).
+    # The catalog entry existing does not widen it; the operator
+    # configures the same name explicitly.
+    allow = frozenset({"example-fs"})
     sink = InMemoryAuditSink()
     proxy = ToolCallProxy(
         enabled=True,

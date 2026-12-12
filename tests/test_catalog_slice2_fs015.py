@@ -1,7 +1,7 @@
 """FS-015 slice 2: proxy derivation + ``seat registry`` catalog section.
 
-Behaviour under test: ``derive_proxy_allowlist`` (catalogued mcp-servers
-feeding one policy_ref; skills never contribute; empty = today's policy)
+Behaviour under test: the bounded catalog loads and renders in
+``seat registry``; the catalog is a projection only (FS-015 D-49-D
 and the catalog section of the existing ``seat registry`` verb (honest
 empty state, flag-off refusal before any catalog load, stable JSON keys,
 no secrets). Module under test: ``sabiroute.harness.catalog`` plus the
@@ -20,7 +20,6 @@ from fs008_support import MODEL, PROJECT, make_harness
 from sabiroute.config.models import HarnessPlaneSettings
 from sabiroute.harness.catalog import (
     CatalogRegistry,
-    derive_proxy_allowlist,
     load_catalog,
     render_catalog_section,
 )
@@ -78,14 +77,6 @@ def _registry(tmp_path: Path, deps: SeatCliDependencies, *extra: str) -> tuple[i
     )
     return code, "\n".join(lines)
 
-
-def test_derive_allowlist_catalogued_only(tmp_path: Path) -> None:
-    (tmp_path / "a.catalog.yaml").write_text(SERVER, encoding="utf-8")
-    (tmp_path / "b.catalog.yaml").write_text(SKILL, encoding="utf-8")
-    catalog = load_catalog([tmp_path], builtin_dir=tmp_path / "none")
-    assert derive_proxy_allowlist(catalog, policy_ref="example-fs") == ("example-fs",)
-    assert derive_proxy_allowlist(catalog, policy_ref="other") == ()
-    assert derive_proxy_allowlist(CatalogRegistry(), policy_ref="example-fs") == ()
 
 
 def test_registry_lists_catalog_entries_and_sources(tmp_path: Path) -> None:
