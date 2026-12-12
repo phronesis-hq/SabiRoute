@@ -793,6 +793,7 @@ def _default_daemon(cli: SupervisorCliDependencies) -> SupervisorDaemon:
             service=deps.seat_service,
             telemetry_store=telemetry,
             spawner=PtySpawner(),
+            catalog=getattr(deps, "catalog", None),
         )
     )
 

@@ -1,0 +1,8 @@
+format: 1
+id: review-discipline
+kind: skill
+name: Review discipline
+maintainer: SabiRoute project
+skill:
+  path_ref: skills/review-discipline
+  format: markdown
