@@ -515,7 +515,7 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
     app.add_middleware(BodySizeMiddleware, max_body_bytes=request_max_body_bytes())
     # P-6 slice 3: audit admin writes when the owner opts in. Off by default,
     # so an unconfigured deployment's request path is unchanged.
-    if audit_enabled(config=(state.config if state is not None else None)):
+    if audit_enabled(config=getattr(state, "config", None) if state is not None else None):
         trail = AuditTrail()
         app.state.audit_trail = trail
         app.add_middleware(AdminAuditMiddleware, trail=trail)
