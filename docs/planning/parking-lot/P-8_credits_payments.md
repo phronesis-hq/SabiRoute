@@ -1,8 +1,8 @@
 # P-8: Credits, reseller margins, A2A payments
 
-- **Status:** Proposed (awaiting owner)
+- **Status:** Accepted (2026-12-11, owner) — see `docs/planning/APPROVALS.md`
 - **Date:** 2026-12-11
-- **Phase:** TBD (parking lot P-8; catalog score 28)
+- **Phase:** 56 (parking lot P-8; catalog score 28)
 - **Depends on:** phase 10 (budgets), phase 24 (cost provenance), phase 20 (production architecture)
 - **Why:** a reseller or credit model needs a ledger and margins. Payment processing needs contracts, tax and fraud review, which is why this is parked last.
 - **Non-goals:** no payment processing until the contracts/tax/fraud review is recorded; no margin that changes routing; no credit that bypasses budgets.

@@ -1,8 +1,8 @@
 # P-2: Semantic caching for agent traffic
 
-- **Status:** Proposed (awaiting owner)
+- **Status:** Accepted (2026-12-11, owner) — see `docs/planning/APPROVALS.md`
 - **Date:** 2026-12-11
-- **Phase:** TBD (parking lot P-2; catalog score 50)
+- **Phase:** 51 (parking lot P-2; catalog score 50)
 - **Depends on:** phase 07 (observability), phase 10 (budgets), FS-001 (canonical request)
 - **Why:** agent traffic repeats near-identical prompts. A cache can cut cost and latency, but a wrong hit is a correctness failure. Build exact-match first, semantic second, both off by default.
 - **Non-goals:** no cross-tenant cache; no cache of tool-call results; no cache when `temperature > 0`; no cache without an explicit flag; no opaque cache (must be inspectable and clearable).
