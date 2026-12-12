@@ -65,6 +65,7 @@ SUPERVISOR_VERBS = frozenset(
         "ask",
         "answer",
         "pending",
+        "wait",
         "context-pack",
         "doctor",
         "mcp",
@@ -83,7 +84,7 @@ DEGRADED_SAFE_VERBS = frozenset(
         "ps", "logs", "undo", "export", "import", "registry",
         "inbox", "send", "terminal", "roster",
         "context-pack", "doctor", "mcp",
-        "ask", "answer", "pending", "supervisor",
+        "ask", "answer", "pending", "supervisor", "wait",
     }
 )
 
@@ -368,6 +369,8 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             code = _ask(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "answer":
             code = _answer(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "wait":
+            code = _wait(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "pending":
             code = _pending(daemon, positional, cli, as_json=as_json)
         elif verb == "send":
@@ -575,6 +578,75 @@ def _answer(
         },
         as_json=as_json,
     )
+    return EXIT_OK
+
+
+def _wait(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T4-07: ``seat wait <asker> --from <seat> --correlation-id <id>``.
+
+    Blocks (bounded) until the answer to an earlier ``seat ask`` lands
+    in the asker's mailbox, reusing T4-02's wake_on_answer verbatim so
+    the timeout identity (ask_timeout) and envelope shape cannot drift
+    from ask. Default 30s; --timeout-s caps at the ask/wake ceiling.
+    Exit: 0 answered, 2 typed refusal (timeout included).
+    """
+    from .harness.messaging import AskRefused, wake_on_answer
+
+    if not positional:
+        raise SupervisorRefused("usage", "seat wait requires an asker seat name")
+    asker_name = positional[0]
+    answerer_name = _option(rest, "--from")
+    correlation_id = _option(rest, "--correlation-id")
+    if not answerer_name or not correlation_id:
+        raise SupervisorRefused(
+            "usage",
+            "seat wait requires --from <seat> and --correlation-id <id> "
+            "(from seat pending <asker>)",
+        )
+    try:
+        timeout_s = float(_option(rest, "--timeout-s") or "30")
+    except ValueError:
+        raise SupervisorRefused(
+            "usage", "seat wait --timeout-s must be a number of seconds"
+        ) from None
+    store = daemon.store
+    rower = store.get_row(asker_name)
+    answerer = store.get_row(answerer_name)
+    if rower is None:
+        raise SupervisorRefused("seat_not_found", f"no seat named {asker_name!r}")
+    if answerer is None:
+        raise SupervisorRefused(
+            "seat_not_found", f"no seat named {answerer_name!r}"
+        )
+    transport = _transport(daemon, cli)
+    try:
+        answer = wake_on_answer(
+            transport,
+            asker=rower.seat_id,
+            correlation_id=correlation_id,
+            from_seat=answerer.seat_id,
+            timeout_s=timeout_s,
+        )
+    except AskRefused as exc:
+        raise SupervisorRefused(exc.code, str(exc)) from exc
+    payload = {
+        "state": "answered",
+        "asker": asker_name,
+        "from": answerer_name,
+        "correlation_id": correlation_id,
+        "body": answer.body,
+        "sent_at": answer.sent_at.isoformat()
+        if hasattr(answer.sent_at, "isoformat")
+        else str(answer.sent_at),
+    }
+    _emit(cli.stdout, payload, as_json=as_json)
     return EXIT_OK
 
 
