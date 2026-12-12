@@ -392,11 +392,68 @@ def run_plugins_release_command(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
+def run_plugins_index_command(argv: Sequence[str] | None = None) -> int:
+    """``sabiroute plugins index [--write|--check] [--json]`` (SC-T7-02).
+
+    Default prints the generated index. ``--write`` regenerates
+    ``plugins/index.json``; ``--check`` exits non-zero on any drift
+    or validation defect and names each one.
+    """
+    args = list(sys.argv[1:] if argv is None else argv)
+    flags = {a for a in args if a.startswith("-")}
+    if args in (["-h"], ["--help"]):
+        print(
+            "Usage: sabiroute plugins index [--write|--check] [--json]\n\n"
+            "Marketplace index (SC-T7-02): generate plugins/index.json from the\n"
+            "folder catalogue, or --check that the checked-in index is current.\n"
+            "Default prints the generated index (no write)."
+        )
+        return 0
+    unknown = flags - {"--write", "--check", "--json", "-h", "--help"}
+    positional = [a for a in args if not a.startswith("-")]
+    if unknown or positional:
+        print(
+            "plugins index: usage: sabiroute plugins index [--write|--check] [--json]",
+            file=sys.stderr,
+        )
+        return 2
+    if "--write" in flags and "--check" in flags:
+        print("plugins index: --write and --check are mutually exclusive", file=sys.stderr)
+        return 2
+    from .plugin_index import check_index, render_index, write_index
+
+    root = plugins_root()
+    as_json = "--json" in flags
+    if "--check" in flags:
+        ok, defects = check_index(root)
+        if as_json:
+            print(json.dumps({"ok": ok, "defects": defects}, indent=2, sort_keys=True))
+        elif ok:
+            print(f"plugins index: ok ({root / 'index.json'})")
+        else:
+            for defect in defects:
+                print(f"plugins index: {defect}", file=sys.stderr)
+        return 0 if ok else 1
+    if "--write" in flags:
+        path = write_index(root)
+        if as_json:
+            print(json.dumps({"wrote": str(path)}, indent=2, sort_keys=True))
+        else:
+            print(f"wrote {path}")
+        return 0
+    from .plugin_index import build_index
+
+    print(render_index(build_index(plugin_catalogue(), root=root)))
+    return 0
+
+
 def run_plugins_command(argv: Sequence[str] | None = None) -> int:
     """``sabiroute plugins``: list discovered harness plugins."""
     args = list(sys.argv[1:] if argv is None else argv)
     if args and args[0] == "release":
         return run_plugins_release_command(args[1:])
+    if args and args[0] == "index":
+        return run_plugins_index_command(args[1:])
     if args in (["-h"], ["--help"]):
         print(
             "Usage: sabiroute plugins [--json]\n"
