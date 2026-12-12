@@ -288,6 +288,63 @@ def _ledger_view(request: Request, seat_id: str) -> dict[str, Any]:
     }
 
 
+def _credit_ledger_view(
+    request: Request, seat_id: str, *, limit: int = 50
+) -> dict[str, Any]:
+    """SC-T8-02: per-seat P-8 credit-ledger rows (T8-01 SPEND attribution).
+
+    Reads the dashboard's injected ledger (``app.state.seat_credit_ledger``,
+    duck-typed ``entries``/``balance_micro_usd``) when present; an
+    un-injected or unreadable ledger is an honest ``unknown`` — never a
+    fabricated empty sheet. Entries are newest-first, capped at ``limit``.
+    """
+    ledger = getattr(request.app.state, "seat_credit_ledger", None)
+    if ledger is None or not seat_id:
+        return {"state": "unknown", "entries": [], "spend_micro_usd": None}
+    tenant = f"seat:{seat_id}"
+    try:
+        entries = ledger.entries(tenant)
+        balance = ledger.balance_micro_usd(tenant)
+    except Exception as exc:  # noqa: BLE001 - ledger down means unknown, never fake-empty
+        return {
+            "state": "unknown",
+            "error_class": type(exc).__name__,
+            "entries": [],
+            "spend_micro_usd": None,
+        }
+    def _kind_value(entry: Any) -> str:
+        kind = getattr(entry, "kind", "")
+        return str(getattr(kind, "value", kind))
+
+    spend_rows = [e for e in entries if _kind_value(e) == "spend"]
+    rows = []
+    for entry in reversed(entries[-limit:]):
+        rows.append(
+            {
+                "entry_id": getattr(entry, "entry_id", None),
+                "kind": _kind_value(entry),
+                "amount_micro_usd": getattr(entry, "amount_micro_usd", None),
+                "signed_amount_micro_usd": getattr(entry, "signed_amount", None),
+                "reference": getattr(entry, "reference", None),
+                "note": getattr(entry, "note", None),
+                "recorded_at": (
+                    entry.recorded_at.isoformat()
+                    if getattr(entry, "recorded_at", None) is not None
+                    else None
+                ),
+            }
+        )
+    return {
+        "state": "known",
+        "tenant_id": tenant,
+        "entry_count": len(entries),
+        "spend_entry_count": len(spend_rows),
+        "spend_micro_usd": -balance if balance < 0 else 0,
+        "balance_micro_usd": balance,
+        "entries": rows,
+    }
+
+
 def _unknown_panel(request: Request, *, error: str) -> dict[str, Any]:
     return {
         "state": "unknown",
@@ -454,11 +511,36 @@ def seat_budget(name: str, request: Request, response: Response) -> dict[str, An
         )
     except (TypeError, ValueError):
         vs_cap = None
+    credit_ledger = _credit_ledger_view(request, str(row.get("seat_id") or ""))
+    ledger_spend_usd = (
+        str(credit_ledger["spend_micro_usd"] / 1_000_000)
+        if credit_ledger.get("state") == "known"
+        and credit_ledger.get("spend_micro_usd") is not None
+        else None
+    )
+    provenance: dict[str, Any] | None = None
+    if spent is not None and ledger_spend_usd is not None:
+        try:
+            telemetry_usd = float(spent)
+            ledger_usd = float(ledger_spend_usd)
+            # Telemetry estimates and the P-8 ledger price overlapping but
+            # distinct samples; a match within a cent is "consistent",
+            # anything wider is reported, never silently reconciled.
+            provenance = {
+                "telemetry_spent_usd": str(spent),
+                "ledger_spent_usd": ledger_spend_usd,
+                "delta_usd": str(abs(telemetry_usd - ledger_usd)),
+                "status": "consistent" if abs(telemetry_usd - ledger_usd) <= 0.01 else "mismatch",
+            }
+        except (TypeError, ValueError):
+            provenance = None
     return {
         "name": name,
         "budget_usd": row.get("budget_usd"),
         "budget_vs_cap": vs_cap,
         "ledger": ledger,
+        "credit_ledger": credit_ledger,
+        "provenance": provenance,
         "empty_reason": None
         if ledger.get("state") == "known" and ledger.get("request_count")
         else ("No spend recorded" if ledger.get("state") == "known" else None),
