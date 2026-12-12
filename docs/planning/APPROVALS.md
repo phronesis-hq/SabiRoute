@@ -551,6 +551,26 @@ merged in #115-#117 is built but not authorised; it stays off by default. The
 owner's decision is pending and no further Phase 49 work will start until it is
 recorded.*
 
+## FS-015 (Phase 49) resolution: Option A-documentary (to sign)
+
+<!-- Draft prepared by agent 2026-12-12 at owner request ("Lock-in option C
+     because you will build it"). UNSIGNED until the owner ticks, fills in
+     "Approved by/Date/Conditions", and commits. Signing ratifies Phase 49
+     retroactively as built; it does not authorise new Phase 49 wiring. -->
+
+* [ ] I ratify FS-015 as built in #115-#117 (catalog loader/validator, proxy
+      derivation, badges + acceptance table), off by default via
+      `harness_plane.catalog_paths` default `[]`.
+* [ ] Amendment to D-49-D: the catalog is a **projection** of policy, not its
+      source. ADR-003 stands unchanged; no proxy policy is derived from the
+      catalog until a later tranche amends ADR-003 with its own spec.
+* [ ] No further Phase 49 wiring (proxy derivation enforcement, dashboard
+      surface) starts until its own tranche spec is Accepted.
+* [ ] The disputed 2026-12-10 acceptance above is superseded by this entry;
+      the correction note stays as history, not deleted.
+
+Approved by: ______ Date: ______ Conditions: ______
+
 ## Parking lot P-1, P-2, P-4..P-8: **Accepted (2026-12-11, owner)**
 
 Seven specs drafted 2026-12-11 in `docs/planning/parking-lot/`. The owner
