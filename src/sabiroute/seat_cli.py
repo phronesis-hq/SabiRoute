@@ -882,6 +882,13 @@ def run(argv: Sequence[str] | None = None, *, deps: SeatCliDependencies | None =
                 file=sys.stderr,
             )
             return EXIT_REFUSED
+        # SC-T1-04: sabicrew tui — read-only seat view (FS-014). Not a
+        # supervisor verb: it reads files only and never spawns a daemon.
+        if args and args[0] == "tui":
+            from .harness.tui import tui_main
+
+            return tui_main(args)
+
         # FS-008 S1 (§2): supervisor verbs dispatch before connect parsing.
         from .seat_supervisor_cli import (
             SUPERVISOR_VERBS,
