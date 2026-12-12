@@ -156,6 +156,8 @@ class SupervisorSeatRow:
     restart_policy: str = "none"
     #: ADR-005: isolation declared by the manifest at launch.
     isolation_declared: str = "none"
+    #: SC-T6-03: backend that enforced a declared ``sandbox`` wrap, if any.
+    isolation_backend: str | None = None
     #: ADR-004 role tag used for role:<name> broadcast resolution.
     role: str | None = None
 
@@ -973,6 +975,8 @@ class DaemonOptions:
     tmux_runner: Callable[[Sequence[str]], Any] | None = None
     #: ADR-005: host isolation evidence source; defaults to the live probe.
     isolation_probe: Callable[[], Any] | None = None
+    #: SC-T6-03: sandbox wrap seam; defaults to isolation.plan_wrap.
+    sandbox_wrap: Callable[..., Any] | None = None
     #: SC-T5-01: FS-015 catalog (builtin + user) feeding skill projection.
     #: ``None`` is today's behaviour: no catalog, no skills projected.
     catalog: Any = None
@@ -1279,6 +1283,31 @@ class SupervisorDaemon:
                 f"exceeds detected {evidence.level!r}; "
                 f"evidence: {'; '.join(evidence.evidence)}",
             )
+        # SC-T6-03: a declared ``sandbox`` must be *wrapped* by a delegate
+        # backend (ADR-005 Option C). plan_wrap is computed at spawn time
+        # (needs home/cwd); here we only prove one is available.
+        if declared_isolation == "sandbox":
+            from .isolation import SandboxRefused, plan_wrap
+
+            try:
+                _probe_wrap = (
+                    self.options.sandbox_wrap(
+                        ["/bin/true"],
+                        declared="sandbox",
+                        home=self.root / "seats" / name,
+                        cwd=(cwd or self.options.project_dir),
+                    )
+                    if self.options.sandbox_wrap is not None
+                    else plan_wrap(
+                        ["/bin/true"],
+                        declared="sandbox",
+                        home=self.root / "seats" / name,
+                        cwd=(cwd or self.options.project_dir),
+                    )
+                )
+            except SandboxRefused as exc:
+                raise SupervisorRefused("sandbox_unavailable", str(exc)) from exc
+            _ = _probe_wrap  # availability proof only; real wrap at spawn
         profile = resolve_permission(
             manifest,
             requested_mode=requested_mode,
@@ -1342,6 +1371,28 @@ class SupervisorDaemon:
             )
 
             argv = list(manifest.launch_argv)
+            isolation_backend: str | None = None
+            if declared_isolation == "sandbox":
+                from .isolation import SandboxRefused, plan_wrap
+
+                try:
+                    wrap = (
+                        self.options.sandbox_wrap(
+                            argv, declared="sandbox", home=home, cwd=work_dir
+                        )
+                        if self.options.sandbox_wrap is not None
+                        else plan_wrap(
+                            argv, declared="sandbox", home=home, cwd=work_dir
+                        )
+                    )
+                except SandboxRefused as exc:
+                    self._revoke_from_seat(seat)
+                    raise SupervisorRefused(
+                        "sandbox_unavailable", str(exc)
+                    ) from exc
+                if wrap is not None:
+                    argv = list(wrap.argv)
+                    isolation_backend = wrap.backend
             mode = manifest.mode(profile)
             if mode is not None:
                 argv.extend(render_text(item, context) for item in mode.argv_append)
@@ -1390,6 +1441,7 @@ class SupervisorDaemon:
             rate_limit=rate_limit,
             restart_policy=restart_policy,
             isolation_declared=declared_isolation,
+            isolation_backend=isolation_backend,
             role=role,
         )
         self.handles[name] = handle
@@ -1782,6 +1834,7 @@ class SupervisorDaemon:
                     "isolation_detected": isolation_label(evidence.level)
                     if evidence is not None
                     else "unknown",
+                    "isolation_backend": getattr(row, "isolation_backend", None),
                     "isolation_evidence": list(evidence.evidence)
                     if evidence is not None
                     else [],
