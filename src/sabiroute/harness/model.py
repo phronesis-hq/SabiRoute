@@ -108,6 +108,7 @@ TOP_LEVEL_FIELDS: frozenset[str] = frozenset(
         "limits",
         "isolation",
         "conformance",
+        "routing",
     }
 )
 
@@ -308,6 +309,9 @@ class HarnessManifest:
     limits: tuple[str, ...] = ()
     #: ADR-005: declared isolation, default ``none`` stated explicitly.
     isolation: str = DEFAULT_ISOLATION
+    #: SC-T8-01: declared per-seat routing/budget block (raw mapping;
+    #: interpreted by harness.seat_routing.parse_routing).
+    routing: dict[str, object] = field(default_factory=dict)
     #: R-2b: how a conformance run drives this harness; ``None`` keeps the
     #: OpenCode-shaped defaults the H4 runner shipped with.
     conformance: ConformanceProfile | None = None
@@ -411,6 +415,7 @@ class HarnessManifest:
             on_budget_exhausted=document.get("on_budget_exhausted"),
             limits=tuple(document.get("limits") or ()),
             isolation=str(document.get("isolation") or DEFAULT_ISOLATION),
+            routing=dict(document.get("routing") or {}),
             conformance=_conformance_profile(document.get("conformance")),
             source_path=source_path,
             sha256=sha256,

@@ -399,6 +399,31 @@ def _check_isolation(document: Mapping[str, Any], errors: list[str]) -> None:
         errors.append("isolation must be one of " + ", ".join(ISOLATION_LEVELS))
 
 
+def _check_routing(document: Mapping[str, Any], errors: list[str]) -> None:
+    """SC-T8-01: optional per-seat routing block; budgets must be positive."""
+    value = document.get("routing")
+    if value is None:
+        return
+    if not isinstance(value, Mapping):
+        errors.append("routing must be an object")
+        return
+    for key in ("preferred_route", "virtual_model"):
+        if key in value and not isinstance(value[key], str):
+            errors.append(f"routing.{key} must be a string")
+    if "fallback_routes" in value:
+        fb = value["fallback_routes"]
+        if not isinstance(fb, list) or not all(isinstance(x, str) for x in fb):
+            errors.append("routing.fallback_routes must be a list of strings")
+    if "budget_usd" in value:
+        b = value["budget_usd"]
+        if isinstance(b, bool) or not isinstance(b, (int, float)) or b <= 0:
+            errors.append("routing.budget_usd must be a positive number")
+    if "budget_tokens" in value:
+        b = value["budget_tokens"]
+        if isinstance(b, bool) or not isinstance(b, int) or b < 1:
+            errors.append("routing.budget_tokens must be a positive integer")
+
+
 def _check_conformance(document: Mapping[str, Any], errors: list[str]) -> None:
     """R-2b: the optional conformance block is a closed set of typed fields."""
 
@@ -491,5 +516,6 @@ def validate_manifest(document: object) -> list[str]:
     _check_resume(document, errors)
     _check_limits(document, errors)
     _check_isolation(document, errors)
+    _check_routing(document, errors)
     _check_conformance(document, errors)
     return errors
