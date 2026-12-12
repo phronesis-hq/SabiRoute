@@ -41,6 +41,7 @@ from .harness.supervisor import (
     SupervisorRefused,
     socket_probes,
     undo_path,
+    verdict_for_session,
     wait_for_ready,
 )
 from .seat_cli import EXIT_USAGE, SeatCliDependencies
@@ -51,6 +52,9 @@ SUPERVISOR_VERBS = frozenset(
         "down",
         "restart",
         "park",
+        "preflight",
+        "discover",
+        "adopt",
         "unpark",
         "ps",
         "logs",
@@ -85,7 +89,7 @@ DEGRADED_SAFE_VERBS = frozenset(
     {
         "ps", "logs", "undo", "export", "import", "registry",
         "inbox", "send", "terminal", "roster",
-        "context-pack", "doctor", "mcp",
+        "context-pack", "doctor", "mcp", "preflight", "discover",
         "ask", "answer", "pending", "supervisor", "wait",
     }
 )
@@ -382,6 +386,24 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             code = _ask(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "answer":
             code = _answer(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "preflight":
+            _emit(cli.stdout, daemon.preflight(), as_json=as_json)
+        elif verb == "discover":
+            from .harness.supervisor import discover_sessions as _disc
+
+            runner = getattr(daemon.options, "tmux_runner", None) or __import__(
+                "subprocess"
+            ).run
+            payload = _disc(runner, project=daemon.options.project)
+            payload["verdicts"] = {
+                n: verdict_for_session(n, payload)
+                for n in (payload.get("sessions") or [])
+            }
+            _emit(cli.stdout, payload, as_json=as_json)
+        elif verb == "adopt":
+            if not positional:
+                raise SupervisorRefused("usage", "seat adopt requires a seat name")
+            _emit(cli.stdout, daemon.adopt(positional[0]), as_json=as_json)
         elif verb == "wait":
             code = _wait(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "pending":
