@@ -1200,6 +1200,92 @@ class SupervisorDaemon:
             return True
         return False
 
+    # -- control socket (§1) ------------------------------------------------
+
+    def serve(self, *, ready_file: Path | None = None) -> int:
+        """Bind the control socket and serve until stopped or idle (§1).
+
+        Acquires the lock first (a second daemon for the project reports
+        the ``connected`` outcome and exits without binding), binds
+        ``.sabiroute/supervisor.sock`` at mode 0600, answers the
+        JSON-lines control protocol (``ping`` for the health probe,
+        ``stop`` for a clean shutdown), and exits via :meth:`idle_check`
+        60 s after the last seat stops. The listening socket is what
+        ``socket_probes`` checks: a live daemon answers ping, a dead
+        one's socket file refuses connections and the lock reclaim has
+        already unlinked it.
+        """
+        import socket as _socket
+        import threading as _threading
+
+        outcome = self.start()
+        if outcome == "connected":
+            if ready_file is not None:
+                ready_file.parent.mkdir(parents=True, exist_ok=True)
+                ready_file.write_text("connected\n", encoding="utf-8")
+            return 0
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.socket_path.unlink(missing_ok=True)
+        server = _socket.socket(_socket.AF_UNIX, _socket.SOCK_STREAM)
+        try:
+            server.bind(str(self.socket_path))
+            os.chmod(self.socket_path, 0o600)
+            server.listen(16)
+            server.settimeout(0.5)
+        except OSError:
+            server.close()
+            self.stop("socket bind failed")
+            raise
+        if ready_file is not None:
+            ready_file.parent.mkdir(parents=True, exist_ok=True)
+            ready_file.write_text("ready\n", encoding="utf-8")
+
+        def handle(conn: _socket.socket) -> None:
+            try:
+                with conn:
+                    data = b""
+                    while b"\n" not in data and len(data) < 65536:
+                        chunk = conn.recv(4096)
+                        if not chunk:
+                            break
+                        data += chunk
+                    try:
+                        request = json.loads(data or b"{}")
+                    except ValueError:
+                        request = {}
+                    op = request.get("op") if isinstance(request, dict) else None
+                    if op == "stop":
+                        self._stop_via_socket = True
+                        conn.sendall(b'{"ok": true, "op": "stop"}\n')
+                    else:
+                        conn.sendall(b'{"ok": true, "op": "ping"}\n')
+            except OSError:
+                pass
+
+        self._stop_via_socket = False
+        try:
+            while not self._stop_requested and not self._stop_via_socket:
+                try:
+                    conn, _ = server.accept()
+                except TimeoutError:
+                    pass
+                except OSError:
+                    break
+                else:
+                    _threading.Thread(
+                        target=handle, args=(conn,), daemon=True
+                    ).start()
+                if not self._stop_via_socket and self.idle_check():
+                    break
+        finally:
+            try:
+                server.close()
+            except OSError:
+                pass
+            if not self._stop_requested:
+                self.stop("serve loop exited")
+        return 0
+
     # -- seat operations ------------------------------------------------------
 
     def _journals(self) -> list[Path]:
@@ -1231,6 +1317,7 @@ class SupervisorDaemon:
         known_models: frozenset[str],
         requested_mode: str | None = None,
         allow_full_access: bool = False,
+        allow_unverified: bool = False,
         reason: str | None = None,
         cwd: Path | None = None,
         budget_usd: str | None = None,
@@ -1330,6 +1417,7 @@ class SupervisorDaemon:
                 escalation_reason=reason,
                 budget=budget,
                 rate_limit=rate,
+                allow_unverified=allow_unverified,
             )
         except SeatRefused as exc:
             if sha is not None and exc.code in GATE_REFUSAL_CODES:

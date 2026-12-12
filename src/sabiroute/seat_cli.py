@@ -177,6 +177,10 @@ class SeatCliDependencies:
     project_dir: Path
     gateway_url: str
     known_models: frozenset[str] | None = None
+    # Path the deps were built from (None = default config). The lazy
+    # supervisor spawn (§1) re-passes it so the daemon loads the same
+    # harness_plane settings instead of the default-disabled plane.
+    config_path: str | None = None
     runner: Callable[[Sequence[str], Mapping[str, str], Path], int] | None = None
     seat_messaging: Any = None
     # FS-015 slice 2: the bounded catalog, loaded through
@@ -598,6 +602,7 @@ def _build_dependencies(options: ConnectOptions, *, require_key: bool) -> SeatCl
         seat_messaging=config.seat_messaging,
         catalog=catalog,
         tool_firewall=getattr(config, "tool_firewall", None),
+        config_path=options.config_path,
     )
 
 
