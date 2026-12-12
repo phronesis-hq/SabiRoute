@@ -385,7 +385,7 @@ Every phase below is built and merged. The status column records the evidence le
 | 46 | SabiCrew: seat TUI or dashboard | Complete (2026-12-10) | SabiCrew; spans 15. Read-only web dashboard extension |
 | 47 | SabiCrew: sandboxed execution platforms | Complete (2026-12-10) | SabiCrew; spans 17, 20. Declare-and-refuse isolation |
 | 48 | SabiCrew: remote hosts for seats | Complete (2026-12-10) | SabiCrew; spans 17, 20. Seats are local-only: `--host` is refused `remote_seats_unsupported`; workaround is running SabiRoute on that host as a separate installation |
-| 49 | MCP / skills registry (bounded catalog, FS-015) | Built (#115-#117); acceptance disputed, under review | `harness_plane.catalog_paths` default off. See the FS-015 resolution entry in `docs/planning/APPROVALS.md` |
+| 49 | MCP / skills registry (bounded catalog, FS-015) | Completed (Option A resolution 2026-12-12) | Built #115-#117; acceptance ratified retroactively, D-49-D projection-only; `harness_plane.catalog_paths` default off |
 | 50 | Automatic model onboarding / capability metadata (P-1) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #123, #136, #143 |
 | 51 | Semantic caching for agent traffic (P-2) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #127, #137, #144; semantic layer off by default |
 | 52 | Traffic distillation (P-4) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #132, #138, #150; `training_authorized` stays false |

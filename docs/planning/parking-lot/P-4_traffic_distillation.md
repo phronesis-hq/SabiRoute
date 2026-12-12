@@ -1,8 +1,8 @@
 # P-4: Traffic distillation
 
-- **Status:** Proposed (awaiting owner)
+- **Status:** Accepted (2026-12-11, owner) — see `docs/planning/APPROVALS.md`
 - **Date:** 2026-12-11
-- **Phase:** TBD (parking lot P-4; catalog score 47)
+- **Phase:** 52 (parking lot P-4; catalog score 47)
 - **Depends on:** phase 13 (ML gate, closed), phase 17 (redaction), FS-011 (outcome capture)
 - **Why:** a large model's outputs can teach a smaller one. The value is real, but it is ML work and the Phase 13 gate is closed. This spec builds only the capture half; training stays gated.
 - **Non-goals:** no training; no labels; no timestamps or propensities invented; no capture without consent; no capture of secrets or prompt text beyond the redacted record.

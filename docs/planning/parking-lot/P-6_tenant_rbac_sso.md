@@ -1,8 +1,8 @@
 # P-6: Tenant RBAC, SSO, compliance pack
 
-- **Status:** Proposed (awaiting owner)
+- **Status:** Accepted (2026-12-11, owner) — see `docs/planning/APPROVALS.md`
 - **Date:** 2026-12-11
-- **Phase:** TBD (parking lot P-6; catalog score 44)
+- **Phase:** 54 (parking lot P-6; catalog score 44)
 - **Depends on:** phase 09 (auth and API keys), phase 17 (security hardening)
 - **Why:** a single-operator gateway needs no roles. A multi-tenant deployment does. This spec adds roles, OIDC login, and an audit trail, without changing the routing path.
 - **Non-goals:** no full identity provider; no compliance certification; no change to the client API-key path; no role that can write routing policy outside validated config.

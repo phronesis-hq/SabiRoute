@@ -1,8 +1,8 @@
 # P-1: Automatic model onboarding and capability metadata
 
-- **Status:** Proposed (awaiting owner)
+- **Status:** Accepted (2026-12-11, owner) — see `docs/planning/APPROVALS.md`
 - **Date:** 2026-12-11
-- **Phase:** TBD (parking lot P-1; catalog score 55)
+- **Phase:** 50 (parking lot P-1; catalog score 55)
 - **Depends on:** phase 02 (provider expansion), phase 03 (model registry), phase 11 (capability evidence)
 - **Why:** Phase 02 is 3-of-14 live. Adding a deployment means hand-editing `config/config.yaml` and capability metadata. A read-only discovery pass can propose the patch, so onboarding is a review, not a hunt.
 - **Non-goals:** no auto-enable; no credential creation; no routing change without owner approval; no invented capability claims.

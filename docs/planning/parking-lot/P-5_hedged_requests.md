@@ -1,8 +1,8 @@
 # P-5: Hedged / speculative requests
 
-- **Status:** Proposed (awaiting owner)
+- **Status:** Accepted (2026-12-11, owner) — see `docs/planning/APPROVALS.md`
 - **Date:** 2026-12-11
-- **Phase:** TBD (parking lot P-5; catalog score 48)
+- **Phase:** 53 (parking lot P-5; catalog score 48)
 - **Depends on:** phase 05 (fallback), phase 06 (health), phase 10 (budgets)
 - **Why:** tail latency is dominated by the slowest deployment. Sending the same request to a second deployment after a delay and taking the first answer cuts the tail, at the cost of a second call.
 - **Non-goals:** no hedging of non-idempotent requests; no unbounded double-spend; no hedging by default; no hedge that bypasses health or budget.
