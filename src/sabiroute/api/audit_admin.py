@@ -32,9 +32,17 @@ from ..security.auth import require_admin_key
 AUDIT_ENV = "SABIROUTE_ADMIN_AUDIT"
 
 
-def audit_enabled(environ: Mapping[str, str] | None = None) -> bool:
+def audit_enabled(
+    environ: Mapping[str, str] | None = None, config: Any = None
+) -> bool:
+    """Phase 54: enabled by env opt-in OR gateway config ``audit.enabled``."""
     source = os.environ if environ is None else environ
-    return (source.get(AUDIT_ENV) or "").strip().lower() in {"1", "true", "yes", "on"}
+    if (source.get(AUDIT_ENV) or "").strip().lower() in {"1", "true", "yes", "on"}:
+        return True
+    audit_cfg = getattr(config, "audit", None) if config is not None else None
+    return bool(getattr(audit_cfg, "enabled", False))
+
+
 
 
 def _bearer(scope: Any) -> str | None:

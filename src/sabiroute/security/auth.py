@@ -10,6 +10,8 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .keys import ApiKeyIdentity, ApiKeyRecord, ApiKeyStore, authenticate_api_key
+from .oidc import OidcError
+from .oidc import login as _oidc_login
 from .permissions import AdminRole, allows
 from .store_executor import BoundedStoreExecutor
 
@@ -58,7 +60,10 @@ def _constant_time_equal(left: str, right: str) -> bool:
 
 
 def _store(request: Request) -> ApiKeyStore:
-    state = getattr(request.app.state, "gateway", None)
+    app = getattr(request, "app", None)
+    if app is None:
+        raise _unavailable("Authentication is unavailable.", "authentication_unavailable")
+    state = getattr(app.state, "gateway", None)
     store = getattr(state, "key_store", None)
     if store is None:
         raise _unavailable("Authentication is unavailable.", "authentication_unavailable")
@@ -131,6 +136,41 @@ def _admin_role_for(supplied: str) -> AdminRole | None:
     return None
 
 
+def _oidc_identity_or_none(request: Request, token: str):  # type: ignore[no-untyped-def]
+    """Phase 54: resolve an OIDC bearer to an identity, or None.
+
+    Returns None (not an exception) for every failure mode so the caller
+    falls through to the uniform 401. Disabled OIDC short-circuits to
+    None without touching the network.
+    """
+    app = getattr(request, "app", None)
+    if app is None:
+        return None
+    state = getattr(app.state, "gateway", None)
+    config = getattr(state, "config", None) if state is not None else None
+    settings = getattr(config, "oidc", None) if config is not None else None
+    if settings is None or not getattr(settings, "enabled", False):
+        return None
+    if not token or token.count(".") != 2:
+        return None
+    fetcher = getattr(app.state, "oidc_jwks_fetcher", None)
+    if fetcher is None:
+        from .oidc import fetch_jwks_from
+
+        fetcher = lambda: fetch_jwks_from(settings)  # noqa: E731
+    try:
+        return _oidc_login(
+            token,
+            settings,
+            fetch_jwks=fetcher,
+            local_admin=lambda: False,
+        )
+    except OidcError:
+        return None
+    except Exception:
+        return None
+
+
 async def require_admin_key(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = _bearer_dependency,
@@ -153,7 +193,13 @@ async def require_admin_key(
     supplied = _credentials(credentials)
     role = _admin_role_for(supplied)
     if role is None and not _constant_time_equal(expected, supplied):
-        raise _unauthorized()
+        # Phase 54 slice 2: an OIDC bearer may authenticate when enabled.
+        # Local keys above stay the fallback (D-P6-B); a failed OIDC login
+        # without a local fallback is a plain 401, never a silent pass.
+        identity = _oidc_identity_or_none(request, supplied)
+        if identity is None:
+            raise _unauthorized()
+        role = identity.role
     if role is None:
         role = AdminRole.ADMIN
     if not allows(role, request.method, request.url.path):

@@ -32,6 +32,7 @@ import hashlib
 import hmac
 import json
 import time
+import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -258,6 +259,24 @@ def verify_token(
         issuer=settings.issuer,
         groups=groups,
     )
+
+
+def fetch_jwks_from(settings: OidcSettings) -> Jwks:
+    """Fetch the issuer JWKS over HTTPS. Raises OidcError on any failure."""
+    issuer = settings.issuer.rstrip("/")
+    url = f"{issuer}/.well-known/jwks.json"
+    try:
+        with urllib.request.urlopen(url, timeout=10) as response:  # noqa: S310
+            raw = response.read()
+    except Exception as exc:  # noqa: BLE001
+        raise OidcError("jwks_unreachable", f"JWKS fetch failed: {exc}") from exc
+    try:
+        parsed = json.loads(raw.decode("utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        raise OidcError("jwks_invalid", "JWKS document is not valid JSON") from exc
+    if not isinstance(parsed, dict):
+        raise OidcError("jwks_invalid", "JWKS document must be a JSON object")
+    return parsed
 
 
 def login(
