@@ -160,10 +160,25 @@ def folder_plugins(root: Path | None = None) -> dict[str, dict[str, Any]]:
         entry: dict[str, Any] = {
             "name": name,
             "folder": folder.name,
+            "folder_path": str(folder),
             "readme": "README.md" if (folder / "README.md").is_file() else None,
             "plugin_json": None,
             "error": None,
+            "acp": None,
+            "acp_error": None,
         }
+        # SC-T7-06: ACP descriptor (acp.json or plugin.json#acp), validated
+        # read-only; a refusal is reported by name, never breaks discovery.
+        from .acp import _document_from_folder as _acp_doc
+        from .acp import validate_descriptor
+
+        _found = _acp_doc(folder)
+        if _found is not None:
+            _doc, _src = _found
+            try:
+                entry["acp"] = validate_descriptor(_doc, source=_src).as_dict()
+            except ValueError as _exc:
+                entry["acp_error"] = str(_exc)
         manifest = folder / "plugin.json"
         if manifest.is_file():
             try:
@@ -205,6 +220,8 @@ def plugin_catalogue(
             "cli_command": plugin.cli_command,
             "description": plugin.description,
             "registered": True,
+            "acp": folder.get("acp") if folder else None,
+            "acp_error": folder.get("acp_error") if folder else None,
             "folder": folder["folder"] if folder else None,
             "readme": folder["readme"] if folder else None,
             "error": folder["error"] if folder else None,
@@ -226,6 +243,8 @@ def plugin_catalogue(
                 if isinstance(folder_meta.get("version"), str)
                 else None,
                 "api_version": None,
+                "acp": entry.get("acp"),
+                "acp_error": entry.get("acp_error"),
                 "cli_command": folder_meta.get("cli_command")
                 if isinstance(folder_meta.get("cli_command"), str)
                 else None,
