@@ -1,6 +1,6 @@
 # FS-016: `sabicrew terminal open` — see/watch seats in windows (Tier 1 / SC-T1-01)
 
-- **Status:** DRAFT for owner review (2026-12-12) — spec only, no code by this document
+- **Status:** Accepted (2026-12-12, owner) — built and merged in PRs #153 (S1), #155 (S2), #158 (S3); `harness/terminal.py` + `tests/test_fs016_terminal.py`. Acceptance recorded in `docs/planning/APPROVALS.md` (FS-016 entry). Originally drafted 2026-12-12 as DRAFT for owner review.
 - **Register item:** SC-T1-01 (`SABICREW_TIER_REGISTER.md` §4, Tier 1)
 - **Owner request (verbatim):** "i realy want to see the UI here, i want to see how many seats we got on it ! open rig window command is : `rig terminal open "rig name" --window` what is that of sabicrew ? to access the UI dashboard of sabicrew"
 - **Precedent (reference-only):** OpenRig `packages/cli/src/commands/terminal.ts` — `rig terminal open <name> [--window] [--split] [--view]` opens desktop/tmux windows tiled with a rig's seats. We borrow the *idea*, not the code.

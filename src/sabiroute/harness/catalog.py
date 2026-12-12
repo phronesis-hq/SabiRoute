@@ -301,21 +301,11 @@ def load_catalog(
     return registry
 
 
-def derive_proxy_allowlist(
-    catalog: CatalogRegistry, *, policy_ref: str
-) -> tuple[str, ...]:
-    """Catalogued mcp-server ids feeding one ADR-003 policy block (FS-015 §2).
-
-    Sorted; skills never contribute. Empty tuple when nothing feeds the
-    ref — the caller keeps today's hand-written policy unchanged.
-    """
-
-    return tuple(
-        entry.id
-        for entry in sorted(catalog.entries.values(), key=lambda e: e.id)
-        if entry.kind == "mcp-server" and entry.policy_ref == policy_ref
-    )
-
+# NOTE (FS-015 D-49-D, amended): the catalog is a projection only.
+# It derives badges and registry display; it never derives ADR-003
+# proxy policy. The firewall allowlist comes from config (tool_firewall.servers),
+# never from catalog files. There is deliberately no
+# derive_proxy_allowlist helper.
 
 def build_catalog_badges(
     catalog: CatalogRegistry, *, records_dir: Path
