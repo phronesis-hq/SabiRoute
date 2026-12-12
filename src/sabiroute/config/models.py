@@ -10,6 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from ..agent_protocols.a2a import A2ASettings
 from ..agent_protocols.acp import AcpSettings
 from ..capabilities import Capability, CapabilityDeclaration
+from ..security.audit import AuditConfig
+from ..security.oidc import OidcSettings
 
 #: Hosts that mean "this machine". FS-010 §5 refuses a ``kind: local``
 #: deployment whose ``api_base`` resolves anywhere else.
@@ -815,6 +817,8 @@ class SabiRouteConfig(BaseModel):
     # P-5 (phase 53): hedged requests. Off by default; while off the request
     # path is byte-identical to pre-feature behaviour.
     hedging: HedgingConfig = Field(default_factory=HedgingConfig)
+    oidc: OidcSettings = Field(default_factory=OidcSettings)
+    audit: AuditConfig = Field(default_factory=AuditConfig)
     model_config = ConfigDict(extra="allow", frozen=True)
 
     @classmethod

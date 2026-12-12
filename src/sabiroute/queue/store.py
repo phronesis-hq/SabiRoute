@@ -357,6 +357,22 @@ class QueueStore:
         """Terminal: a pending or paused job will never replay."""
         return self._transition(queue_id, to_state=CANCELLED, from_states=(PENDING, PAUSED))
 
+
+    def record_outcome(
+        self, queue_id: str, *, state: str, attempts: int, error_class: str | None
+    ) -> None:
+        """Record one replay outcome (Phase 55 scheduled-drain path).
+
+        Mirrors the UPDATE drain performs after its executor returns, so
+        the scheduled path and the serial path leave identical rows.
+        """
+        with self._connect() as connection:
+            connection.execute(
+                "UPDATE queue_entries SET state = ?, attempts = ?,"
+                " last_error_class = ? WHERE queue_id = ?",
+                (state, attempts, error_class, queue_id),
+            )
+
     def drain(
         self,
         executor: Callable[[QueueEntry], bool],

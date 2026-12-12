@@ -31,6 +31,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from pydantic import BaseModel, ConfigDict
+
 #: Paths whose writes are audited. Reads are not writes and are not audited.
 AUDITED_PREFIXES = ("/admin", "/gateway/restart", "/gateway/shutdown")
 
@@ -61,6 +63,18 @@ def credential_digest(supplied: str | None) -> str | None:
     if not supplied:
         return None
     return hashlib.sha256(supplied.encode("utf-8")).hexdigest()[:12]
+
+
+class AuditConfig(BaseModel):
+    """Phase 54: admin-audit opt-in carried on the gateway config.
+
+    Off by default so an unconfigured deployment's request path is
+    byte-identical to before. The ``SABIROUTE_ADMIN_AUDIT`` env var
+    remains an independent opt-in checked alongside this flag.
+    """
+
+    enabled: bool = False
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 @dataclass(frozen=True)

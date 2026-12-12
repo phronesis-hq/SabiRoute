@@ -75,6 +75,9 @@ from ..quotas import (
     quota_window_start,
 )
 from ..request_transform import run as run_transform
+from ..routing.hedge_metering import HedgeMeter
+from ..routing.hedge_race import RaceResult, run_hedged
+from ..routing.hedging import HedgeRequest, plan_hedge
 from ..routing.local_fallback import RequestRequirements, plan_fallback
 from ..routing.local_fallback_exec import (
     apply_fallback_to_body,
@@ -816,6 +819,139 @@ def _sse_usage(frame: bytes) -> dict[str, Any] | None:
             return event
     return None
 
+
+
+def _hedge_second_price(state: GatewayState, deployment: str) -> Decimal | None:
+    """Phase 53: known per-token price of a candidate, None when unpriced."""
+    try:
+        entry = state.registry.get(deployment)
+    except KeyError:
+        return None
+    price = entry.input_cost_per_million_tokens
+    if price is None:
+        return None
+    try:
+        return Decimal(str(price))
+    except Exception:
+        return None
+
+
+_HEDGE_METERS: dict[int, HedgeMeter] = {}
+
+
+def _gateway_hedge_meter(state: GatewayState) -> HedgeMeter:
+    """One meter per gateway state, created lazily (caps are per-process)."""
+    key = id(state)
+    meter = _HEDGE_METERS.get(key)
+    if meter is None:
+        meter = HedgeMeter()
+        _HEDGE_METERS[key] = meter
+    return meter
+
+
+async def _complete_hedged_or_plain(
+    state: GatewayState,
+    *,
+    route_decision: Any,
+    candidates: list[str],
+    provider_messages: Any,
+    temperature: Any,
+    max_tokens: Any,
+    extras: dict[str, Any],
+) -> Any:
+    """Phase 53 wiring: race a hedged second branch when the trigger arms.
+
+    Off by default: with hedging unconfigured (or refused for any named
+    reason) this is exactly today's single call. When armed, the meter
+    check runs first; a cap refusal falls back to the plain call, never
+    to a silent unmetered hedge. The winner's body is returned and the
+    loser is cancelled by ``run_hedged``. Streaming never hedges (the
+    trigger refuses it), so races only run on the non-streaming path.
+    """
+    config = state.config.hedging
+
+    async def _plain() -> Any:
+        return await state.client.chat_completion(
+            route_decision,
+            provider_messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            **extras,
+        )
+
+    if not config.enabled:
+        return await _plain()
+    plan = plan_hedge(
+        config,
+        route=route_decision.deployment,
+        request=HedgeRequest(
+            tools=bool(extras.get("tools")),
+            streaming=False,
+            write=False,
+        ),
+        candidates=list(candidates),
+        healthy=lambda name: state.health.available(name),
+        latency_samples={},
+        priced=lambda name: _hedge_second_price(state, name),
+    )
+    if not plan.armed or plan.second_deployment is None:
+        return await _plain()
+    try:
+        second_entry = state.registry.get(plan.second_deployment)
+    except KeyError:
+        return await _plain()
+    from ..routing.router import RouteDecision as _RD
+
+    second_decision = _RD(
+        deployment=plan.second_deployment,
+        provider=second_entry.provider,
+        reason="hedged_second_branch",
+    )
+    meter = _gateway_hedge_meter(state)
+    # The meter prices the hedge at the configured per-request cap when
+    # set, else at the second branch's known price. Passing the cap as
+    # the cost would refuse every hedge whenever the cap itself is the
+    # estimate; the branch price is the honest estimate, and the cap is
+    # compared against it inside ``check``.
+    _estimate = _hedge_second_price(state, plan.second_deployment)
+    if _estimate is None:
+        return await _plain()
+    cap = meter.check(
+        route=plan.route,
+        hedge_cost_usd=_estimate,
+        max_extra_cost_usd=config.max_extra_cost_usd,
+        max_window_extra_cost_usd=config.max_window_extra_cost_usd,
+    )
+    if not cap.allowed:
+        return await _plain()
+
+    async def _primary() -> Any:
+        return await _plain()
+
+    async def _second() -> Any:
+        return await state.client.chat_completion(
+            second_decision,
+            provider_messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            **extras,
+        )
+
+    race: RaceResult[Any] = await run_hedged(
+        plan,
+        primary=route_decision.deployment,
+        primary_branch=_primary,
+        hedge_branch=_second,
+    )
+    meter.charge(plan.route, race, costs_usd={})
+    body = race.result
+    if body is not None:
+        try:
+            body._sabi_hedge_winner = race.winner
+            body._sabi_hedge_second = plan.second_deployment
+        except Exception:
+            pass
+    return body
 
 @router.post("/v1/chat/completions")
 async def chat_completions(
@@ -2655,13 +2791,28 @@ async def chat_completions(
                         "LiteLLM stream failed before its first event."
                     ) from exc
             else:
-                body = await state.client.chat_completion(
-                    route_decision,
-                    provider_messages,
+                body = await _complete_hedged_or_plain(
+                    state,
+                    route_decision=route_decision,
+                    candidates=list(candidates),
+                    provider_messages=provider_messages,
                     temperature=temperature,
                     max_tokens=attempt_max_tokens,
-                    **extras,
+                    extras=extras,
                 )
+                _hw = getattr(body, "_sabi_hedge_winner", None)
+                if _hw and _hw != route_decision.deployment:
+                    _second_entry = state.registry.get(_hw)
+                    state.metrics.record_request(_hw)
+                    route_decision = route_decision.__class__(
+                        deployment=_hw,
+                        provider=(
+                            _second_entry.provider
+                            if _second_entry is not None
+                            else route_decision.provider
+                        ),
+                        reason="hedged_second_branch_won",
+                    )
         except LiteLLMClientError as exc:
             attempt_completed_at = datetime.now(UTC)
             if stream_session is not None:

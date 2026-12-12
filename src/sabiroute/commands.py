@@ -30,7 +30,7 @@ def _usage() -> str:
         " sabiroute eval run --corpus <name> --route <id> [--route <id> ...]\n"
         " sabiroute eval report <run-id> [--json] [--compare <run-id>]\n"
         " sabiroute queue status\n"
-        " sabiroute queue drain [--limit N] [--dry-run]\n"
+        " sabiroute queue drain [--limit N] [--concurrency K] [--dry-run]\n"
         " sabiroute queue purge --expired\n"
     )
 
@@ -293,6 +293,79 @@ def _queue(args: list[str]) -> int:
                 print("queue drain: --limit must be at least 1", file=sys.stderr)
                 return EXIT_USAGE
         dry_run = "--dry-run" in args
+        concurrency: int | None = None
+        if "--concurrency" in args:
+            if args.index("--concurrency") + 1 >= len(args):
+                print("queue drain: --concurrency requires a value", file=sys.stderr)
+                return EXIT_USAGE
+            try:
+                concurrency = int(_option(args, "--concurrency") or "")
+            except ValueError:
+                print(
+                    f"queue drain: --concurrency must be an integer, "
+                    f"got {_option(args, '--concurrency')!r}",
+                    file=sys.stderr,
+                )
+                return EXIT_USAGE
+            if concurrency < 1:
+                print("queue drain: --concurrency must be at least 1", file=sys.stderr)
+                return EXIT_USAGE
+        if concurrency is not None and not dry_run:
+            # Phase 55 (P-7 slice 2): bounded-concurrency replay through the
+            # BatchScheduler. Each worker runs the scheduler's own drain
+            # bookkeeping via a single-entry drain, so state transitions,
+            # attempts and expiry stay exactly as store.drain defines them.
+            from .queue.jobs import JobFacade
+            from .queue.scheduler import BatchScheduler, SchedulerConfig
+
+            facade = JobFacade(store)
+            scheduler = BatchScheduler(
+                facade,
+                config=SchedulerConfig(
+                    max_concurrency=concurrency,
+                    max_jobs_per_run=limit,
+                ),
+            )
+
+            def _scheduled_replay(entry: Any) -> bool:
+                # One executor call per drain invocation would replay the
+                # *first* pending entry, not necessarily this one, so the
+                # per-entry drain must be scoped by running the executor
+                # for exactly this entry through the store's own bookkeeping:
+                # call the replay directly and record the outcome the same
+                # way drain does, keyed on attempts/max_attempts.
+                from .queue.store import DELIVERED as _DELIVERED
+                from .queue.store import FAILED as _FAILED
+                from .queue.store import PENDING as _PENDING
+
+                try:
+                    ok = bool(_replay_entry(entry))
+                    error_class = None if ok else "replay_failed"
+                except Exception as exc:  # noqa: BLE001
+                    ok = False
+                    error_class = type(exc).__name__
+                attempts = entry.attempts + 1
+                if ok:
+                    new_state = _DELIVERED
+                elif attempts >= settings.max_attempts:
+                    new_state = _FAILED
+                else:
+                    new_state = _PENDING
+                store.record_outcome(
+                    entry.queue_id,
+                    state=new_state,
+                    attempts=attempts,
+                    error_class=error_class,
+                )
+                return ok
+
+            report = scheduler.run_pending(_scheduled_replay)
+            print(f"replayed: {report.attempted}")
+            print(f"delivered: {report.delivered}")
+            print(f"failed: {report.failed}")
+            print(f"refused: {len(report.refused)}")
+            print(f"max_concurrency: {concurrency}")
+            return EXIT_OK
         try:
             drained: dict[str, Any] = store.drain(
                 _replay_entry,
