@@ -1064,6 +1064,80 @@ def _write_guidance_block(
     )
 
 
+# --- SC-T1-07: adopt/preflight for existing sessions -----------------------
+# Discovery is read-only: tmux list-sessions and row/pid/PTY probes only.
+# Nothing here sends input to any session. Adoption mutates only rows the
+# daemon already owns (the adopt_orphans path); foreign or ambiguous
+# sessions (no owning row, or several candidate rows) are refused by name.
+
+def _preflight_row(row: SupervisorSeatRow) -> dict[str, Any]:
+    """Classify one existing row for adoptability, with named reasons."""
+    pid = row.pid
+    alive = pid is not None and pid_alive(pid)
+    pty_ok = bool(row.pty_master_path) and Path(str(row.pty_master_path)).exists()
+    if row.status not in LIVE_STATUSES:
+        verdict, reasons = "not_live", [f"status {row.status!r} is not live"]
+    elif not alive:
+        verdict, reasons = "dead", [f"pid {pid} is not alive"]
+    elif not pty_ok:
+        verdict, reasons = "pty_missing", ["PTY device path missing or gone"]
+    else:
+        verdict, reasons = "adoptable", ["live pid bound to its PTY"]
+    if row.pty_master_path and not pty_ok and verdict == "adoptable":
+        verdict, reasons = "pty_missing", ["PTY device path missing or gone"]
+    return {
+        "name": row.name,
+        "seat_id": row.seat_id,
+        "status": row.status,
+        "pid": pid,
+        "pid_alive": alive,
+        "pty": row.pty_master_path,
+        "pty_exists": pty_ok,
+        "verdict": verdict,
+        "reasons": reasons,
+    }
+
+def preflight_rows(rows: list[SupervisorSeatRow]) -> list[dict[str, Any]]:
+    """Read-only classification of every stored row (never mutates)."""
+    return [_preflight_row(r) for r in rows]
+
+def discover_sessions(runner: Any, *, project: str) -> dict[str, Any]:
+    """Read-only tmux session discovery (list-sessions only).
+
+    Sends no input and creates nothing. A missing/unavailable tmux is
+    an honest empty result with the reason named, never an exception
+    into the CLI. Sessions are classified: ours (sabiroute-<project>-*
+    prefix), foreign (anything else).
+    """
+    prefix = f"sabiroute-{project}-"
+    try:
+        result = runner(
+            ["tmux", "list-sessions", "-F", "#{session_name}"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except Exception as exc:  # noqa: BLE001 - discovery down means unknown
+        return {"tmux_available": False, "error_class": type(exc).__name__,
+                "sessions": [], "ours": [], "foreign": []}
+    if getattr(result, "returncode", 1) != 0:
+        return {"tmux_available": False, "error_class": "tmux_unavailable",
+                "sessions": [], "ours": [], "foreign": []}
+    names = [ln.strip() for ln in str(getattr(result, "stdout", "")).splitlines() if ln.strip()]
+    ours = [n for n in names if n.startswith(prefix)]
+    foreign = [n for n in names if not n.startswith(prefix)]
+    return {"tmux_available": True, "error_class": None,
+            "sessions": names, "ours": ours, "foreign": foreign}
+
+def verdict_for_session(name: str, discovery: dict[str, Any]) -> str:
+    """Classify one requested session name against discovery evidence."""
+    if not discovery.get("tmux_available"):
+        return "unknown"
+    if name in (discovery.get("ours") or []):
+        return "ours"
+    if name in (discovery.get("foreign") or []):
+        return "foreign"
+    return "absent"
+
+
 def _attention_for(
     row: Any, state: str, inference: Any
 ) -> dict[str, Any] | None:
@@ -1658,6 +1732,57 @@ class SupervisorDaemon:
             shutil.rmtree(home, ignore_errors=True)
         return closed
 
+    def preflight(self) -> dict[str, Any]:
+        """SC-T1-07: read-only adoptability report for every stored row."""
+        rows = preflight_rows(self.store.list_rows(self.options.project))
+        summary = {"adoptable": 0, "dead": 0, "pty_missing": 0, "not_live": 0}
+        for r in rows:
+            if r["verdict"] in summary:
+                summary[r["verdict"]] += 1
+        return {"rows": rows, "summary": summary}
+
+    def adopt(self, name: str) -> dict[str, Any]:
+        """SC-T1-07: adopt one owned live row (refuses foreign/ambiguous).
+
+        Wraps the existing adopt_orphans path for a single named row:
+        the row must exist, be live, alive and PTY-bound. Foreign
+        sessions (no owning row) and ambiguous requests (several rows
+        share the name — impossible in the store keyed by name, so this
+        guards the no-name/empty case) refuse with a named reason.
+        """
+        if not name:
+            raise SupervisorRefused("usage", "seat adopt requires a seat name")
+        matches = [r for r in self.store.list_rows(self.options.project)
+                   if r.name == name]
+        if not matches:
+            raise SupervisorRefused(
+                "adopt_foreign",
+                f"session {name!r} has no owning seat row; refusing to adopt "
+                "a foreign session",
+            )
+        if len(matches) > 1:
+            raise SupervisorRefused(
+                "adopt_ambiguous",
+                f"session {name!r} matches {len(matches)} rows; ambiguous",
+            )
+        row = matches[0]
+        report = _preflight_row(row)
+        if report["verdict"] != "adoptable":
+            raise SupervisorRefused(
+                "adopt_not_adoptable",
+                f"seat {name!r} is {report['verdict']}: "
+                + "; ".join(report["reasons"]),
+            )
+        before = {e.get("kind") for e in self.store.events(name)}
+        self.adopt_orphans()
+        after = {e.get("kind") for e in self.store.events(name)}
+        return {
+            "name": name,
+            "verdict": "adoptable",
+            "adopted_now": "seat.adopted" in (after - before),
+            "row": report,
+        }
+
     def park(self, name: str, *, reason: str = "operator_park") -> SupervisorSeatRow:
         """SC-T4-09: freeze a live seat in place (SIGSTOP the group).
 
@@ -2163,6 +2288,9 @@ __all__ = [
     "decide_restart",
     "prune_journals",
     "ready_state",
+    "preflight_rows",
+    "discover_sessions",
+    "verdict_for_session",
     "redact_capture",
     "release_lock",
     "resolve_permission",
