@@ -89,7 +89,76 @@ def _row_view(
         "last_activity": last_activity,
         "budget_usd": row.get("budget_usd"),
         "unknown_cost_count": None,
+        "model_divergence": model_divergence(
+            row.get("virtual_model") if isinstance(row.get("virtual_model"), str) else None,
+            None,
+        ),
     }
+
+
+def model_divergence(
+    claimed: str | None,
+    observed_models: list[str] | None,
+) -> dict[str, Any]:
+    """SC-T8-11: claimed vs observed model divergence (honest unknown).
+
+    ``claimed`` is the seat row's virtual_model (what the seat says it
+    runs). ``observed_models`` are the gateway-proven models for the
+    seat's own requests (requested_model/deployment from the request
+    log, joined by the seat sample request ids). No evidence on either
+    side is ``unknown`` — never ``matching``, never a fabricated zero.
+    """
+    observed = [str(m) for m in (observed_models or []) if m]
+    uniq = sorted(set(observed))
+    if not claimed or not uniq:
+        return {
+            "state": "unknown",
+            "claimed_model": claimed,
+            "observed_models": uniq,
+            "divergent": None,
+        }
+    divergent = any(m != claimed for m in uniq)
+    return {
+        "state": "divergent" if divergent else "matching",
+        "claimed_model": claimed,
+        "observed_models": uniq,
+        "divergent": divergent,
+    }
+
+
+def observed_models_for_seat(
+    samples: Any,
+    request_entries: list[dict[str, Any]] | None,
+) -> list[str] | None:
+    """Join seat telemetry samples to gateway request-log entries.
+
+    Samples carry request ids (their only gateway identity); the log
+    entries carry requested_model/deployment. Either side missing is
+    None (unknown) — never an empty list pretending to be evidence.
+    """
+    if request_entries is None:
+        return None
+    by_request: dict[str, dict[str, Any]] = {
+        str(e.get("request_id")): e
+        for e in request_entries
+        if isinstance(e, dict) and e.get("request_id")
+    }
+    if not by_request:
+        return None
+    models: list[str] = []
+    for sample in samples or []:
+        rid = getattr(sample, "request_id", None) or (
+            sample.get("request_id") if isinstance(sample, dict) else None
+        )
+        entry = by_request.get(str(rid)) if rid else None
+        if entry is None:
+            continue
+        for field in ("requested_model", "deployment"):
+            value = entry.get(field)
+            if value:
+                models.append(str(value))
+                break
+    return models or None
 
 
 def _journal_path(state_dir: Path, seat_id: str) -> Path:

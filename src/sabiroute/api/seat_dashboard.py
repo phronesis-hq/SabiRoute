@@ -34,6 +34,8 @@ from ..harness.seat_dashboard_view import (  # noqa: F401 — shared FS-014 view
     _read_state_file,
     _row_view,
     _seat_count,
+    model_divergence,
+    observed_models_for_seat,
 )
 from ..security.auth import require_admin_key
 from .freshness import HEALTH_MAX_AGE_SECONDS, declare_freshness
@@ -320,6 +322,29 @@ def seat_detail(name: str, request: Request, response: Response) -> dict[str, An
     declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
     state_dir, row = _require_row(request, name)
     view = _row_view(row, state_dir)
+    # SC-T8-11: observed-model evidence from the gateway request log,
+    # joined to this seat's telemetry samples by request id. Absent
+    # injection stays honest unknown (row default), never matching.
+    request_log = getattr(request.app.state, "seat_request_log", None)
+    if request_log is not None:
+        try:
+            from ..seat_cli import JsonlTelemetryStore
+
+            samples = JsonlTelemetryStore(
+                state_dir / "telemetry"
+            ).samples_for(str(row.get("seat_id") or ""))
+            entries = request_log.snapshot() if hasattr(
+                request_log, "snapshot"
+            ) else None
+            if entries is not None:
+                view["model_divergence"] = model_divergence(
+                    row.get("virtual_model")
+                    if isinstance(row.get("virtual_model"), str)
+                    else None,
+                    observed_models_for_seat(samples, entries),
+                )
+        except Exception: # noqa: BLE001 - evidence down means unknown
+            pass
     records, journal_error = _read_journal(state_dir, str(row.get("seat_id") or ""))
     view["journal_count"] = len(records) if journal_error is None else None
     if journal_error is not None:
