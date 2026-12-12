@@ -71,6 +71,7 @@ SUPERVISOR_VERBS = frozenset(
         "inbox",
  "terminal",
  "roster",
+        "supervisor",
     }
 )
 
@@ -82,7 +83,7 @@ DEGRADED_SAFE_VERBS = frozenset(
         "ps", "logs", "undo", "export", "import", "registry",
         "inbox", "send", "terminal", "roster",
         "context-pack", "doctor", "mcp",
-        "ask", "answer", "pending",
+        "ask", "answer", "pending", "supervisor",
     }
 )
 
@@ -294,7 +295,15 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
         if not cli.deps.settings.enabled:
             return _flag_off_refusal(cli.stdout)
         daemon = _default_daemon(cli)
+        if verb == "supervisor":
+            return _supervisor_main(rest, cli)
         degraded = not _socket_up(daemon)
+        if degraded and verb in {"up", "exec", "exec-team", "restart", "attach"}:
+            # FS-008 §1: the first seat up lazily starts the per-project
+            # daemon. Only real (non-injected) deps may spawn processes.
+            spawn = getattr(cli, "daemon", None) is None
+            if _ensure_supervisor(daemon, cli, spawn=spawn):
+                degraded = False
         if degraded and verb not in DEGRADED_SAFE_VERBS:
             raise SupervisorRefused(
                 "supervisor_unavailable",
@@ -956,6 +965,99 @@ def _default_daemon(cli: SupervisorCliDependencies) -> SupervisorDaemon:
     )
 
 
+def _ensure_supervisor(
+    daemon: SupervisorDaemon,
+    cli: SupervisorCliDependencies,
+    *,
+    spawn: bool = True,
+) -> bool:
+    """Lazy-start the per-project daemon (§1) when the socket is absent.
+
+    The first ``seat up`` (or ``exec``) for a project starts the
+    supervisor as a detached child running ``seat supervisor``; this
+    invocation then proceeds against the live socket. Returns True when
+    a daemon now answers. When spawning is unavailable (injected deps in
+    tests, or the spawn fails) the caller stays in degraded mode and
+    refuses with the typed ``supervisor_unavailable`` error — never a
+    guess. Poll budget matches §1: ``cannot be established within
+    5 seconds``.
+    """
+    import subprocess
+    import time
+
+    root = daemon.root
+    root.mkdir(parents=True, exist_ok=True)
+    ready_file = root / "supervisor.ready"
+    ready_file.unlink(missing_ok=True)
+
+    def _alive() -> bool:
+        return _socket_up(daemon)
+
+    if _alive():
+        return True
+    if not spawn:
+        return False
+    deps = cli.deps
+    argv: list[str] = [
+        sys.executable,
+        "-m",
+        "sabiroute.seat_supervisor_cli",
+        "supervisor",
+        "--ready-file",
+        str(ready_file),
+        "--project-dir",
+        str(deps.project_dir),
+        "--state-dir",
+        str(deps.state_dir),
+    ]
+    config_path = getattr(deps, "config_path", None)
+    if config_path:
+        argv += ["--config", str(config_path)]
+    env = dict(os.environ)
+    gateway_url = getattr(deps, "gateway_url", None)
+    if gateway_url:
+        env["SABIROUTE_GATEWAY_URL"] = str(gateway_url)
+    try:
+        proc = subprocess.Popen(
+            argv,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            env=env,
+            cwd=str(deps.project_dir),
+        )
+    except (OSError, ValueError):
+        return False
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        if _alive():
+            return True
+        if proc.poll() is not None:
+            return _alive()
+        time.sleep(0.1)
+    return _alive()
+
+
+def _supervisor_main(
+    rest: Sequence[str],
+    cli: SupervisorCliDependencies,
+) -> int:
+    """``seat supervisor``: run the per-project daemon in the foreground.
+
+    Spawned detached by :func:`_ensure_supervisor` (lazy start, §1) or
+    run by hand for debugging. Binds the control socket, answers ping,
+    exits 60 s after the last seat stops (idle exit, §1).
+    """
+    ready = _option(rest, "--ready-file")
+    if ready is None:
+        raise SupervisorRefused(
+            "usage", "seat supervisor requires --ready-file <path>"
+        )
+    daemon = _default_daemon(cli)
+    return daemon.serve(ready_file=Path(ready))
+
+
 def _up(
     daemon: SupervisorDaemon,
     rest: Sequence[str],
@@ -979,6 +1081,7 @@ def _up(
         known_models=cli.deps.known_models or frozenset(),
         requested_mode=_option(rest, "--permissions"),
         allow_full_access="--allow-full-access" in rest,
+        allow_unverified="--allow-unverified" in rest,
         reason=_option(rest, "--reason"),
         cwd=Path(cwd_raw) if cwd_raw else None,
         budget_usd=_option(rest, "--budget-usd"),

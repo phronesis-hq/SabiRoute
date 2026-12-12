@@ -71,7 +71,7 @@ Notable systems around the packages:
 | Gateway adapters isolated in `seat_host.py`; CLI only wires | `seat_host.py`, `seat_cli.py` | ✅ shipped (PR #130) |
 | Seat connect (dry-run default), ephemeral key, budgets | `seat_cli.py connect` | ✅ shipped (PR #135) |
 | Headless exec `--message` (+ `launch.prompt_argv` in manifests/schema) | `seat_cli.py`, manifests | ✅ shipped (PR #135) |
-| Supervisor verbs: `up down restart ps logs attach exec exec-team export import registry undo prune-journal unquarantine send inbox` | `seat_supervisor_cli.py` | ✅ shipped |
+| Supervisor verbs: `up down restart ps logs attach exec exec-team export import registry undo prune-journal unquarantine send inbox supervisor` | `seat_supervisor_cli.py` | ✅ shipped; lazy daemon launcher wired (FS-008 §1: first `up`/`exec` spawns `seat supervisor`, control socket + idle exit; `seat up --allow-unverified` forwards to the capability gate) — live-verified: real `opencode` seat up under the daemon, `doctor: all checks ok` |
 | Team spec format 1 (`sabicrew.yaml`) + OpenRig import/export subset | `harness/team.py`, `harness/openrig.py` | ✅ shipped (subset) |
 | Seat dashboard API + Seats panel (read-only, gated) | `api/seat_dashboard.py`, `web/dashboard/` | ✅ shipped, **off by default** |
 | Manifest schema + validator + conformance badges scaffold | `harness/schema.py`, `validator.py`, `badges.py`, `conformance.py` | 🟡 partial |
