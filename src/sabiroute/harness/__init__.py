@@ -36,6 +36,13 @@ from .plugin import (
     sabicrew_main,
     sabicrew_plugin,
 )
+from .receipts import (
+    ProofReceipt,
+    VerificationResult,
+    issue_receipt,
+    verified_for_feedback,
+    verify_receipt,
+)
 from .render import (
     Journal,
     RenderRefused,
@@ -79,6 +86,11 @@ from .telemetry import (
 from .validator import EXTRA_RULES, validate_manifest
 
 __all__ = [
+    "verified_for_feedback",
+    "verify_receipt",
+    "issue_receipt",
+    "VerificationResult",
+    "ProofReceipt",
     "EXTRA_RULES",
     "MANIFEST_SCHEMA",
     "PROTOCOLS",
