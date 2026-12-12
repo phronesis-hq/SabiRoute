@@ -75,6 +75,8 @@ def test_flag_off_all_seat_ops_refuse(tmp_path: Path) -> None:
         "wait": [
             "wait", "dev", "--from", "tools", "--correlation-id", "c",
         ],
+        "park": ["park", "dev"],
+        "unpark": ["unpark", "dev"],
         "context-pack": ["context-pack"],
         "doctor": ["doctor"],
             "mcp": ["mcp"],

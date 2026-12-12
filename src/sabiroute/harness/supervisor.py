@@ -72,7 +72,7 @@ LIVE_STATUSES = frozenset({"up", "blocked", "waiting_restart"})
 
 RESTART_BACKOFFS_S = (30, 60, 120)
 RESTART_CUMULATIVE_CAP = 5
-NO_RESTART_REASONS = frozenset({"key_revoked", "operator_stop"})
+NO_RESTART_REASONS = frozenset({"key_revoked", "operator_stop", "operator_park"})
 
 GATE_REFUSAL_CODES = frozenset(
     {
@@ -663,6 +663,13 @@ class PtySpawnHandle:
                 except OSError:
                     self.subscribers.remove(conn)
 
+    def signal_group(self, sig: int) -> None:
+        """SC-T4-09: signal the seat's whole process group (park/unpark)."""
+        try:
+            os.killpg(self.pid, sig)
+        except (ProcessLookupError, PermissionError, OSError):
+            pass
+
     def terminate(self, grace_s: float) -> tuple[int | None, int | None]:
         try:
             os.killpg(self.pid, signal.SIGTERM)
@@ -787,6 +794,10 @@ class FakeSpawnHandle:
         self._output = output
         self.terminated = False
         self.terminate_calls: list[float] = []
+        self.signals: list[int] = []
+
+    def signal_group(self, sig: int) -> None:
+        self.signals.append(sig)
 
     def terminate(self, grace_s: float) -> tuple[int | None, int | None]:
         self.terminate_calls.append(grace_s)
@@ -1613,7 +1624,7 @@ class SupervisorDaemon:
         """SIGTERM the process group, 10 s, SIGKILL; revoke; journal (§2)."""
 
         row = self.store.get_row(name)
-        if row is None or row.status not in LIVE_STATUSES:
+        if row is None or row.status not in LIVE_STATUSES | {"parked"}:
             raise SupervisorRefused("seat_not_running", f"seat {name!r} is not up")
         handle = self.handles.pop(name, None)
         self._close_relay(name)
@@ -1647,6 +1658,68 @@ class SupervisorDaemon:
             shutil.rmtree(home, ignore_errors=True)
         return closed
 
+    def park(self, name: str, *, reason: str = "operator_park") -> SupervisorSeatRow:
+        """SC-T4-09: freeze a live seat in place (SIGSTOP the group).
+
+        Same pid/handle/journal/key — unpark resumes with context
+        intact. Status ``parked`` is outside LIVE_STATUSES, so the
+        seat claims no queue work and no restart policy revives it.
+        """
+        row = self.store.get_row(name)
+        if row is None:
+            raise SupervisorRefused("seat_not_found", f"seat {name!r} is unknown")
+        if row.status != "up":
+            raise SupervisorRefused(
+                "park_unsupported",
+                f"seat {name!r} status {row.status!r} cannot be parked; "
+                "park requires a running seat",
+            )
+        handle = self.handles.get(name)
+        if handle is None or not hasattr(handle, "signal_group"):
+            raise SupervisorRefused(
+                "park_unsupported",
+                f"seat {name!r} has no signalable process group; "
+                "provider cannot park by name",
+            )
+        try:
+            handle.signal_group(signal.SIGSTOP)
+        except Exception as exc:  # noqa: BLE001 - typed refusal, never a lie
+            raise SupervisorRefused(
+                "park_unsupported", f"seat {name!r} cannot be parked: {exc}"
+            ) from exc
+        now = self.options.clock()
+        parked = replace(row, status="parked", no_restart_reason=reason)
+        self.store.save_row(parked)
+        self.store.append_event(name, "seat.parked", now, f"pid={row.pid} reason={reason}")
+        return parked
+
+    def unpark(self, name: str) -> SupervisorSeatRow:
+        """SC-T4-09: resume a parked seat (SIGCONT); context intact."""
+        row = self.store.get_row(name)
+        if row is None:
+            raise SupervisorRefused("seat_not_found", f"seat {name!r} is unknown")
+        if row.status != "parked":
+            raise SupervisorRefused(
+                "seat_not_parked", f"seat {name!r} is not parked (status {row.status!r})"
+            )
+        handle = self.handles.get(name)
+        if handle is None or not hasattr(handle, "signal_group"):
+            raise SupervisorRefused(
+                "park_unsupported",
+                f"seat {name!r} has no signalable process group; cannot unpark",
+            )
+        try:
+            handle.signal_group(signal.SIGCONT)
+        except Exception as exc:  # noqa: BLE001
+            raise SupervisorRefused(
+                "park_unsupported", f"seat {name!r} cannot be unparked: {exc}"
+            ) from exc
+        now = self.options.clock()
+        resumed = replace(row, status="up", no_restart_reason=None)
+        self.store.save_row(resumed)
+        self.store.append_event(name, "seat.unparked", now, f"pid={row.pid}")
+        return resumed
+
     def down_all(self) -> int:
         """Stop every seat of the project AND the supervisor (§2, §7)."""
 
@@ -1674,6 +1747,8 @@ class SupervisorDaemon:
             if binding is not None and binding.revoked_at is not None:
                 stop_reason = "key_revoked"
         decision = decide_restart(row, stop_reason=stop_reason, cap=cap)
+        if row.status == "parked":
+            decision = RestartDecision("none", 0.0, "operator_park")
         self.handles.pop(name, None)
         self._close_relay(name)
         if decision.action == "restart":
@@ -1714,7 +1789,7 @@ class SupervisorDaemon:
         else:
             updated = replace(
                 row,
-                status="down",
+                status="parked" if row.status == "parked" else "down",
                 exit_code=exit_code,
                 terminating_signal=sig,
                 no_restart_reason=decision.reason,

@@ -50,6 +50,8 @@ SUPERVISOR_VERBS = frozenset(
         "up",
         "down",
         "restart",
+        "park",
+        "unpark",
         "ps",
         "logs",
         "attach",
@@ -322,6 +324,17 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             if not positional:
                 raise SupervisorRefused("usage", "seat restart requires a seat name")
             row = daemon.restart(positional[0])
+            _emit(cli.stdout, row.to_dict(), as_json=as_json)
+        elif verb == "park":
+            if not positional:
+                raise SupervisorRefused("usage", "seat park requires a seat name")
+            park_reason = _option(rest, "--reason") or "operator_park"
+            row = daemon.park(positional[0], reason=park_reason)
+            _emit(cli.stdout, row.to_dict(), as_json=as_json)
+        elif verb == "unpark":
+            if not positional:
+                raise SupervisorRefused("usage", "seat unpark requires a seat name")
+            row = daemon.unpark(positional[0])
             _emit(cli.stdout, row.to_dict(), as_json=as_json)
         elif verb == "ps":
             _emit_ps(cli.stdout, daemon.ps(), as_json=as_json)
