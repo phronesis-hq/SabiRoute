@@ -708,7 +708,12 @@ def agent_images(request: Request, response: Response) -> dict[str, Any]:
     declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
     import shutil as _shutil
 
-    from ..harness.agent_image import ImageRefused, fresh_host_check, plan_image
+    from ..harness.agent_image import (
+        ImageRefused,
+        fresh_host_check,
+        plan_image,
+        smoke_for_digest,
+    )
 
     _state_dir, _payload, rows, error = _digest_inputs(request)
     if rows is None:
@@ -734,10 +739,19 @@ def agent_images(request: Request, response: Response) -> dict[str, Any]:
             images.append({"seat": name, "ref": ref, "state": "refused",
                            "code": exc.code, "reason": exc.reason})
             continue
+        smoke_records = _payload.get("image_smoke") if isinstance(_payload, dict) else None
+        smoke_record = smoke_for_digest(
+            smoke_records if isinstance(smoke_records, list) else [],
+            digest=str(spec.get("digest") or ""),
+            manifest=str(spec.get("manifest") or "") or None)
+        smoke_outcome = (
+            str(smoke_record.get("result") or "") if smoke_record else None)
         images.append({
             "seat": name,
             "spec": spec,
-            "fresh_host": fresh_host_check(spec, container_tool=tool, smoke=None),
+            "smoke": smoke_record,
+            "fresh_host": fresh_host_check(
+                    spec, container_tool=tool, smoke=smoke_outcome),
         })
     return {"state": "ok", "container_tool": tool, "images": images}
 
