@@ -33,6 +33,7 @@ from .monitoring.signals_store import InMemoryBackend, RedisBackend, SignalsBack
 from .monitoring.usage import UsageTracker
 from .monitoring.webhooks import WebhookDispatcher, disabled_dispatcher
 from .providers.litellm_client import LiteLLMClient
+from .providers.protocol import EngineClient
 from .providers.registry import ProviderRegistry, registry_from_config
 from .quotas import QuotaPolicy
 from .routing.combos import ComboRegistry
@@ -122,7 +123,7 @@ class GatewayState:
     latency: LatencyTracker
     errors: ErrorTracker
     usage: UsageTracker
-    client: LiteLLMClient
+    client: EngineClient  # Phase 57: protocol, default LiteLLMClient
     # TBR-07: bounded, content-free audit rows for denied tool calls. Shared
     # by every protocol surface because they all call chat_completions.
     tool_audit: ToolAuditLog = field(default_factory=ToolAuditLog)
@@ -317,7 +318,7 @@ def build_gateway_state(
     config_path: str | Path | None = None,
     *,
     config: SabiRouteConfig | None = None,
-    client: LiteLLMClient | None = None,
+    client: EngineClient | None = None,
     key_store: ApiKeyStore | None = None,
     rate_limiter: RedisTokenBucket | None = None,
     free_pool: FreePoolPolicy | None = None,
@@ -685,7 +686,7 @@ def _policy_names(config: Any) -> dict[str, Any]:
     return {route.alias: route.policy for route in routes}
 
 
-def empty_gateway_state(*, client: LiteLLMClient | None = None) -> GatewayState:
+def empty_gateway_state(*, client: EngineClient | None = None) -> GatewayState:
     """Degraded state with no deployments, used when startup fails."""
 
     config = SabiRouteConfig()

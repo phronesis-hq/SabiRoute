@@ -116,3 +116,15 @@ signature to PHASE_MAP". D-07 is recorded as **yes** because the table above is
 the D-07-accepted ordering and phases 29-40 were built in exactly that order;
 the owner signed the table as written. The acceptance is the owner's; the agent
 recorded it and did not author it.*
+
+## Official D13 phases 57-63 (accepted 2026-12-13, owner; append-only)
+
+| Phase | Focus | Status | Notes |
+|---|---|---|---|
+| 57 | Engine contract (D13 §49) | Accepted 2026-12-13 — building | ADR-002.3 prerequisite; protocol-first |
+| 58 | Cloud account plane (D13 §50) | Accepted 2026-12-13 — building after 57 | Phase 20 gate first |
+| 59 | Billing & checkout (D13 §51) | Accepted 2026-12-13 — building after 58 | No revenue machinery before 58 |
+| 60 | Free Pool abuse controls (D13 §52) | Accepted 2026-12-13 — building | D12 kill criteria |
+| 61 | Production-readiness gate (D13 §53) | Accepted 2026-12-13 — building | Load/backup evidence |
+| 62 | MCP packs PL-1/PL-4 (D13 §54) | Accepted 2026-12-13 — OWNER PARALLEL | Agent skips; validate together |
+| 63 | Route packs/TS PL-2/PL-8 (D13 §55) | Accepted 2026-12-13 — OWNER PARALLEL | Agent skips; validate together |
