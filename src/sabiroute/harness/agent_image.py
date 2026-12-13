@@ -39,6 +39,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import subprocess
 from typing import Any
 
 _DIGEST_RE = re.compile(r"^sha256:([0-9a-fA-F]{64})$")
@@ -298,7 +299,7 @@ def execute_container_run(
     *,
     container_tool: str | None,
     argv: list[str],
-    runner: Any,
+    runner: Any = None,
 ) -> dict[str, Any]:
     """Plan then invoke ``runner(argv)``; map its exit to a result.
 
@@ -312,6 +313,7 @@ def execute_container_run(
     *before* the runner is touched.
     """
     plan = plan_container_run(spec, container_tool=container_tool, argv=argv)
+    runner = runner or DEFAULT_RUNNER
     try:
         exit_code, stdout, stderr = runner(plan["argv"])
     except Exception as exc:  # noqa: BLE001 - runner down = failed run
@@ -377,7 +379,7 @@ def execute_pull(
     spec: dict[str, Any],
     *,
     container_tool: str | None,
-    runner: Any,
+    runner: Any = None,
 ) -> dict[str, Any]:
     """Plan then invoke ``runner(argv)`` for the pull; map the exit.
 
@@ -394,6 +396,7 @@ def execute_pull(
     is never recorded as success.
     """
     plan = plan_pull(spec, container_tool=container_tool)
+    runner = runner or DEFAULT_RUNNER
     try:
         exit_code, stdout, stderr = runner(plan["argv"])
     except Exception as exc: # noqa: BLE001 - runner down = failed pull
@@ -411,6 +414,34 @@ def execute_pull(
         "stdout": stdout or "", "stderr": stderr or "",
     }
 
+
+def make_default_runner(
+    timeout_s: float = 3600.0,
+) -> Any:
+    """The owned executor: a real subprocess runner for argv lists.
+
+    Executor ownership (final T6-10 remainder): until now every
+    execution seam required the caller to inject a runner.
+    This factory supplies the production runner — one
+    ``subprocess.run`` per argv (no shell, captured text output,
+    ``check=False`` so exits map honestly instead of raising).
+    A missing binary raises ``FileNotFoundError`` from the
+    runner itself; the execute seams already map runner
+    exceptions to ``fail`` with the error named, so a missing
+    container tool fails closed through the same honest path
+    as an exploding daemon. Tests keep injecting fakes; this
+    factory is the one place real spawning lives.
+    """
+    def _runner(argv: list[str]) -> tuple[int, str, str]:
+        completed = subprocess.run(
+            list(argv), capture_output=True, text=True,
+            check=False, timeout=timeout_s)
+        return completed.returncode, completed.stdout, completed.stderr
+
+    return _runner
+
+DEFAULT_RUNNER = make_default_runner()
+
 __all__ = [
     "ImageRefused",
     "fresh_host_check",
@@ -419,6 +450,8 @@ __all__ = [
     "plan_image",
     "execute_container_run",
     "execute_pull",
+    "DEFAULT_RUNNER",
+    "make_default_runner",
     "plan_container_run",
     "plan_pull",
     "plan_sandboxed_run",
