@@ -429,6 +429,7 @@ def provision_test_key(state: Any, *, project_id: str = "project-test") -> str:
 def make_config() -> SabiRouteConfig:
     """Build a small in-memory config covering the credential shapes."""
 
+    # Carries one marked literal test credential -> explicit opt-in.
     return validate_config(
         SabiRouteConfig.from_mapping(
             {
@@ -468,7 +469,8 @@ def make_config() -> SabiRouteConfig:
                     },
                 ]
             }
-        )
+        ),
+        allow_test_credentials=True,
     )
 
 

@@ -57,7 +57,8 @@ def _config_with_unknown_capability() -> SabiRouteConfig:
                     },
                 ]
             }
-        )
+        ),
+        allow_test_credentials=True
     )
 
 

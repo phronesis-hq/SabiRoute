@@ -77,10 +77,14 @@ def test_literal_api_key_is_rejected_without_echoing_it() -> None:
     assert secret not in message
 
 
-def test_marked_test_credentials_are_accepted() -> None:
+def test_marked_test_credentials_require_explicit_opt_in() -> None:
+    # F-06a: marked test credentials are rejected by default; accepted
+    # only under the explicit default-off opt-in.
     for credential in ("sk-test-abc", "sk-test_abc", "sk-literal-test"):
         config = _config(deployments=[_deployment(api_key=credential)])
-        assert validate_config(config) is config
+        with pytest.raises(ConfigValidationError):
+            validate_config(config)
+        assert validate_config(config, allow_test_credentials=True) is config
 
 
 def test_padded_credential_is_not_treated_as_a_test_credential() -> None:

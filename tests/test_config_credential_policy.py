@@ -59,7 +59,8 @@ def test_marked_test_credential_accepted():
                     }
                 ]
             }
-        )
+        ),
+        allow_test_credentials=True,
     )
     assert config.model_list[0].litellm_params.api_key == "sk-test-fixture-only"
 
@@ -89,6 +90,39 @@ def test_allowlist_rejects_whitespace_padded_values():
             pass
         else:
             raise AssertionError(f"whitespace-padded value accepted: {bad!r}")
+
+
+def test_marked_test_credential_rejected_by_default():
+    from sabiroute.config.models import SabiRouteConfig
+    from sabiroute.config.validation import ConfigValidationError, validate_config
+
+    try:
+        validate_config(
+            SabiRouteConfig.from_mapping(
+                {"model_list": [{"model_name": "t", "litellm_params": {"model": "openai/x", "api_key": "sk-test-x"}}]}
+            )
+        )
+    except ConfigValidationError as exc:
+        assert "SABIROUTE_ALLOW_TEST_CREDENTIALS" in str(exc)
+        assert "sk-test-x" not in str(exc)
+    else:
+        raise AssertionError("marked test credential accepted by default")
+
+
+def test_test_credential_opt_in_env(monkeypatch):
+    from sabiroute.config.models import SabiRouteConfig
+    from sabiroute.config.validation import ConfigValidationError, validate_config
+
+    cfg = {"model_list": [{"model_name": "t", "litellm_params": {"model": "openai/x", "api_key": "sk-test-x"}}]}
+    monkeypatch.setenv("SABIROUTE_ALLOW_TEST_CREDENTIALS", "1")
+    assert validate_config(SabiRouteConfig.from_mapping(cfg)).model_list[0].litellm_params.api_key == "sk-test-x"
+    monkeypatch.setenv("SABIROUTE_ALLOW_TEST_CREDENTIALS", "maybe")
+    try:
+        validate_config(SabiRouteConfig.from_mapping(cfg))
+    except ConfigValidationError as exc:
+        assert "unrecognized" in str(exc)
+    else:
+        raise AssertionError("garbage opt-in accepted")
 
 
 def test_env_reference_accepted_and_missing_var_fails():
