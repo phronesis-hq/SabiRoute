@@ -488,9 +488,12 @@ def _messaging_settings(cli: SupervisorCliDependencies) -> Any:
 
 def _transport(daemon: SupervisorDaemon, cli: SupervisorCliDependencies) -> Any:
     from .harness.messaging import FileTransport, OpenRigTransport
+    from .harness.project_isolation import project_state_dir
 
     settings = _messaging_settings(cli)
-    root = daemon.options.state_dir / "mailbox"
+    # SC-T6-05: mailboxes live under state/<project>/mailbox so two
+    # projects sharing a state root never share a mailbox.
+    root = project_state_dir(daemon.options.state_dir, daemon.options.project) / "mailbox"
     if getattr(settings, "transport", "file") == "openrig":
         return OpenRigTransport(root, max_body_bytes=int(settings.max_body_bytes))
     return FileTransport(root, max_body_bytes=int(settings.max_body_bytes))
@@ -527,20 +530,18 @@ def _ask(
     if sender is None:
         raise SupervisorRefused("unknown_recipient", f"sender seat {positional[0]!r} is unknown")
     rows = daemon.store.list_rows(daemon.options.project)
-    known = {row.name: row.seat_id for row in rows}
-    known.update({row.seat_id: row.seat_id for row in rows})
     role_members: dict[str, list[str]] = {}
     for row in rows:
         if row.role:
             role_members.setdefault(row.role, []).append(row.seat_id)
-    from .harness.messaging import resolve_recipients
+    from .harness.project_isolation import IsolationRefused, resolve_scoped_recipients
 
     try:
-        recipients = list(
-            resolve_recipients(to_target, known_seats=known, role_members=role_members)
-        )
-    except MessagingRefused as exc:
-        raise SupervisorRefused(exc.code, exc.message) from exc
+        recipients = resolve_scoped_recipients(
+            to_target, all_rows=daemon.store.list_rows(),
+            project=daemon.options.project, role_members=role_members)
+    except IsolationRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
     if len(recipients) != 1:
         raise SupervisorRefused(
             "usage", f"--to must resolve to exactly one seat for ask (got {len(recipients)})"
@@ -593,20 +594,18 @@ def _answer(
     if sender is None:
         raise SupervisorRefused("unknown_recipient", f"sender seat {positional[0]!r} is unknown")
     rows = daemon.store.list_rows(daemon.options.project)
-    known = {row.name: row.seat_id for row in rows}
-    known.update({row.seat_id: row.seat_id for row in rows})
     role_members: dict[str, list[str]] = {}
     for row in rows:
         if row.role:
             role_members.setdefault(row.role, []).append(row.seat_id)
-    from .harness.messaging import resolve_recipients
+    from .harness.project_isolation import IsolationRefused, resolve_scoped_recipients
 
     try:
-        recipients = list(
-            resolve_recipients(to_target, known_seats=known, role_members=role_members)
-        )
-    except MessagingRefused as exc:
-        raise SupervisorRefused(exc.code, exc.message) from exc
+        recipients = resolve_scoped_recipients(
+            to_target, all_rows=daemon.store.list_rows(),
+            project=daemon.options.project, role_members=role_members)
+    except IsolationRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
     if len(recipients) != 1:
         raise SupervisorRefused(
             "usage", f"--to must resolve to exactly one seat for answer (got {len(recipients)})"
@@ -1120,7 +1119,8 @@ def _send(
     ``message_sent`` record in the sender journal.
     """
 
-    from .harness.messaging import MessagingRefused, build_envelope, resolve_recipients
+    from .harness.messaging import MessagingRefused, build_envelope
+    from .harness.project_isolation import IsolationRefused, resolve_scoped_recipients
 
     if not positional:
         raise SupervisorRefused("usage", "seat send requires a sender seat name")
@@ -1146,18 +1146,18 @@ def _send(
             "unknown_recipient", f"sender seat {positional[0]!r} is unknown"
         )
     rows = daemon.store.list_rows(daemon.options.project)
-    known = {row.name: row.seat_id for row in rows}
-    known.update({row.seat_id: row.seat_id for row in rows})
     role_members: dict[str, list[str]] = {}
     for row in rows:
         if row.role:
             role_members.setdefault(row.role, []).append(row.seat_id)
     try:
-        recipients = list(
-            resolve_recipients(to_target, known_seats=known, role_members=role_members)
-        )
-    except MessagingRefused as exc:
-        raise SupervisorRefused(exc.code, exc.message) from exc
+        # SC-T6-05: scoped resolution — cross-project names refuse
+        # cross_project_access, never resolve (or leak) across projects.
+        recipients = resolve_scoped_recipients(
+            to_target, all_rows=daemon.store.list_rows(),
+            project=daemon.options.project, role_members=role_members)
+    except IsolationRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
     transport = _transport(daemon, cli)
     journal_ref: str | None = None
     journal = Journal(daemon._journal_dir / f"{sender.seat_id}.jsonl")
@@ -1275,7 +1275,8 @@ def _mcp(
     tool list (the operator-facing equivalent of tools/list).
     """
     from .harness.host import FirewallPolicy
-    from .harness.messaging import MessagingRefused, build_envelope, resolve_recipients
+    from .harness.messaging import MessagingRefused, build_envelope
+    from .harness.project_isolation import IsolationRefused, resolve_scoped_recipients
     from .harness.render import Journal
     from .harness.seat_mcp import (
         SeatMcpContext,
@@ -1333,10 +1334,10 @@ def _mcp(
     def _send_message(*, from_seat: str, to: str, body: str) -> Any:
         transport = _transport(daemon, cli)
         try:
-            recipients = list(
-                resolve_recipients(to, known_seats=known, role_members=role_members)
-            )
-        except MessagingRefused as exc:
+            recipients = resolve_scoped_recipients(
+                to, all_rows=daemon.store.list_rows(),
+                project=daemon.options.project, role_members=role_members)
+        except IsolationRefused as exc:
             return {"error": exc.code}
         receipts = []
         for seat_id in recipients:
@@ -1701,7 +1702,7 @@ def _context_pack(
             gate=lambda manifest, model: cli.deps.seat_service.check_gate(
                 manifest, virtual_model=model
             ),
-            live_seat_names=(row.name for row in daemon.store.list_rows()),
+            live_seat_names=(row.name for row in daemon.store.list_rows(daemon.options.project)),
             budget_cap_usd=_team_budget_cap(cli.deps.settings),
             path=str(path),
         )
@@ -1796,7 +1797,7 @@ def _exec_team(
             gate=lambda manifest, model: cli.deps.seat_service.check_gate(
                 manifest, virtual_model=model
             ),
-            live_seat_names=(row.name for row in daemon.store.list_rows()),
+            live_seat_names=(row.name for row in daemon.store.list_rows(daemon.options.project)),
             budget_cap_usd=_team_budget_cap(cli.deps.settings),
             path=str(path),
         )
@@ -1909,7 +1910,7 @@ def _export(
 
     seats = [
         PresetSeat(name=row.name, harness=row.manifest_id)
-        for row in daemon.store.list_rows()
+        for row in daemon.store.list_rows(daemon.options.project)
     ]
     try:
         exports = export_presets(
@@ -2431,8 +2432,18 @@ def _undo(
 ) -> int:
     if not positional:
         raise SupervisorRefused("usage", "seat undo requires a path")
-    target = Path(positional[0]).resolve()
-    for row in daemon.store.list_rows(daemon.options.project):
+    from .harness.project_isolation import path_within
+
+    scoped_rows = daemon.store.list_rows(daemon.options.project)
+    roots = [daemon.options.project_dir] + [Path(r.seat_home) for r in scoped_rows]
+    target = Path(positional[0])
+    if not any(path_within(target, root) for root in roots):
+        raise SupervisorRefused(
+            "path_outside_workspace",
+            f"undo target {target} is outside this project's workspace "
+            f"({daemon.options.project_dir}) and every seat home in it; refusing")
+    target = target.resolve()
+    for row in scoped_rows:
         journal = Journal(daemon._journal_dir / f"{row.seat_id}.jsonl")
         def _revoke_row(key_id: str | None = row.key_id) -> bool:
             return _revoke(daemon, key_id)
