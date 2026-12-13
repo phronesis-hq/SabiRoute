@@ -39,12 +39,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from ..security.tool_firewall_proxy import SqliteAuditSink
 from .host import (
     AuditEntry,
     AuditSink,
     FirewallPolicy,
     ProxyDecision,
+    SqliteAuditSink,
 )
 
 #: ADR-003 refusal word for a disabled firewall (gateway vocabulary,

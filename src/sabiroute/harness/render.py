@@ -469,7 +469,7 @@ def render_manifest(manifest: Any, context: SeatContext, journal: Journal) -> Re
     # PL-15 closure: scan only the files about to be written (JSON configs
     # that name MCP servers directly). Names only; the seat still starts
     # (ADR-003 test 6 is a warning gate at seat-up, not a refusal).
-    from ..security.tool_firewall_proxy import unproxied_servers
+    from .host import unproxied_servers
 
     flagged: list[str] = []
     for target, data, _mode in planned:
