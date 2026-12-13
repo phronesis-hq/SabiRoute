@@ -183,6 +183,73 @@ def fresh_host_check(
         "manifest": manifest,
     }
 
+
+SMOKE_RESULTS = frozenset({"pass", "fail"})
+
+def record_smoke(
+    spec: dict[str, Any],
+    result: str,
+    *,
+    ran_on: str,
+    at: str,
+) -> dict[str, Any]:
+    """Shape a recorded smoke result bound to the spec digest.
+
+    The runner records; this core refuses to shape evidence
+    that cannot be bound: unknown result vocabulary refuses
+    ``bad_result``; a tampered spec refuses its manifest code
+    (a smoke over a different image proves nothing about this
+    one); empty host/stamp refuse ``usage``.
+    """
+    verdict = verify_manifest(spec)
+    if not verdict["ok"]:
+        raise ImageRefused(str(verdict["code"]), str(verdict["reason"]))
+    outcome = str(result or "").strip()
+    if outcome not in SMOKE_RESULTS:
+        raise ImageRefused(
+            "bad_result",
+            f"smoke result {result!r} is not in the closed vocabulary "
+            f"{sorted(SMOKE_RESULTS)}; outcomes are never paraphrased")
+    host = str(ran_on or "").strip()
+    stamp = str(at or "").strip()
+    if not host or not stamp:
+        raise ImageRefused(
+            "usage",
+            "smoke evidence needs a host and a timestamp; "
+            "unattributed results prove nothing")
+    return {
+        "ref": f"{spec.get('name')}@{spec.get('digest')}",
+        "digest": spec.get("digest"),
+        "manifest": spec.get("manifest"),
+        "result": outcome,
+        "ran_on": host,
+        "at": stamp,
+    }
+
+def smoke_for_digest(
+    records: Any,
+    *,
+    digest: str,
+    manifest: str | None = None,
+) -> dict[str, Any] | None:
+    """Latest smoke record for a digest (manifest must also match).
+
+    A record for the same digest but a different manifest
+    describes different contents — it is not evidence for this
+    spec and is skipped, never borrowed.
+    """
+    latest: dict[str, Any] | None = None
+    for record in records or []:
+        if not isinstance(record, dict):
+            continue
+        if str(record.get("digest") or "") != digest:
+            continue
+        if manifest is not None and str(record.get("manifest") or "") != manifest:
+            continue
+        if latest is None or str(record.get("at") or "") >= str(latest.get("at") or ""):
+            latest = record
+    return latest
+
 __all__ = [
     "ImageRefused",
     "fresh_host_check",
@@ -190,5 +257,7 @@ __all__ = [
     "parse_image_ref",
     "plan_image",
     "plan_pull",
+    "record_smoke",
+    "smoke_for_digest",
     "verify_manifest",
 ]
