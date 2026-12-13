@@ -78,6 +78,27 @@ register for phases 49-56. D13's phases 49-55 (cloud sequence 20 -> 50 -> 51)
 are superseded by this map for numbering purposes; D13 scope remains proposed
 strategy until its slices are individually accepted.
 
+## Register correction 2026-12-13 (owner: "Correct register")
+The earlier D13 proposal table (image circulated 2026-12-13) listed DIFFERENT
+phases 49-55. It is superseded for numbering and must not be read as the build
+record. The two registers are:
+
+| No. | D13 proposal 2026-12-07 (superseded numbering; NOT built) | Canonical register (accepted; built) |
+|---|---|---|
+| 49 | Engine contract (`providers/base.py` protocol) | P-3 MCP/skills registry (FS-015, Option A) — COMPLETE |
+| 50 | Cloud account plane | P-1 model onboarding — COMPLETE |
+| 51 | Billing & checkout (Paystack) | P-2 semantic caching — COMPLETE |
+| 52 | Free Pool abuse controls + aggregator monitor | P-4 traffic distillation — COMPLETE |
+| 53 | Production-readiness gate (D04c) | P-5 hedged requests — COMPLETE (+ wiring PR #193, fixes #198) |
+| 54 | MCP server + capability packs (PL-1, PL-4) | P-6 tenant RBAC/SSO/audit — COMPLETE (+ PR #193/#198) |
+| 55 | Route packs + TypeScript client (PL-2, PL-8) | P-7 unified batch scheduler — COMPLETE (+ PR #193/#198) |
+| 56 | (no D13 56) | P-8 credits/A2A payments — COMPLETE |
+
+Declaring the canonical 49-56 DONE does NOT declare any D13 item done.
+D13 items remain Proposed/unbuilt strategy; each needs its own acceptance
+entry in `APPROVALS.md` before any slice may start, under a NEW phase number
+so it cannot collide with 49-56 above.
+
 ## Integration into the main architecture (additive only)
 Before any build step, add phases 21 to 48 to the project's roadmap documents. Only append; never edit or renumber phases 00 to 20 or change any existing status.
 1. **Root `README.md` phase table:** append rows 21 to 48 with status `Planned (proposed)`.

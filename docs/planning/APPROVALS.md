@@ -641,3 +641,21 @@ already-merged implementation; no further slices authorised by this entry.
 *Recording note 2026-12-12: transcribed from the owner's instruction to
 continue the 49-55 cleanup with FS-016 kept and ratified rather than
 reverted. The acceptance is the owner's; the agent recorded it.*
+
+## Register correction (2026-12-13, owner instruction "Correct register")
+
+The D13 proposal (`docs/business/D13-plugin-skill-blueprint-and-phase-register.md`,
+2026-12-07, Proposed) numbered phases 49-55 as: engine contract, cloud
+account plane, billing & checkout, free-pool controls, production-readiness
+gate, MCP server + capability packs, route packs + TypeScript client.
+That numbering was superseded by the owner-accepted parking-lot register
+(accepted 2026-12-11; FS-015 accepted 2026-12-10, ratified by Option A
+2026-12-12) recorded in `PHASE_MAP.md`: 49=P-3, 50=P-1, 51=P-2, 52=P-4,
+53=P-5, 54=P-6, 55=P-7, 56=P-8 — all COMPLETE on `main`.
+
+Accordingly: (1) no D13 phase 49-55 item is accepted by this entry;
+(2) declaring canonical 49-56 DONE asserts nothing about D13 scope;
+(3) any future D13 slice requires its own acceptance entry here and a new
+phase number that does not collide with 49-56. The superseded D13 table
+must not be cited as build status.
+
