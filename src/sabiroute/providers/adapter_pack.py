@@ -125,10 +125,25 @@ def derive_pack_badge(
     return PackBadge.VERIFIED if report.passed else PackBadge.FAILED
 
 
+def audit_pack_dependencies(
+    declared: tuple[str, ...] | list[str],
+    *,
+    allowed: frozenset[str] = frozenset(),
+) -> tuple[str, ...]:
+    """T5-03 dependency audit: return declared deps outside ``allowed``.
+
+    A pack imports only the host's engine contract, so the default
+    allowlist is empty and any declared third-party dependency is a
+    finding. Pure function: no network, no resolution, no install.
+    """
+    return tuple(sorted({dep for dep in declared if dep not in allowed}))
+
+
 __all__ = [
     "RELEASE_TAG",
     "PackBadge",
     "RegistryEntry",
+    "audit_pack_dependencies",
     "checksum_manifest",
     "derive_pack_badge",
     "render_pack_layout",

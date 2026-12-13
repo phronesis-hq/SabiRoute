@@ -43,7 +43,7 @@ from ..routing.health import HealthRegistry
 from ..routing.router import RouteDecision
 from .adapter_loader import LoadedAdapter
 from .adapter_manifest import AdapterManifest
-from .conformance_runner import error_class_for
+from .conformance_runner import ConformanceReport, error_class_for, run_conformance
 from .protocol import EngineClient, EngineError
 
 # --------------------------------------------------------------------------
@@ -305,6 +305,23 @@ class AdapterIsolationRefused(RuntimeError):
     """Adapter execution refused by the T5-01 isolation decision."""
 
 
+async def run_conformance_isolated(
+    loaded: LoadedAdapter,
+    decision: AdapterIsolationDecision,
+    *,
+    health: HealthRegistry | None = None,
+    record_error: EngineError | None = None,
+) -> ConformanceReport:
+    """T5-01: gate conformance execution on the isolation decision.
+
+    Refusal happens *before* the adapter is touched, so a declaration
+    above host evidence can never execute and can never be downgraded
+    to a weaker level to make the run proceed.
+    """
+    require_adapter_isolation(loaded, decision)
+    return await run_conformance(loaded, health=health, record_error=record_error)
+
+
 # --------------------------------------------------------------------------
 # T5-02: timeout/cooldown integration via the existing HealthRegistry
 # --------------------------------------------------------------------------
@@ -344,4 +361,5 @@ __all__ = [
     "record_adapter_failure",
     "record_adapter_success",
     "require_adapter_isolation",
+    "run_conformance_isolated",
 ]
