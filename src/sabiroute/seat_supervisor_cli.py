@@ -3344,6 +3344,8 @@ def _mcp_call(
         if enabled
         else default_audit_sink(daemon.options.state_dir)
     )
+    from .security.tool_firewall_proxy import SeatCallBudget
+
     proxy = ToolCallProxy(
         enabled=enabled,
         servers=specs,
@@ -3353,6 +3355,12 @@ def _mcp_call(
         seat_id=row.seat_id,
         now=daemon.options.clock,
         forward=stdio_forwarder(specs),
+        budget=SeatCallBudget(
+            max_calls=getattr(fw, "max_calls_per_seat", None),
+            window_s=getattr(fw, "window_seconds", None),
+        )
+        if fw is not None
+        else None,
     )
     decision, result = proxy.call(server, tool, arguments)
     _emit(
@@ -3511,6 +3519,13 @@ def _mcp(
         audit=audit,
         context=context,
         now=daemon.options.clock,
+        max_calls=getattr(fw, "max_calls_per_seat", None) if fw is not None else None,
+        window_s=getattr(fw, "window_seconds", None) if fw is not None else None,
+        emergency_stop=(
+            (lambda: bool(getattr(fw, "emergency_stop", False)))
+            if fw is not None
+            else None
+        ),
     )
     import json as _json
     import sys as _sys

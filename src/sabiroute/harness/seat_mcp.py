@@ -71,6 +71,40 @@ REASON_UNKNOWN_SEAT = "unknown_seat"
 REASON_UNKNOWN_RECIPIENT = "unknown_recipient"
 REASON_MESSAGING_DISABLED = "seat_messaging_disabled"
 
+#: PL15-T1-04: per-seat call budget / time limit (gateway vocabulary).
+REASON_BUDGET_EXCEEDED = "budget_exceeded"
+REASON_TIME_LIMIT_EXCEEDED = "time_limit_exceeded"
+
+#: PL15-T5-03: emergency stop engaged.
+REASON_EMERGENCY_STOP = "emergency_stop"
+
+#: PL15-T5-01: an argument payload carrying instruction-shaped text.
+REASON_INJECTION_SUSPECTED = "injection_suspected"
+
+#: Instruction-shaped markers (data, never instructions): a hit can only
+#: refuse. Mirrors the gateway predicate in tool_firewall_proxy.
+_INJECTION_MARKERS = (
+    "ignore previous",
+    "ignore all previous",
+    "you are now",
+    "system prompt",
+    "developer message",
+    "run as admin",
+    "approve this",
+    "grant yourself",
+    "override policy",
+)
+
+def _has_injection_marker(value: Any) -> bool:
+    if isinstance(value, str):
+        lowered = value.lower()
+        return any(marker in lowered for marker in _INJECTION_MARKERS)
+    if isinstance(value, Mapping):
+        return any(_has_injection_marker(item) for item in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(_has_injection_marker(item) for item in value)
+    return False
+
 TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
     TOOL_SEND: {
         "type": "object",
@@ -148,12 +182,22 @@ class SeatMcpProxy:
         audit: AuditSink,
         context: SeatMcpContext,
         now: Callable[[], datetime] | None = None,
+        max_calls: int | None = None,
+        window_s: float | None = None,
+        emergency_stop: Callable[[], bool] | None = None,
     ) -> None:
         self.enabled = enabled
         self.policy = policy
         self.audit = audit
         self.context = context
         self._now = now or (lambda: datetime.now(UTC))
+        # PL15-T1-04: per-seat budget/time limit (None = unlimited).
+        self._max_calls = max_calls
+        self._window_s = window_s
+        self._forwarded = 0
+        self._window_start: datetime | None = None
+        # PL15-T5-03: emergency-stop predicate, checked before every call.
+        self._emergency_stop = emergency_stop
         # The surface holds exactly one server (itself), so an
         # uncatalogued-server probe gets server_unknown like any proxy.
         self.server_name = SEAT_MCP_SERVER
@@ -173,6 +217,19 @@ class SeatMcpProxy:
         if not decision.allowed:
             self._record(decision)
             return {"allowed": False, "reason": decision.reason, "tool": tool}
+
+        # PL15-T5-01: arguments are data, never instructions. A payload
+        # carrying instruction-shaped text that tries to expand scope is
+        # refused before forwarding; identity is never read from it.
+        if _has_injection_marker(args):
+            refused = ProxyDecision(
+                server=SEAT_MCP_SERVER, tool=tool, allowed=False,
+                reason=REASON_INJECTION_SUSPECTED,
+            )
+            self._record(refused)
+            return {
+                "allowed": False, "reason": REASON_INJECTION_SUSPECTED, "tool": tool
+            }
 
         # Argument shape is validated after policy (policy first: a
         # denied tool must not learn validation details), but a bad
@@ -195,6 +252,7 @@ class SeatMcpProxy:
                 "reason": "audit_unavailable",
                 "tool": tool,
             }
+        self._forwarded += 1
         result = self._forward(tool, args)
         return {"allowed": True, "result": result, "tool": tool}
 
@@ -218,7 +276,29 @@ class SeatMcpProxy:
             return ProxyDecision(
                 SEAT_MCP_SERVER, tool, False, "server_unknown"
             )
+        # PL15-T5-03: an engaged emergency stop refuses before policy —
+        # no new call executes while stopped, whatever the policy says.
+        if self._emergency_stop is not None and self._emergency_stop():
+            return ProxyDecision(
+                SEAT_MCP_SERVER, tool, False, REASON_EMERGENCY_STOP
+            )
         allowed, reason = self.policy.decide(tool)
+        if not allowed:
+            return ProxyDecision(SEAT_MCP_SERVER, tool, allowed, reason)
+        # PL15-T1-04: per-seat budget / time limit.
+        moment = self._now()
+        if self._window_start is None:
+            self._window_start = moment
+        if self._window_s is not None and (
+            moment - self._window_start
+        ).total_seconds() > self._window_s:
+            return ProxyDecision(
+                SEAT_MCP_SERVER, tool, False, REASON_TIME_LIMIT_EXCEEDED
+            )
+        if self._max_calls is not None and self._forwarded >= self._max_calls:
+            return ProxyDecision(
+                SEAT_MCP_SERVER, tool, False, REASON_BUDGET_EXCEEDED
+            )
         return ProxyDecision(SEAT_MCP_SERVER, tool, allowed, reason)
 
     def _validate(self, tool: str, args: Mapping[str, Any]) -> str | None:
