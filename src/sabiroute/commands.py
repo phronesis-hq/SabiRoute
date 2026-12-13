@@ -67,9 +67,43 @@ def dispatch(argv: list[str]) -> int:
         return _eval(rest)
     if command == "queue":
         return _queue(rest)
+    if command == "doctor":
+        return _doctor(rest)
 
     print(_usage(), file=sys.stderr)
     return EXIT_USAGE
+
+
+def _doctor(args: list[str]) -> int:
+    """PL-16: read-only route migration / compatibility doctor (T1-T3).
+
+    Never writes, never reads credentials, never calls a provider. Exit
+    codes: 0 safe/warning, 2 blocking error, 64 usage.
+    """
+    from .setup_cli import (
+        analyze_source,
+        doctor_exit_code,
+        render_doctor_json,
+        render_doctor_text,
+    )
+
+    path = _option(args, "--file")
+    if path is None:
+        print(_usage(), file=sys.stderr)
+        return EXIT_USAGE
+    kind = _option(args, "--kind") or "config"
+    if kind not in ("config", "policy"):
+        print("--kind must be config or policy", file=sys.stderr)
+        return EXIT_USAGE
+    against = _option(args, "--against")
+    report = analyze_source(
+        Path(path), kind=kind, against=Path(against) if against else None
+    )
+    if "--json" in args:
+        sys.stdout.write(render_doctor_json(report))
+    else:
+        sys.stdout.write(render_doctor_text(report))
+    return doctor_exit_code(report)
 
 
 def _outcomes(args: list[str]) -> int:

@@ -63,6 +63,7 @@ SEVERITY_BY_CODE: dict[str, str] = {
     "capability_unknown": "info",
     "secret_pattern": "error",
     "unsafe_path": "error",
+    "unsafe_input": "error",
     "alias_added": "info",
     "alias_removed": "info",
     "alias_renamed": "info",
@@ -319,23 +320,29 @@ def scan_secrets(raw: object, loc: str = "$") -> list[DoctorFinding]:
 
 
 def safe_doctor_path(path: Path) -> Path:
-    """PL16-T2-02: refuse traversal/symlink escapes; return resolved path."""
+    """PL16-T2-02: refuse traversal/symlink escapes; return resolved path.
+
+    Only the caller-chosen part is policed: components below the nearest
+    existing ancestor. OS-level ancestors (e.g. macOS /var -> /private/var)
+    are not the caller's doing and are not refused.
+    """
     p = Path(path)
     if ".." in p.parts:
         raise ValueError(f"unsafe path (traversal): {p}")
-    resolved = p.resolve()
-    # any existing component that is a symlink -> refuse (doctor reads raw)
-    cur = Path(p.anchor) if p.is_absolute() else Path.cwd()
-    probe = Path(p.anchor) / Path(*p.parts[1:]) if p.is_absolute() else p
-    parts = probe.parts
-    acc = Path(parts[0]) if parts else cur
-    for part in parts[1:]:
+    absolute = p if p.is_absolute() else Path.cwd() / p
+    # nearest existing ancestor; everything below it is caller-chosen
+    anchor = absolute
+    while not anchor.exists() and anchor != anchor.parent:
+        anchor = anchor.parent
+    if anchor.is_symlink():
+        raise ValueError(f"unsafe path (symlink): {anchor}")
+    rel = absolute.relative_to(anchor)
+    acc = anchor
+    for part in rel.parts:
         acc = acc / part
         if acc.is_symlink():
             raise ValueError(f"unsafe path (symlink component): {acc}")
-    if resolved.is_symlink():
-        raise ValueError(f"unsafe path (symlink): {p}")
-    return resolved
+    return absolute.resolve()
 
 
 def analyze_source(
@@ -425,6 +432,50 @@ def analyze_source(
                         f"alias {alias!r} target {old!r} -> {new!r}"))
 
     return DoctorReport(str(path), kind, digest, tuple(findings))
+
+
+# --- PL-16 T3: migration output (dry-run plan, text/JSON, exit codes) ------
+def migration_plan(report: DoctorReport) -> tuple[str, ...]:
+    """PL16-T3-01: deterministic, reversible, no-write next steps.
+
+    Every step is a read or a review; none writes. Blocking findings come
+    first so an operator sees what stops a migration before what follows.
+    """
+    steps: list[str] = []
+    for f in report._ordered():
+        if f.severity == "error":
+            steps.append(f"fix {f.code} at {f.loc} before migrating")
+    for f in report._ordered():
+        if f.severity == "warning":
+            steps.append(f"review {f.code} at {f.loc}; doctor does not interpret it")
+    steps.append("re-run `sabiroute doctor` until no errors remain")
+    steps.append("apply changes by hand under Git review; doctor never writes")
+    return tuple(steps)
+
+
+def render_doctor_json(report: DoctorReport) -> str:
+    """PL16-T3-03: the machine-readable report (same data as text)."""
+    import json
+
+    payload = report.as_dict()
+    payload["plan"] = list(migration_plan(report))
+    return json.dumps(payload, indent=2, sort_keys=True) + "\n"
+
+
+def render_doctor_text(report: DoctorReport) -> str:
+    """PL16-T3-02: human-readable report; blocking findings are explicit."""
+    lines = [report.render_text().rstrip("\n")]
+    blocking = [f for f in report._ordered() if f.severity == "error"]
+    if blocking:
+        lines.append(f"blocking: {len(blocking)} finding(s) must be fixed first")
+    lines.append("plan (dry run, nothing written):")
+    lines.extend(f"  {i}. {step}" for i, step in enumerate(migration_plan(report), 1))
+    return "\n".join(lines) + "\n"
+
+
+def doctor_exit_code(report: DoctorReport) -> int:
+    """PL16-T3-04: 0 safe, 2 blocking error; 64 is usage (commands.py)."""
+    return report.exit_code
 
 
 #: Every template records the client version and the date it was last verified
@@ -830,6 +881,10 @@ __all__ = [
     "analyze_source",
     "safe_doctor_path",
     "scan_secrets",
+    "doctor_exit_code",
+    "migration_plan",
+    "render_doctor_json",
+    "render_doctor_text",
     "ClientTemplate",
     "MESSAGES_FLAG",
     "RESPONSES_FLAG",
