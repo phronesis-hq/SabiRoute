@@ -64,6 +64,7 @@ SUPERVISOR_VERBS = frozenset(
 "approve",
 "budget",
 "knowledge",
+"match",
         "worktree",
         "receipt",
         "discover",
@@ -419,6 +420,8 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             code = _budget(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "knowledge":
             code = _knowledge(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "match":
+            code = _match(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "worktree":
             code = _worktree(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "lease":
@@ -2007,6 +2010,82 @@ def _issue_receipt(
     _emit(cli.stdout, receipt.as_dict(), as_json=as_json)
     return EXIT_OK
 
+
+def _match(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T8-05: ``seat match`` — which seat should take this work?
+
+    seat match [--need <capability>]... [--harness <kind>]
+    [--permission <read|write|exec|admin>] [--budget-usd <n>]
+    [--offer <json-file>|: capabilities/load come from declared
+    seat rows; a JSON offers file (list of offer objects) overrides
+    the roster for dry runs. Decisions come from
+    ``harness/matching.py``: hard requirements eliminate, never
+    rank in; no eligible seat refuses ``no_eligible_seat`` naming
+    every elimination. Read-only: matching never assigns and never
+    overrides gateway routing (SC-T8-01 owns provider routes).
+    """
+    from .harness.matching import (
+        MatchingRefused,
+        WorkRequirements,
+        offer_from_row,
+        plan_match,
+    )
+
+    def _multi(name: str) -> list[str]:
+        values: list[str] = []
+        for i, tok in enumerate(rest):
+            if tok == name and i + 1 < len(rest):
+                values.append(rest[i + 1])
+        return values
+
+    budget_raw = _option(rest, "--budget-usd")
+    try:
+        budget_usd = float(budget_raw) if budget_raw else None
+    except ValueError as exc:
+        raise SupervisorRefused(
+            "usage", f"--budget-usd {budget_raw!r} is not a number") from exc
+    req = WorkRequirements(
+        required_capabilities=tuple(_multi("--need")),
+        required_harness=_option(rest, "--harness") or "",
+        min_permission=_option(rest, "--permission") or "read",
+        budget_usd=budget_usd,
+    )
+    offers_path = _option(rest, "--offer")
+    if offers_path:
+        path = Path(offers_path)
+        if not path.is_file():
+            raise SupervisorRefused(
+                "offers_not_found", f"no offers file at {path}")
+        import json as _json
+
+        try:
+            raw_offers = _json.loads(path.read_text(encoding="utf-8"))
+        except Exception as exc:  # noqa: BLE001 - malformed offers refuse
+            raise SupervisorRefused(
+                "offers_malformed", f"offers file is not JSON: {exc}") from exc
+        if not isinstance(raw_offers, list):
+            raise SupervisorRefused(
+                "offers_malformed", "offers file must be a JSON list")
+        offers = [offer_from_row(dict(o)) if isinstance(o, dict) else None
+                  for o in raw_offers]
+        offer_rows = [o for o in offers if o is not None and o.seat]
+    else:
+        rows = daemon.store.list_rows(daemon.options.project)
+        offer_rows = [offer_from_row(row.as_dict())  # type: ignore[attr-defined]
+                      for row in rows]
+    try:
+        decision = plan_match(offer_rows, req)
+    except MatchingRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    _emit(cli.stdout, decision.as_dict(), as_json=as_json)
+    return EXIT_OK
 
 def _knowledge(
     daemon: SupervisorDaemon,
