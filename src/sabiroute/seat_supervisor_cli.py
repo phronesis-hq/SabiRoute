@@ -66,6 +66,7 @@ SUPERVISOR_VERBS = frozenset(
 "knowledge",
 "match",
 "memory",
+"trust",
         "worktree",
         "receipt",
         "discover",
@@ -425,6 +426,8 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             code = _match(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "memory":
             code = _memory(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "trust":
+            code = _trust(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "worktree":
             code = _worktree(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "lease":
@@ -2013,6 +2016,204 @@ def _issue_receipt(
     _emit(cli.stdout, receipt.as_dict(), as_json=as_json)
     return EXIT_OK
 
+
+def _trust(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T7-05: ``seat trust grant|revoke|check|list`` — plugin trust gate.
+
+    grant <plugin> --version <v> --publisher <id> --sha256 <digest>
+    [--compat-min <v>] [--compat-max <v>]: record known-good
+    publisher+integrity+compatibility evidence (the SC-T7-04
+    publish digest is the natural source). revoke --scope
+    plugin|version|publisher --target <id> [--version <v>]
+    [--reason <r>]: sticky refusal; revocation wins over every
+    other check. check <plugin> --version <v> --publisher <id>
+    --sha256 <digest> --host-version <v>: judge one candidate —
+    unknown plugins refuse ``no_trust_record`` (they stay
+    ``ungated``, per SC-T7-06, never trusted). Records persist
+    under state keys ``plugin_trust``/``plugin_revocations`` (no
+    new tables); every decision is a ``trust.*`` ledger event.
+    Mutating (grant/revoke): not degraded-safe.
+    """
+    from .harness.plugin_trust import (
+        Revocation,
+        TrustRecord,
+        TrustRefused,
+        judge_trust,
+        plan_revocation,
+        plan_trust_record,
+    )
+
+    clock = daemon.options.clock
+    clock_iso = clock().isoformat() if callable(clock) else str(clock)
+    sub = positional[0] if positional else (rest[0] if rest else "")
+    args = positional[1:] if positional else rest[1:]
+
+    def _records(payload: dict[str, Any]) -> list[dict[str, Any]]:
+        raw = payload.get("plugin_trust")
+        if not isinstance(raw, list):
+            raw = []
+            payload["plugin_trust"] = raw
+        return raw
+
+    def _revocations(payload: dict[str, Any]) -> list[dict[str, Any]]:
+        raw = payload.get("plugin_revocations")
+        if not isinstance(raw, list):
+            raw = []
+            payload["plugin_revocations"] = raw
+        return raw
+
+    def _record_from(row: dict[str, Any]) -> TrustRecord:
+        return TrustRecord(
+            plugin_id=str(row.get("plugin_id") or ""),
+            version=str(row.get("version") or ""),
+            publisher_id=str(row.get("publisher_id") or ""),
+            artifact_sha256=str(row.get("artifact_sha256") or ""),
+            compat_min=str(row.get("compat_min") or ""),
+            compat_max=str(row.get("compat_max") or ""),
+            granted_at=str(row.get("granted_at") or ""),
+            checksum=str(row.get("checksum") or ""),
+        )
+
+    def _revocation_from(row: dict[str, Any]) -> Revocation:
+        return Revocation(
+            scope=str(row.get("scope") or ""),
+            target=str(row.get("target") or ""),
+            version=str(row.get("version") or ""),
+            reason=str(row.get("reason") or ""),
+            revoked_at=str(row.get("revoked_at") or ""),
+            checksum=str(row.get("checksum") or ""),
+        )
+
+    def _load(payload: dict[str, Any]) -> tuple[list[TrustRecord], list[Revocation]]:
+        records: list[TrustRecord] = []
+        for row in _records(payload):
+            record = _record_from(row)
+            if record.checksum and record.checksum != record.computed_checksum():
+                raise SupervisorRefused(
+                    "checksum_mismatch",
+                    f"trust record for {record.plugin_id!r}@{record.version} "
+                    "does not match its checksum; refusing to use it")
+            records.append(record)
+        revocations = [_revocation_from(r) for r in _revocations(payload)]
+        return records, revocations
+
+    def _ledger(kind: str, subject: str, detail: str) -> None:
+        with daemon.store.transaction() as payload:
+            events = payload.get("mission_events")
+            if not isinstance(events, list):
+                events = []
+                payload["mission_events"] = events
+            events.append({
+                "mission_id": "", "task_id": subject,
+                "kind": kind, "at": clock_iso, "detail": detail,
+            })
+
+    try:
+        if sub == "list":
+            with daemon.store.transaction() as payload:
+                records, revocations = _load(payload)
+            _emit(cli.stdout, {
+                "trust_records": [r.as_dict() for r in records],
+                "revocations": [r.as_dict() for r in revocations],
+            }, as_json=as_json)
+            return EXIT_OK
+        if sub == "grant":
+            if len(args) < 1:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat trust grant requires a plugin id and "
+                    "--version/--publisher/--sha256")
+            try:
+                record = plan_trust_record(
+                    plugin_id=args[0],
+                    version=_option(rest, "--version") or "",
+                    publisher_id=_option(rest, "--publisher") or "",
+                    artifact_sha256=_option(rest, "--sha256") or "",
+                    compat_min=_option(rest, "--compat-min") or "",
+                    compat_max=_option(rest, "--compat-max") or "",
+                    granted_at=clock_iso,
+                )
+            except TrustRefused as exc:
+                raise SupervisorRefused(exc.code, exc.reason) from exc
+            stored = record.as_dict()
+            with daemon.store.transaction() as payload:
+                rows = _records(payload)
+                existing = next(
+                    (r for r in rows
+                     if r.get("plugin_id") == record.plugin_id
+                     and r.get("version") == record.version), None)
+                if existing is None:
+                    rows.append(stored)
+                else:
+                    existing.clear()
+                    existing.update(stored)
+            _ledger(
+                "trust.granted",
+                f"{record.plugin_id}@{record.version}",
+                f"publisher={record.publisher_id} sha256={record.artifact_sha256} "
+                f"checksum={record.checksum}")
+            _emit(cli.stdout, stored, as_json=as_json)
+            return EXIT_OK
+        if sub == "revoke":
+            try:
+                revocation = plan_revocation(
+                    scope=_option(rest, "--scope") or "",
+                    target=_option(rest, "--target")
+                    or (args[0] if args else ""),
+                    version=_option(rest, "--version") or "",
+                    reason=_option(rest, "--reason") or "",
+                    revoked_at=clock_iso,
+                )
+            except TrustRefused as exc:
+                raise SupervisorRefused(exc.code, exc.reason) from exc
+            stored_rev = revocation.as_dict()
+            with daemon.store.transaction() as payload:
+                _revocations(payload).append(stored_rev)
+            subject = (
+                f"{revocation.target}@{revocation.version}"
+                if revocation.scope == "version" else revocation.target)
+            _ledger(
+                "trust.revoked", subject,
+                f"scope={revocation.scope} reason={revocation.reason or '-'} "
+                f"checksum={revocation.checksum}")
+            _emit(cli.stdout, stored_rev, as_json=as_json)
+            return EXIT_OK
+        if sub == "check":
+            if len(args) < 1:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat trust check requires a plugin id and "
+                    "--version/--publisher/--sha256/--host-version")
+            with daemon.store.transaction() as payload:
+                records, revocations = _load(payload)
+            verdict = judge_trust(
+                plugin_id=args[0],
+                version=_option(rest, "--version") or "",
+                publisher_id=_option(rest, "--publisher") or "",
+                artifact_sha256=_option(rest, "--sha256") or "",
+                host_version=_option(rest, "--host-version") or "",
+                records=records, revocations=revocations,
+            )
+            _ledger(
+                "trust.checked", f"{verdict.plugin_id}@{verdict.version}",
+                f"verdict={verdict.code}")
+            if not verdict.ok:
+                raise SupervisorRefused(verdict.code, verdict.reason)
+            _emit(cli.stdout, verdict.as_dict(), as_json=as_json)
+            return EXIT_OK
+        raise SupervisorRefused(
+            "usage", "seat trust requires grant|revoke|check|list")
+    except SupervisorRefused:
+        raise
+    except TrustRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
 
 def _memory(
     daemon: SupervisorDaemon,
