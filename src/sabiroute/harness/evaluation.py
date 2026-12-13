@@ -420,6 +420,162 @@ def list_evaluations(
         },
     }
 
+
+class EvaluationRefused(Exception):
+    """Typed refusal for benchmark-suite misuse."""
+
+    def __init__(self, code: str, reason: str) -> None:
+        super().__init__(reason)
+        self.code = code
+        self.reason = reason
+
+def run_benchmark(
+    payload: dict[str, Any] | None,
+    suite: dict[str, Any],
+    *,
+    verified_receipt_ids: Any = None,
+    min_samples: int = DEFAULT_MIN_SAMPLES,
+) -> dict[str, Any]:
+    """Run a declared benchmark suite over measured outcomes (pure).
+
+    A suite is ``{"cases": [{"case_id", "task_id"}...]}`` — the
+    declared, versioned probe set. Each case maps to one
+    measured task record (by ``task_id`` across missions); the
+    seat under test is derived from the task''s assigned seat,
+    never claimed by the suite. Each case scores honestly:
+    terminal tasks count their by-status outcome, live tasks
+    score ``live`` (never a result), missing tasks score
+    ``missing`` (the suite probed work that never ran — named,
+    never dropped). Completed without a verified receipt
+    scores ``unverified`` naming the receipt id. Per-seat
+    aggregates follow the sheet rules (``verified_rate`` over
+    completed, ``failure_rate`` over terminal) and rank only
+    suites with at least ``min_samples`` scored cases; seats
+    count their case memberships once per case.
+
+    Refusals (typed, before any scoring): a suite with no
+    cases refuses ``empty_suite`` (an empty benchmark is not a
+    pass); duplicate case ids refuse ``duplicate_case``;
+    malformed cases refuse ``malformed_case``. ``payload=None``
+    renders ``state: unknown`` — unknown evidence is never an
+    empty ok board.
+    """
+    if payload is None:
+        return {"state": "unknown", "cases": [], "seats": []}
+    if not isinstance(suite, dict):
+        raise EvaluationRefused(
+            "malformed_case", "suite must be an object with cases")
+    cases_in = suite.get("cases")
+    if not isinstance(cases_in, list) or not cases_in:
+        raise EvaluationRefused(
+            "empty_suite",
+            "benchmark suite declares no cases; an empty suite "
+            "is not a result — declare the probe set first")
+    seen: set[str] = set()
+    normalised: list[tuple[str, str]] = []
+    for case in cases_in:
+        if not isinstance(case, dict):
+            raise EvaluationRefused(
+                "malformed_case", f"case {case!r} is not an object")
+        case_id = str(case.get("case_id") or "").strip()
+        task_id = str(case.get("task_id") or "").strip()
+        if not case_id or not task_id:
+            raise EvaluationRefused(
+                "malformed_case",
+                f"case {case!r} needs both case_id and task_id")
+        if case_id in seen:
+            raise EvaluationRefused(
+                "duplicate_case",
+                f"case {case_id!r} declared twice; suites name "
+                "each probe once")
+        seen.add(case_id)
+        normalised.append((case_id, task_id))
+    # Index tasks by id across missions (first record wins;
+    # task ids are unique per mission by construction).
+    by_task: dict[str, dict[str, Any]] = {}
+    missions = payload.get("missions")
+    missions = missions if isinstance(missions, dict) else {}
+    for mission in missions.values():
+        if not isinstance(mission, dict):
+            continue
+        tasks = mission.get("tasks")
+        if not isinstance(tasks, dict):
+            continue
+        for task_id, raw in tasks.items():
+            if isinstance(raw, dict) and str(task_id) not in by_task:
+                by_task[str(task_id)] = raw
+    verified = set(verified_receipt_ids or ())
+    scored: list[dict[str, Any]] = []
+    per_seat: dict[str, dict[str, Any]] = {}
+    for case_id, task_id in normalised:
+        raw = by_task.get(task_id)
+        if raw is None:
+            scored.append({
+                "case_id": case_id, "task_id": task_id, "seat": None,
+                "outcome": "missing", "status": None,
+                "receipt_id": None})
+            continue
+        seat = str(raw.get("seat") or "") or None
+        status = str(raw.get("status") or "")
+        receipt_id = str(raw.get("receipt_id") or "") or None
+        if status == "completed":
+            outcome = "verified" if receipt_id in verified else "unverified"
+        elif status == "failed":
+            outcome = "failed"
+        elif status == "cancelled":
+            outcome = "cancelled"
+        elif status in ("pending", "assigned", "running", "paused"):
+            outcome = "live"
+        else:
+            outcome = "live"
+        scored.append({
+            "case_id": case_id, "task_id": task_id, "seat": seat,
+            "outcome": outcome, "status": status,
+            "receipt_id": receipt_id})
+        if seat is not None:
+            agg = per_seat.setdefault(seat, {
+                "seat": seat, "cases": 0, "verified": 0,
+                "unverified": 0, "failed": 0, "cancelled": 0,
+                "live": 0, "completed": 0, "terminal": 0})
+            agg["cases"] += 1
+            if outcome in agg:
+                agg[outcome] += 1
+            if status == "completed":
+                agg["completed"] += 1
+            if status in ("completed", "failed", "cancelled"):
+                agg["terminal"] += 1
+    seats_out: list[dict[str, Any]] = []
+    for seat in sorted(per_seat):
+        agg = per_seat[seat]
+        agg["verified_rate"] = (
+            agg["verified"] / agg["completed"]) if agg["completed"] else None
+        agg["failure_rate"] = (
+            agg["failed"] / agg["terminal"]) if agg["terminal"] else None
+        agg["state"] = ("ok" if agg["cases"] >= min_samples
+                        else "insufficient")
+        agg["min_samples"] = min_samples
+        seats_out.append(agg)
+    ranked = sorted(
+        (a for a in seats_out if a["state"] == "ok"),
+        key=lambda a: (-(a["verified_rate"] or 0.0),
+                       (a["failure_rate"]
+                        if a["failure_rate"] is not None else 1.0),
+                       a["seat"]))
+    return {
+        "state": "ok",
+        "cases": scored,
+        "seats": seats_out,
+        "ranked": [a["seat"] for a in ranked],
+        "counts": {
+            "cases": len(scored),
+            "verified": sum(1 for c in scored if c["outcome"] == "verified"),
+            "unverified": sum(1 for c in scored if c["outcome"] == "unverified"),
+            "missing": sum(1 for c in scored if c["outcome"] == "missing"),
+            "live": sum(1 for c in scored if c["outcome"] == "live"),
+            "seats": len(seats_out),
+        },
+    }
+
 __all__ = [
     "DEFAULT_MIN_SAMPLES",
     "evaluate_all",
@@ -427,5 +583,7 @@ __all__ = [
     "compare_configurations",
     "evaluate_trends",
     "list_evaluations",
+    "EvaluationRefused",
+    "run_benchmark",
     "seat_trend",
 ]
