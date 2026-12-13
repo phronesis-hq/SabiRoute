@@ -659,3 +659,28 @@ Accordingly: (1) no D13 phase 49-55 item is accepted by this entry;
 phase number that does not collide with 49-56. The superseded D13 table
 must not be cited as build status.
 
+## D13 official phases 57-63: **Accepted (2026-12-13, owner)**
+
+Owner instruction in session 2026-12-13: "let's change that proposed to
+ACCEPTED and start building them all immediately ... merge them all into
+one ... you will only ignore phase 54-55 in the build since i am building
+all the plugins in parallel" — implemented WITHOUT renumbering (CLAUDE.md
+append-only law; canonical 49-56 P-register in PHASE_MAP.md is unchanged
+and COMPLETE). D13's original numbers 49-55 are remapped append-only:
+
+| D13 (proposed no.) | Official accepted no. | Scope | Build |
+|---|---|---|---|
+| 49 | 57 | Engine contract (providers/base.py protocol; gateway depends on protocol) | NOW |
+| 50 | 58 | Cloud account plane (multi-key, BYOK/aggregator/credits) | NOW after 57 |
+| 51 | 59 | Billing & checkout (one USD list price, Paystack, at-cost credits) | NOW after 58 |
+| 52 | 60 | Free Pool abuse controls + aggregator monitor | NOW |
+| 53 | 61 | Production-readiness gate (load test, artifact/status counts, backup/restore drill) | NOW |
+| 54 | 62 | MCP server + capability packs (PL-1, PL-4) | OWNER PARALLEL — agent skips |
+| 55 | 63 | Route packs + TypeScript client (PL-2, PL-8) | OWNER PARALLEL — agent skips |
+
+Conditions carried from D13 §7: Phase 20 gate precedes cloud/billing
+credits; no slice bypasses auth/budgets/eligibility; all new machinery
+off by default until explicitly enabled. D13 source:
+`docs/business/D13-plugin-skill-blueprint-and-phase-register.md`
+(imported from ebc0935; was Proposed, now accepted as 57-63 above).
+

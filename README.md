@@ -385,22 +385,30 @@ Every phase below is built and merged. The status column records the evidence le
 | 46 | SabiCrew: seat TUI or dashboard | Complete (2026-12-10) | SabiCrew; spans 15. Read-only web dashboard extension |
 | 47 | SabiCrew: sandboxed execution platforms | Complete (2026-12-10) | SabiCrew; spans 17, 20. Declare-and-refuse isolation |
 | 48 | SabiCrew: remote hosts for seats | Complete (2026-12-10) | SabiCrew; spans 17, 20. Seats are local-only: `--host` is refused `remote_seats_unsupported`; workaround is running SabiRoute on that host as a separate installation |
-| 49 | MCP / skills registry (bounded catalog, FS-015) | Completed (Option A resolution 2026-12-12) | Built #115-#117; acceptance ratified retroactively, D-49-D projection-only; `harness_plane.catalog_paths` default off |
-| 50 | Automatic model onboarding / capability metadata (P-1) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #123, #136, #143 |
-| 51 | Semantic caching for agent traffic (P-2) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #127, #137, #144; semantic layer off by default |
-| 52 | Traffic distillation (P-4) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #132, #138, #150; `training_authorized` stays false |
-| 53 | Hedged / speculative requests (P-5) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #129, #139, #145 |
-| 54 | Tenant RBAC, SSO, compliance pack (P-6) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #131, #140, #148 |
-| 55 | Unified batch scheduler (P-7) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #134, #141, #154; off unless `queue.enabled` |
-| 56 | Credits, reseller margins, A2A payments (P-8) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #133, #142, #156; A2A hook off by default, review-gated |
+| 49 | MCP / skills registry (bounded catalog, FS-015) (P-3) | COMPLETE | Option A resolution 2026-12-12; built #115-#117; D-49-D projection-only; `harness_plane.catalog_paths` default off |
+| 50 | Automatic model onboarding / capability metadata (P-1) | COMPLETE | Accepted 2026-12-11; slices merged #123, #136, #143 |
+| 51 | Semantic caching for agent traffic (P-2) | COMPLETE | Accepted 2026-12-11; slices merged #127, #137, #144; semantic layer off by default |
+| 52 | Traffic distillation (P-4) | COMPLETE | Accepted 2026-12-11; slices merged #132, #138, #150; `training_authorized` stays false |
+| 53 | Hedged / speculative requests (P-5) | COMPLETE | #193/#198 |
+| 54 | Tenant RBAC, SSO, compliance pack (P-6) | COMPLETE | #193/#198 |
+| 55 | Unified batch scheduler (P-7) | COMPLETE | #193/#198; off unless `queue.enabled` |
+| 56 | Credits, reseller margins, A2A payments (P-8) | COMPLETE | Accepted 2026-12-11; slices merged #133, #142, #156; A2A hook off by default, review-gated |
+| 57 | Engine contract (D13-49): `EngineClient` protocol, LiteLLM default | COMPLETE (#203) | Accepted 2026-12-13; `providers/protocol.py` |
+| 58 | Cloud account plane (D13-50): BYOK/aggregator/credits, digest-only keys | COMPLETE (#203) | Accepted 2026-12-13; off by default (`cloud_account.enabled`) |
+| 59 | Billing & checkout (D13-51): one USD price, at-cost wallets, injected Paystack | COMPLETE (#203) | Accepted 2026-12-13; off by default (`billing.enabled`) |
+| 60 | Free Pool abuse controls (D13-52): token buckets, aggregator kill switch | COMPLETE (#203) | Accepted 2026-12-13; off by default (`free_pool.enabled`) |
+| 61 | Production-readiness gate (D13-53): load drill + backup/restore drill | COMPLETE (#203) | Accepted 2026-12-13; explicit-run only |
+| 62 | MCP server + capability packs (D13-54, PL-1/PL-4) | Accepted 2026-12-13 — OWNER PARALLEL | Owner building plugins; agent skips, validate together |
+| 63 | Route packs + TypeScript client (D13-55, PL-2/PL-8) | Accepted 2026-12-13 — OWNER PARALLEL | Owner building plugins; agent skips, validate together |
 
-> **Register correction 2026-12-13:** phases 49-56 above are the canonical
-> owner-accepted register (49=P-3, 50=P-1, 51=P-2, 52=P-4, 53=P-5, 54=P-6,
-> 55=P-7, 56=P-8; see `docs/planning/PHASE_MAP.md`). The earlier D13 proposal
-> used the same numbers for different work (engine contract, cloud account,
-> billing, production gate, MCP packs, route packs/TS client) — that proposal
-> is superseded for numbering, was never accepted in `APPROVALS.md`, and none
-> of it is built. Do not read D13 phase numbers as this table.
+> **Register 2026-12-13 (merged):** canonical 49-56 (49=P-3, 50=P-1, 51=P-2,
+> 52=P-4, 53=P-5, 54=P-6, 55=P-7, 56=P-8) remain COMPLETE and unchanged.
+> D13 was accepted 2026-12-13 and remapped append-only to **57-63**
+> (57 engine contract, 58 cloud account, 59 billing, 60 free pool,
+> 61 readiness gate, 62 MCP packs PL-1/PL-4, 63 route packs/TS PL-2/PL-8);
+> 57-61 built in #203, 62-63 owner-parallel. D13's original 49-55 numbers
+> are superseded — do not read them as this table. See
+> `docs/planning/APPROVALS.md` + `PHASE_MAP.md`.
 
 The ordering above follows decision **D-07** (accepted 2026-12-09; SabiCrew Harness Connect before memory). The seven former parking-lot candidates were approved by the owner on 2026-12-11 ("Approve all") and numbered 50-56 above; the MCP/skills registry was numbered phase 49 and built. A parked item gets a number only after an owner decision, a written spec, and a threat review.
 

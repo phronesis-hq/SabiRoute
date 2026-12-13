@@ -751,6 +751,40 @@ class SeatMessagingSettings(BaseModel):
         return value
 
 
+class BillingSettings(BaseModel):
+    """Phase 59 (D13 billing & checkout). Off by default.
+
+    Off means: no checkout initiation and no credit-wallet debit path.
+    When on: one USD list price; Paystack initiation is injected by the
+    deployment (this gateway never charges cards directly).
+    """
+
+    enabled: bool = False
+    currency: str = "USD"
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class FreePoolSettings(BaseModel):
+    """Phase 60 (D13 free-pool abuse controls). Off by default."""
+
+    enabled: bool = False
+    requests_per_minute: int = Field(default=60, ge=1)
+    max_error_ratio: float = Field(default=0.5, ge=0.0, le=1.0)
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class CloudAccountSettings(BaseModel):
+    """Phase 58 (D13 cloud account plane). Off by default.
+
+    ``enabled: false`` means no cloud account, key issuance, or BYOK/
+    aggregator/credits mode is available; self-hosted behaviour unchanged.
+    """
+
+    enabled: bool = False
+    max_keys_per_account: int = Field(default=10, ge=1, le=1000)
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
 class SabiRouteConfig(BaseModel):
     """The full configuration shape used by SabiRoute."""
 
@@ -819,6 +853,9 @@ class SabiRouteConfig(BaseModel):
     hedging: HedgingConfig = Field(default_factory=HedgingConfig)
     oidc: OidcSettings = Field(default_factory=OidcSettings)
     audit: AuditConfig = Field(default_factory=AuditConfig)
+    cloud_account: CloudAccountSettings = Field(default_factory=CloudAccountSettings)
+    billing: BillingSettings = Field(default_factory=BillingSettings)
+    free_pool: FreePoolSettings = Field(default_factory=FreePoolSettings)
     model_config = ConfigDict(extra="allow", frozen=True)
 
     @classmethod
