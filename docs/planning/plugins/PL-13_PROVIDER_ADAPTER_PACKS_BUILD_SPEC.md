@@ -178,8 +178,9 @@ Built 2026-12-13 on the owner's in-session authorization
 
 Audited 2026-12-13 item by item against the code and tests that claim each gate, on
 `feat/pl13-closeout` (off `wave1-foundation`). Eight gates were thin or skipped and were closed
-test-first; the rest already held. Suite: `tests/test_pl13_*.py` — 88 passed, 1 skipped (the
-optional hatchling wheel build, superseded by the isolated-install proof below). Engine boundary:
+test-first; the rest already held. Suite: `tests/test_pl13_*.py` — 89 passed, 0 skipped (the
+former hatchling-builder skip is gone: the isolated-install proof below covers the build half and
+the layout test no longer branches on a builder). Engine boundary:
 `tests/test_p57_engine_contract.py` + `tests/test_litellm_client_boundary.py` — 20 passed.
 Ruff clean; mypy clean on touched files.
 
