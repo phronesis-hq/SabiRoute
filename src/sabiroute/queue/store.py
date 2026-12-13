@@ -373,6 +373,68 @@ class QueueStore:
                 (state, attempts, error_class, queue_id),
             )
 
+    def drain_one(
+        self,
+        queue_id: str,
+        executor: Callable[[QueueEntry], bool],
+        *,
+        now: datetime | None = None,
+        max_attempts: int = 3,
+    ) -> str:
+        """Claim, replay, and record one entry (Phase 55 scheduled path).
+
+        Mirrors ``drain`` for a single entry: recover stranded REPLAYING
+        rows, expire an expired target instead of replaying it, write
+        REPLAYING before executing, then record delivered/retained/failed.
+        Returns the resulting state, or the entry's current state when it
+        is not pending (never double-delivers a claimed entry).
+        """
+        moment = now or datetime.now(UTC)
+        stranded = self.entries(state=REPLAYING)
+        if stranded:
+            with self._connect() as connection:
+                connection.executemany(
+                    "UPDATE queue_entries SET state = ? WHERE queue_id = ?",
+                    [(PENDING, entry.queue_id) for entry in stranded],
+                )
+        entry = self.get(queue_id)
+        if entry is None:
+            return FAILED
+        if entry.state != PENDING:
+            return entry.state
+        if entry.expires_at <= _iso(moment):
+            with self._connect() as connection:
+                connection.execute(
+                    "UPDATE queue_entries SET state = ? WHERE queue_id = ?",
+                    (EXPIRED, entry.queue_id),
+                )
+            return EXPIRED
+        with self._connect() as connection:
+            connection.execute(
+                "UPDATE queue_entries SET state = ? WHERE queue_id = ?",
+                (REPLAYING, entry.queue_id),
+            )
+        claimed = self.get(queue_id)
+        assert claimed is not None
+        try:
+            ok = executor(claimed)
+        except Exception as exc:  # noqa: BLE001 - a replay must not crash a drain
+            ok = False
+            error_class: str | None = type(exc).__name__
+        else:
+            error_class = None if ok else "replay_failed"
+        attempts = claimed.attempts + 1
+        if ok:
+            new_state = DELIVERED
+        elif attempts >= max_attempts:
+            new_state = FAILED
+        else:
+            new_state = PENDING
+        self.record_outcome(
+            entry.queue_id, state=new_state, attempts=attempts, error_class=error_class
+        )
+        return new_state
+
     def drain(
         self,
         executor: Callable[[QueueEntry], bool],

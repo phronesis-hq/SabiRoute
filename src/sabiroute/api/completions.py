@@ -822,16 +822,23 @@ def _sse_usage(frame: bytes) -> dict[str, Any] | None:
 
 
 def _hedge_second_price(state: GatewayState, deployment: str) -> Decimal | None:
-    """Phase 53: known per-token price of a candidate, None when unpriced."""
+    """Phase 53: estimated per-request USD cost of a candidate.
+
+    ``priced()`` in the trigger is compared against USD caps, so this
+    must be a *request* cost, not the raw per-million-token price.
+    Returns None when the candidate is unpriced or unknown.
+    """
     try:
         entry = state.registry.get(deployment)
     except KeyError:
         return None
-    price = entry.input_cost_per_million_tokens
-    if price is None:
-        return None
+    return _hedge_request_cost(entry)
+
+
+def _hedge_request_cost(entry: Any) -> Decimal | None:
+    """Estimated cost of one request against a registry entry (0 tokens)."""
     try:
-        return Decimal(str(price))
+        return estimated_cost_usd([entry], 0, 0)
     except Exception:
         return None
 
@@ -913,7 +920,19 @@ async def _complete_hedged_or_plain(
     # the cost would refuse every hedge whenever the cap itself is the
     # estimate; the branch price is the honest estimate, and the cap is
     # compared against it inside ``check``.
-    _estimate = _hedge_second_price(state, plan.second_deployment)
+    # F1: price the hedge as an estimated *request* cost for the actual
+    # prompt/output sizes, not the per-million-token rate. The trigger's
+    # priced() above stays a 0-token existence check (priced vs not).
+    _prompt_tokens = (
+        estimate_input_tokens(provider_messages)
+        if isinstance(provider_messages, list)
+        else 0
+    )
+    _out_tokens = max_tokens if isinstance(max_tokens, int) and max_tokens > 0 else 0
+    try:
+        _estimate = estimated_cost_usd([second_entry], _prompt_tokens, _out_tokens)
+    except Exception:
+        _estimate = None
     if _estimate is None:
         return await _plain()
     cap = meter.check(
@@ -943,7 +962,31 @@ async def _complete_hedged_or_plain(
         primary_branch=_primary,
         hedge_branch=_second,
     )
-    meter.charge(plan.route, race, costs_usd={})
+    # F2: price completed branches from response usage so the window
+    # cap accumulates real spend. Branches without usage/pricing stay
+    # explicitly unpriced in the charge record.
+    _branch_costs: dict[str, Any] = {}
+    for _branch in race.branches:
+        _bname = getattr(_branch, "deployment", None)
+        _bresult = getattr(_branch, "result", None)
+        if _bname is None:
+            continue
+        _cost: Any = None
+        try:
+            _usage = getattr(_bresult, "usage", None) or {}
+            _pt = int(_usage.get("prompt_tokens") or 0) if isinstance(_usage, dict) else 0
+            _ct = (
+                int(_usage.get("completion_tokens") or 0)
+                if isinstance(_usage, dict)
+                else 0
+            )
+            _bentry = state.registry.get(str(_bname))
+            _cost = estimated_cost_usd([_bentry], _pt, _ct)
+        except Exception:
+            _cost = None
+        if _cost is not None:
+            _branch_costs[str(_bname)] = _cost
+    meter.charge(plan.route, race, costs_usd=_branch_costs)
     body = race.result
     if body is not None:
         try:

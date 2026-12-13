@@ -264,6 +264,8 @@ def verify_token(
 def fetch_jwks_from(settings: OidcSettings) -> Jwks:
     """Fetch the issuer JWKS over HTTPS. Raises OidcError on any failure."""
     issuer = settings.issuer.rstrip("/")
+    if not issuer.lower().startswith("https://"):
+        raise OidcError("jwks_invalid", "OIDC issuer must use https for JWKS fetch")
     url = f"{issuer}/.well-known/jwks.json"
     try:
         with urllib.request.urlopen(url, timeout=10) as response:  # noqa: S310

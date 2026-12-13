@@ -328,36 +328,17 @@ def _queue(args: list[str]) -> int:
             )
 
             def _scheduled_replay(entry: Any) -> bool:
-                # One executor call per drain invocation would replay the
-                # *first* pending entry, not necessarily this one, so the
-                # per-entry drain must be scoped by running the executor
-                # for exactly this entry through the store's own bookkeeping:
-                # call the replay directly and record the outcome the same
-                # way drain does, keyed on attempts/max_attempts.
+                # F4: claim + expiry + stranded recovery live in the store
+                # (drain_one), identical to the serial drain. Two concurrent
+                # schedulers cannot both claim the same entry.
                 from .queue.store import DELIVERED as _DELIVERED
-                from .queue.store import FAILED as _FAILED
-                from .queue.store import PENDING as _PENDING
 
-                try:
-                    ok = bool(_replay_entry(entry))
-                    error_class = None if ok else "replay_failed"
-                except Exception as exc:  # noqa: BLE001
-                    ok = False
-                    error_class = type(exc).__name__
-                attempts = entry.attempts + 1
-                if ok:
-                    new_state = _DELIVERED
-                elif attempts >= settings.max_attempts:
-                    new_state = _FAILED
-                else:
-                    new_state = _PENDING
-                store.record_outcome(
+                result_state = store.drain_one(
                     entry.queue_id,
-                    state=new_state,
-                    attempts=attempts,
-                    error_class=error_class,
+                    _replay_entry,
+                    max_attempts=settings.max_attempts,
                 )
-                return ok
+                return result_state == _DELIVERED
 
             report = scheduler.run_pending(_scheduled_replay)
             print(f"replayed: {report.attempted}")
