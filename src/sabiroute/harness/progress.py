@@ -128,8 +128,8 @@ def seat_progress(
     slices = work_slices(records, undone_seqs=undone)
     writes = [r for r in records if "after_sha256" in r]
     undone_writes = sum(1 for r in writes if _seq(r) in undone)
-    write_times = [_parse_ts(r.get("ts")) for r in writes]
-    write_times = [t for t in write_times if t is not None]
+    parsed_times: list[datetime | None] = [_parse_ts(r.get("ts")) for r in writes]
+    write_times: list[datetime] = [t for t in parsed_times if t is not None]
     last_write: datetime | None = max(write_times) if write_times else None
     event_list = [e for e in events if isinstance(e, dict)]
     last_event = latest_event(event_list)
