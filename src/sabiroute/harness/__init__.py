@@ -41,17 +41,6 @@ from .plugin import (
     sabicrew_main,
     sabicrew_plugin,
 )
-from .scenarios import (
-    SCENARIOS,
-    Scenario,
-    ScenarioFailure,
-    ScenarioResult,
-    StepResult,
-    get_scenario,
-    run_all,
-    run_scenario,
-    scenario_ids,
-)
 from .receipts import (
     ProofReceipt,
     VerificationResult,
@@ -69,6 +58,17 @@ from .render import (
     render_text,
     resolve_target,
     seat_environment,
+)
+from .scenarios import (
+    SCENARIOS,
+    Scenario,
+    ScenarioFailure,
+    ScenarioResult,
+    StepResult,
+    get_scenario,
+    run_all,
+    run_scenario,
+    scenario_ids,
 )
 from .schema import MANIFEST_SCHEMA, export_schema
 from .seats import (
