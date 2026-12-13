@@ -394,6 +394,14 @@ Every phase below is built and merged. The status column records the evidence le
 | 55 | Unified batch scheduler (P-7) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #134, #141, #154; off unless `queue.enabled` |
 | 56 | Credits, reseller margins, A2A payments (P-8) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #133, #142, #156; A2A hook off by default, review-gated |
 
+> **Register correction 2026-12-13:** phases 49-56 above are the canonical
+> owner-accepted register (49=P-3, 50=P-1, 51=P-2, 52=P-4, 53=P-5, 54=P-6,
+> 55=P-7, 56=P-8; see `docs/planning/PHASE_MAP.md`). The earlier D13 proposal
+> used the same numbers for different work (engine contract, cloud account,
+> billing, production gate, MCP packs, route packs/TS client) — that proposal
+> is superseded for numbering, was never accepted in `APPROVALS.md`, and none
+> of it is built. Do not read D13 phase numbers as this table.
+
 The ordering above follows decision **D-07** (accepted 2026-12-09; SabiCrew Harness Connect before memory). The seven former parking-lot candidates were approved by the owner on 2026-12-11 ("Approve all") and numbered 50-56 above; the MCP/skills registry was numbered phase 49 and built. A parked item gets a number only after an owner decision, a written spec, and a threat review.
 
 Phase 13's gates are unaffected by any of this: no phase authorises training.
