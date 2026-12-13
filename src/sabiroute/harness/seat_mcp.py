@@ -51,6 +51,9 @@ from .host import (
 #: re-declared here so the plugin surface owns its contract strings).
 REASON_FIREWALL_DISABLED = "firewall_disabled"
 
+#: ADR-003 test 4: a policy that cannot be resolved refuses the call.
+REASON_POLICY_UNAVAILABLE = "policy_unavailable"
+
 #: The one server this surface holds. Tools are namespaced under it for
 #: the ADR-003 policy vocabulary, exactly like a proxied real server.
 SEAT_MCP_SERVER = "sabicrew-seat"
@@ -141,7 +144,7 @@ class SeatMcpProxy:
         self,
         *,
         enabled: bool,
-        policy: FirewallPolicy,
+        policy: FirewallPolicy | None,
         audit: AuditSink,
         context: SeatMcpContext,
         now: Callable[[], datetime] | None = None,
@@ -200,6 +203,12 @@ class SeatMcpProxy:
         if not self.enabled:
             return ProxyDecision(
                 SEAT_MCP_SERVER, str(tool), False, REASON_FIREWALL_DISABLED
+            )
+        if self.policy is None:
+            # ADR-003 test 4: an unresolved policy refuses the call rather
+            # than falling through to an empty allow.
+            return ProxyDecision(
+                SEAT_MCP_SERVER, str(tool), False, REASON_POLICY_UNAVAILABLE
             )
         if not isinstance(tool, str) or not tool:
             return ProxyDecision(

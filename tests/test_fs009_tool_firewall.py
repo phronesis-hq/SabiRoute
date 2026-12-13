@@ -27,6 +27,7 @@ from sabiroute.security.tool_firewall import (
 from sabiroute.security.tool_firewall_proxy import (
     REASON_AUDIT_UNAVAILABLE,
     REASON_FIREWALL_DISABLED,
+    REASON_POLICY_UNAVAILABLE,
     REASON_SERVER_UNKNOWN,
     WARNING_MCP_UNPROXIED,
     AuditEntry,
@@ -150,6 +151,26 @@ def test_malformed_call_is_refused() -> None:
     decision, _ = proxy.call("fs", "")
     assert decision.allowed is False
     assert decision.reason == REASON_MALFORMED
+
+
+def test_policy_unavailable_refuses_the_call() -> None:
+    """ADR-003 test 4: a policy that cannot be resolved refuses the call."""
+
+    sink = InMemoryAuditSink()
+    proxy = ToolCallProxy(
+        enabled=True,
+        servers=SERVERS,
+        policy=None,
+        audit=sink,
+        project_id="p1",
+        seat_id="seat-1",
+        now=lambda: NOW,
+    )
+    decision, result = proxy.call("fs", "read_file")
+    assert decision.allowed is False
+    assert decision.reason == REASON_POLICY_UNAVAILABLE
+    assert result is None
+    assert sink.rows[0].reason == REASON_POLICY_UNAVAILABLE
 
 
 # --- 4/5. fail closed -------------------------------------------------------

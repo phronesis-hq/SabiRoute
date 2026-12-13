@@ -3306,11 +3306,15 @@ def _mcp(
     enabled = bool(getattr(fw, "enabled", False)) if fw is not None else False
     if fw is not None:
         policy_obj = getattr(fw, "policy", None)
-        allow = frozenset(getattr(policy_obj, "allow", ()) or ())
-        deny = frozenset(getattr(policy_obj, "deny", ()) or ())
+        if policy_obj is None:
+            # ADR-003 test 4: an unreadable policy refuses every call.
+            policy = None
+        else:
+            allow = frozenset(getattr(policy_obj, "allow", ()) or ())
+            deny = frozenset(getattr(policy_obj, "deny", ()) or ())
+            policy = FirewallPolicy(allow=allow, deny=deny)
     else:
-        allow, deny = frozenset(), frozenset()
-    policy = FirewallPolicy(allow=allow, deny=deny)
+        policy = FirewallPolicy()
 
     if sub != "serve":
         tools = list_tools()
