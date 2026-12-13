@@ -616,6 +616,76 @@ def for_you(request: Request, response: Response) -> dict[str, Any]:
     return _digest_body(request, payload, rows)
 
 
+@plugins_router.get("/activity")
+def activity_feed(
+    request: Request, response: Response,
+    limit: int = 20, category: str = "",
+) -> dict[str, Any]:
+    """SC-T1-05 (feed half): live activity feed over seat journals.
+
+    Read-only roll-up of each seat's journal tail (newest first,
+    bounded by ``limit`` 1..100, optional closed-vocabulary
+    ``category`` filter). A seat whose journal is missing reports
+    ``journal_state: missing`` with no entries; a corrupt journal
+    reports ``journal_state: unknown`` with the error — an unread
+    journal is never rendered as a clean empty feed. Unknown
+    categories and out-of-range limits refuse by name.
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    from ..harness.activity_feed import (
+        CATEGORIES,
+        FeedRefused,
+        shape_feed,
+    )
+    from ..harness.seat_dashboard_view import _read_journal, _read_state_file
+
+    if category and category not in CATEGORIES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"unknown category {category!r}; vocabulary is {CATEGORIES}")
+    state_dir = dashboard_state_dir(request)
+    rows, error = _read_state_file(state_dir)
+    if rows is None:
+        return {
+            "state": "unknown",
+            "error": error or "state unreadable",
+            "seats": [],
+            "seats_known": 0,
+            "seats_total": 0,
+            "limit": limit,
+            "categories": list(CATEGORIES),
+        }
+    per_seat: dict[str, list[dict[str, Any]] | None] = {}
+    states: dict[str, str] = {}
+    errors: dict[str, str] = {}
+    for row in rows.values():
+        if not isinstance(row, dict):
+            continue
+        name = str(row.get("name") or "")
+        seat_id = str(row.get("seat_id") or "")
+        if not name:
+            continue
+        records, journal_error = _read_journal(state_dir, seat_id)
+        if journal_error:
+            per_seat[name] = None
+            states[name] = "unknown"
+            errors[name] = journal_error
+        elif not records:
+            per_seat[name] = []
+            states[name] = "missing"
+        else:
+            per_seat[name] = records
+            states[name] = "ok"
+    try:
+        body = shape_feed(
+            per_seat, limit=limit,
+            categories=(category,) if category else None,
+            journal_states=states, errors=errors)
+    except FeedRefused as exc:
+        raise HTTPException(status_code=400, detail=exc.reason) from exc
+    return body
+
+
 @plugins_router.post("/for-you/dismiss")
 def for_you_dismiss(
     request: Request, response: Response, body: dict[str, Any]
