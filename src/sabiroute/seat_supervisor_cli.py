@@ -3275,6 +3275,94 @@ def _mcp_unproxied_warnings(
     return warnings
 
 
+def _mcp_call(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """ADR-003: ``seat mcp call`` — one proxied call to a configured server.
+
+    This is the production caller for ``ToolCallProxy``: the seat's own
+    identity, the configured ``tool_firewall.servers`` and the resolved
+    policy, with a real stdio transport. Decide, record, then forward —
+    a refused call never spawns the server.
+    """
+
+    from .harness.seat_mcp import default_audit_sink
+    from .security.tool_firewall_proxy import (
+        JsonlAuditSink,
+        ServerSpec,
+        ToolCallProxy,
+        resolve_policy,
+        stdio_forwarder,
+    )
+
+    as_seat = _option(rest, "--as")
+    server = _option(rest, "--server")
+    tool = _option(rest, "--tool")
+    if not as_seat or not server or not tool:
+        raise SupervisorRefused(
+            "usage", "seat mcp call requires --as <seat>, --server and --tool"
+        )
+    row = daemon.store.get_row(as_seat)
+    if row is None:
+        raise SupervisorRefused(
+            "unknown_seat", f"seat {as_seat!r} is unknown; cannot proxy its calls"
+        )
+    fw = _mcp_firewall_settings(cli)
+    enabled = bool(getattr(fw, "enabled", False)) if fw is not None else False
+    specs = tuple(
+        ServerSpec(
+            name=str(getattr(item, "name", "")),
+            command=str(getattr(item, "command", "")),
+            args=tuple(getattr(item, "args", ()) or ()),
+            env_from=tuple(getattr(item, "env_from", ()) or ()),
+        )
+        for item in (getattr(fw, "servers", ()) or ())
+    )
+    raw_args = _option(rest, "--arguments")
+    arguments: dict[str, Any] = {}
+    if raw_args:
+        try:
+            parsed = json.loads(raw_args)
+        except ValueError as exc:
+            raise SupervisorRefused(
+                "usage", "--arguments must be a JSON object"
+            ) from exc
+        if not isinstance(parsed, dict):
+            raise SupervisorRefused("usage", "--arguments must be a JSON object")
+        arguments = parsed
+    audit: Any = (
+        JsonlAuditSink(
+            Path(daemon.options.state_dir) / "tool_call_audit.jsonl",
+            retention_days=int(getattr(fw, "audit_retention_days", 30) or 30),
+            now=daemon.options.clock,
+        )
+        if enabled
+        else default_audit_sink(daemon.options.state_dir)
+    )
+    proxy = ToolCallProxy(
+        enabled=enabled,
+        servers=specs,
+        policy=resolve_policy(fw) if fw is not None else None,
+        audit=audit,
+        project_id=daemon.options.project,
+        seat_id=row.seat_id,
+        now=daemon.options.clock,
+        forward=stdio_forwarder(specs),
+    )
+    decision, result = proxy.call(server, tool, arguments)
+    _emit(
+        cli.stdout,
+        {"decision": decision.as_dict(), "result": result},
+        as_json=as_json,
+    )
+    return EXIT_OK if decision.allowed else EXIT_REFUSED
+
+
 def _mcp(
     daemon: SupervisorDaemon,
     rest: Sequence[str],
@@ -3302,17 +3390,23 @@ def _mcp(
     )
 
     sub = positional[0] if positional else None
+    if sub == "call":
+        return _mcp_call(daemon, rest, positional, cli, as_json=as_json)
     fw = _mcp_firewall_settings(cli)
     enabled = bool(getattr(fw, "enabled", False)) if fw is not None else False
     if fw is not None:
-        policy_obj = getattr(fw, "policy", None)
-        if policy_obj is None:
-            # ADR-003 test 4: an unreadable policy refuses every call.
-            policy = None
-        else:
-            allow = frozenset(getattr(policy_obj, "allow", ()) or ())
-            deny = frozenset(getattr(policy_obj, "deny", ()) or ())
-            policy = FirewallPolicy(allow=allow, deny=deny)
+        # ADR-003 test 4: an unreadable policy resolves to None, which
+        # refuses every call with ``policy_unavailable``. The seat surface
+        # uses the harness-plane ``FirewallPolicy``, so the resolved sets
+        # are re-wrapped in that type.
+        from .security.tool_firewall_proxy import resolve_policy
+
+        resolved = resolve_policy(fw)
+        policy = (
+            None
+            if resolved is None
+            else FirewallPolicy(allow=resolved.allow, deny=resolved.deny)
+        )
     else:
         policy = FirewallPolicy()
 

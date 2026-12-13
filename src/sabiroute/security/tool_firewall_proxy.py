@@ -132,6 +132,7 @@ class JsonlAuditSink:
         self.retention_days = retention_days
         self._now = now or (lambda: datetime.now(UTC))
         self._lock = threading.Lock()
+        self._last_prune: datetime | None = None
 
     def write(self, entry: AuditEntry) -> None:
         line = json.dumps(entry.as_dict(), sort_keys=True)
@@ -141,6 +142,9 @@ class JsonlAuditSink:
                 handle.write(line + "\n")
                 handle.flush()
                 os.fsync(handle.fileno())
+        # Retention is enforced here because nothing else runs on a
+        # schedule for a long-lived seat MCP surface.
+        self.prune_if_due()
 
     def rows(self) -> list[AuditEntry]:
         if not self.path.exists():
@@ -168,6 +172,26 @@ class JsonlAuditSink:
             except (KeyError, ValueError):
                 continue
         return out
+
+    def prune_if_due(self, *, interval: timedelta = timedelta(days=1)) -> int:
+        """Prune at most once per ``interval``; returns rows removed.
+
+        ADR-003 open question 3 sets a retention window, so something must
+        actually enforce it. The seat MCP surface is long-lived and has no
+        scheduler, so the sink prunes itself on the first write of each
+        interval. A failed prune never fails the write: the row being
+        written is already durable, and the next write retries.
+        """
+
+        now = self._now()
+        with self._lock:
+            if self._last_prune is not None and now - self._last_prune < interval:
+                return 0
+            self._last_prune = now
+        try:
+            return self.prune()
+        except OSError:
+            return 0
 
     def prune(self) -> int:
         """Drop rows older than the retention window; returns rows removed."""
@@ -311,6 +335,89 @@ class ToolCallProxy:
             return False
         return True
 
+
+def stdio_forwarder(
+    servers: Iterable[ServerSpec],
+    *,
+    timeout_s: float = 30.0,
+) -> Callable[[str, str, Mapping[str, Any]], Any]:
+    """A real MCP transport: one stdio JSON-RPC round trip per call.
+
+    The proxy decides and records first; only an allowed call reaches this
+    function. The server process is started per call and torn down after,
+    so a refused call never spawns anything and no state leaks between
+    calls. ``env_from`` names environment variables to pass through; a
+    missing one is simply not forwarded, never an error.
+    """
+
+    specs = {server.name: server for server in servers}
+
+    def forward(server: str, tool: str, arguments: Mapping[str, Any]) -> Any:
+        import subprocess
+
+        spec = specs[server]
+        env = {
+            name: os.environ[name] for name in spec.env_from if name in os.environ
+        }
+        request = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": tool, "arguments": dict(arguments)},
+        }
+        proc = subprocess.run(
+            [spec.command, *spec.args],
+            input=json.dumps(request) + "\n",
+            capture_output=True,
+            text=True,
+            env={**os.environ, **env},
+            timeout=timeout_s,
+            check=False,
+        )
+        for line in proc.stdout.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                payload = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(payload, Mapping) and payload.get("id") == 1:
+                return payload.get("result", payload.get("error"))
+        return {"error": "no_response", "returncode": proc.returncode}
+
+    return forward
+
+def resolve_policy(settings: Any) -> FirewallPolicy | None:
+    """Build the proxy policy from ``tool_firewall`` settings.
+
+    ``None`` means the policy could not be resolved, and every call is then
+    refused with ``policy_unavailable`` (ADR-003 test 4). That is reachable
+    from a real config: a ``tool_firewall`` block whose ``policy`` is absent
+    or not a mapping resolves to ``None`` rather than to an empty allow,
+    which would silently deny everything under the wrong reason word.
+    """
+
+    if settings is None:
+        return None
+    policy_obj = getattr(settings, "policy", None)
+    if policy_obj is None:
+        return None
+    if isinstance(policy_obj, Mapping):
+        allow = policy_obj.get("allow", ())
+        deny = policy_obj.get("deny", ())
+    else:
+        # A pydantic ``ToolFirewallPolicy`` (the real config shape).
+        allow = getattr(policy_obj, "allow", None)
+        deny = getattr(policy_obj, "deny", None)
+    if not isinstance(allow, (frozenset, set, list, tuple)):
+        return None
+    if not isinstance(deny, (frozenset, set, list, tuple)):
+        return None
+    return FirewallPolicy(
+        allow=frozenset(str(item) for item in allow),
+        deny=frozenset(str(item) for item in deny),
+    )
 
 def unproxied_servers(
     rendered_config: Mapping[str, Any], *, proxy_endpoint: str

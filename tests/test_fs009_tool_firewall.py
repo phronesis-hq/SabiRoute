@@ -7,6 +7,7 @@ audit row.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -303,7 +304,9 @@ def test_jsonl_audit_sink_prunes_old_rows(tmp_path: Path) -> None:
     sink.write(
         AuditEntry("p1", "s1", "fs", "read_file", "allowed", "allowed", NOW)
     )
-    assert sink.prune() == 1
+    # The first write already pruned the stale row (PL15-T0-04), so an
+    # explicit prune now finds nothing left to remove.
+    assert sink.prune() == 0
     assert [row.at for row in sink.rows()] == [NOW]
 
 
@@ -342,3 +345,215 @@ def test_policy_defaults_deny_everything() -> None:
     policy = ToolFirewallPolicy()
     assert policy.allow == frozenset()
     assert policy.deny == frozenset()
+
+# --- PL15-T0-04: retention is enforced, not just available ------------------
+
+def test_jsonl_sink_prunes_itself_once_per_interval(tmp_path: Path) -> None:
+    """ADR-003 open question 3: the window is enforced on a live surface.
+
+    Nothing schedules a prune for a long-lived seat MCP surface, so the
+    sink prunes on the first write of each interval and never more often.
+    """
+
+    clock = {"now": NOW - timedelta(days=90)}
+    sink = JsonlAuditSink(tmp_path / "audit.jsonl", retention_days=30, now=lambda: clock["now"])
+    sink.write(AuditEntry("p1", "s1", "fs", "read_file", "allowed", "allowed", clock["now"]))
+    assert len(sink.rows()) == 1
+
+    clock["now"] = NOW
+    sink.write(AuditEntry("p1", "s1", "fs", "read_file", "allowed", "allowed", NOW))
+    # The stale row is gone; only the row just written remains.
+    assert [row.at for row in sink.rows()] == [NOW]
+
+    # A second write inside the interval does not prune again.
+    clock["now"] = NOW + timedelta(hours=1)
+    sink.write(AuditEntry("p1", "s1", "fs", "read_file", "allowed", "allowed", clock["now"]))
+    assert len(sink.rows()) == 2
+
+def test_prune_failure_never_fails_the_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed prune must not turn a recorded call into a refused one."""
+
+    sink = JsonlAuditSink(tmp_path / "audit.jsonl", now=lambda: NOW)
+
+    def boom() -> int:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(sink, "prune", boom)
+    sink.write(AuditEntry("p1", "s1", "fs", "read_file", "allowed", "allowed", NOW))
+    assert len(sink.rows()) == 1
+
+# --- PL15-T0-05: policy_unavailable is reachable from a real config ---------
+
+def test_resolve_policy_returns_none_for_an_unreadable_policy() -> None:
+    """A missing or non-mapping policy resolves to None, not empty allow."""
+
+    from sabiroute.security.tool_firewall_proxy import resolve_policy
+
+    assert resolve_policy(None) is None
+    assert resolve_policy({"enabled": True}) is None
+    assert resolve_policy({"enabled": True, "policy": {"allow": "read_file"}}) is None
+
+def test_resolve_policy_builds_the_configured_sets() -> None:
+    from sabiroute.security.tool_firewall_proxy import resolve_policy
+
+    policy = resolve_policy(
+        ToolFirewallSettings(
+            enabled=True,
+            policy=ToolFirewallPolicy(
+                allow=frozenset({"read_file"}), deny=frozenset({"write_file"})
+            ),
+        )
+    )
+    assert policy is not None
+    assert policy.allow == frozenset({"read_file"})
+    assert policy.deny == frozenset({"write_file"})
+
+def test_unreadable_policy_refuses_with_policy_unavailable() -> None:
+    """End to end: config -> resolve_policy -> proxy refusal."""
+
+    from sabiroute.security.tool_firewall_proxy import resolve_policy
+
+    sink = InMemoryAuditSink()
+    proxy = ToolCallProxy(
+        enabled=True,
+        servers=SERVERS,
+        policy=resolve_policy({"enabled": True}),
+        audit=sink,
+        project_id="p1",
+        seat_id="seat-1",
+        now=lambda: NOW,
+    )
+    decision, result = proxy.call("fs", "read_file")
+    assert decision.reason == REASON_POLICY_UNAVAILABLE
+    assert result is None
+    assert sink.rows[0].reason == REASON_POLICY_UNAVAILABLE
+
+# --- PL15-T0-06: ToolCallProxy has a production caller ----------------------
+
+def test_stdio_forwarder_round_trips_one_call(tmp_path: Path) -> None:
+    """The real transport: one JSON-RPC line in, one result out."""
+
+    import sys
+
+    from sabiroute.security.tool_firewall_proxy import stdio_forwarder
+
+    script = tmp_path / "server.py"
+    script.write_text(
+        "import json,sys\n"
+        "req=json.loads(sys.stdin.readline())\n"
+        "print(json.dumps({'jsonrpc':'2.0','id':req['id'],'result':{'echo':req['params']}}))\n"
+    )
+    forward = stdio_forwarder(
+        (ServerSpec(name="fs", command=sys.executable, args=(str(script),)),)
+    )
+    result = forward("fs", "read_file", {"path": "/tmp/x"})
+    assert result == {"echo": {"name": "read_file", "arguments": {"path": "/tmp/x"}}}
+
+def test_refused_call_never_spawns_the_server(tmp_path: Path) -> None:
+    """Decide and record come first: a denial must not start a process."""
+
+    import sys
+
+    from sabiroute.security.tool_firewall_proxy import stdio_forwarder
+
+    marker = tmp_path / "spawned"
+    script = tmp_path / "server.py"
+    script.write_text(f"open({str(marker)!r},'w').close()\n")
+    servers = (ServerSpec(name="fs", command=sys.executable, args=(str(script),)),)
+    sink = InMemoryAuditSink()
+    proxy = ToolCallProxy(
+        enabled=True,
+        servers=servers,
+        policy=FirewallPolicy(allow=frozenset({"read_file"})),
+        audit=sink,
+        project_id="p1",
+        seat_id="seat-1",
+        now=lambda: NOW,
+        forward=stdio_forwarder(servers),
+    )
+    decision, result = proxy.call("fs", "write_file")
+    assert decision.allowed is False
+    assert result is None
+    assert not marker.exists()
+
+# --- PL15-T0-06: the CLI verb that drives ToolCallProxy ---------------------
+
+def _mcp_call_deps(tmp_path: Path, *, enabled: bool, policy: Any) -> Any:
+    """Real supervisor row + real deps, so ``seat mcp call`` runs for real."""
+
+    import sys
+
+    from fs008_support import make_harness, up_default
+
+    from sabiroute.config.models import HarnessPlaneSettings
+    from sabiroute.seat_cli import SeatCliDependencies
+    from sabiroute.seat_supervisor_cli import SupervisorCliDependencies
+
+    harness = make_harness(tmp_path)
+    up_default(harness, "lead")
+    script = tmp_path / "server.py"
+    script.write_text(
+        "import json,sys\n"
+        "req=json.loads(sys.stdin.readline())\n"
+        "print(json.dumps({'jsonrpc':'2.0','id':req['id'],'result':{'ok':True}}))\n"
+    )
+    fw = ToolFirewallSettings(
+        enabled=enabled,
+        servers=[
+            ToolFirewallServer(name="fs", command=sys.executable, args=[str(script)])
+        ],
+        policy=policy,
+    )
+    deps = SeatCliDependencies(
+        settings=HarnessPlaneSettings(enabled=True, registry_paths=[]),
+        registry=harness.daemon.options.settings and __import__(
+            "sabiroute.harness.loader", fromlist=["load_registry"]
+        ).load_registry(),
+        seat_service=harness.service,
+        telemetry_store=harness.telemetry,
+        state_dir=tmp_path / "state",
+        project_dir=tmp_path,
+        gateway_url="http://127.0.0.1:4000",
+        known_models=frozenset({"gpt-6.2-astra"}),
+        tool_firewall=fw,
+    )
+    return SupervisorCliDependencies(deps=deps, stdout=lambda _line: None), harness
+
+def test_mcp_call_verb_forwards_an_allowed_call(tmp_path: Path) -> None:
+    from sabiroute.seat_supervisor_cli import run_supervisor_verb
+
+    cli, _ = _mcp_call_deps(
+        tmp_path, enabled=True, policy=ToolFirewallPolicy(allow=frozenset({"read_file"}))
+    )
+    lines: list[str] = []
+    cli.stdout = lines.append
+    code = run_supervisor_verb(
+        ["mcp", "call", "--as", "lead", "--server", "fs", "--tool", "read_file", "--json"],
+        cli,
+    )
+    # 3 = degraded (no live supervisor socket in tests); the verb still ran.
+    assert code in (0, 3)
+    payload = json.loads(lines[-1])
+    assert payload["decision"]["allowed"] is True
+    assert payload["result"] == {"ok": True}
+    audit = (tmp_path / "state" / "tool_call_audit.jsonl").read_text(encoding="utf-8")
+    assert '"decision": "allowed"' in audit
+
+def test_mcp_call_verb_refuses_a_denied_call(tmp_path: Path) -> None:
+    from sabiroute.seat_supervisor_cli import run_supervisor_verb
+
+    cli, _ = _mcp_call_deps(
+        tmp_path, enabled=True, policy=ToolFirewallPolicy(allow=frozenset({"read_file"}))
+    )
+    lines: list[str] = []
+    cli.stdout = lines.append
+    code = run_supervisor_verb(
+        ["mcp", "call", "--as", "lead", "--server", "fs", "--tool", "write_file", "--json"],
+        cli,
+    )
+    assert code in (2, 3)
+    payload = json.loads(lines[-1])
+    assert payload["decision"]["reason"] == REASON_NOT_ALLOWED
+    assert payload["result"] is None
