@@ -369,11 +369,63 @@ def compare_configurations(
         },
     }
 
+
+def list_evaluations(
+    payload: dict[str, Any] | None,
+    seats: list[str],
+    *,
+    verified_receipt_ids: Any = None,
+    min_samples: int = DEFAULT_MIN_SAMPLES,
+) -> dict[str, Any]:
+    """Flat per-seat evaluation records (pure).
+
+    One record per seat in input order — the list view the
+    evaluations surface serves. Each record carries the full
+    outcome sheet (same honest rules as :func:`evaluate_seat`:
+    verified rates count only proven completions, small
+    samples labelled ``insufficient`` with sizes named,
+    unverified completions named by receipt id) plus the
+    trend ``direction`` from :func:`seat_trend` when the seat
+    carries, so a flat list still shows trajectory without
+    inventing one (``direction`` is ``insufficient`` below two
+    sufficient buckets). ``payload=None`` renders
+    ``state: unknown`` with an empty list — unknown evidence is
+    never rendered as an empty ok board.
+    """
+    if payload is None:
+        return {"state": "unknown", "evaluations": []}
+    records: list[dict[str, Any]] = []
+    for seat in seats:
+        sheet = evaluate_seat(
+            payload, seat,
+            verified_receipt_ids=verified_receipt_ids,
+            min_samples=min_samples)
+        trend = seat_trend(
+            payload, seat,
+            verified_receipt_ids=verified_receipt_ids,
+            min_samples=min_samples)
+        records.append({
+            **sheet,
+            "direction": trend.get("direction"),
+            "trend_buckets": trend.get("buckets"),
+        })
+    return {
+        "state": "ok",
+        "evaluations": records,
+        "counts": {
+            "seats": len(records),
+            "ok": sum(1 for r in records if r["state"] == "ok"),
+            "insufficient": sum(
+                1 for r in records if r["state"] != "ok"),
+        },
+    }
+
 __all__ = [
     "DEFAULT_MIN_SAMPLES",
     "evaluate_all",
     "evaluate_seat",
     "compare_configurations",
     "evaluate_trends",
+    "list_evaluations",
     "seat_trend",
 ]

@@ -2067,12 +2067,25 @@ def _recover(
     from datetime import datetime
 
     from .harness.missions import MissionRefused
-    from .harness.recovery import apply_resume, plan_recovery
+    from .harness.recovery import (
+        apply_resume,
+        execute_auto_restart,
+        export_continuity_bundle,
+        import_continuity_bundle,
+        plan_recovery,
+        reset_auto_restart,
+        restart_recovered_seat,
+    )
     from .harness.seat_dashboard_view import _read_journal
 
     sub = positional[0] if positional else ""
     seat_filter = positional[1] if len(positional) > 1 else (sub or None)
     apply_flag = "--apply" in rest
+    restart_flag = "--restart" in rest
+    auto_flag = "--auto" in rest
+    reset_flag = "--auto-reset" in rest
+    export_flag = "--export" in rest
+    import_flag = "--import" in rest
     now = datetime.now(UTC)
     with daemon.store.transaction() as payload:
         rows = [
@@ -2097,7 +2110,7 @@ def _recover(
     entries = plan["plans"]
     if seat_filter and seat_filter != "plan":
         entries = [p for p in entries if p["seat"] == seat_filter]
-    if apply_flag:
+    if apply_flag or restart_flag or auto_flag or reset_flag:
         target_name = seat_filter if seat_filter and seat_filter != "plan" else ""
         entry = next((p for p in entries if p["seat"] == target_name), None)
         if entry is None:
@@ -2105,7 +2118,72 @@ def _recover(
                 "seat_not_found",
                 f"no recovery plan for seat {target_name!r}")
         try:
-            result = apply_resume(daemon.store, entry, clock=daemon.options.clock)
+            if reset_flag:
+                result = reset_auto_restart(
+                    daemon.store, target_name,
+                    clock=daemon.options.clock,
+                    mission_id=str(entry.get("tasks", [{}])[0].get("mission_id") or "")
+                    if entry.get("tasks") else "")
+            elif auto_flag:
+                result = execute_auto_restart(
+                    daemon, entry, clock=daemon.options.clock, now=now)
+            elif restart_flag:
+                result = restart_recovered_seat(
+                    daemon, entry, clock=daemon.options.clock)
+            else:
+                result = apply_resume(
+                    daemon.store, entry, clock=daemon.options.clock)
+        except MissionRefused as exc:
+            raise SupervisorRefused(exc.code, exc.reason) from exc
+        _emit(cli.stdout, result, as_json=as_json)
+        return EXIT_OK
+    if export_flag or import_flag:
+        bundle_path = _option(rest, "--bundle")
+        if not bundle_path:
+            raise SupervisorRefused(
+                "usage",
+                "seat recover --export/--import requires --bundle <path>")
+        import json
+        from pathlib import Path
+
+        if export_flag:
+            target_name = seat_filter if seat_filter and seat_filter != "plan" else ""
+            if not target_name:
+                raise SupervisorRefused(
+                    "usage", "seat recover --export requires a seat name")
+            with daemon.store.transaction() as payload:
+                journal = journals.get(target_name) or []
+                try:
+                    bundle = export_continuity_bundle(
+                        payload, target_name,
+                        journal_records=journal,
+                        exported_at=now.isoformat())
+                except MissionRefused as exc:
+                    raise SupervisorRefused(exc.code, exc.reason) from exc
+            Path(bundle_path).write_text(
+                json.dumps(bundle, indent=2, sort_keys=True),
+                encoding="utf-8")
+            _emit(cli.stdout, {"bundle": bundle_path,
+                               "digest": bundle["bundle_digest"],
+                               "seat": target_name}, as_json=as_json)
+            return EXIT_OK
+        # --import [holder]
+        holder = seat_filter if seat_filter and seat_filter != "plan" else ""
+        if not holder:
+            raise SupervisorRefused(
+                "usage",
+                "seat recover --import requires a destination holder seat")
+        try:
+            bundle_data = json.loads(
+                Path(bundle_path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise SupervisorRefused(
+                "bundle_unreadable",
+                f"bundle {bundle_path!r} cannot be read: {exc}") from exc
+        try:
+            result = import_continuity_bundle(
+                daemon.store, bundle_data, holder=holder,
+                clock=daemon.options.clock)
         except MissionRefused as exc:
             raise SupervisorRefused(exc.code, exc.reason) from exc
         _emit(cli.stdout, result, as_json=as_json)
