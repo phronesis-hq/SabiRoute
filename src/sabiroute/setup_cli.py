@@ -59,6 +59,11 @@ SEVERITY_BY_CODE: dict[str, str] = {
     "local_deployment": "error",
     "extra_allowed_field": "warning",
     "digest_drift": "warning",
+    "unsupported_field": "error",
+    "capability_unknown": "info",
+    "alias_added": "info",
+    "alias_removed": "info",
+    "alias_renamed": "info",
 }
 
 SEVERITIES = frozenset({"error", "warning", "info"})
@@ -147,6 +152,221 @@ class DoctorReport:
             f"{summary['warnings']} warnings {summary['infos']} infos"
         )
         return "\n".join(lines) + "\n"
+
+
+# --- PL-16 T1: read-only analysis (parse, unsupported fields, alias diff) --
+# PL16-T1-01..04. Read-only: parses via the existing loaders with env
+# resolution OFF (os.environ/ refs stay as names), names unsupported
+# fields, diffs alias tables deterministically, and preserves
+# "unknown" capability declarations verbatim (never upgrades them).
+
+_DEPLOYMENT_FIELDS = frozenset({
+    "model_name", "litellm_params", "input_cost_per_million_tokens",
+    "output_cost_per_million_tokens", "capabilities",
+    "capability_evidence", "price_version", "context_window",
+    "currency", "kind", "cost_basis",
+})
+_LITELLM_PARAM_FIELDS = frozenset({"model", "api_key", "api_base", "account_id"})
+_POLICY_FIELDS = frozenset({"schema_version", "policy_name", "routes", "defaults"})
+_ROUTE_FIELDS = frozenset({"alias", "policy", "deployment"})
+
+
+def _finding(code: str, loc: str, message: str, supported: bool = True) -> DoctorFinding:
+    return DoctorFinding(code, severity_for(code), loc, message, supported)
+
+
+def _dict_rows(value: object) -> list[dict[str, object]]:
+    rows: list[dict[str, object]] = []
+    if isinstance(value, list):
+        for item in value:
+            if isinstance(item, dict):
+                rows.append(item)
+    return rows
+
+
+def _config_alias_table(raw: dict[str, object]) -> dict[str, str]:
+    table: dict[str, str] = {}
+    for dep in _dict_rows(raw.get("model_list")):
+        name = dep.get("model_name")
+        params = dep.get("litellm_params") or {}
+        route = params.get("model") if isinstance(params, dict) else None
+        if isinstance(name, str):
+            table[name] = str(route or name)
+    return table
+
+
+def _policy_alias_table(raw: dict[str, object]) -> dict[str, str]:
+    table: dict[str, str] = {}
+    for route in _dict_rows(raw.get("routes")):
+        alias = route.get("alias")
+        if isinstance(alias, str):
+            table[alias] = str(route.get("deployment") or route.get("policy") or "")
+    return table
+
+
+def alias_diff(
+    before: dict[str, str], after: dict[str, str]
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[tuple[str, str, str], ...]]:
+    """PL16-T1-03: deterministic (added, removed, renamed) for alias tables.
+
+    A rename is an alias present in both tables whose target changed;
+    adds/removes are aliases present on one side only. All sorted.
+    """
+    added = tuple(sorted(set(after) - set(before)))
+    removed = tuple(sorted(set(before) - set(after)))
+    renamed = tuple(
+        (alias, before[alias], after[alias])
+        for alias in sorted(set(before) & set(after))
+        if before[alias] != after[alias]
+    )
+    return added, removed, renamed
+
+
+def _unsupported_findings(raw: dict[str, object], kind: str) -> list[DoctorFinding]:
+    """PL16-T1-02: name fields the supported models do not declare."""
+    findings: list[DoctorFinding] = []
+    if kind == "config":
+        known_top = set(_DEPLOYMENT_FIELDS) | {
+            "model_list", "litellm_settings", "general_settings",
+            "routing_scoring", "webhooks", "protocol_aliases", "otel",
+            "currency", "harness_plane", "seat_dashboard",
+            "seat_messaging", "tool_policy", "tool_firewall",
+            "memory_policy", "batch_worker", "response_cache",
+            "console", "agent_protocols", "media_cache",
+            "conversations", "playground", "outcomes", "distillation",
+            "shadow_eval", "queue", "local_fallback", "hedging",
+            "oidc", "audit", "cloud_account", "billing", "free_pool",
+        }
+        for key in sorted(set(raw) - known_top):
+            findings.append(_finding(
+                "extra_allowed_field", f"$.{key}",
+                f"top-level field {key!r} is not a declared SabiRoute field",
+                supported=False))
+        for i, dep in enumerate(_dict_rows(raw.get("model_list"))):
+            for key in sorted(set(dep) - _DEPLOYMENT_FIELDS):
+                findings.append(_finding(
+                    "extra_allowed_field", f"model_list[{i}].{key}",
+                    f"deployment field {key!r} is not declared; doctor does not interpret it",
+                    supported=False))
+            params = dep.get("litellm_params") or {}
+            if isinstance(params, dict):
+                for key in sorted(set(params) - _LITELLM_PARAM_FIELDS):
+                    findings.append(_finding(
+                        "extra_allowed_field",
+                        f"model_list[{i}].litellm_params.{key}",
+                        f"litellm_params field {key!r} passes through unvalidated",
+                        supported=False))
+    else:
+        for key in sorted(set(raw) - _POLICY_FIELDS):
+            findings.append(_finding(
+                "unsupported_field", f"$.{key}",
+                f"policy field {key!r} is not in schema v1", supported=False))
+        for i, route in enumerate(_dict_rows(raw.get("routes"))):
+            if True:
+                for key in sorted(set(route) - _ROUTE_FIELDS):
+                    findings.append(_finding(
+                        "unsupported_field", f"routes[{i}].{key}",
+                        f"route field {key!r} is not in schema v1", supported=False))
+    return findings
+
+
+def _capability_findings(raw: dict[str, object]) -> list[DoctorFinding]:
+    """PL16-T1-04: 'unknown' declarations stay unknown (info, never confirmed)."""
+    findings: list[DoctorFinding] = []
+    for i, dep in enumerate(_dict_rows(raw.get("model_list"))):
+        caps = dep.get("capabilities") or {}
+        if not isinstance(caps, dict):
+            continue
+        for name in sorted(caps):
+            if caps[name] == "unknown":
+                findings.append(_finding(
+                    "capability_unknown", f"model_list[{i}].capabilities.{name}",
+                    f"capability {name!r} is declared unknown and stays unknown"))
+    return findings
+
+
+def analyze_source(
+    path: Path,
+    *,
+    kind: str,
+    against: Path | None = None,
+) -> DoctorReport:
+    """PL16-T1-01..04: parse one supported source, optionally diff vs another.
+
+    ``kind`` is "config" (SabiRoute config.yaml shape) or "policy"
+    (schema_version 1). Parsing reuses the existing typed loaders with
+    ``resolve_env=False`` so ``os.environ/NAME`` refs are never resolved
+    or echoed. Exactly one parse-error finding is produced on failure;
+    partial results are never fabricated.
+    """
+    import yaml
+
+    from .policy import CODE_SCHEMA_VERSION as _CSV
+
+    findings: list[DoctorFinding] = []
+    digest = ""
+    raw: dict[str, object] = {}
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError as exc:
+        code = "config_missing" if kind == "config" else "schema"
+        return DoctorReport(str(path), kind, "", (
+            _finding(code, "$", f"cannot read source: {exc.strerror or exc}"),))
+    try:
+        parsed = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        code = "config_schema" if kind == "config" else "schema"
+        return DoctorReport(str(path), kind, "", (
+            _finding(code, "$", f"invalid YAML: {exc}"),))
+    if not isinstance(parsed, dict):
+        code = "config_schema" if kind == "config" else "schema"
+        return DoctorReport(str(path), kind, "", (
+            _finding(code, "$", "top level must be a mapping"),))
+    raw = parsed
+
+    if kind == "policy":
+        if raw.get("schema_version") != 1:
+            return DoctorReport(str(path), kind, "", (_finding(
+                _CSV, "schema_version",
+                f"unsupported schema_version {raw.get('schema_version')!r}; doctor supports 1"),))
+        from .policy import PolicyDocument, digest_of
+
+        _pre = _unsupported_findings(raw, kind)
+        if _pre:
+            findings += _pre
+        else:
+            try:
+                digest = digest_of(PolicyDocument.model_validate(raw))
+            except Exception as exc:  # pydantic ValidationError, mapped below
+                return DoctorReport(str(path), kind, "", (
+                    _finding("schema", "$", f"policy schema invalid: {exc}"),))
+    else:
+        findings += _capability_findings(raw)
+
+    if kind != "policy":
+        findings += _unsupported_findings(raw, kind)
+
+    if against is not None:
+        try:
+            before_raw = yaml.safe_load(Path(against).read_text(encoding="utf-8")) or {}
+        except (OSError, yaml.YAMLError) as exc:
+            findings.append(_finding("schema", "$against", f"cannot diff against: {exc}"))
+        else:
+            if isinstance(before_raw, dict):
+                pick = _policy_alias_table if kind == "policy" else _config_alias_table
+                added, removed, renamed = alias_diff(pick(before_raw), pick(raw))
+                for alias in added:
+                    findings.append(_finding("alias_added", f"$.{alias}", f"alias {alias!r} added"))
+                for alias in removed:
+                    findings.append(
+                        _finding("alias_removed", f"$.{alias}", f"alias {alias!r} removed")
+                    )
+                for alias, old, new in renamed:
+                    findings.append(_finding(
+                        "alias_renamed", f"$.{alias}",
+                        f"alias {alias!r} target {old!r} -> {new!r}"))
+
+    return DoctorReport(str(path), kind, digest, tuple(findings))
 
 
 #: Every template records the client version and the date it was last verified
@@ -548,6 +768,8 @@ __all__ = [
     "SEVERITY_BY_CODE",
     "SOURCE_FORMAT_MATRIX",
     "severity_for",
+    "alias_diff",
+    "analyze_source",
     "ClientTemplate",
     "MESSAGES_FLAG",
     "RESPONSES_FLAG",
