@@ -185,6 +185,12 @@ def _stage_statuses(events: list[dict[str, Any]]) -> dict[str, str]:
             out[stage] = "completed"
         elif kind == "workflow.gate_failed":
             out[stage] = "gate_failed"
+        elif kind == "workflow.gate_reset":
+            # Owner reset consumes the latest failure: the gate
+            # returns to pending (never auto-retried onwards —
+            # the owner still decides the next dispatch).
+            if out.get(stage) == "gate_failed":
+                out[stage] = "reset"
         elif kind == "workflow.stage_started":
             out.setdefault(stage, "running")
     return out
@@ -849,6 +855,105 @@ def retry_stage_transport(
         "stage_statuses": verdict["stage_statuses"],
     }
 
+
+def owner_reset_gate(
+    payload_store: Any,
+    run: dict[str, Any],
+    stage_id: str,
+    *,
+    clock: Any,
+    ack_owner: bool,
+) -> dict[str, Any]:
+    """Owner-reset a failed verification gate (ledgered).
+
+    The explicit owner decision the ``needs_owner`` verdict
+    asks for — gates stay terminal for every automatic path
+    (``retry_stage``/``retry_stage_transport`` refuse
+    ``gate_terminal``), and this is the only sanctioned way
+    back:
+
+    - ``ack_owner`` must be True — the reset is an owner act,
+      never a side effect; without it refuse
+      ``owner_ack_required`` before anything ledgers;
+    - unknown stages refuse ``unknown_stage``; non-gate
+      stages refuse ``not_a_gate`` (ordinary failed stages
+      retry; they do not need a gate reset);
+    - a gate with no failure on the ledger refuses
+      ``gate_not_failed``; a gate already reset since its
+      last failure refuses ``already_reset`` (double-reset
+      would silently extend owner patience).
+    - A successful reset ledgers ``workflow.gate_reset``
+      (detail ``owner reset``); the judge then reads the gate
+      as ``reset`` (pending) and the run returns to
+      ``running`` — the gate stage itself must still be
+      re-dispatched explicitly (tick/retry) to proceed.
+    """
+    from .missions import MissionStore, _now_iso
+
+    run_id = str(run.get("run_id") or "")
+    if not run_id:
+        raise WorkflowRefused("usage", "run_id is required to reset a gate")
+    if not ack_owner:
+        raise WorkflowRefused(
+            "owner_ack_required",
+            f"resetting gate {stage_id!r} is an owner decision; "
+            "pass ack_owner=True to record it")
+    store = MissionStore(payload_store)
+    if store.get_mission(run_id) is None:
+        raise WorkflowRefused(
+            "run_not_started",
+            f"run {run_id!r} has no mission; gate reset refused")
+    with payload_store.transaction() as payload:
+        ledger_all = payload.get("mission_events")
+        ledger_all = ledger_all if isinstance(ledger_all, list) else []
+        prior = [e for e in ledger_all
+                 if isinstance(e, dict)
+                 and str(e.get("mission_id") or "") == run_id]
+    spec = run.get("spec") or {}
+    stage_ids = {str(s.get("id")) for s in spec.get("stages") or []}
+    if stage_id not in stage_ids:
+        raise WorkflowRefused(
+            "unknown_stage",
+            f"stage {stage_id!r} is not declared in workflow "
+            f"{run.get('workflow_id')!r}; reset refused")
+    gates = {str(g) for g in spec.get("gates") or []}
+    if stage_id not in gates:
+        raise WorkflowRefused(
+            "not_a_gate",
+            f"stage {stage_id!r} is not a verification gate; "
+            "failed stages retry, gates reset — do not confuse them")
+    statuses = _stage_statuses(prior)
+    if statuses.get(stage_id) == "reset":
+        raise WorkflowRefused(
+            "already_reset",
+            f"gate {stage_id!r} was already owner-reset since its "
+            "last failure; re-dispatch it instead")
+    if statuses.get(stage_id) != "gate_failed":
+        raise WorkflowRefused(
+            "gate_not_failed",
+            f"gate {stage_id!r} has no failure on the ledger; "
+            "only failed gates reset")
+    new_events = [
+        {"mission_id": run_id, "kind": "workflow.gate_reset",
+         "task_id": stage_id, "at": _now_iso(clock),
+         "detail": "owner reset"},
+    ]
+    with payload_store.transaction() as payload:
+        ledger = payload.get("mission_events")
+        if not isinstance(ledger, list):
+            ledger = []
+            payload["mission_events"] = ledger
+        ledger.extend(new_events)
+    verdict = advance_run(run, prior + new_events)
+    return {
+        "run_id": run_id,
+        "stage": stage_id,
+        "status": verdict["status"],
+        "reason": verdict["reason"],
+        "events": new_events,
+        "stage_statuses": verdict["stage_statuses"],
+    }
+
 __all__ = [
     "WorkflowRefused",
     "advance_run",
@@ -856,6 +961,7 @@ __all__ = [
     "execute_next_transport",
     "execute_run",
     "execute_run_transport",
+    "owner_reset_gate",
     "plan_next_stages",
     "plan_run",
     "plan_workflow",
