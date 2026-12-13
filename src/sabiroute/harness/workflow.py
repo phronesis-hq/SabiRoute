@@ -244,9 +244,126 @@ def replay_run(run: dict[str, Any], events: list[dict[str, Any]]) -> dict[str, A
         "events_replayed": len(events or []),
     }
 
+
+def _topo_order(stage_ids: list[str], edges: list[list[str]]) -> list[str]:
+    """Kahn topological order (deterministic: declaration order ties)."""
+    indegree = {sid: 0 for sid in stage_ids}
+    outgoing: dict[str, list[str]] = {sid: [] for sid in stage_ids}
+    for src, dst in edges:
+        if src in outgoing and dst in indegree:
+            outgoing[src].append(dst)
+            indegree[dst] += 1
+    ready = [sid for sid in stage_ids if indegree[sid] == 0]
+    order: list[str] = []
+    while ready:
+        node = ready.pop(0)
+        order.append(node)
+        for nxt in outgoing.get(node, []):
+            indegree[nxt] -= 1
+            if indegree[nxt] == 0:
+                ready.append(nxt)
+    return order
+
+def execute_run(
+    payload_store: Any,
+    run: dict[str, Any],
+    *,
+    clock: Any,
+    stub_results: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Execute a planned run on stub seats (proof-bar slice).
+
+    Materialises one mission task per stage (assigned to its
+    seat) under the run id, then walks stages in topological
+    order ledgering the events the run judge reads:
+    ``workflow.stage_started`` -> stub outcome -> either
+    ``workflow.stage_completed`` (stub ``pass``) or, for a
+    verification gate, ``workflow.gate_failed`` (stub
+    ``fail``); a non-gate stage failure ledgers
+    ``workflow.stage_failed``. A failed gate halts the run:
+    remaining stages never start and the verdict is
+    ``needs_owner`` — the same state ``advance_run`` derives
+    from the ledger, so replay and live execution agree.
+
+    Stub outcomes come from ``stub_results`` (stage -> pass/
+    fail); a stage with no stub entry refuses ``stub_missing``
+    before anything ledgers for it — execution never invents
+    an outcome. Re-executing an existing run refuses
+    ``run_exists`` (idempotent by refusal, not by copy).
+    """
+    from .missions import MissionStore, _now_iso
+
+    spec = run.get("spec") or {}
+    run_id = str(run.get("run_id") or "")
+    if not run_id:
+        raise WorkflowRefused("usage", "run_id is required to execute")
+    store = MissionStore(payload_store)
+    existing = store.get_mission(run_id)
+    if existing is not None:
+        raise WorkflowRefused(
+            "run_exists",
+            f"run {run_id!r} already materialised; "
+            "re-execution refused (runs are immutable once started)")
+    stages = spec.get("stages") or []
+    stage_ids = [str(s.get("id")) for s in stages]
+    gates = {str(g) for g in spec.get("gates") or []}
+    outcomes = stub_results or {}
+    events: list[dict[str, Any]] = []
+
+    def _ledger(kind: str, stage_id: str, detail: str = "") -> dict[str, Any]:
+        event = {
+            "mission_id": run_id, "kind": kind, "task_id": stage_id,
+            "at": _now_iso(clock), "detail": detail,
+        }
+        events.append(event)
+        return event
+
+    store.create_mission(run_id, f"workflow {run.get('workflow_id')}",
+                         clock=clock)
+    for stage in stages:
+        store.add_task(
+            run_id, str(stage.get("id")),
+            str(stage.get("title") or stage.get("id")),
+            seat=str(stage.get("seat") or "") or None, clock=clock)
+    halted_at: str | None = None
+    for stage_id in _topo_order(stage_ids, [list(e) for e in spec.get("edges") or []]):
+        outcome = str(outcomes.get(stage_id) or "")
+        if outcome not in ("pass", "fail"):
+            raise WorkflowRefused(
+                "stub_missing",
+                f"no stub outcome for stage {stage_id!r}; "
+                "execution never invents outcomes")
+        _ledger("workflow.stage_started", stage_id)
+        if outcome == "pass":
+            _ledger("workflow.stage_completed", stage_id)
+        elif stage_id in gates:
+            _ledger("workflow.gate_failed", stage_id,
+                    "verification gate failed on stub seat")
+            halted_at = stage_id
+            break
+        else:
+            _ledger("workflow.stage_failed", stage_id,
+                    "stage failed on stub seat")
+    with payload_store.transaction() as payload:
+        ledger = payload.get("mission_events")
+        if not isinstance(ledger, list):
+            ledger = []
+            payload["mission_events"] = ledger
+        ledger.extend(events)
+    verdict = advance_run(run, events)
+    return {
+        "run_id": run_id,
+        "status": verdict["status"],
+        "reason": verdict["reason"],
+        "halted_at": halted_at,
+        "events": events,
+        "stage_statuses": verdict["stage_statuses"],
+    }
+
 __all__ = [
     "WorkflowRefused",
     "advance_run",
+    "execute_run",
     "plan_run",
     "plan_workflow",
     "replay_run",
