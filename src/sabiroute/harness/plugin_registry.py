@@ -318,3 +318,189 @@ def stale_entries(
         for e in entries
         if is_stale(e, today=today, stale_after_days=stale_after_days)
     )
+
+
+# --- PL11-T1: discovery and verification --------------------------------
+
+
+class RegistryFetchError(RuntimeError):
+    """The static index could not be fetched. Classified; never cached.
+
+    ``reason`` is one of ``network``, ``http``, ``timeout`` or ``parse``
+    so a caller can distinguish a provider outage from a bad index. No
+    fallback to a stale copy: T5 (cache) is not authorized.
+    """
+
+    def __init__(self, message: str, *, reason: str) -> None:
+        self.reason = reason
+        super().__init__(message)
+
+
+@dataclass(frozen=True)
+class RegistryIndex:
+    """A validated index plus where it came from (PL11-T1-01)."""
+
+    document: dict[str, Any]
+    source: str
+
+    @property
+    def entries(self) -> tuple[dict[str, Any], ...]:
+        return tuple(self.document.get("entries", ()))
+
+    def get(self, plugin_id: str) -> dict[str, Any]:
+        """One entry by id; a missing id is an explicit refusal (T2-04)."""
+        for entry in self.entries:
+            if entry.get("id") == plugin_id:
+                return entry
+        raise RegistryError(f"unknown plugin id '{plugin_id}'")
+
+    def query(
+        self,
+        *,
+        id: str | None = None,
+        name: str | None = None,
+        category: str | None = None,
+    ) -> list[dict[str, Any]]:
+        return query_entries(
+            self.entries, id=id, name=name, category=category
+        )
+
+
+def query_entries(
+    entries: Iterable[Mapping[str, Any]],
+    *,
+    id: str | None = None,
+    name: str | None = None,
+    category: str | None = None,
+) -> list[dict[str, Any]]:
+    """Filter entries by id/name/category; results stay sorted by id (T1-02)."""
+    rows = [dict(e) for e in entries]
+    if id is not None:
+        rows = [e for e in rows if e.get("id") == id]
+    if name is not None:
+        rows = [e for e in rows if e.get("name") == name]
+    if category is not None:
+        rows = [e for e in rows if e.get("category") == category]
+    return sorted(rows, key=lambda e: str(e.get("id", "")))
+
+
+def _index_from_document(document: object, *, source: str) -> RegistryIndex:
+    defects = validate_registry_index(document)
+    if defects:
+        raise RegistryError(
+            f"{source}: invalid registry index: " + "; ".join(defects)
+        )
+    assert isinstance(document, Mapping)
+    return RegistryIndex(document=dict(document), source=source)
+
+
+def load_index(path: str | Path) -> RegistryIndex:
+    """Read and validate a static index from a local file (offline path)."""
+    index_path = Path(path)
+    try:
+        data = index_path.read_bytes()
+    except OSError as exc:
+        raise RegistryFetchError(
+            f"{index_path}: cannot read registry index: {exc}", reason="network"
+        ) from exc
+    try:
+        document = json.loads(data)
+    except ValueError as exc:
+        raise RegistryFetchError(
+            f"{index_path}: cannot parse registry index JSON: {exc}", reason="parse"
+        ) from exc
+    return _index_from_document(document, source=str(index_path))
+
+
+def fetch_index(url: str, *, timeout: float = 10.0) -> RegistryIndex:
+    """Fetch a static index over http(s). No cache, no retry, no execution."""
+    import urllib.error
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as response:  # noqa: S310
+            data = response.read()
+    except urllib.error.HTTPError as exc:
+        raise RegistryFetchError(
+            f"{url}: HTTP {exc.code} fetching registry index", reason="http"
+        ) from exc
+    except TimeoutError as exc:
+        raise RegistryFetchError(
+            f"{url}: timed out fetching registry index", reason="timeout"
+        ) from exc
+    except urllib.error.URLError as exc:
+        raise RegistryFetchError(
+            f"{url}: network failure fetching registry index: {exc.reason}",
+            reason="network",
+        ) from exc
+    except OSError as exc:
+        raise RegistryFetchError(
+            f"{url}: network failure fetching registry index: {exc}", reason="network"
+        ) from exc
+    try:
+        document = json.loads(data)
+    except ValueError as exc:
+        raise RegistryFetchError(
+            f"{url}: cannot parse registry index JSON: {exc}", reason="parse"
+        ) from exc
+    return _index_from_document(document, source=url)
+
+
+def read_index(source: str | Path, *, timeout: float = 10.0) -> RegistryIndex:
+    """Read a static index from a local path or an http(s) URL (T1-01)."""
+    text = str(source)
+    if text.startswith(("http://", "https://")):
+        return fetch_index(text, timeout=timeout)
+    return load_index(text)
+
+
+def verify_artifact(
+    entry: Mapping[str, Any], artifact_path: str | Path
+) -> PinResult:
+    """Recompute the artifact sha256 and compare with the entry (T1-03).
+
+    A missing file or a digest mismatch is a refusal, never a pass. The
+    entry's ``checksum_sha256`` is the only accepted value.
+    """
+    path = Path(artifact_path)
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        return PinResult(ok=False, reasons=(f"cannot read artifact: {exc}",))
+    actual = hashlib.sha256(data).hexdigest()
+    expected = entry.get("checksum_sha256")
+    if actual != expected:
+        return PinResult(
+            ok=False,
+            reasons=(
+                f"checksum mismatch: artifact sha256 {actual} != "
+                f"entry checksum_sha256 {expected}",
+            ),
+        )
+    return PinResult(ok=True, reasons=())
+
+
+def registry_state(
+    index: RegistryIndex,
+    *,
+    today: date | None = None,
+    stale_after_days: int = DEFAULT_STALE_AFTER_DAYS,
+) -> dict[str, Any]:
+    """Explicit, fail-closed state summary (T2-04).
+
+    Duplicate ids, missing required fields and stale entries are each
+    named; an empty ``defects`` list is the only "healthy" answer.
+    """
+    defects = validate_registry_index(index.document)
+    stale = stale_entries(
+        index.entries, today=today, stale_after_days=stale_after_days
+    )
+    return {
+        "source": index.source,
+        "count": len(index.entries),
+        "defects": defects,
+        "stale": stale,
+        "ok": not defects,
+    }
+
+

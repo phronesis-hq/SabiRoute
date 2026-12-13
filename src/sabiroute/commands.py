@@ -32,6 +32,7 @@ def _usage() -> str:
         " sabiroute queue status\n"
         " sabiroute queue drain [--limit N] [--concurrency K] [--dry-run]\n"
         " sabiroute queue purge --expired\n"
+        " sabiroute registry list|get|verify ...\n"
     )
 
 
@@ -69,6 +70,10 @@ def dispatch(argv: list[str]) -> int:
         return _eval(rest)
     if command == "queue":
         return _queue(rest)
+    if command == "registry":
+        from .registry_cli import run_registry_command
+
+        return run_registry_command(rest)
 
     print(_usage(), file=sys.stderr)
     return EXIT_USAGE

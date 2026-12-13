@@ -918,3 +918,48 @@ T5-03 only; adapters execute only behind EngineClient -> LiteLLM.
 *Recording note 2026-12-13: transcribed from the owner's session
 authorization quoted above. The acceptance is the owner's; the agent
 recorded it and did not author it.*
+## PL-11 Tiers 1–3 (plugin registry and discovery): **Accepted (2026-12-13, owner)**
+
+Basis: the owner's in-session instruction authorizing
+`PL11-T1-01..04`, `PL11-T2-01..04`, `PL11-T3-01..03` after the Tier 0
+build report. This entry supersedes the T0 entry's "Tiers 1-5 are not
+authorized" line **for Tiers 1–3 only**; Tiers 4–5 remain unauthorized.
+
+- [x] **CLI ownership decided:** the registry verb lives in the existing
+  setup/config CLI as `sabiroute registry list|get|verify`, dispatched
+  through `src/sabiroute/commands.py` (`dispatch`) and reached from
+  `src/sabiroute/main.py`. No new console-script entry point, no
+  separate package. This resolves the wave register's open decision
+  "CLI ownership — setup vs pack vs registry vs doctor" for PL-11.
+  *Conflict reported, not silently resolved:* D13 §PL-11 line 153 says
+  CLI ownership "must be reconciled first"; the owner's decision here
+  is that reconciliation.
+- [x] PL11-T1-01: read a static index from a local path or an http(s)
+  URL; offline fixture loads, network failure is classified and never
+  falls back to a cache.
+- [x] PL11-T1-02: `list`/`get` query by id/name/category; text and
+  `--json` output are stable.
+- [x] PL11-T1-03: `verify` recomputes the artifact sha256 and refuses a
+  mismatch.
+- [x] PL11-T1-04: stale entries are disclosed, never silently repointed.
+- [x] PL11-T2-01: secret-like `install_command` rejected at the schema.
+- [x] PL11-T2-02: schema drift and duplicate entries rejected, itemised.
+- [x] PL11-T2-03: pin/checksum mismatch refused.
+- [x] PL11-T2-04: duplicate, missing and stale states are explicit and
+  fail closed.
+- [x] PL11-T3-01: static JSON Schema + index fixture published.
+- [x] PL11-T3-02: one plugin entry discoverable and verifiable end to end.
+- [x] PL11-T3-03: install command documented without credentials or
+  shell-code injection.
+- [x] Boundary unchanged: static index only; no hosted registry service,
+  no automatic install or execution, no credentials in entries, signing
+  deferred (`signature` stays `null`). No phase number assigned.
+- [x] Tiers 4–5 (ecosystem integration, production hardening) are **not**
+  authorized by this entry.
+
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tiers 1–3 only.
+
+*Recording note 2026-12-13: transcribed from the owner's in-session
+instruction. The acceptance is the owner's; the agent recorded it and did
+not author it. Field names reuse `CatalogEntry`/`plugin_index.py`/
+`plugin_publish.py`; no parallel format.*
