@@ -645,6 +645,53 @@ def approvals_panel(request: Request, response: Response) -> dict[str, Any]:
     return panel_view(swept_queue, now=now)
 
 
+@plugins_router.get("/workflows")
+def workflows(request: Request, response: Response) -> dict[str, Any]:
+    """SC-T4-10 (first slice): declared workflow specs + run state.
+
+    Read model over ``workflow_specs`` / ``workflow_runs`` in the
+    state payload: specs validate (DAG, known stages/gates)
+    or refuse by name; runs replay their ledger events into
+    current state — a failed verification gate halts
+    ``needs_owner``, never auto-retried. Read-only; unreadable
+    state renders the honest unknown board.
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    from ..harness.workflow import WorkflowRefused, plan_workflow, replay_run
+
+    _state_dir, payload, rows, error = _digest_inputs(request)
+    if rows is None:
+        return {"state": "unknown", "error": error or "state unreadable",
+                "specs": [], "runs": []}
+    specs_out: list[dict[str, Any]] = []
+    raw_specs = payload.get("workflow_specs")
+    if isinstance(raw_specs, list):
+        for raw in raw_specs:
+            if not isinstance(raw, dict):
+                continue
+            try:
+                specs_out.append(plan_workflow(raw))
+            except WorkflowRefused as exc:
+                specs_out.append({
+                    "workflow_id": str(raw.get("workflow_id") or ""),
+                    "state": "refused", "code": exc.code, "reason": exc.reason})
+    events = payload.get("mission_events")
+    events = events if isinstance(events, list) else []
+    runs_out: list[dict[str, Any]] = []
+    raw_runs = payload.get("workflow_runs")
+    if isinstance(raw_runs, list):
+        for raw in raw_runs:
+            if not isinstance(raw, dict):
+                continue
+            run_events = [
+                e for e in events
+                if isinstance(e, dict)
+                and str(e.get("mission_id") or "") == str(raw.get("run_id") or "x")
+            ]
+            runs_out.append(replay_run(raw, run_events))
+    return {"state": "ok", "specs": specs_out, "runs": runs_out}
+
+
 @plugins_router.get("/images")
 def agent_images(request: Request, response: Response) -> dict[str, Any]:
     """SC-T6-10 (first slice): declared seat images + readiness.
