@@ -65,6 +65,7 @@ SUPERVISOR_VERBS = frozenset(
 "budget",
 "knowledge",
 "match",
+"memory",
         "worktree",
         "receipt",
         "discover",
@@ -422,6 +423,8 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             code = _knowledge(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "match":
             code = _match(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "memory":
+            code = _memory(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "worktree":
             code = _worktree(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "lease":
@@ -2010,6 +2013,197 @@ def _issue_receipt(
     _emit(cli.stdout, receipt.as_dict(), as_json=as_json)
     return EXIT_OK
 
+
+def _memory(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T5-04: ``seat memory write|read|list|expire`` — governed memory.
+
+    write <id> --scope <s> --title <t> --body <b> --from-seat <s>
+    --from-team <team> [--ttl-days <n>] [--receipt <id>]...
+    [--artifact <sha>]... [--tag <t>]... [--mission <m>]...:
+    stamp a governed row (provenance + retention) under the state
+    payload key ``memories`` — no new tables, no parallel store.
+    Recap/compaction packets are ``mission``-scoped rows citing
+    their evidence the same way. read <id> [--as-seat <s>]
+    [--as-team <t>] [--as-role <r>] [--grant <team>:<gteam>]...:
+    permission-checked, fail-closed; expired rows refuse
+    ``memory_expired`` and are never served live. list [--scope s]:
+    live rows only (expired rows are reported, not hidden). expire:
+    sweep expired rows out of the store, ledgered. Every verdict
+    is a ``memory.*`` ledger event. Mutating (write/expire): not
+    degraded-safe.
+    """
+    from .harness.memory import (
+        MemoryRefused,
+        expire_stale,
+        judge_read,
+        plan_memory,
+        row_from_dict,
+    )
+
+    clock = daemon.options.clock
+    clock_iso = clock().isoformat() if callable(clock) else str(clock)
+    sub = positional[0] if positional else (rest[0] if rest else "")
+    args = positional[1:] if positional else rest[1:]
+
+    def _multi(name: str) -> list[str]:
+        values: list[str] = []
+        for i, tok in enumerate(rest):
+            if tok == name and i + 1 < len(rest):
+                values.append(rest[i + 1])
+        return values
+
+    def _rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
+        raw = payload.get("memories")
+        if not isinstance(raw, list):
+            raw = []
+            payload["memories"] = raw
+        return raw
+
+    def _ledger(kind: str, memory_id: str, detail: str) -> None:
+        with daemon.store.transaction() as payload:
+            events = payload.get("mission_events")
+            if not isinstance(events, list):
+                events = []
+                payload["mission_events"] = events
+            events.append({
+                "mission_id": "", "task_id": memory_id,
+                "kind": kind, "at": clock_iso, "detail": detail,
+            })
+
+    def _grants() -> dict[str, tuple[str, ...]]:
+        out: dict[str, list[str]] = {}
+        for spec in _multi("--grant"):
+            if ":" in spec:
+                team, grantee = spec.split(":", 1)
+                out.setdefault(team, []).append(grantee)
+        return {k: tuple(v) for k, v in out.items()}
+
+    try:
+        if sub == "list":
+            scope_filter = _option(rest, "--scope") or ""
+            with daemon.store.transaction() as payload:
+                items = [dict(item) for item in _rows(payload)]
+            live: list[dict[str, Any]] = []
+            expired: list[dict[str, Any]] = []
+            parsed = [row_from_dict(i) for i in items]
+            live_rows, expired_rows = expire_stale(parsed, clock_iso)
+            live_ids = {r.memory_id for r in live_rows}
+            for item, row in zip(items, parsed, strict=True):
+                (live if row.memory_id in live_ids else expired).append(item)
+            shown = [i for i in live
+                     if not scope_filter or i.get("scope") == scope_filter]
+            _emit(cli.stdout,
+                  {"memories": shown, "expired": expired},
+                  as_json=as_json)
+            return EXIT_OK
+        if sub == "expire":
+            with daemon.store.transaction() as payload:
+                raw = _rows(payload)
+                parsed = [row_from_dict(i) for i in raw]
+                live_rows, expired_rows = expire_stale(parsed, clock_iso)
+                live_ids = {r.memory_id for r in live_rows}
+                kept = [i for i in raw
+                        if i.get("memory_id") in live_ids]
+                raw.clear()
+                raw.extend(kept)
+            for row in expired_rows:
+                _ledger("memory.expired", row.memory_id,
+                        f"scope={row.scope} expired_at={row.expires_at()}")
+            _emit(cli.stdout, {
+                "expired": [r.as_dict() for r in expired_rows],
+                "live": len(live_rows),
+            }, as_json=as_json)
+            return EXIT_OK
+        if sub == "read":
+            if len(args) < 1:
+                raise SupervisorRefused(
+                    "usage", "seat memory read requires a memory id")
+            with daemon.store.transaction() as payload:
+                found = next(
+                    (dict(i) for i in _rows(payload)
+                     if i.get("memory_id") == args[0]), None)
+            if found is None:
+                raise SupervisorRefused(
+                    "memory_not_found", f"memory {args[0]!r} is unknown")
+            row = row_from_dict(found)
+            if row.checksum != row.computed_checksum():
+                raise SupervisorRefused(
+                    "checksum_mismatch",
+                    f"memory {row.memory_id!r} checksum does not match "
+                    "its contents; refusing to serve a tampered row")
+            verdict = judge_read(
+                row,
+                reader_seat=_option(rest, "--as-seat") or "",
+                reader_team=_option(rest, "--as-team") or "",
+                reader_role=_option(rest, "--as-role") or "",
+                now=clock_iso, team_grants=_grants())
+            if not verdict.ok:
+                raise SupervisorRefused(verdict.code, verdict.reason)
+            _emit(cli.stdout, found, as_json=as_json)
+            return EXIT_OK
+        if sub == "write":
+            if len(args) < 1:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat memory write requires an id and "
+                    "--scope/--title/--body/--from-seat/--from-team")
+            ttl_raw = _option(rest, "--ttl-days")
+            try:
+                ttl_days = int(ttl_raw) if ttl_raw else None
+            except ValueError as exc:
+                raise SupervisorRefused(
+                    "bad_ttl", f"--ttl-days {ttl_raw!r} is not an integer"
+                ) from exc
+            evidence: list[dict[str, Any]] = [
+                {"kind": "receipt", "ref": r} for r in _multi("--receipt")]
+            evidence += [
+                {"kind": "artifact", "ref": a} for a in _multi("--artifact")]
+            extra: dict[str, Any] = {}
+            missions = _multi("--mission")
+            if missions:
+                extra["missions"] = missions
+            try:
+                row = plan_memory(
+                    memory_id=args[0],
+                    scope=_option(rest, "--scope") or "",
+                    title=_option(rest, "--title") or "",
+                    body=_option(rest, "--body") or "",
+                    producer_seat=_option(rest, "--from-seat") or "",
+                    producer_team=_option(rest, "--from-team") or "",
+                    created_at=clock_iso, ttl_days=ttl_days,
+                    evidence=evidence, tags=_multi("--tag"), extra=extra,
+                )
+            except MemoryRefused as exc:
+                raise SupervisorRefused(exc.code, exc.reason) from exc
+            record = row.as_dict()
+            with daemon.store.transaction() as payload:
+                rows = _rows(payload)
+                existing = next(
+                    (r for r in rows if r.get("memory_id") == args[0]), None)
+                if existing is None:
+                    rows.append(record)
+                else:
+                    existing.clear()
+                    existing.update(record)
+            _ledger(
+                "memory.written", row.memory_id,
+                f"scope={row.scope} team={row.producer_team} "
+                f"ttl_days={row.ttl_days} checksum={row.checksum}")
+            _emit(cli.stdout, record, as_json=as_json)
+            return EXIT_OK
+        raise SupervisorRefused(
+            "usage", "seat memory requires write|read|list|expire")
+    except SupervisorRefused:
+        raise
+    except MemoryRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
 
 def _match(
     daemon: SupervisorDaemon,
