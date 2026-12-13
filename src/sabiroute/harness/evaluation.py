@@ -287,10 +287,93 @@ def evaluate_trends(
         ],
     }
 
+
+def compare_configurations(
+    payload: dict[str, Any] | None,
+    configs: dict[str, str | None],
+    *,
+    verified_receipt_ids: Any = None,
+    min_samples: int = DEFAULT_MIN_SAMPLES,
+) -> dict[str, Any]:
+    """Outcome sheets grouped by declared model configuration.
+
+    ``configs`` maps seat -> its declared ``virtual_model``
+    (``None``/missing = unconfigured: listed by name, never
+    guessed into a group). Each configured group aggregates
+    its seats''' sheets under the same honest rules: samples
+    sum, verified rate counts only proven completions (pooled
+    proven / pooled completed), failure rate over pooled
+    terminal. Groups below ``min_samples`` are labelled
+    ``insufficient`` and never ranked; sufficient groups rank
+    by verified rate desc, failure rate asc — same cohort rule
+    as seats, one level up. ``payload=None`` renders unknown.
+    """
+    if payload is None:
+        return {"state": "unknown", "ranked": [], "insufficient": [],
+                "unconfigured": []}
+    sheets = {
+        seat: evaluate_seat(payload, seat,
+                            verified_receipt_ids=verified_receipt_ids,
+                            min_samples=min_samples)
+        for seat in configs
+    }
+    groups: dict[str, list[str]] = {}
+    unconfigured: list[str] = []
+    for seat, model in configs.items():
+        name = str(model).strip() if model else ""
+        if name:
+            groups.setdefault(name, []).append(seat)
+        else:
+            unconfigured.append(seat)
+    ranked: list[dict[str, Any]] = []
+    insufficient: list[dict[str, Any]] = []
+    for model, seats in sorted(groups.items()):
+        members = [sheets[s] for s in seats]
+        samples = sum(m["samples"] for m in members)
+        completed = sum(m["completed"] for m in members)
+        proven = sum(m["proven_completions"] for m in members)
+        terminal = sum(m["terminal"] for m in members)
+        failed = sum(
+            int(m["by_status"].get("failed", 0)) for m in members)
+        group = {
+            "configuration": model,
+            "seats": sorted(seats),
+            "state": "ok" if samples >= min_samples else "insufficient",
+            "samples": samples,
+            "min_samples": min_samples,
+            "completed": completed,
+            "proven_completions": proven,
+            "verified_rate": (proven / completed) if completed else None,
+            "failure_rate": (failed / terminal) if terminal else None,
+            "unverified_completions": [
+                item for m in members
+                for item in m["unverified_completions"]
+            ],
+        }
+        (ranked if group["state"] == "ok" else insufficient).append(group)
+    ranked.sort(
+        key=lambda g: (
+            -(g["verified_rate"] or 0.0),
+            (g["failure_rate"] if g["failure_rate"] is not None else 1.0),
+            g["configuration"]))
+    return {
+        "state": "ok",
+        "ranked": ranked,
+        "insufficient": insufficient,
+        "unconfigured": sorted(unconfigured),
+        "counts": {
+            "configurations": len(ranked) + len(insufficient),
+            "ranked": len(ranked),
+            "insufficient": len(insufficient),
+            "unconfigured_seats": len(unconfigured),
+        },
+    }
+
 __all__ = [
     "DEFAULT_MIN_SAMPLES",
     "evaluate_all",
     "evaluate_seat",
+    "compare_configurations",
     "evaluate_trends",
     "seat_trend",
 ]
