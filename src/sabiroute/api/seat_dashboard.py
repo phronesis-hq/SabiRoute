@@ -18,6 +18,7 @@ marked ``Stale`` with its age, never blanked. ``unknown`` is rendered as
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
@@ -470,6 +471,98 @@ def seat_budget(name: str, request: Request, response: Response) -> dict[str, An
         if ledger.get("state") == "known" and ledger.get("request_count")
         else ("No spend recorded" if ledger.get("state") == "known" else None),
         **_freshness(request, as_of=budget_as_of),
+    }
+
+
+@plugins_router.get("/mission-control")
+def mission_control(request: Request, response: Response) -> dict[str, Any]:
+    """SC-T1-09: every team on this host in one aggregate view.
+
+    Per-team counts + seat rows, whole-host mission/lease totals,
+    roster parity against CLI `ps`, and the P-8 credit-ledger
+    totals when injected — under the seat dashboard's freshness
+    discipline. Unreadable state is an honest `unknown` panel;
+    injected-ledger absence stays `unknown`, never zero.
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    from ..harness.isolation import probe
+    from ..harness.mission_control import aggregate
+
+    state_dir = dashboard_state_dir(request)
+    rows, error = _read_state_file(state_dir)
+    if rows is None:
+        panel = _unknown_panel(request, error=error or "state unreadable")
+        panel["ps_parity"] = {"clean": False, "drifts": ["state unreadable"]}
+        panel["credit_ledger"] = {"state": "unknown", "spend_micro_usd": None}
+        return panel
+    detected = probe().level
+    seat_views = [
+        _row_view(row, state_dir, detected=detected)
+        for row in rows.values()
+        if isinstance(row, dict)
+    ]
+    # Payload slices for missions/leases ride beside the rows in the
+    # same state file (MissionStore/LeaseStore payload).
+    payload: dict[str, Any] = {}
+    state_path = state_dir / "supervisor" / "supervisor.json"
+    if state_path.exists():
+        try:
+            payload = json.loads(state_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            payload = {}
+    # Roster parity inputs: the ps shape maps row status through the
+    # same vocabulary the dashboard uses (daemon.ps() is supervisor-
+    # process state; here we derive the same fields from state rows).
+    ps_rows = [
+        {"name": row.get("name"), "status": row.get("status")}
+        for row in rows.values()
+        if isinstance(row, dict)
+    ]
+    credit_totals = _credit_totals_view(request)
+    body = aggregate(
+        seat_views,
+        ps_rows=ps_rows,
+        missions=payload.get("missions") or {},
+        leases=payload.get("leases") or {},
+        now_iso=datetime.now(UTC).isoformat(),
+        credit_totals=credit_totals,
+    )
+    as_of = datetime.now(UTC)
+    if state_path.exists():
+        as_of = datetime.fromtimestamp(state_path.stat().st_mtime, tz=UTC)
+    return {
+        **body,
+        "state": "known",
+        "empty_reason": "No seats running" if not seat_views else None,
+        **_freshness(request, as_of=as_of),
+    }
+
+
+def _credit_totals_view(request: Request) -> dict[str, Any]:
+    """Whole-host P-8 totals when a ledger is injected; else unknown."""
+    ledger = getattr(request.app.state, "seat_credit_ledger", None)
+    if ledger is None:
+        return {"state": "unknown", "spend_micro_usd": None, "entry_count": None}
+    try:
+        tenants = getattr(ledger, "tenants", None)
+        names = list(tenants()) if callable(tenants) else []
+    except Exception:  # noqa: BLE001 - ledger down means unknown
+        return {"state": "unknown", "spend_micro_usd": None, "entry_count": None}
+    spend = 0
+    count = 0
+    for tenant in names:
+        try:
+            entries = ledger.entries(tenant)
+            balance = ledger.balance_micro_usd(tenant)
+        except Exception:  # noqa: BLE001 - one bad tenant stays unknown
+            return {"state": "unknown", "spend_micro_usd": None, "entry_count": None}
+        count += len(entries)
+        spend += -balance if balance < 0 else 0
+    return {
+        "state": "known",
+        "spend_micro_usd": spend,
+        "entry_count": count,
+        "tenant_count": len(names),
     }
 
 
