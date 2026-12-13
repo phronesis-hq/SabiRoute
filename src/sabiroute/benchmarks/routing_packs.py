@@ -56,8 +56,22 @@ CODE_COST = "cost"
 CODE_PROVENANCE = "provenance"
 CODE_SECRET_SCAN = "secret_scan"
 CODE_CHRONOLOGY = "chronology"
+CODE_LIMIT = "limit"
 
 ScenarioSource = Literal["synthetic", "recorded"]
+#: PL14-T5-01: fixture-size bounds. A pack is a reviewable regression
+#: fixture, not a data dump: these caps keep load/run memory and time
+#: bounded and refuse (``CODE_LIMIT``) before any parsing work scales
+#: with document size. Values are generous for real packs (the shipped
+#: CI pack has 5 scenarios) and tight enough to refuse abuse.
+MAX_PACK_BYTES = 1_048_576  # 1 MiB serialized document, checked pre-parse
+MAX_SCENARIOS = 500
+MAX_DEPLOYMENTS_PER_SCENARIO = 64
+MAX_HEALTH_PER_SCENARIO = 64
+MAX_CAPABILITIES_PER_SCENARIO = 32
+MAX_BASELINES = 32
+MAX_TEXT_FIELD_CHARS = 2_048
+
 
 #: Closed expected-outcome vocabulary. ``selected`` means the router returns a
 #: deployment; the three ``*_unavailable``/exhausted outcomes are the typed
@@ -159,12 +173,24 @@ class ScenarioFixture(_Strict):
 
     id: str
     source: ScenarioSource
-    required_capabilities: tuple[str, ...] = ()
-    candidate_deployments: tuple[str, ...] = ()
-    eligible_deployments: tuple[str, ...] = ()
-    capability_expectations: dict[str, str] = Field(default_factory=dict)
-    health: tuple[HealthExpectation, ...] = ()
-    attempted_deployments: tuple[str, ...] = ()
+    required_capabilities: tuple[str, ...] = Field(
+        default=(), max_length=MAX_CAPABILITIES_PER_SCENARIO
+    )
+    candidate_deployments: tuple[str, ...] = Field(
+        default=(), max_length=MAX_DEPLOYMENTS_PER_SCENARIO
+    )
+    eligible_deployments: tuple[str, ...] = Field(
+        default=(), max_length=MAX_DEPLOYMENTS_PER_SCENARIO
+    )
+    capability_expectations: dict[str, str] = Field(
+        default_factory=dict, max_length=MAX_CAPABILITIES_PER_SCENARIO
+    )
+    health: tuple[HealthExpectation, ...] = Field(
+        default=(), max_length=MAX_HEALTH_PER_SCENARIO
+    )
+    attempted_deployments: tuple[str, ...] = Field(
+        default=(), max_length=MAX_DEPLOYMENTS_PER_SCENARIO
+    )
     expected_outcome: str
     expected_deployment: str | None = None
     cost: CostExpectation | None = None
@@ -229,6 +255,12 @@ class ScenarioFixture(_Strict):
             # A synthetic scenario claiming recorded provenance would blur the
             # one distinction Tier 0 exists to freeze.
             raise ValueError("Synthetic scenarios must not carry recorded provenance/redaction.")
+        for field_name in ("provenance", "redaction", "recorded_at"):
+            text = getattr(self, field_name)
+            if text is not None and len(text) > MAX_TEXT_FIELD_CHARS:
+                raise ValueError(
+                    f"{field_name} exceeds {MAX_TEXT_FIELD_CHARS} chars (PL14-T5-01 bound)."
+                )
         if self.source == "synthetic" and self.recorded_at is not None:
             raise ValueError(
                 "Synthetic scenarios must not carry recorded_at "
@@ -244,13 +276,13 @@ class PackManifest(_Strict):
     name: str
     version: str
     source: ScenarioSource
-    baselines: dict[str, str] = Field(default_factory=dict)
+    baselines: dict[str, str] = Field(default_factory=dict, max_length=MAX_BASELINES)
     #: PL14-T2-03: SHA-256 pin over the scenarios+identity content digest
     #: (baselines and this field itself excluded -- a self-pin would be
     #: circular). Optional at load for T0 packs; the T2 run gate requires
     #: it and refuses any mismatch. Format: bare 64 lower-hex.
     content_sha256: str | None = None
-    scenarios: tuple[ScenarioFixture, ...] = ()
+    scenarios: tuple[ScenarioFixture, ...] = Field(default=(), max_length=MAX_SCENARIOS)
 
     @field_validator("content_sha256")
     @classmethod
@@ -523,6 +555,8 @@ def _code_for_loc(loc: str, msg: str, err_type: str = "") -> str:
     # field is literally named ``cost_source``.
     if err_type == "missing":
         return CODE_SCHEMA
+    if err_type in ("too_long", "string_too_long"):
+        return CODE_LIMIT
     if "schema_version" in loc or "schema_version" in low_msg:
         return CODE_SCHEMA_VERSION
     if "cost" in loc or "calculable cost" in low_msg:
@@ -558,6 +592,11 @@ def load_pack(path: str | Path) -> PackManifest:
     payload_path = Path(path)
     try:
         text = payload_path.read_text(encoding="utf-8")
+        if len(text.encode("utf-8")) > MAX_PACK_BYTES:
+            raise PackError(
+                CODE_LIMIT,
+                f"Pack file {payload_path} exceeds {MAX_PACK_BYTES} bytes (PL14-T5-01 bound).",
+            )
     except OSError as exc:
         raise PackError(CODE_SCHEMA, f"Cannot read pack file {payload_path}: {exc}") from exc
     try:
