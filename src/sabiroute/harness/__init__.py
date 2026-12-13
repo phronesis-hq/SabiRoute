@@ -22,6 +22,7 @@ from .feedback import (
     FeedbackResult,
     feedback_from_receipt,
 )
+from .leases import Lease, LeaseStore
 from .loader import ManifestRegistry, load_manifest, load_registry
 from .missions import (
     MISSION_STATUSES,
@@ -116,6 +117,8 @@ from .telemetry import (
 from .validator import EXTRA_RULES, validate_manifest
 
 __all__ = [
+    "LeaseStore",
+    "Lease",
     "Task",
     "MissionStore",
     "MissionRefused",
