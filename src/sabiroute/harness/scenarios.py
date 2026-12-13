@@ -158,7 +158,7 @@ def _diagnostic_preflight_adopt(h: Any, ctx: dict[str, Any]) -> None:
 def _diagnostic_discover(h: Any, ctx: dict[str, Any]) -> None:
     from .supervisor import discover_sessions
 
-    def runner(argv, **kw):  # fake list-sessions: discovery sends no input
+    def runner(argv: list[str], **_kw: Any) -> Any:  # fake list-sessions: discovery sends no input
         assert argv[:2] == ["tmux", "list-sessions"], f"bad argv {argv}"
         from types import SimpleNamespace
 
