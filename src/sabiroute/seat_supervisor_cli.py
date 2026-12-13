@@ -60,6 +60,7 @@ SUPERVISOR_VERBS = frozenset(
         "team",
         "watchdog",
 "handoff",
+"a2a",
         "worktree",
         "receipt",
         "discover",
@@ -407,6 +408,8 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             code = _watchdog(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "handoff":
             code = _handoff(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "a2a":
+            code = _a2a(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "worktree":
             code = _worktree(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "lease":
@@ -1056,6 +1059,132 @@ def _team(
     except MissionRefused as exc:
         raise SupervisorRefused(exc.code, exc.reason) from exc
     return EXIT_OK
+
+
+def _a2a(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T8-10: ``seat a2a delegate|list`` — delegate across the external boundary.
+
+    delegate <mission> <task> --from <seat> --peer <name> --artifact <path>
+    [--receipt <id>]: the peer must be allowlisted in config
+    (``agent_protocols.a2a.peers``); a non-allowlisted peer is refused
+    by name before anything is recorded. The peer's returned artifact
+    bytes are sealed into a T8-08 envelope and stored with provenance
+    in state ``unaccepted`` — delegation never auto-accepts; the
+    existing ``seat handoff accept`` path owns acceptance. The receipt
+    defaults to the task's stored receipt and must exist. list:
+    stored delegation records. Mutating (delegate): not degraded-safe.
+    """
+    from .harness.a2a_handoff import A2ARefused, plan_delegation
+    from .harness.missions import MissionRefused, MissionStore
+
+    clock = daemon.options.clock
+    sub = positional[0] if positional else (rest[0] if rest else "")
+    args = positional[1:] if positional else rest[1:]
+    store = MissionStore(daemon.store)
+    clock_iso = clock().isoformat() if callable(clock) else str(clock)
+
+    def _delegations(payload: dict[str, Any]) -> list[dict[str, Any]]:
+        raw = payload.get("a2a_delegations")
+        if not isinstance(raw, list):
+            raw = []
+            payload["a2a_delegations"] = raw
+        return raw
+
+    def _ledger(kind: str, mission_id: str, task_id: str, detail: str) -> None:
+        with daemon.store.transaction() as payload:
+            events = payload.get("mission_events")
+            if not isinstance(events, list):
+                events = []
+                payload["mission_events"] = events
+            events.append({
+                "mission_id": mission_id, "task_id": task_id,
+                "kind": kind, "at": clock_iso, "detail": detail,
+            })
+
+    def _allowlisted_peers() -> list[str]:
+        settings = getattr(cli.deps, "a2a", None)
+        peers = getattr(settings, "peers", None) or []
+        return [str(getattr(p, "name", p)) for p in peers]
+
+    try:
+        if sub == "list":
+            with daemon.store.transaction() as payload:
+                items = [dict(item) for item in _delegations(payload)]
+            _emit(cli.stdout, {"delegations": items}, as_json=as_json)
+            return EXIT_OK
+        if sub == "delegate":
+            if len(args) < 2:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat a2a delegate requires <mission> <task> "
+                    "--from <seat> --peer <name> --artifact <path>",
+                )
+            mission_id, task_id = args[0], args[1]
+            from_seat = _option(rest, "--from") or ""
+            peer = _option(rest, "--peer") or ""
+            artifact_path = _option(rest, "--artifact") or ""
+            if not peer:
+                raise SupervisorRefused(
+                    "usage", "seat a2a delegate requires --peer <name>")
+            if not artifact_path:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat a2a delegate requires --artifact <path> "
+                    "(the bytes the peer returned)")
+            got = store.get_mission(mission_id)
+            if got is None:
+                raise SupervisorRefused(
+                    "mission_not_found", f"mission {mission_id!r} is unknown")
+            task = next(
+                (t for t in got.get("tasks") or [] if str(t.get("id")) == task_id),
+                None)
+            if task is None:
+                raise SupervisorRefused(
+                    "task_not_found",
+                    f"task {task_id!r} is unknown in mission {mission_id!r}")
+            path = Path(artifact_path)
+            if not path.is_file():
+                raise SupervisorRefused(
+                    "artifact_not_found", f"no artifact at {path}")
+            receipt_id = (
+                _option(rest, "--receipt") or str(task.get("receipt_id") or ""))
+            evidence: dict[str, Any] = {}
+            try:
+                evidence = daemon.progress(from_seat) if from_seat else {}
+            except Exception:  # noqa: BLE001 - progress is best-effort evidence
+                evidence = {}
+            record = plan_delegation(
+                peer=peer, allowlisted_peers=_allowlisted_peers(),
+                from_seat=from_seat, mission_id=mission_id, task_id=task_id,
+                artifact_content=path.read_bytes(), receipt_id=receipt_id,
+                evidence=evidence, delegated_at=clock(),
+            )
+            stored = {**record.as_dict(), "artifact_path": artifact_path}
+            with daemon.store.transaction() as payload:
+                _delegations(payload).append(stored)
+            _ledger(
+                "a2a.delegated", mission_id, task_id,
+                f"from={from_seat} peer={peer} "
+                f"artifact_sha256={record.result.artifact_sha256} "
+                f"receipt_id={receipt_id} checksum={record.envelope.checksum} "
+                f"state=unaccepted",
+            )
+            _emit(cli.stdout, stored, as_json=as_json)
+            return EXIT_OK
+    except MissionRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    except A2ARefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    raise SupervisorRefused(
+        "usage", f"unknown a2a subcommand {sub!r} (delegate/list)"
+    )
 
 
 def _handoff(

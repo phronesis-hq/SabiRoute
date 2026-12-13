@@ -191,6 +191,10 @@ class SeatCliDependencies:
     # None means "not wired": the MCP surface then refuses
     # firewall_disabled for every call (fail closed, ADR-003).
     tool_firewall: Any = None
+    # SC-T8-10: A2A outbound delegation settings (peer allowlist).
+    # None means "not wired": `seat a2a delegate` then refuses
+    # peer_not_allowlisted for every peer (fail closed).
+    a2a: Any = None
     now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
 
 
@@ -602,6 +606,7 @@ def _build_dependencies(options: ConnectOptions, *, require_key: bool) -> SeatCl
         seat_messaging=config.seat_messaging,
         catalog=catalog,
         tool_firewall=getattr(config, "tool_firewall", None),
+        a2a=getattr(getattr(config, "agent_protocols", None), "a2a", None),
         config_path=options.config_path,
     )
 
