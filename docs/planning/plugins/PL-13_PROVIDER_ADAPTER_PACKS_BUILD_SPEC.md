@@ -1,7 +1,7 @@
 # PL-13 — Provider Adapter Packs — Build Specification
 
 **Document type:** Architecture proposal and agent build instruction\
-**Status:** Accepted (2026-12-13, owner) — Tiers 0–3 + PL13-T5-03 only (PL13-T0-01..03, PL13-T1-01..04, PL13-T2-01..05, PL13-T3-01..03, PL13-T5-03); no phase number assigned\
+**Status:** **Complete** (2026-12-13, owner-accepted; close-out audit 2026-12-13) — Tiers 0–5 (PL13-T0-01..03, PL13-T1-01..04, PL13-T2-01..05, PL13-T3-01..03, PL13-T4-01..03, PL13-T5-01..03); all 22 proof gates PASS or GAP-FIXED, per-item evidence in §18; no phase number assigned\
 **Approval:** recorded in `docs/planning/APPROVALS.md` ("PL-13 Tier 0"); D13 register inclusion accepted 2026-12-13 does not itself authorize later tiers\
 **Canonical candidate source:** `ADDITIONAL_PLUGIN_CANDIDATES.md`\
 **Suggested phase:** after Engine Contract 49 and provider conformance definitions\
@@ -173,3 +173,42 @@ Built 2026-12-13 on the owner's in-session authorization
 ("Accept in APPROVALS"): `src/sabiroute/providers/adapter_manifest.py`,
 `src/sabiroute/providers/conformance.py`, `tests/test_pl13_adapter_manifest.py`,
 `tests/test_pl13_conformance_matrix.py` — 31 passed, ruff/mypy clean.
+
+## 18. Close-out — Definition of Done
+
+Audited 2026-12-13 item by item against the code and tests that claim each gate, on
+`feat/pl13-closeout` (off `wave1-foundation`). Eight gates were thin or skipped and were closed
+test-first; the rest already held. Suite: `tests/test_pl13_*.py` — 89 passed, 0 skipped (the
+former hatchling-builder skip is gone: the isolated-install proof below covers the build half and
+the layout test no longer branches on a builder). Engine boundary:
+`tests/test_p57_engine_contract.py` + `tests/test_litellm_client_boundary.py` — 20 passed.
+Ruff clean; mypy clean on touched files.
+
+| Item | Proof gate | Evidence | Status |
+|---|---|---|---|
+| PL13-T0-01 | Schema validates and unknown fields fail | `test_unknown_top_level_field_fails`, `test_unknown_nested_field_fails`, `test_missing_required_field_fails`, `test_wrong_engine_api_fails` | PASS |
+| PL13-T0-02 | All required operations and error classes are named | `test_all_required_operations_named`, `test_all_required_error_classes_named`, `test_operations_match_engine_client_protocol`, `test_forbidden_behaviours_cover_the_spec_boundary` | PASS |
+| PL13-T0-03 | Import and call-boundary tests pass | `test_t0_modules_import_no_loader_or_network`, `test_gateway_does_not_depend_on_adapter_t0_modules`, `test_no_adapter_discovery_surface_exists_in_providers` | PASS |
+| PL13-T1-01 | Valid/invalid adapter behavior passes | `test_valid_adapter_loads`, `test_not_allowlisted_refused_before_import`, `test_unimportable_entrypoint_fails`, `test_sync_adapter_fails_protocol_check` | PASS |
+| PL13-T1-02 | Secret is not logged or serialized | `test_credential_never_in_handle_repr_or_manifest`, `test_t1_02_secret_never_appears_in_logs` (caplog at DEBUG) | GAP-FIXED |
+| PL13-T1-03 | Recorded fixture passes through engine | `test_nonstreaming_recorded_fixture_execution`, `test_engine_error_propagates_as_engine_error` | PASS |
+| PL13-T1-04 | Chunk/error behavior passes | `test_streaming_recorded_fixture_execution` | PASS |
+| PL13-T2-01 | Claimed capabilities require evidence | `test_claims_without_evidence_fail_t2_01`, `test_good_adapter_passes_all_checks` | PASS |
+| PL13-T2-02 | Unhealthy deployment is never selected | `test_health_availability_unchanged_by_run`, `test_t2_02_cooldown_deployment_stays_unavailable_through_run` | GAP-FIXED |
+| PL13-T2-03 | 401/403/rate/timeout/network classes map correctly | `test_error_mapping_and_retry_table`, `test_auth_error_maps_and_is_retryable_per_gateway_policy` | PASS |
+| PL13-T2-04 | Adapter cannot bypass budget or policy | `test_policy_surface_adapter_fails_t2_04`, `test_t2_04_bypass_surface_fails_conformance`; surface check is substring over `bypass/override/cooldown/fallback/credential/secret` | GAP-FIXED |
+| PL13-T2-05 | Only retryable failures are retried | `test_retry_dispositions_match_gateway_policy`, `test_t2_05_non_retryable_failure_is_not_retried` | GAP-FIXED |
+| PL13-T3-01 | Build/install in isolated environment passes | `test_t3_01_isolated_install_and_import` — stdlib wheel installed into a fresh venv and imported there | GAP-FIXED |
+| PL13-T3-02 | Pinned adapter metadata renders | `test_registry_entry_pins_digest`, `test_checksum_changes_with_manifest_edit` | PASS |
+| PL13-T3-03 | Badge reflects conformance run, not marketing | `test_badge_verified_only_from_passing_run`, `test_badge_failed_run_and_no_inheritance_after_edit` | PASS |
+| PL13-T4-01 | Third-party-style fixture passes conformance | `test_reference_adapter_loads_and_passes_conformance`, `test_reference_adapter_streaming_shape` | PASS |
+| PL13-T4-02 | Cloud set differs only in verification/hosting, not bypass | `test_curated_set_same_manifest_different_hosting`, `test_t4_02_curated_membership_does_not_bypass_allowlist` | GAP-FIXED |
+| PL13-T4-03 | Report cannot upgrade unknown capability evidence | `test_verification_import_names_candidates_but_never_upgrades`; `upgrades_claim` returns `False` on every branch; `reports/provider_verification.json` is never read (parsed data passed in) | PASS |
+| PL13-T5-01 | Threat model chooses isolation level | `test_isolation_decision_refuses_above_evidence`, `test_isolation_decision_unknown_level_refused`, `test_t5_01_isolated_run_refuses_before_execution` (`run_conformance_isolated` refuses before the adapter is touched) | GAP-FIXED |
+| PL13-T5-02 | Failure activates existing cooldown | `test_adapter_timeout_trips_existing_cooldown`, `test_adapter_success_clears_failure_budget`, `test_adapter_auth_failure_class_recorded` | PASS |
+| PL13-T5-03 | Artifact checksum/tag and dependency audit pass | `test_verify_pin_tag_and_checksum`, `test_t5_03_dependency_audit_rejects_undeclared_dependency` (`audit_pack_dependencies`, empty allowlist by default) | GAP-FIXED |
+
+Boundaries re-verified at close-out: adapters execute only behind `EngineClient` → LiteLLM;
+loading explicit and fail-closed; credentials `os.environ/`-only and never logged; verification
+import can never upgrade evidence; no routing, scoring, health-override or budget surface exists
+in the adapter path.

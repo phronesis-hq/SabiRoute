@@ -33,6 +33,8 @@ __all__ = [
     "FirewallPolicy",
     "HarnessPlaneView",
     "InMemoryAuditSink",
+    "SqliteAuditSink",
+    "unproxied_servers",
     "ProxyDecision",
     "SeatKeyBudget",
     "SeatKeyRateLimit",
@@ -73,14 +75,26 @@ class FirewallPolicy:
         return True, REASON_ALLOWED
 
     @classmethod
-    def from_any(cls, policy: Any) -> FirewallPolicy:
-        """Copy fields off any gateway-shaped policy (duck-typed)."""
+    def from_any(cls, policy: Any) -> FirewallPolicy | None:
+        """Copy fields off any gateway-shaped policy (duck-typed).
+
+        Returns None when the policy cannot be read — the caller refuses
+        with ``policy_unavailable`` rather than guessing (ADR-003 test 4;
+        PL-15 closure). An unreadable policy is never fabricated into an
+        empty one, which would silently deny-or-allow by accident.
+        """
         if isinstance(policy, cls):
             return policy
-        return cls(
-            allow=frozenset(getattr(policy, "allow", ()) or ()),
-            deny=frozenset(getattr(policy, "deny", ()) or ()),
-        )
+        if policy is None:
+            return None
+        try:
+            allow = frozenset(policy.allow)
+            deny = frozenset(policy.deny)
+        except Exception:  # noqa: BLE001 - unreadable policy fails closed
+            return None
+        if not all(isinstance(item, str) for item in allow | deny):
+            return None
+        return cls(allow=allow, deny=deny)
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +145,108 @@ class InMemoryAuditSink:
 
     def write(self, entry: AuditEntry) -> None:
         self.rows.append(entry)
+
+class SqliteAuditSink:
+    """Durable content-free audit sink (PL-15 closure, ADR-003).
+
+    Plugin-owned twin of the gateway proxy sink: same table shape, host
+    AuditEntry rows. Arguments are never a column; a write failure raises
+    so the caller fails closed.
+    """
+
+    SCHEMA = (
+        "CREATE TABLE IF NOT EXISTS tool_call_audit ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "project_id TEXT NOT NULL, seat_id TEXT NOT NULL, "
+        "server TEXT NOT NULL, tool TEXT NOT NULL, "
+        "decision TEXT NOT NULL, reason TEXT NOT NULL, at TEXT NOT NULL)"
+    )
+
+    def __init__(self, db_path: Path) -> None:
+        self.db_path = Path(db_path)
+
+    def write(self, entry: AuditEntry) -> None:
+        import sqlite3
+
+        conn = sqlite3.connect(str(self.db_path))
+        try:
+            conn.execute(self.SCHEMA)
+            conn.execute(
+                "INSERT INTO tool_call_audit"
+                " (project_id, seat_id, server, tool, decision, reason, at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    entry.project_id,
+                    entry.seat_id,
+                    entry.server,
+                    entry.tool,
+                    entry.decision,
+                    entry.reason,
+                    entry.at.isoformat(),
+                ),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def rows(self) -> list[AuditEntry]:
+        import sqlite3
+
+        if not self.db_path.exists():
+            return []
+        conn = sqlite3.connect(str(self.db_path))
+        try:
+            try:
+                cursor = conn.execute(
+                    "SELECT project_id, seat_id, server, tool, decision, reason, at"
+                    " FROM tool_call_audit ORDER BY id"
+                )
+                fetched = cursor.fetchall()
+            except sqlite3.OperationalError:
+                return []
+        finally:
+            conn.close()
+        return [
+            AuditEntry(
+                project_id=str(r[0]),
+                seat_id=str(r[1]),
+                server=str(r[2]),
+                tool=str(r[3]),
+                decision=str(r[4]),
+                reason=str(r[5]),
+                at=datetime.fromisoformat(str(r[6])),
+            )
+            for r in fetched
+        ]
+
+
+def unproxied_servers(
+    rendered_config: Any, *, proxy_endpoint: str
+) -> tuple[str, ...]:
+    """Names of MCP servers a seat config points at directly (ADR-003).
+
+    Facade seam: the scan logic lives here (plugin-owned) so render.py
+    never imports the gateway proxy. A server the proxy does not hold
+    is reported as ``mcp_unproxied`` at seat-up, not silently proceeded.
+    """
+    if not isinstance(rendered_config, dict):
+        return ()
+    servers = rendered_config.get("mcpServers")
+    if not isinstance(servers, dict):
+        return ()
+    direct: list[str] = []
+    for name, spec in servers.items():
+        if not isinstance(spec, dict):
+            direct.append(str(name))
+            continue
+        url = spec.get("url")
+        command = spec.get("command")
+        if isinstance(url, str) and url == proxy_endpoint:
+            continue
+        if isinstance(command, str) and command == proxy_endpoint:
+            continue
+        direct.append(str(name))
+    return tuple(sorted(direct))
 
 
 @dataclass(frozen=True, slots=True)

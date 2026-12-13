@@ -918,3 +918,141 @@ T5-03 only; adapters execute only behind EngineClient -> LiteLLM.
 *Recording note 2026-12-13: transcribed from the owner's session
 authorization quoted above. The acceptance is the owner's; the agent
 recorded it and did not author it.*
+## PL-11 Tiers 1–3 (plugin registry and discovery): **Accepted (2026-12-13, owner)**
+
+Basis: the owner's in-session instruction authorizing
+`PL11-T1-01..04`, `PL11-T2-01..04`, `PL11-T3-01..03` after the Tier 0
+build report. This entry supersedes the T0 entry's "Tiers 1-5 are not
+authorized" line **for Tiers 1–3 only**; Tiers 4–5 remain unauthorized.
+
+- [x] **CLI ownership decided:** the registry verb lives in the existing
+  setup/config CLI as `sabiroute registry list|get|verify`, dispatched
+  through `src/sabiroute/commands.py` (`dispatch`) and reached from
+  `src/sabiroute/main.py`. No new console-script entry point, no
+  separate package. This resolves the wave register's open decision
+  "CLI ownership — setup vs pack vs registry vs doctor" for PL-11.
+  *Conflict reported, not silently resolved:* D13 §PL-11 line 153 says
+  CLI ownership "must be reconciled first"; the owner's decision here
+  is that reconciliation.
+- [x] PL11-T1-01: read a static index from a local path or an http(s)
+  URL; offline fixture loads, network failure is classified and never
+  falls back to a cache.
+- [x] PL11-T1-02: `list`/`get` query by id/name/category; text and
+  `--json` output are stable.
+- [x] PL11-T1-03: `verify` recomputes the artifact sha256 and refuses a
+  mismatch.
+- [x] PL11-T1-04: stale entries are disclosed, never silently repointed.
+- [x] PL11-T2-01: secret-like `install_command` rejected at the schema.
+- [x] PL11-T2-02: schema drift and duplicate entries rejected, itemised.
+- [x] PL11-T2-03: pin/checksum mismatch refused.
+- [x] PL11-T2-04: duplicate, missing and stale states are explicit and
+  fail closed.
+- [x] PL11-T3-01: static JSON Schema + index fixture published.
+- [x] PL11-T3-02: one plugin entry discoverable and verifiable end to end.
+- [x] PL11-T3-03: install command documented without credentials or
+  shell-code injection.
+- [x] Boundary unchanged: static index only; no hosted registry service,
+  no automatic install or execution, no credentials in entries, signing
+  deferred (`signature` stays `null`). No phase number assigned.
+- [x] Tiers 4–5 (ecosystem integration, production hardening) are **not**
+  authorized by this entry.
+
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tiers 1–3 only.
+
+*Recording note 2026-12-13: transcribed from the owner's in-session
+instruction. The acceptance is the owner's; the agent recorded it and did
+not author it. Field names reuse `CatalogEntry`/`plugin_index.py`/
+`plugin_publish.py`; no parallel format.*
+## PL-11 Tiers 1–5 (plugin registry and discovery): **Accepted (2026-12-13, owner)**
+
+Basis: the owner's in-session instruction "approve tiers build in this
+wave 1 run" (2026-12-13), completing the Tier 0 entry above. The Wave 1
+sessions were stopping at the Tier 0 boundary; this entry authorizes the
+remaining tiers so each PL builds to its spec's Definition of Done.
+
+- [x] Accept spec `docs/planning/plugins/PL-11_PLUGIN_REGISTRY_BUILD_SPEC.md`
+  for **Tiers 1–5** (PL11-T1-01..04, T2-01..04, T3-01..03, T4-01..03,
+  T5-01..03), completing the Tier 0 entry above.
+- [x] Static index only: no hosted registry service, no automatic
+  execution, no credentials or secret-bearing install arguments; signing
+  remains a reserved slot (`null`) until a threat model is Accepted.
+- [x] No phase number assigned (unchanged from Tier 0 entry).
+
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tiers 1–5 as
+specified; static index v1 only; no phase number.
+
+*Recording note 2026-12-13: transcribed from the owner's in-session
+instruction. The acceptance is the owner's; the agent recorded it. The
+Tier 0 entry's "Tiers 1-5 are not authorized by this entry" remains
+accurate for that entry; this entry completes it.*
+
+## PL-13 Tiers 1–5 (provider adapter packs): **Accepted (2026-12-13, owner)**
+
+Basis: the owner's in-session instruction above, completing the Tier 0
+entry above.
+
+- [x] Accept spec `docs/planning/plugins/PL-13_PROVIDER_ADAPTER_PACKS_BUILD_SPEC.md`
+  for **Tiers 1–5** (PL13-T1-01..04, T2-01..05, T3-01..03, T4-01..03,
+  T5-01..03), completing the Tier 0 entry above.
+- [x] Adapters execute only behind the `EngineClient`/LiteLLM boundary;
+  loading explicit and fail-closed; community code never implicitly
+  trusted; credentials only via existing os.environ/config mechanisms.
+- [x] No phase number assigned (unchanged from Tier 0 entry).
+  `reports/provider_verification.json` remains protected/not read by
+  this entry.
+
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tiers 1–5 as
+specified; no phase number.
+
+*Recording note 2026-12-13: transcribed from the owner's in-session
+instruction. The acceptance is the owner's; the agent recorded it. The
+Tier 0 entry's "Tiers 1-5 are not authorized by this entry" remains
+accurate for that entry; this entry completes it.*
+
+## PL-16 Tiers 1–5 (route migration and compatibility doctor): **Accepted (2026-12-13, owner)**
+
+Basis: the owner's in-session instruction above, completing the Tier 0
+entry above.
+
+- [x] Accept spec `docs/planning/plugins/PL-16_ROUTE_MIGRATION_DOCTOR_BUILD_SPEC.md`
+  for **Tiers 1–5** (PL16-T1-01..04, T2-01..04, T3-01..04, T4-01..03,
+  T5-01..03), completing the Tier 0 entry above.
+- [x] PL-16 lives in the existing setup/config CLI; read-only by default;
+  no config writes, no credential reads/echoes, no provider network
+  probes, unknown capability stays unknown. No standalone package.
+- [x] No phase number assigned (unchanged from Tier 0 entry).
+
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tiers 1–5 as
+specified; no phase number; no standalone package.
+
+*Recording note 2026-12-13: transcribed from the owner's in-session
+instruction. The acceptance is the owner's; the agent recorded it. The
+Tier 0 entry's "Tiers 1-5 are not authorized by this entry" remains
+accurate for that entry; this entry completes it.*
+
+## PL-15 Tiers 1–5 (controlled MCP tool proxy): **Accepted (2026-12-13, owner) — ADR-003 scope only**
+
+Basis: the owner's in-session instruction above, completing the PL-15
+parameters entry above. PL-15 remains a D13 register mapping onto
+Phase 40 / ADR-003: **not a new phase, no second permission model, no
+duplicate proxy.**
+
+- [x] Accept spec `docs/planning/plugins/PL-15_CONTROLLED_MCP_TOOL_PROXY_BUILD_SPEC.md`
+  for **Tiers 1–5 as constrained by ADR-003** (PL15-T1-01..04,
+  T2-01..04, T3-01..03 as Phase-40 closure; T4/T5 only insofar as they
+  reuse existing seat/policy/audit abstractions with no new transport,
+  approval UI, or sandbox backend).
+- [x] Parameters stand from the entry above: deny by default, TBR-07
+  vocabulary, fail closed, content-free durable audit, arguments never
+  stored, 30-day retention.
+- [x] No phase number assigned (unchanged).
+- [x] Any scope beyond ADR-003 (new transports, approval surface,
+  isolation backend) still needs its own acceptance entry.
+
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tiers 1–5
+within ADR-003 scope only; no phase number.
+
+*Recording note 2026-12-13: transcribed from the owner's in-session
+instruction. The acceptance is the owner's; the agent recorded it. The
+parameters entry's "Tiers 1-5 are not authorized" remains accurate for
+that entry; this entry completes it within ADR-003's boundary.*
