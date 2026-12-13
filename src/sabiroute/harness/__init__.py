@@ -17,6 +17,11 @@ refuses to act at all while ``harness_plane.enabled`` is false. See
 from __future__ import annotations
 
 from .errors import HarnessManifestError, ManifestLoadError, ManifestValidationError
+from .feedback import (
+    FeedbackRefusal,
+    FeedbackResult,
+    feedback_from_receipt,
+)
 from .loader import ManifestRegistry, load_manifest, load_registry
 from .model import (
     PROTOCOL_KINDS,
@@ -86,6 +91,9 @@ from .telemetry import (
 from .validator import EXTRA_RULES, validate_manifest
 
 __all__ = [
+    "feedback_from_receipt",
+    "FeedbackResult",
+    "FeedbackRefusal",
     "verified_for_feedback",
     "verify_receipt",
     "issue_receipt",
