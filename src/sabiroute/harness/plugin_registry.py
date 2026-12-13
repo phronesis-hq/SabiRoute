@@ -504,3 +504,24 @@ def registry_state(
     }
 
 
+# --- PL11-T3: static publication ----------------------------------------
+
+
+def load_entries_dir(directory: str | Path) -> list[dict[str, Any]]:
+    """Load and validate every ``*.json`` entry in a directory (T3-01)."""
+    base = Path(directory)
+    if not base.is_dir():
+        raise RegistryError(f"entries directory not found: {base}")
+    entries = [load_registry_entry(path) for path in sorted(base.glob("*.json"))]
+    return sorted(entries, key=lambda e: str(e["id"]))
+
+
+def write_index(entries_dir: str | Path, out_path: str | Path) -> Path:
+    """Build the index from an entries directory and write canonical JSON."""
+    document = build_registry_index(load_entries_dir(entries_dir))
+    path = Path(out_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(render_registry_index(document), encoding="utf-8")
+    return path
+
+
