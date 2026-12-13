@@ -684,3 +684,16 @@ off by default until explicitly enabled. D13 source:
 `docs/business/D13-plugin-skill-blueprint-and-phase-register.md`
 (imported from ebc0935; was Proposed, now accepted as 57-63 above).
 
+
+## D13 PL-11–PL-16 register inclusion: **Accepted for register (2026-12-13, owner) — NO new phases**
+
+Owner additions to D13 (PL-11 Registry, PL-12 Python SDK, PL-13 Provider
+Adapter Packs, PL-14 Routing Benchmark Packs, PL-15 Controlled MCP Tool
+Proxy = existing Phase 40 only, PL-16 Route Doctor) are accepted **for
+register inclusion only** in
+`docs/business/D13-plugin-skill-blueprint-and-phase-register.md` §2/§3.4.
+No new phase numbers are assigned and no implementation is authorised:
+each needs its own Accepted specification + phase entry first (PL-11
+reconciles with Phase 49; PL-12 needs Phase 26 wire freeze + Accepted SDK
+spec; PL-13 needs Phase 57 + threat/conformance spec; PL-14 reconciles
+Phases 14/23/43; PL-16 needs separate Accepted scope).
