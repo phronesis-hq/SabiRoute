@@ -90,6 +90,14 @@ SabiRoute is in active alpha development (package version `0.1.0`). The determin
 
 ---
 
+> **Source of truth (stamped 2026-12-13): `main` is the single source of
+> truth for all future work.** `feat/sabiroute-routing-foundation` and all
+> other branches are stale/superseded (verified: foundation 0 patches
+> unique vs `main`; branch inventory classified merged/superseded). New
+> work branches from current `main`, merges via PR to `main`. Foundation
+> checkout `/Users/airm2/My ML Hub/SabiRoute` is read-only legacy — do not
+> build on it.
+
 ## 🎯 Why SabiRoute?
 
 Modern AI applications depend on multiple model providers. One model is faster, another cheaper, another better at reasoning or coding or long context — and any of them can simply be unavailable.
