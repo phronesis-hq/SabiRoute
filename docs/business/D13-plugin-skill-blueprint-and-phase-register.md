@@ -169,8 +169,9 @@ authorized by this entry.
 
 ### PL-13 — Provider Adapter Packs (candidate; accepted for register inclusion)
 
-**Status:** Owner-accepted for inclusion in D13 on 2026-12-13. No phase number or build slice is
-authorized by this entry.
+**Status:** Owner-accepted for inclusion in D13 on 2026-12-13. Tiers 0–5 built and closed out
+2026-12-13 (`docs/planning/plugins/PL-13_PROVIDER_ADAPTER_PACKS_BUILD_SPEC.md` §18); no phase
+number assigned.
 
 | Field | Spec |
 |---|---|
@@ -279,7 +280,7 @@ The curator owns the verification evidence.
 |---|---|---|
 | PL-11 Registry | No new phase assigned | Reconcile with the completed Phase 49 MCP/skills registry and define the distinct static plugin index scope |
 | PL-12 Python SDK | No new phase assigned | Phase 26 wire freeze plus a separately Accepted SDK specification |
-| PL-13 Provider Adapter Packs | No new phase assigned | Phase 57 engine contract plus accepted adapter threat/conformance specification |
+| PL-13 Provider Adapter Packs | No new phase assigned | Phase 57 engine contract plus accepted adapter threat/conformance specification — **Complete 2026-12-13** (spec §18) |
 | PL-14 Routing Benchmark Packs | No new phase assigned | Reconcile Phase 14, Phase 23 and Phase 43; accepted benchmark protocol and data-integrity gate |
 | PL-15 Controlled MCP Tool Proxy | Existing Phase 40 only | ADR-003 is the scope; no duplicate implementation |
 | PL-16 Route Doctor | No new phase assigned | Separate Accepted scope expanding the currently narrow Phase 27/FS-005 CLI contract |
