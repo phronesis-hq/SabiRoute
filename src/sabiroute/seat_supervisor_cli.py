@@ -63,6 +63,7 @@ SUPERVISOR_VERBS = frozenset(
 "a2a",
 "approve",
 "budget",
+"knowledge",
         "worktree",
         "receipt",
         "discover",
@@ -416,6 +417,8 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             code = _approve(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "budget":
             code = _budget(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "knowledge":
+            code = _knowledge(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "worktree":
             code = _worktree(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "lease":
@@ -2004,6 +2007,222 @@ def _issue_receipt(
     _emit(cli.stdout, receipt.as_dict(), as_json=as_json)
     return EXIT_OK
 
+
+def _knowledge(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T5-05: ``seat knowledge share|list|show`` — verified findings
+    cross teams without conversation histories.
+
+    share <finding-id> --title <t> --body <b> --from-seat <s>
+    --from-team <team> --to-team <team> [--receipt <id>]...
+    [--artifact <sha256>]... [--tag <t>]... [--forbid <marker>]...
+    [--allow-producer <team>]... [--allow-consumer <team>]...
+    [--by <seat>]: the finding must cite evidence; every cited
+    receipt is re-verified against its stored receipt file and the
+    seat's current journal+ledger before sharing; policy (producer
+    allowlist, consumer allowlist, forbidden markers) is
+    fail-closed. The sealed packet is stored under the state
+    payload key ``knowledge`` and the share ledgered. list/show
+    re-verify packet checksums — a tampered packet refuses by name.
+    Mutating (share): not degraded-safe.
+    """
+    from .harness.knowledge import (
+        Finding,
+        KnowledgePacket,
+        KnowledgeRefused,
+        SharePolicy,
+        judge_share,
+        plan_finding,
+        seal_packet,
+        verify_packet,
+    )
+    from .harness.receipts import ProofReceipt, verify_receipt
+    from .harness.render import Journal
+
+    clock = daemon.options.clock
+    clock_iso = clock().isoformat() if callable(clock) else str(clock)
+    sub = positional[0] if positional else (rest[0] if rest else "")
+    args = positional[1:] if positional else rest[1:]
+
+    def _options_multi(name: str) -> list[str]:
+        values: list[str] = []
+        for i, tok in enumerate(rest):
+            if tok == name and i + 1 < len(rest):
+                values.append(rest[i + 1])
+        return values
+
+    def _packets(payload: dict[str, Any]) -> list[dict[str, Any]]:
+        raw = payload.get("knowledge")
+        if not isinstance(raw, list):
+            raw = []
+            payload["knowledge"] = raw
+        return raw
+
+    def _packet_from(row: dict[str, Any]) -> KnowledgePacket:
+        finding = Finding(
+            finding_id=str(row["finding"]["finding_id"]),
+            title=str(row["finding"].get("title") or ""),
+            body=str(row["finding"].get("body") or ""),
+            producer_seat=str(row["finding"].get("producer_seat") or ""),
+            producer_team=str(row["finding"].get("producer_team") or ""),
+            evidence=tuple(
+                dict(e) for e in row["finding"].get("evidence") or []),
+            tags=tuple(row["finding"].get("tags") or ()),
+        )
+        return KnowledgePacket(
+            finding=finding,
+            consumer_team=str(row.get("consumer_team") or ""),
+            shared_by=str(row.get("shared_by") or ""),
+            shared_at=str(row.get("shared_at") or ""),
+            checksum=str(row.get("checksum") or ""),
+        )
+
+    def _verify_cited_receipt(receipt_id: str, producer_seat: str) -> None:
+        path = daemon.options.state_dir / "receipts" / f"{receipt_id}.json"
+        if not path.is_file():
+            raise SupervisorRefused(
+                "receipt_not_found",
+                f"cited receipt {receipt_id!r} has no stored receipt file")
+        import json as _json
+
+        try:
+            receipt = ProofReceipt.from_dict(
+                _json.loads(path.read_text(encoding="utf-8")))
+        except Exception as exc:  # noqa: BLE001 - malformed = unverified
+            raise SupervisorRefused(
+                "receipt_unverified",
+                f"cited receipt {receipt_id!r} is malformed: {exc}") from exc
+        if receipt.seat_id != producer_seat:
+            raise SupervisorRefused(
+                "receipt_seat_mismatch",
+                f"cited receipt {receipt_id!r} belongs to seat "
+                f"{receipt.seat_id!r}, not producer {producer_seat!r}")
+        row = daemon.store.get_row(producer_seat)
+        journal_records: tuple[dict[str, Any], ...] = ()
+        if row is not None:
+            jpath = daemon._journal_dir / f"{row.seat_id}.jsonl"
+            if jpath.is_file():
+                journal_records = Journal(jpath).records()
+        result = verify_receipt(
+            receipt, journal_records=journal_records,
+            samples=_telemetry_samples(daemon, receipt.seat_id))
+        if not result.ok:
+            raise SupervisorRefused(
+                "receipt_unverified",
+                f"cited receipt {receipt_id!r} no longer verifies: "
+                f"{list(result.mismatches)}")
+
+    def _ledger(kind: str, finding_id: str, detail: str) -> None:
+        with daemon.store.transaction() as payload:
+            events = payload.get("mission_events")
+            if not isinstance(events, list):
+                events = []
+                payload["mission_events"] = events
+            events.append({
+                "mission_id": "", "task_id": finding_id,
+                "kind": kind, "at": clock_iso, "detail": detail,
+            })
+
+    try:
+        if sub == "list":
+            with daemon.store.transaction() as payload:
+                items = [dict(item) for item in _packets(payload)]
+            _emit(cli.stdout, {"knowledge": items}, as_json=as_json)
+            return EXIT_OK
+        if sub == "show":
+            if len(args) < 1:
+                raise SupervisorRefused(
+                    "usage", "seat knowledge show requires a finding id")
+            with daemon.store.transaction() as payload:
+                found = next(
+                    (dict(item) for item in _packets(payload)
+                     if item.get("finding", {}).get("finding_id") == args[0]),
+                    None)
+            if found is None:
+                raise SupervisorRefused(
+                    "finding_not_found", f"finding {args[0]!r} is unknown")
+            verdict = verify_packet(_packet_from(found))
+            if not verdict.ok:
+                raise SupervisorRefused(verdict.code, verdict.reason)
+            _emit(cli.stdout, found, as_json=as_json)
+            return EXIT_OK
+        if sub == "share":
+            if len(args) < 1:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat knowledge share requires a finding id and "
+                    "--title/--body/--from-seat/--from-team/--to-team")
+            finding_id = args[0]
+            producer_seat = _option(rest, "--from-seat") or ""
+            producer_team = _option(rest, "--from-team") or ""
+            consumer_team = _option(rest, "--to-team") or ""
+            evidence: list[dict[str, Any]] = [
+                {"kind": "receipt", "ref": r}
+                for r in _options_multi("--receipt")]
+            evidence += [
+                {"kind": "artifact", "ref": a}
+                for a in _options_multi("--artifact")]
+            try:
+                finding = plan_finding(
+                    finding_id=finding_id,
+                    title=_option(rest, "--title") or "",
+                    body=_option(rest, "--body") or "",
+                    producer_seat=producer_seat,
+                    producer_team=producer_team,
+                    evidence=evidence,
+                    tags=_options_multi("--tag"),
+                )
+            except KnowledgeRefused as exc:
+                raise SupervisorRefused(exc.code, exc.reason) from exc
+            for entry in finding.evidence:
+                if entry["kind"] == "receipt":
+                    _verify_cited_receipt(entry["ref"], producer_seat)
+            policy = SharePolicy(
+                allowed_producer_teams=tuple(
+                    _options_multi("--allow-producer")),
+                allowed_consumer_teams=tuple(
+                    _options_multi("--allow-consumer")),
+                forbidden_markers=tuple(_options_multi("--forbid")),
+            )
+            verdict = judge_share(finding, consumer_team, policy)
+            if not verdict.ok:
+                raise SupervisorRefused(verdict.code, verdict.reason)
+            packet = seal_packet(
+                finding, consumer_team=consumer_team,
+                shared_by=_option(rest, "--by") or producer_seat,
+                shared_at=clock_iso)
+            record = packet.as_dict()
+            with daemon.store.transaction() as payload:
+                rows = _packets(payload)
+                existing = next(
+                    (r for r in rows
+                     if r.get("finding", {}).get("finding_id") == finding_id
+                     and r.get("consumer_team") == consumer_team), None)
+                if existing is None:
+                    rows.append(record)
+                else:
+                    existing.clear()
+                    existing.update(record)
+            _ledger(
+                "knowledge.shared", finding_id,
+                f"from_team={producer_team} to_team={consumer_team} "
+                f"evidence={len(finding.evidence)} "
+                f"checksum={packet.checksum}")
+            _emit(cli.stdout, record, as_json=as_json)
+            return EXIT_OK
+        raise SupervisorRefused(
+            "usage",
+            "seat knowledge requires share|list|show")
+    except SupervisorRefused:
+        raise
+    except KnowledgeRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
 
 def _mission(
     daemon: SupervisorDaemon,
