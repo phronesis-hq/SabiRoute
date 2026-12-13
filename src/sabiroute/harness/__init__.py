@@ -41,6 +41,17 @@ from .plugin import (
     sabicrew_main,
     sabicrew_plugin,
 )
+from .scenarios import (
+    SCENARIOS,
+    Scenario,
+    ScenarioFailure,
+    ScenarioResult,
+    StepResult,
+    get_scenario,
+    run_all,
+    run_scenario,
+    scenario_ids,
+)
 from .receipts import (
     ProofReceipt,
     VerificationResult,
@@ -91,6 +102,15 @@ from .telemetry import (
 from .validator import EXTRA_RULES, validate_manifest
 
 __all__ = [
+    "scenario_ids",
+    "run_scenario",
+    "run_all",
+    "get_scenario",
+    "StepResult",
+    "ScenarioResult",
+    "ScenarioFailure",
+    "Scenario",
+    "SCENARIOS",
     "feedback_from_receipt",
     "FeedbackResult",
     "FeedbackRefusal",
