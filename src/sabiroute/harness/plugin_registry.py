@@ -1,0 +1,320 @@
+"""PL-11 Tier 0: static plugin registry contract (schema, index, pinning).
+
+Contract only — no fetch, no install, no execution, no signing. Three
+pieces, each a pure function over data:
+
+- :func:`validate_registry_entry` / :func:`load_registry_entry` — the
+  entry schema (PL11-T0-01). Required fields are exactly the PL-11 §4
+  set; ``signature`` is reserved and must be ``None`` until a threat
+  model is Accepted.
+- :func:`build_registry_index` / :func:`validate_registry_index` — the
+  deterministic index (PL11-T0-02): entries sorted by ``id``, duplicate
+  ids refused, ``index_sha256`` over the canonical entry list.
+- :func:`evaluate_pin` / :func:`is_stale` — pinning and staleness
+  (PL11-T0-03): a pinned version must match exactly, a checksum must
+  match exactly, and an entry past its verification cadence is
+  disclosed as stale, never silently repointed.
+
+Field names are reconciled with the existing content-addressed formats
+rather than invented: ``id``/``kind``/``name``/``sha256`` follow
+:class:`sabiroute.harness.catalog.CatalogEntry`; ``version`` and the
+``index_sha256``-over-entries shape follow
+:mod:`sabiroute.harness.plugin_index`; ``checksum_sha256`` is the
+artifact digest the publish plan already computes per file
+(:mod:`sabiroute.harness.plugin_publish`). The registry adds only the
+distribution fields those formats lack: ``artifact_uri``, ``license``,
+``install_command``, ``verified_at``, ``category``, ``signature``.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any
+
+from .errors import ManifestLoadError, ManifestValidationError
+from .model import MANIFEST_ID
+
+REGISTRY_FORMAT = 1
+
+#: Required entry fields, in the order PL-11 §4 lists them.
+ENTRY_FIELDS: tuple[str, ...] = (
+    "name",
+    "id",
+    "kind",
+    "version",
+    "artifact_uri",
+    "checksum_sha256",
+    "license",
+    "install_command",
+    "verified_at",
+    "category",
+    "signature",
+)
+
+#: Kinds a registry entry may declare. ``plugin`` is the PL-11 default;
+#: the two FS-015 catalog kinds are accepted so one schema serves both.
+KINDS: frozenset[str] = frozenset({"plugin", "mcp-server", "skill"})
+
+#: Default verification cadence in days (PL-11 §11 leaves the cadence to
+#: the owner; this is the documented default until the owner sets one).
+DEFAULT_STALE_AFTER_DAYS = 180
+
+_SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_URL = re.compile(r"^https?://", re.IGNORECASE)
+#: Secret-shaped install arguments (PL11-T2-01 pattern set, applied at
+#: the schema layer so a secret-bearing entry can never validate).
+_SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"(?i)\b(api[_-]?key|secret|token|password|passwd|bearer)\b\s*(?:[=:]|\s)"
+    ),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{16,}"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
+    re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+)
+
+
+class RegistryError(RuntimeError):
+    """The registry index document failed validation. Message names the defect."""
+
+
+def _sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _canonical(doc: Any) -> str:
+    return json.dumps(doc, sort_keys=True, separators=(",", ":"))
+
+
+def _parse_verified_at(value: object) -> date | None:
+    """Timezone-aware ISO 8601 date or timestamp → date; None if invalid."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip()
+    try:
+        if "T" in text or " " in text:
+            parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                return None
+            return parsed.astimezone(UTC).date()
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def validate_registry_entry(document: object) -> list[str]:
+    """Return every rule violation; empty means valid (PL11-T0-01)."""
+    if not isinstance(document, Mapping):
+        return ["registry entry must be a mapping"]
+    errors: list[str] = []
+    for key in document:
+        if key not in ENTRY_FIELDS:
+            errors.append(f"unknown field '{key}'")
+    for key in ENTRY_FIELDS:
+        if key not in document:
+            errors.append(f"missing required field '{key}'")
+
+    ident = document.get("id")
+    if not isinstance(ident, str) or not MANIFEST_ID.match(ident):
+        errors.append("id must match [a-z0-9][a-z0-9-]* (max 40 chars)")
+
+    name = document.get("name")
+    if not isinstance(name, str) or not name.strip():
+        errors.append("name must be a non-empty string")
+
+    kind = document.get("kind")
+    if kind not in KINDS:
+        errors.append(f"kind must be one of {', '.join(sorted(KINDS))}")
+
+    version = document.get("version")
+    if not isinstance(version, str) or not _SEMVER.match(version):
+        errors.append("version must be semantic version MAJOR.MINOR.PATCH")
+
+    uri = document.get("artifact_uri")
+    if not isinstance(uri, str) or not _URL.match(uri):
+        errors.append("artifact_uri must be an http(s) URL")
+
+    checksum = document.get("checksum_sha256")
+    if not isinstance(checksum, str) or not _SHA256.match(checksum):
+        errors.append("checksum_sha256 must be 64 lowercase hex characters")
+
+    license_ = document.get("license")
+    if not isinstance(license_, str) or not license_.strip():
+        errors.append("license must be a non-empty SPDX identifier")
+
+    command = document.get("install_command")
+    if not isinstance(command, str) or not command.strip():
+        errors.append("install_command must be a non-empty string")
+    elif any(p.search(command) for p in _SECRET_PATTERNS):
+        errors.append("install_command must not contain secret-like arguments")
+
+    if _parse_verified_at(document.get("verified_at")) is None:
+        errors.append(
+            "verified_at must be an ISO 8601 date or timezone-aware timestamp"
+        )
+
+    category = document.get("category")
+    if not isinstance(category, str) or not category.strip():
+        errors.append("category must be a non-empty string")
+
+    if document.get("signature") is not None:
+        errors.append("signature must be null (signing is deferred, PL-11 §2)")
+    return errors
+
+
+def load_registry_entry(path: str | Path) -> dict[str, Any]:
+    """Read one JSON entry file and validate it. Raises on any defect."""
+    entry_path = Path(path)
+    try:
+        data = entry_path.read_bytes()
+    except OSError as exc:
+        raise ManifestLoadError(f"{path}: cannot read registry entry: {exc}") from exc
+    digest = _sha256_text(data.decode("utf-8", errors="replace"))
+    try:
+        document = json.loads(data)
+    except ValueError as exc:
+        raise ManifestLoadError(
+            f"{path}: cannot parse registry entry JSON: {exc}", sha256=digest
+        ) from exc
+    errors = validate_registry_entry(document)
+    if errors:
+        raise ManifestValidationError(errors, path=str(entry_path), sha256=digest)
+    return dict(document)
+
+
+def build_registry_index(entries: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
+    """Deterministic index document (PL11-T0-02).
+
+    Entries are sorted by ``id``; a duplicate id raises
+    :class:`RegistryError` naming both positions. ``index_sha256`` is
+    the sha256 of the canonical (sorted-key, compact) entry list, the
+    same "sha256 of sha256s" shape :mod:`plugin_index` uses.
+    """
+    rows: list[dict[str, Any]] = []
+    seen: dict[str, int] = {}
+    for position, entry in enumerate(entries):
+        if not isinstance(entry, Mapping):
+            raise RegistryError(f"entry {position} is not a mapping")
+        ident = entry.get("id")
+        if not isinstance(ident, str) or not ident:
+            raise RegistryError(f"entry {position} has no id")
+        if ident in seen:
+            raise RegistryError(
+                f"duplicate registry id '{ident}' at positions "
+                f"{seen[ident]} and {position}"
+            )
+        seen[ident] = position
+        rows.append(dict(entry))
+    rows.sort(key=lambda r: str(r["id"]))
+    return {
+        "format": REGISTRY_FORMAT,
+        "entries": rows,
+        "index_sha256": _sha256_text(_canonical(rows)),
+    }
+
+
+def validate_registry_index(doc: object) -> list[str]:
+    """Return every defect in an index document; empty means valid."""
+    if not isinstance(doc, Mapping):
+        return ["registry index is not an object"]
+    defects: list[str] = []
+    if doc.get("format") != REGISTRY_FORMAT:
+        defects.append(f"format must be {REGISTRY_FORMAT}, got {doc.get('format')!r}")
+    entries = doc.get("entries")
+    if not isinstance(entries, list):
+        defects.append("entries must be a list")
+        return defects
+    seen: set[str] = set()
+    previous: str | None = None
+    for i, entry in enumerate(entries):
+        for error in validate_registry_entry(entry):
+            defects.append(f"entries[{i}]: {error}")
+        if not isinstance(entry, Mapping):
+            continue
+        ident = entry.get("id")
+        if isinstance(ident, str):
+            if ident in seen:
+                defects.append(f"duplicate registry id '{ident}'")
+            seen.add(ident)
+            if previous is not None and ident < previous:
+                defects.append(
+                    f"entries not sorted by id: '{ident}' after '{previous}'"
+                )
+            previous = ident
+    expected = _sha256_text(
+        _canonical([e for e in entries if isinstance(e, Mapping)])
+    )
+    if doc.get("index_sha256") != expected:
+        defects.append("index_sha256 does not match entries digest (tampered or stale)")
+    return defects
+
+
+def render_registry_index(doc: Mapping[str, Any]) -> str:
+    """Canonical on-disk text (indent 2, sorted keys, trailing newline)."""
+    return json.dumps(dict(doc), indent=2, sort_keys=True) + "\n"
+
+
+@dataclass(frozen=True)
+class PinResult:
+    """Outcome of checking one entry against a pin (PL11-T0-03)."""
+
+    ok: bool
+    reasons: tuple[str, ...]
+
+
+def evaluate_pin(
+    entry: Mapping[str, Any],
+    *,
+    pinned_version: str | None = None,
+    expected_checksum: str | None = None,
+) -> PinResult:
+    """Refuse any pin mismatch; never repoint to a newer version.
+
+    A pinned version must equal the entry's version exactly (no range,
+    no "latest"). A supplied checksum must equal ``checksum_sha256``
+    exactly. Both mismatches are reported together.
+    """
+    reasons: list[str] = []
+    if pinned_version is not None and entry.get("version") != pinned_version:
+        reasons.append(
+            f"version mismatch: pinned {pinned_version!r}, "
+            f"entry has {entry.get('version')!r}"
+        )
+    if expected_checksum is not None and entry.get("checksum_sha256") != expected_checksum:
+        reasons.append("checksum mismatch: artifact does not match the pin")
+    return PinResult(ok=not reasons, reasons=tuple(reasons))
+
+
+def is_stale(
+    entry: Mapping[str, Any],
+    *,
+    today: date | None = None,
+    stale_after_days: int = DEFAULT_STALE_AFTER_DAYS,
+) -> bool:
+    """True when ``verified_at`` is older than the cadence (disclosed, not hidden)."""
+    verified = _parse_verified_at(entry.get("verified_at"))
+    if verified is None:
+        return True
+    current = today if today is not None else datetime.now(UTC).date()
+    return (current - verified).days > stale_after_days
+
+
+def stale_entries(
+    entries: Sequence[Mapping[str, Any]],
+    *,
+    today: date | None = None,
+    stale_after_days: int = DEFAULT_STALE_AFTER_DAYS,
+) -> list[str]:
+    """Ids of stale entries, sorted — the disclosure list for a caller."""
+    return sorted(
+        str(e.get("id"))
+        for e in entries
+        if is_stale(e, today=today, stale_after_days=stale_after_days)
+    )

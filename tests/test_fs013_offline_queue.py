@@ -686,6 +686,9 @@ def test_replay_forwards_the_stored_body_and_the_idempotency_key(
     captured: dict[str, Any] = {}
 
     class FakeClient:
+        def __init__(self, **_kwargs: Any) -> None:
+            pass
+
         async def chat_completion(
             self, decision: Any, messages: Any, **extra: Any
         ) -> dict[str, Any]:

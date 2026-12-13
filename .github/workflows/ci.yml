@@ -92,6 +92,12 @@ jobs:
       - name: Run test suite
         run: uv run pytest -q
 
+      # PL14-T4-01: pinned routing regression pack. A failing verdict, a
+      # tampered/stale content pin, or any T2 gate refusal exits nonzero
+      # and blocks the merge. No provider calls: replay is router-only.
+      - name: Run routing benchmark pack (PL-14)
+        run: uv run python scripts/run_routing_pack.py
+
       - name: Ruff check
         run: uv run ruff check src tests scripts config
 

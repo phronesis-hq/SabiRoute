@@ -11,7 +11,7 @@ import os
 import time
 from typing import Any
 
-from ..providers.litellm_client import LiteLLMClient, LiteLLMClientError
+from ..providers.protocol import EngineError, build_default_engine
 from ..routing.router import RouteDecision
 from .runner import CallResult, Executor
 
@@ -57,7 +57,7 @@ def litellm_executor(
     A route id is used as the deployment alias, so a shadow run exercises the
     same alias a live request would be routed to.
     """
-    client = LiteLLMClient(
+    client = build_default_engine(
         base_url=base_url or os.environ.get("LITELLM_BASE_URL", "http://127.0.0.1:4000"),
         api_key=api_key or os.environ.get("LITELLM_API_KEY"),
     )
@@ -73,7 +73,7 @@ def litellm_executor(
                     temperature=0.0,
                 )
             )
-        except LiteLLMClientError as exc:
+        except EngineError as exc:
             return CallResult(
                 latency_ms=(time.monotonic() - started) * 1000.0,
                 error_class="route_unreachable" if exc.status_code is None else "route_error",

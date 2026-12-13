@@ -1,0 +1,33 @@
+Pack routing-regression-v1 v1.0.0 (baseline deterministic-v1 sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)
+Status: pass (5/5 scenarios passed)
+
+Scenario capability-denial: pass
+  refused: model_unavailable (No configured deployment satisfies the required capabilities.)
+  excluded cloudy: unknown:streaming
+  eligible: 
+
+Scenario cooldown-skip: pass
+  selected: secondary
+  selection: configured priority order (cold start, stale telemetry, or priority strategy)
+  scoring fallback: priority_strategy
+  scoring policy: priority-v1
+  ranked: secondary
+  unhealthy/cooling: primary
+  eligible: secondary
+
+Scenario all-cooling: pass
+  refused: route_unavailable (No healthy deployment satisfies the required capabilities.)
+  unhealthy/cooling: primary
+  eligible: 
+
+Scenario fallback-attempted: pass
+  selected: secondary
+  selection: configured priority order (cold start, stale telemetry, or priority strategy)
+  scoring fallback: priority_strategy
+  scoring policy: priority-v1
+  ranked: secondary
+  eligible: secondary
+
+Scenario exhausted: pass
+  refused: exhausted (Every capable deployment has already been attempted.)
+  eligible: 

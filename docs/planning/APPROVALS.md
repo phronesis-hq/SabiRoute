@@ -685,6 +685,165 @@ off by default until explicitly enabled. D13 source:
 (imported from ebc0935; was Proposed, now accepted as 57-63 above).
 
 
+## PL-13 Tier 0 (provider adapter packs): **Accepted (2026-12-13, owner)**
+
+Basis: the owner's in-session button authorization "Accept in APPROVALS"
+accepting the recommended option, after the Tier 0 slice was built and
+tested in the same session (31 passed, ruff/mypy clean).
+
+- [x] Accept spec `docs/planning/plugins/PL-13_PROVIDER_ADAPTER_PACKS_BUILD_SPEC.md`
+  for **Tier 0 only** (PL13-T0-01..03).
+- [x] PL13-T0-01: adapter manifest schema frozen
+  (`src/sabiroute/providers/adapter_manifest.py`); unknown fields fail;
+  `engine_api` pinned to `sabi-provider-v1`; entrypoint never imported.
+- [x] PL13-T0-02: conformance matrix frozen
+  (`src/sabiroute/providers/conformance.py`); all required operations and
+  error classes named against the `EngineClient` protocol and the
+  gateway's existing error categorization.
+- [x] PL13-T0-03: import/call-boundary tests pass
+  (`tests/test_pl13_conformance_matrix.py`); no discovery/loading exists.
+- [x] No phase number assigned. Tiers 1-5 (discovery/loading, runtime,
+  safety/conformance runs, distribution, ecosystem, hardening) are **not**
+  authorized by this entry; each needs its own acceptance.
+
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tier 0 only.
+
+*Recording note 2026-12-13: transcribed from the owner's in-session
+authorization ("Accept in APPROVALS") given after the Tier 0 build report
+was presented. The acceptance is the owner's; the agent recorded it and
+did not author it. The pre-existing `commands.py` ADR-002.3 boundary
+violation is unchanged by this slice and remains a separate fix.*
+
+## PL-11 Tier 0 (plugin registry and discovery): **Accepted (2026-12-13, owner)**
+
+Basis: the owner's in-session authorization "Yes, accept both" given after
+the Tier 0 build report was presented and re-verified on the integration
+branch (61 passed, ruff/mypy clean).
+
+- [x] Accept spec `docs/planning/plugins/PL-11_PLUGIN_REGISTRY_BUILD_SPEC.md`
+  for **Tier 0 only** (PL11-T0-01..03).
+- [x] PL11-T0-01: entry schema frozen
+  (`src/sabiroute/harness/plugin_registry.py`); 11 required fields, unknown
+  fields fail, `signature` must be `null`, secret-like `install_command`
+  rejected.
+- [x] PL11-T0-02: deterministic index format frozen; entries sorted by `id`,
+  duplicate ids raise, `index_sha256` over canonical entries.
+- [x] PL11-T0-03: pinning and verification rules frozen; exact version +
+  checksum pin, 180-day stale cadence, unparseable `verified_at` is stale.
+- [x] No phase number assigned. Tiers 1-5 (discovery CLI, verification,
+  security, distribution, ecosystem, hardening) are **not** authorized by
+  this entry; each needs its own acceptance.
+
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tier 0 only.
+
+*Recording note 2026-12-13: transcribed from the owner's in-session
+authorization ("Yes, accept both"). The acceptance is the owner's; the
+agent recorded it and did not author it. Field names reuse
+`CatalogEntry`/`plugin_index.py`/`plugin_publish.py`; no parallel format.*
+
+## PL-16 Tier 0 (route migration and compatibility doctor): **Accepted (2026-12-13, owner)**
+
+Basis: the owner's in-session authorization "Yes, accept both" given after
+the Tier 0 build report was presented and re-verified on the integration
+branch (10 new tests pass, ruff/mypy clean).
+
+- [x] Accept spec `docs/planning/plugins/PL-16_ROUTE_MIGRATION_DOCTOR_BUILD_SPEC.md`
+  for **Tier 0 only** (PL16-T0-01..03).
+- [x] PL16-T0-01: source-format matrix frozen (`src/sabiroute/setup_cli.py`
+  `SOURCE_FORMAT_MATRIX`); SabiRoute YAML supported, standalone LiteLLM/
+  JSON/TOML/env/DB/live probes unsupported.
+- [x] PL16-T0-02: finding severities frozen (`SEVERITY_BY_CODE`,
+  `severity_for`); existing refusal codes are errors, unknown codes fail
+  closed to error.
+- [x] PL16-T0-03: report contract frozen (`DoctorFinding`/`DoctorReport`);
+  stable JSON + text, exit codes 0/2 matching `commands.py`.
+- [x] No phase number assigned. PL-16 lives in the existing setup/config CLI;
+  no standalone package and no `doctor` command is authorized by this entry.
+  Tiers 1-5 are **not** authorized; each needs its own acceptance.
+
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tier 0 only.
+
+*Recording note 2026-12-13: transcribed from the owner's in-session
+authorization ("Yes, accept both"). The acceptance is the owner's; the
+agent recorded it and did not author it. The contract is additions-only in
+`setup_cli.py`; no engine, no wiring, no writes.*
+
+## FS-002 (Phase 23 capability evidence + route-decision record): **Accepted (2026-12-13, owner)**
+
+Basis: the owner's in-session instruction "implement and sign PL-14, and
+PL-15 parameters in approvals.md", accepted with the spec's own safe
+defaults Q1–Q5. Recorded retrospectively: the Phase 23 implementation is
+already in tree (`src/sabiroute/evidence.py`, `src/sabiroute/decisions.py`,
+`src/sabiroute/api/decisions_admin.py`) with passing suites
+(`test_fs002_*`, `test_phase23_benchmark_completeness.py`,
+`test_capability_evidence_contract.py`).
+
+- [x] Q1: only an admin credential may write capability evidence, recorded
+  on the row; no self-service.
+- [x] Q2: null `expires_at` is never verified; explicitly required
+  capabilities read `unknown`.
+- [x] Q3: decision retention 30 days, configurable.
+- [x] Q4: config-declared support never upgrades `unknown` for explicitly
+  required capabilities; legacy chat unchanged.
+- [x] Q5: dashboard wiring of `/admin/decisions` deferred to its own row.
+- [x] No phase number change (Phase 23 as recorded in `PHASE_MAP.md`).
+
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: safe defaults Q1–Q5.
+
+*Recording note 2026-12-13: transcribed from the owner's in-session
+instruction. The acceptance is the owner's; the agent recorded it and did
+not author it.*
+
+## PL-14 Tier 0 (routing benchmark packs): **Accepted (2026-12-13, owner)**
+
+Basis: the owner's in-session instruction above, after the Tier 0 slice
+was built and re-verified on the integration branch (25 passed).
+
+- [x] Accept spec `docs/planning/plugins/PL-14_ROUTING_BENCHMARK_PACKS_BUILD_SPEC.md`
+  for **Tier 0 only** (PL14-T0-01..03).
+- [x] PL14-T0-01: pack manifest frozen
+  (`src/sabiroute/benchmarks/routing_packs.py` `PackManifest`); baselines
+  pinned by `sha256:` digest, malformed pin refused at load.
+- [x] PL14-T0-02: scenario fixtures frozen (`ScenarioFixture`); synthetic/
+  recorded source explicit per scenario, recorded requires provenance.
+- [x] PL14-T0-03: baseline and verdict rules frozen
+  (`evaluate_scenario`, `verdict_for_pack`); deterministic pass/fail,
+  unknown capability never upgraded, cost only via `CostProvenance`.
+- [x] No phase number assigned. Tiers 1-5 (runner, integrity, reporting,
+  ecosystem, hardening) are **not** authorized by this entry.
+
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tier 0 only.
+
+*Recording note 2026-12-13: transcribed from the owner's in-session
+instruction. The acceptance is the owner's; the agent recorded it and did
+not author it. Depends on FS-002 acceptance above.*
+
+## PL-15 parameters (controlled MCP tool proxy): **Accepted (2026-12-13, owner)**
+
+Basis: the owner's in-session instruction above. ADR-003's threat model
+(`docs/planning/harness-plane/ADR-003_tool_call_firewall.md`, Accepted
+2026-12-08) is accepted as PL-15's threat model; PL-15 remains a D13
+register mapping onto Phase 40 / ADR-003 — not a new phase.
+
+- [x] Threat model adopted: deny by default; TBR-07 allow/deny vocabulary;
+  fail closed on policy/audit/server-resolution failure; audit durable and
+  content-free (arguments never stored); one proxy per seat, opt-in per
+  project; `tool_call_audit` retention 30 days.
+- [x] Accept spec `docs/planning/plugins/PL-15_CONTROLLED_MCP_TOOL_PROXY_BUILD_SPEC.md`
+  for **Tier 0 only** (PL15-T0-01..03), limited to ADR-003's own gaps:
+  durable audit sink, seat-up `mcp_unproxied` wiring, `policy_unavailable`
+  path.
+- [x] No new phase number, no second permission model, no duplicate proxy.
+  Tiers 1-5 and any scope beyond ADR-003 are **not** authorized.
+
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tier 0 only;
+ADR-003 scope only.
+
+*Recording note 2026-12-13: transcribed from the owner's in-session
+instruction. The acceptance is the owner's; the agent recorded it and did
+not author it. PL-15 recon gaps (in-memory sink, unwired helper) are
+Phase-40 closure work, not new PL-15 scope.*
+
 ## D13 PL-11–PL-16 register inclusion: **Accepted for register (2026-12-13, owner) — NO new phases**
 
 Owner additions to D13 (PL-11 Registry, PL-12 Python SDK, PL-13 Provider

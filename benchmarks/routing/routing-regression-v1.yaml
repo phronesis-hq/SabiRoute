@@ -1,0 +1,58 @@
+# PL-14 T4-01 pinned regression pack. Content digest pinned;
+# scenarios edited without repinning fail the T2 gate in CI.
+schema_version: 1
+name: routing-regression-v1
+version: 1.0.0
+source: synthetic
+baselines:
+  deterministic-v1: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+scenarios:
+- id: capability-denial
+  source: synthetic
+  required_capabilities:
+  - streaming
+  candidate_deployments:
+  - cloudy
+  eligible_deployments: []
+  capability_expectations:
+    streaming: unknown
+  expected_outcome: model_unavailable
+- id: cooldown-skip
+  source: synthetic
+  candidate_deployments:
+  - primary
+  - secondary
+  eligible_deployments:
+  - secondary
+  health:
+  - deployment: primary
+    healthy: false
+    in_cooldown: true
+  expected_outcome: selected
+  expected_deployment: secondary
+- id: all-cooling
+  source: synthetic
+  candidate_deployments:
+  - primary
+  health:
+  - deployment: primary
+    healthy: false
+    in_cooldown: true
+  expected_outcome: route_unavailable
+- id: fallback-attempted
+  source: synthetic
+  candidate_deployments:
+  - primary
+  - secondary
+  attempted_deployments:
+  - primary
+  expected_outcome: selected
+  expected_deployment: secondary
+- id: exhausted
+  source: synthetic
+  candidate_deployments:
+  - primary
+  attempted_deployments:
+  - primary
+  expected_outcome: exhausted
+content_sha256: eca1e1739f8f0b38b3dd5ba81dcb4a03c231eb66928ae41a9ade004b494bd550
