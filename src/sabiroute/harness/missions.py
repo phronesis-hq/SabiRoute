@@ -20,12 +20,18 @@ from datetime import datetime
 from typing import Any
 
 MISSION_STATUSES = ("open", "closed", "cancelled")
-TASK_STATUSES = ("pending", "assigned", "running", "completed", "failed", "cancelled")
+TASK_STATUSES = (
+    "pending", "assigned", "running", "paused",
+    "completed", "failed", "cancelled",
+)
 
+# SC-T4-06: `paused` is a hold state entered from any live status
+# (task_control.py decides; the caller records pre_pause_status).
 _TRANSITIONS: dict[str, frozenset[str]] = {
-    "pending": frozenset({"assigned", "cancelled"}),
-    "assigned": frozenset({"running", "cancelled"}),
-    "running": frozenset({"completed", "failed", "cancelled"}),
+    "pending": frozenset({"assigned", "cancelled", "paused"}),
+    "assigned": frozenset({"running", "cancelled", "paused"}),
+    "running": frozenset({"completed", "failed", "cancelled", "paused"}),
+    "paused": frozenset({"pending", "assigned", "running", "cancelled"}),
     "completed": frozenset(),
     "failed": frozenset({"assigned"}),
     "cancelled": frozenset(),
@@ -70,6 +76,7 @@ class Task:
     seat: str | None = None
     status: str = "pending"
     receipt_id: str | None = None
+    pre_pause_status: str | None = None  # SC-T4-06 hold-state memory
     created_at: str = ""
     updated_at: str = ""
 
@@ -77,6 +84,7 @@ class Task:
         return {"id": self.id, "mission_id": self.mission_id,
                 "title": self.title, "seat": self.seat,
                 "status": self.status, "receipt_id": self.receipt_id,
+                "pre_pause_status": self.pre_pause_status,
                 "created_at": self.created_at, "updated_at": self.updated_at}
 
     @classmethod
@@ -85,6 +93,7 @@ class Task:
                    title=str(data.get("title") or ""),
                    seat=data.get("seat"), status=str(data.get("status") or "pending"),
                    receipt_id=data.get("receipt_id"),
+                   pre_pause_status=data.get("pre_pause_status"),
                    created_at=str(data.get("created_at") or ""),
                    updated_at=str(data.get("updated_at") or ""))
 
@@ -188,8 +197,15 @@ class MissionStore:
                     "completion requires a verified proof receipt (SC-T6-08); "
                     f"receipt_id={receipt_id!r} verified={verified}")
             stamp = _now_iso(clock)
+            # SC-T4-06: entering paused remembers the live status;
+            # leaving paused (resume/cancel) clears the memory.
+            remembered = (
+                task.status if to_status == "paused"
+                else None if task.status == "paused"
+                else task.pre_pause_status)
             updated = replace(task, status=to_status, updated_at=stamp,
                               seat=seat or task.seat,
+                              pre_pause_status=remembered,
                               receipt_id=(
                                   receipt_id if to_status == "completed"
                                   else task.receipt_id))

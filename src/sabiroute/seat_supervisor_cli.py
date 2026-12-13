@@ -2025,6 +2025,7 @@ def _mission(
     SC-T6-08 receipts.
     """
     from .harness.missions import MissionRefused, MissionStore
+    from .harness.task_control import TaskControlRefused, plan_action
 
     store = MissionStore(daemon.store)
     clock = daemon.options.clock
@@ -2066,6 +2067,60 @@ def _mission(
                 seat=_option(rest, "--seat"),
                 receipt_id=receipt_id, verified=verified)
             _emit(cli.stdout, task.as_dict(), as_json=as_json)
+        elif sub in {"pause", "resume"}:
+            # SC-T4-06: assignment-level hold. Decisions come from
+            # task_control (paused remembers pre_pause_status via
+            # MissionStore.transition); a mission-wide form applies
+            # per task and reports refused rows by name.
+            if len(args) < 1:
+                raise SupervisorRefused(
+                    "usage", f"seat mission {sub} requires <mission> [<task>]")
+            mission_id = args[0]
+            got = store.get_mission(mission_id)
+            if got is None:
+                raise SupervisorRefused(
+                    "mission_not_found", f"mission {mission_id!r} is unknown")
+            raw_tasks = (got.get("tasks") or []) if isinstance(got, dict) else []
+            tasks: list[dict[str, Any]] = [
+                t.as_dict() if hasattr(t, "as_dict") else dict(t)
+                for t in raw_tasks
+            ]
+            if len(args) >= 2:
+                task_id = args[1]
+                found_task: dict[str, Any] | None = next(
+                    (t for t in tasks if str(t.get("id")) == task_id), None)
+                task_row = found_task
+                if task_row is None:
+                    raise SupervisorRefused(
+                        "task_not_found",
+                        f"task {task_id!r} is unknown in mission {mission_id!r}")
+                try:
+                    decision = plan_action(task_row, sub)
+                except TaskControlRefused as exc:
+                    raise SupervisorRefused(exc.code, exc.reason) from exc
+                updated = store.transition(
+                    mission_id, task_id, decision.to_status, clock=clock)
+                _emit(cli.stdout, updated.as_dict(), as_json=as_json)
+            else:
+                applied: list[dict[str, Any]] = []
+                refused: list[dict[str, Any]] = []
+                for row_task in tasks:
+                    try:
+                        decision = plan_action(row_task, sub)
+                    except TaskControlRefused as exc:
+                        refused.append({
+                            "task_id": str(row_task.get("id") or ""),
+                            "code": exc.code, "reason": exc.reason})
+                        continue
+                    updated = store.transition(
+                        mission_id, decision.task_id, decision.to_status,
+                        clock=clock)
+                    applied.append(updated.as_dict())
+                _emit(
+                    cli.stdout,
+                    {"action": sub, "applied": applied, "refused": refused},
+                    as_json=as_json,
+                )
         elif sub == "show":
             if len(args) < 1:
                 raise SupervisorRefused("usage", "seat mission show requires a mission id")
