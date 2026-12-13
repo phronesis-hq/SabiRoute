@@ -322,7 +322,7 @@ class ToolCallProxy:
         *,
         enabled: bool,
         servers: Iterable[ServerSpec],
-        policy: FirewallPolicy,
+        policy: FirewallPolicy | None,
         audit: AuditSink,
         project_id: str,
         seat_id: str,
@@ -385,6 +385,12 @@ class ToolCallProxy:
             return ProxyDecision(server, tool, False, REASON_EMERGENCY_STOP)
         if not self.enabled:
             return ProxyDecision(server, tool, False, REASON_FIREWALL_DISABLED)
+        if self.policy is None:
+            # ADR-003 test 4: a policy that cannot be resolved refuses the
+            # call rather than falling through to an empty allow.
+            return ProxyDecision(
+                str(server), str(tool), False, REASON_POLICY_UNAVAILABLE
+            )
         if not isinstance(server, str) or not server:
             return ProxyDecision(str(server), str(tool), False, REASON_MALFORMED)
         if not isinstance(tool, str) or not tool:

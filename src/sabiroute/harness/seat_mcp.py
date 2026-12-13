@@ -144,7 +144,7 @@ class SeatMcpProxy:
         self,
         *,
         enabled: bool,
-        policy: FirewallPolicy,
+        policy: FirewallPolicy | None,
         audit: AuditSink,
         context: SeatMcpContext,
         now: Callable[[], datetime] | None = None,
@@ -203,6 +203,12 @@ class SeatMcpProxy:
         if not self.enabled:
             return ProxyDecision(
                 SEAT_MCP_SERVER, str(tool), False, REASON_FIREWALL_DISABLED
+            )
+        if self.policy is None:
+            # ADR-003 test 4: an unresolved policy refuses the call rather
+            # than falling through to an empty allow.
+            return ProxyDecision(
+                SEAT_MCP_SERVER, str(tool), False, REASON_POLICY_UNAVAILABLE
             )
         if not isinstance(tool, str) or not tool:
             return ProxyDecision(

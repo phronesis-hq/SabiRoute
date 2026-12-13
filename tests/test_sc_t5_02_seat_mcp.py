@@ -316,3 +316,21 @@ def test_seat_up_warns_mcp_unproxied(tmp_path: Path) -> None:
         )
         == []
     )
+
+
+def test_policy_unavailable_refuses(tmp_path: Path) -> None:
+    """ADR-003 test 4: an unresolved policy refuses every seat call."""
+
+    h, lead, _worker = _two_seats(tmp_path)
+    proxy, sink = _proxy(h, lead)
+    unresolved = SeatMcpProxy(
+        enabled=True,
+        policy=None,
+        audit=sink,
+        context=proxy.context,
+        now=h.daemon.options.clock,
+    )
+    out = unresolved.call(TOOL_PS, {})
+    assert out["allowed"] is False
+    assert out["reason"] == "policy_unavailable"
+    assert sink.rows[-1].reason == "policy_unavailable"
