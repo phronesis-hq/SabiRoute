@@ -39,17 +39,20 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from ..security.tool_firewall_proxy import SqliteAuditSink
 from .host import (
     AuditEntry,
     AuditSink,
     FirewallPolicy,
-    InMemoryAuditSink,
     ProxyDecision,
 )
 
 #: ADR-003 refusal word for a disabled firewall (gateway vocabulary,
 #: re-declared here so the plugin surface owns its contract strings).
 REASON_FIREWALL_DISABLED = "firewall_disabled"
+
+#: PL-15 closure (ADR-003 test 4): the policy itself could not be read.
+REASON_POLICY_UNAVAILABLE = "policy_unavailable"
 
 #: The one server this surface holds. Tools are namespaced under it for
 #: the ADR-003 policy vocabulary, exactly like a proxied real server.
@@ -209,7 +212,10 @@ class SeatMcpProxy:
             return ProxyDecision(
                 SEAT_MCP_SERVER, tool, False, "server_unknown"
             )
-        allowed, reason = self.policy.decide(tool)
+        policy = FirewallPolicy.from_any(self.policy)
+        if policy is None:
+            return ProxyDecision(SEAT_MCP_SERVER, tool, False, REASON_POLICY_UNAVAILABLE)
+        allowed, reason = policy.decide(tool)
         return ProxyDecision(SEAT_MCP_SERVER, tool, allowed, reason)
 
     def _validate(self, tool: str, args: Mapping[str, Any]) -> str | None:
@@ -330,10 +336,11 @@ def handle_rpc(
     }
 
 
-def default_audit_sink(state_dir: Path) -> InMemoryAuditSink:
-    """In-memory audit sink (durable table wiring is gateway-side ADR-003).
+def default_audit_sink(state_dir: Path) -> SqliteAuditSink:
+    """Durable content-free audit sink (PL-15 closure, ADR-003).
 
-    Rows are content-free; a future durable sink slots in behind the
-    same AuditSink protocol without changing this surface.
+    Persists rows to ``tool_call_audit`` under the seat state dir behind
+    the same AuditSink protocol; a write failure fails closed upstream.
     """
-    return InMemoryAuditSink()
+    state_dir.mkdir(parents=True, exist_ok=True)
+    return SqliteAuditSink(state_dir / "tool_call_audit.sqlite3")

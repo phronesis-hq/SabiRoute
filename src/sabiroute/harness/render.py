@@ -240,6 +240,9 @@ class RenderResult:
     seat_id: str
     home: str
     writes: tuple[WriteRecord, ...]
+    #: PL-15 closure (ADR-003 test 6): rendered files naming MCP servers
+    #: directly instead of through the controlled proxy. Names only.
+    unproxied_servers: tuple[str, ...] = ()
 
     @property
     def paths(self) -> tuple[str, ...]:
@@ -463,6 +466,24 @@ def render_manifest(manifest: Any, context: SeatContext, journal: Journal) -> Re
         rendered = render_text(entry.template, context)
         planned.append((target, rendered.encode("utf-8"), entry.mode))
 
+    # PL-15 closure: scan only the files about to be written (JSON configs
+    # that name MCP servers directly). Names only; the seat still starts
+    # (ADR-003 test 6 is a warning gate at seat-up, not a refusal).
+    from ..security.tool_firewall_proxy import unproxied_servers
+
+    flagged: list[str] = []
+    for target, data, _mode in planned:
+        if target.suffix.lower() != ".json":
+            continue
+        try:
+            parsed = json.loads(data.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            continue
+        if isinstance(parsed, Mapping):
+            flagged.extend(
+                unproxied_servers(parsed, proxy_endpoint="sabiroute-seat-mcp")
+            )
+
     writes: list[WriteRecord] = []
     for target, data, mode in planned:
         try:
@@ -491,7 +512,12 @@ def render_manifest(manifest: Any, context: SeatContext, journal: Journal) -> Re
                 bytes_written=len(data),
             )
         )
-    return RenderResult(seat_id=context.id, home=str(home), writes=tuple(writes))
+    return RenderResult(
+        seat_id=context.id,
+        home=str(home),
+        writes=tuple(writes),
+        unproxied_servers=tuple(sorted(set(flagged))),
+    )
 
 
 def seat_environment(manifest: Any, context: SeatContext) -> dict[str, str]:
