@@ -90,8 +90,12 @@ def _attributes(fields: dict[str, Any]) -> dict[str, Any]:
     Anything not named in ``ATTRIBUTE_NAMES`` is dropped here as well as at the
     call site: the terminal point is the last place content exists, so this
     function is the second lock on the "ids and counts only" rule.
+
+    ``sabiroute.success`` is derived from the status, not passed in: a request
+    is successful when it finished below 400. A 4xx is the caller's error and
+    a 5xx is a server failure, so both export ``success=False``.
     """
-    return {
+    attributes = {
         name: fields[bare]
         for name, bare in (
             ("sabiroute.request_id", "request_id"),
@@ -110,6 +114,10 @@ def _attributes(fields: dict[str, Any]) -> dict[str, Any]:
         )
         if fields.get(bare) is not None
     }
+    status = fields.get("status")
+    if isinstance(status, int):
+        attributes["sabiroute.success"] = status < 400
+    return attributes
 
 
 @dataclass

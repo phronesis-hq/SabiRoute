@@ -140,6 +140,16 @@ the contract cannot drift. Pinned by `tests/test_pl3_t0_export_schema.py`
 (5 tests): exact field tuples, no forbidden name in either set, and
 `_attributes` dropping content and credential keys while keeping token counts.
 
+### T1-01 export of latency, success and tokens (2026-12-13)
+
+The span now carries an explicit `sabiroute.success` attribute, derived from
+the status in `_attributes` (below 400 is success, so 4xx and 5xx both export
+`False`). `sabiroute.failed` stays the 5xx-only marker. Pinned by
+`tests/test_pl3_t1_export.py` (2 tests): a synthetic 200 request exports
+`success=True`, status 200, prompt/completion/total tokens 3/2/5 and a
+non-negative float latency; a synthetic 503 request exports `success=False`,
+`failed=True`, a failure category and a latency, with no content fields.
+
 ## 15. Parameters and policies
 
 - OTLP signal set: owner decision.

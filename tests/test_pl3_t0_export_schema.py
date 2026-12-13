@@ -38,6 +38,7 @@ def test_span_attributes_match_fs001_contract() -> None:
             "sabiroute.routing_policy",
             "sabiroute.attempts",
             "sabiroute.status",
+            "sabiroute.success",
             "sabiroute.failure_category",
             "sabiroute.latency_ms",
             "sabiroute.prompt_tokens",
@@ -73,3 +74,10 @@ def test_attributes_drops_content_and_secret_fields() -> None:
         "sabiroute.latency_ms": 12,
         "sabiroute.prompt_tokens": 3,
     }
+
+
+def test_success_is_derived_from_status() -> None:
+    assert _attributes({"status": 200})["sabiroute.success"] is True
+    assert _attributes({"status": 400})["sabiroute.success"] is False
+    assert _attributes({"status": 503})["sabiroute.success"] is False
+    assert "sabiroute.success" not in _attributes({"request_id": "req-1"})
