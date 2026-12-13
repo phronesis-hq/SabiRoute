@@ -1,7 +1,7 @@
 # PL-13 — Provider Adapter Packs — Build Specification
 
 **Document type:** Architecture proposal and agent build instruction\
-**Status:** Accepted (2026-12-13, owner) — Tiers 0–3 + PL13-T5-03 only (PL13-T0-01..03, PL13-T1-01..04, PL13-T2-01..05, PL13-T3-01..03, PL13-T5-03); no phase number assigned\
+**Status:** Accepted (2026-12-13, owner) — Tiers 0–5 (PL13-T0-01..03, PL13-T1-01..04, PL13-T2-01..05, PL13-T3-01..03, PL13-T4-01..03, PL13-T5-01..03); built 2026-12-13 on feat/sabiroute-routing-foundation; no phase number assigned\
 **Approval:** recorded in `docs/planning/APPROVALS.md` ("PL-13 Tier 0"); D13 register inclusion accepted 2026-12-13 does not itself authorize later tiers\
 **Canonical candidate source:** `ADDITIONAL_PLUGIN_CANDIDATES.md`\
 **Suggested phase:** after Engine Contract 49 and provider conformance definitions\
