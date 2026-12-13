@@ -575,7 +575,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         return
     # FS-005: subcommands dispatch before the server starts, so `sabiroute
     # setup` and `sabiroute config ...` never bind a port or start traffic.
-    if args and args[0] in {"config", "setup"}:
+    if args and args[0] in {"config", "setup", "doctor"}:
         from sabiroute.commands import dispatch
 
         raise SystemExit(dispatch(args))

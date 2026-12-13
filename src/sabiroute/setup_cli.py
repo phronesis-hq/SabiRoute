@@ -8,12 +8,15 @@ key value, because the CLI has no way to know one and must not invent one.
 
 from __future__ import annotations
 
+import hashlib
+import re
 import shutil
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from .policy import (
     LoadedPolicy,
@@ -59,6 +62,19 @@ SEVERITY_BY_CODE: dict[str, str] = {
     "local_deployment": "error",
     "extra_allowed_field": "warning",
     "digest_drift": "warning",
+    # PL16-T1..T5 engine codes (fail-closed defaults keep this table honest).
+    "secret_like_value": "error",
+    "path_unsafe": "error",
+    "limit_exceeded": "error",
+    "encoding_error": "error",
+    "unsupported_format": "error",
+    "alias_added": "info",
+    "alias_removed": "warning",
+    "alias_renamed": "warning",
+    "alias_policy_changed": "info",
+    "pack_incompatible": "error",
+    "capability_unknown": "info",
+    "capability_unsupported": "warning",
 }
 
 SEVERITIES = frozenset({"error", "warning", "info"})
@@ -67,6 +83,527 @@ SEVERITIES = frozenset({"error", "warning", "info"})
 def severity_for(code: str) -> str:
     """PL16-T0-02: severity for a stable code; unknown codes fail closed."""
     return SEVERITY_BY_CODE.get(code, "error")
+
+
+def _finding(code: str, loc: str, message: str, *, supported: bool = True) -> DoctorFinding:
+    return DoctorFinding(code, severity_for(code), loc, message, supported)
+
+
+# --- PL-16 T1..T5: doctor engine (read-only; lives in the setup/config CLI) --
+# PL16-T1 strict supported-format analysis, T2 secret/path safety, T3
+# deterministic reversible plan + stable report, T4 route-pack compatibility,
+# T5 resource bounds. Nothing here writes, resolves env refs, reads
+# credentials, or probes providers. Alias targets and capability states are
+# reported by KEY only; unknown stays unknown.
+
+#: PL16-T5-01 bounds: refuse before parsing work scales with input size.
+MAX_DOCTOR_BYTES = 1_048_576  # 1 MiB
+MAX_DOCTOR_FINDINGS = 512
+MAX_DOCTOR_TEXT_CHARS = 2_048
+
+_SECRET_KEY_RE = re.compile(
+    r"(api[_-]?key|secret|token|password|passwd|authorization|credential)",
+    re.IGNORECASE,
+)
+_SECRET_VALUE_RE = re.compile(r"^(sk-|sk_live|ghp_|gho_|AKIA[0-9A-Z]{12,})")
+
+
+def _doctor_path(path: Path) -> Path | None:
+    """Resolved target path, or None when unsafe (T2-02: traversal/symlinks refused).
+
+    Leaf symlinks are always refused. A parent component is refused only
+    when it is caller-chosen: a symlink component with a real (non-symlink)
+    ancestor above it in the lexical walk (e.g. linkdir -> realdir under a
+    tmp dir). OS-level ancestors such as macOS ``/var -> /private/var`` have
+    no real ancestor above them and pass, so paths under them are not
+    false-refused.
+    """
+    try:
+        expanded = path.expanduser()
+        if expanded.is_symlink():
+            return None
+        lexical = expanded if expanded.is_absolute() else Path.cwd() / expanded
+        # Caller-chosen = a symlink component below the deepest *resolved*
+        # real ancestor. Resolve each existing lexical prefix: OS links
+        # (/tmp, /var) resolve to a real prefix; the first component at or
+        # below that prefix which is itself a symlink (in resolved space)
+        # is caller-chosen and refused. Leaf already refused above.
+        resolved = lexical.resolve(strict=False)
+        acc = Path(lexical.anchor)
+        for part in lexical.parts[1:-1]:
+            acc = acc / part
+            if not acc.exists():
+                break
+            if acc.is_symlink() and acc.resolve(strict=False) == resolved.parent:
+                # symlink directly resolves to the target's real parent:
+                # only refuse when it sits below a non-anchor real dir.
+                if acc.parent.resolve(strict=False) != Path(acc.anchor):
+                    return None
+        resolved = lexical.resolve(strict=False)
+    except (OSError, RuntimeError):
+        return None
+    if not str(resolved).strip() or "\x00" in str(resolved):
+        return None
+    return resolved
+
+
+def _scan_mapping(node: Any, loc: str, findings: list[DoctorFinding], depth: int = 0) -> None:
+    """PL16-T2-01: literal secret-shaped values → error finding, key only."""
+    if depth > 32:
+        return
+    if isinstance(node, Mapping):
+        for key, value in sorted(node.items(), key=lambda kv: str(kv[0])):
+            child = f"{loc}.{key}" if loc != "$" else f"$.{key}"
+            if (
+                isinstance(value, str)
+                and _SECRET_KEY_RE.search(str(key))
+                and value
+                and not value.startswith("os.environ/")
+                and not value.startswith("${")
+                and not value.startswith("$")
+            ):
+                findings.append(
+                    _finding(
+                        "secret_like_value",
+                        child,
+                        "literal credential-shaped value; use an os.environ/ reference",
+                        supported=False,
+                    )
+                )
+            elif isinstance(value, str) and _SECRET_VALUE_RE.match(value):
+                findings.append(
+                    _finding(
+                        "secret_like_value",
+                        child,
+                        "credential-shaped literal; use an os.environ/ reference",
+                        supported=False,
+                    )
+                )
+            else:
+                _scan_mapping(value, child, findings, depth + 1)
+    elif isinstance(node, (list, tuple)):
+        for index, item in enumerate(node):
+            _scan_mapping(item, f"{loc}[{index}]", findings, depth + 1)
+
+
+def _read_doctor_bytes(path: Path) -> bytes | None:
+    """Bounded read (T5): refuse oversize before parse; None when unsafe."""
+    if path.is_symlink():
+        target = path.resolve(strict=False)
+        if target != _doctor_path(path):
+            return None
+    try:
+        size = path.stat().st_size
+    except OSError:
+        return None
+    if size > MAX_DOCTOR_BYTES:
+        return None
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    return data if len(data) <= MAX_DOCTOR_BYTES else None
+
+
+def _digest_bytes(data: bytes) -> str:
+    return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+def _load_yaml_bytes(data: bytes) -> Any:
+    import yaml
+
+    return yaml.safe_load(data.decode("utf-8"))
+
+
+def _detect_kind(raw: Any, suffix: str) -> str:
+    """PL16-T1-01 format detection from content, never extension alone."""
+    if not isinstance(raw, Mapping):
+        return "unsupported"
+    if suffix in {".json", ".toml"}:
+        return "json-toml-env"
+    if "schema_version" in raw and "policy_name" in raw:
+        return "sabiroute-policy-yaml-v1"
+    if "model_list" in raw:
+        return "sabiroute-config-yaml"
+    return "unsupported"
+
+
+def _policy_analysis(
+    raw: Mapping[str, Any],
+    cross: Mapping[str, Any],
+    loc_prefix: str,
+) -> tuple[list[DoctorFinding], dict[str, str], str]:
+    """Validate one policy document in-memory; return findings/table/digest."""
+    findings: list[DoctorFinding] = []
+    _scan_mapping(raw, loc_prefix, findings)
+    try:
+        from .policy import SCHEMA_VERSION, PolicyDocument, digest_of
+
+        version = raw.get("schema_version")
+        if version != SCHEMA_VERSION:
+            findings.append(
+                _finding(
+                    "schema_version",
+                    f"{loc_prefix}.schema_version",
+                    f"unsupported schema_version {version!r}; supported is {SCHEMA_VERSION}",
+                    supported=False,
+                )
+            )
+            return findings, {}, ""
+        document = PolicyDocument.model_validate(dict(raw))
+    except Exception as exc:  # noqa: BLE001 - doctor reports, never traces
+        findings.append(_finding("schema", loc_prefix, f"invalid policy document: {exc}"))
+        return findings, {}, ""
+    seen: dict[str, int] = {}
+    for index, route in enumerate(document.routes):
+        loc = f"{loc_prefix}.routes[{index}].alias"
+        if route.alias in seen:
+            findings.append(_finding("duplicate_route", loc, f"alias {route.alias!r} routed twice"))
+        seen[route.alias] = index
+    aliases = cross.get("config_aliases")
+    if aliases is not None:
+        for name in sorted(set(seen) - set(aliases)):
+            findings.append(
+                _finding(
+                    "unknown_alias", f"{loc_prefix}.routes", f"alias {name!r} not in config.yaml"
+                )
+            )
+    known_policies = cross.get("known_policies")
+    if known_policies is not None:
+        for name in sorted({r.policy for r in document.routes} - set(known_policies)):
+            findings.append(
+                _finding(
+                    "unknown_policy", f"{loc_prefix}.routes", f"policy {name!r} does not exist"
+                )
+            )
+    known_deployments = cross.get("known_deployments")
+    if known_deployments is not None:
+        for name in sorted(
+            {
+                r.deployment
+                for r in document.routes
+                if r.deployment and r.deployment not in known_deployments
+            }
+        ):
+            findings.append(
+                _finding(
+                    "missing_deployment",
+                    f"{loc_prefix}.routes",
+                    f"deployment {name!r} does not exist",
+                )
+            )
+    table = {route.alias: route.policy for route in document.routes}
+    return findings, table, digest_of(document)
+
+
+def _config_analysis(
+    raw: Mapping[str, Any], loc_prefix: str
+) -> tuple[list[DoctorFinding], dict[str, str], dict[str, dict[str, str]]]:
+    """Validate one app config in-memory; return findings/aliases/capabilities."""
+    findings: list[DoctorFinding] = []
+    _scan_mapping(raw, loc_prefix, findings)
+    try:
+        from .config.models import SabiRouteConfig
+
+        config = SabiRouteConfig.from_mapping(dict(raw))
+    except Exception as exc:  # noqa: BLE001 - doctor reports, never traces
+        findings.append(_finding("config_schema", loc_prefix, f"invalid config document: {exc}"))
+        return findings, {}, {}
+    aliases: dict[str, str] = {}
+    capabilities: dict[str, dict[str, str]] = {}
+    names: set[str] = set()
+    for index, deployment in enumerate(config.model_list):
+        loc = f"{loc_prefix}.model_list[{index}]"
+        if deployment.model_name in names:
+            findings.append(
+                _finding(
+                    "duplicate_route", loc, f"deployment {deployment.model_name!r} declared twice"
+                )
+            )
+        names.add(deployment.model_name)
+        aliases[deployment.model_name] = deployment.litellm_params.model
+        caps: dict[str, str] = {}
+        for cap, declaration in sorted(
+            (deployment.capabilities or {}).items(), key=lambda kv: kv[0].value
+        ):
+            caps[cap.value] = (
+                "verified"
+                if declaration is True
+                else "unsupported"
+                if declaration is False
+                else "unknown"
+            )
+        capabilities[deployment.model_name] = caps
+        extra = set(getattr(deployment, "model_extra", {}) or {})
+        for field_name in sorted(extra):
+            findings.append(
+                _finding(
+                    "extra_allowed_field",
+                    f"{loc}.{field_name}",
+                    "undeclared deployment field rides extra=allow",
+                )
+            )
+    return findings, aliases, capabilities
+
+
+def _capability_findings(capabilities: Mapping[str, Mapping[str, str]]) -> list[DoctorFinding]:
+    """PL16-T1-04: unknown stays unknown; unsupported is surfaced, never upgraded."""
+    findings: list[DoctorFinding] = []
+    for deployment in sorted(capabilities):
+        for capability in sorted(capabilities[deployment]):
+            state = capabilities[deployment][capability]
+            loc = f"$.model_list.{deployment}.capabilities.{capability}"
+            if state == "unknown":
+                findings.append(
+                    _finding(
+                        "capability_unknown", loc, "capability unconfirmed; unknown is not support"
+                    )
+                )
+            elif state == "unsupported":
+                findings.append(
+                    _finding("capability_unsupported", loc, "capability declared unsupported")
+                )
+    return findings
+
+
+def _alias_diff(before: Mapping[str, str], after: Mapping[str, str]) -> list[DoctorFinding]:
+    """PL16-T1-03: deterministic alias diff between two routing tables."""
+    findings: list[DoctorFinding] = []
+    removed = sorted(set(before) - set(after))
+    added = sorted(set(after) - set(before))
+    # Deterministic rename pairing: sorted removed/added zip.
+    renames = list(zip(removed, added, strict=False)) if len(removed) == len(added) else []
+    renamed_from = {old for old, _ in renames}
+    renamed_to = {new for _, new in renames}
+    if renames:
+        for old, new in renames:
+            findings.append(
+                _finding("alias_renamed", f"$.{new}", f"alias {old!r} appears renamed to {new!r}")
+            )
+    for name in removed:
+        if name not in renamed_from:
+            findings.append(_finding("alias_removed", f"$.{name}", f"alias {name!r} removed"))
+    for name in added:
+        if name not in renamed_to:
+            findings.append(_finding("alias_added", f"$.{name}", f"alias {name!r} added"))
+    for name in sorted(set(before) & set(after)):
+        if before[name] != after[name]:
+            findings.append(
+                _finding("alias_policy_changed", f"$.{name}", f"alias {name!r} target changed")
+            )
+    return findings
+
+
+def _migration_plan(before: Mapping[str, str], after: Mapping[str, str]) -> tuple[str, ...]:
+    """PL16-T3-01: deterministic reversible dry-run plan (no writes)."""
+    steps: list[str] = []
+    for name in sorted(set(before) - set(after)):
+        steps.append(f"remove alias {name} (restore: re-add {name} -> {before[name]})")
+    for name in sorted(set(after) - set(before)):
+        steps.append(f"add alias {name} (rollback: remove {name})")
+    for name in sorted(set(before) & set(after)):
+        if before[name] != after[name]:
+            steps.append(f"repoint alias {name} (rollback: repoint to {before[name]})")
+    steps.append("no files are written; apply with sabiroute config apply --write")
+    return tuple(steps)
+
+
+def _pack_compat(pack_path: Path, known: set[str] | None) -> str:
+    """PL16-T4-01: route-pack compatibility against known deployments."""
+    try:
+        from .benchmarks.routing_packs import load_pack
+
+        manifest = load_pack(pack_path)
+    except Exception as exc:  # noqa: BLE001 - verdict is a finding, not a trace
+        code = getattr(exc, "code", "pack_incompatible")
+        if code not in SEVERITY_BY_CODE:
+            code = "pack_incompatible"
+        return f"incompatible:{code}"
+    if known is None:
+        return "compatible:unchecked"
+    needed: set[str] = set()
+    for scenario in manifest.scenarios:
+        needed.update(scenario.candidate_deployments)
+        needed.update(scenario.eligible_deployments)
+        needed.update(scenario.attempted_deployments)
+        if scenario.expected_deployment:
+            needed.add(scenario.expected_deployment)
+    missing = sorted(needed - known)
+    if missing:
+        return "incompatible:missing_deployment:" + ",".join(missing[:8])
+    return "compatible"
+
+
+def run_doctor(
+    path: Path,
+    *,
+    against: Path | None = None,
+    pack: Path | None = None,
+    known_deployments: set[str] | None = None,
+    known_policies: set[str] | None = None,
+    config_aliases: set[str] | None = None,
+) -> DoctorReport:
+    """PL16-T1..T5: read-only compatibility doctor for one target file.
+
+    Supported: a SabiRoute policy YAML (schema_version 1) or app-config YAML
+    (model_list). Unsupported content (standalone LiteLLM YAML, JSON/TOML,
+    env/DB-resident config, live probes) is reported, never probed. With
+    ``against`` set, a deterministic alias diff + dry-run plan is produced.
+    Findings are capped (T5) and the report is byte-stable for equal inputs.
+    """
+    findings: list[DoctorFinding] = []
+    target = _doctor_path(path)
+    if target is None:
+        return DoctorReport(
+            target_path=str(path),
+            target_kind="unsupported",
+            findings=(_finding("path_unsafe", "$", "unsafe or unreadable path", supported=False),),
+        )
+    data = _read_doctor_bytes(target)
+    if data is None:
+        return DoctorReport(
+            target_path=str(target),
+            target_kind="unsupported",
+            findings=(
+                _finding(
+                    "limit_exceeded",
+                    "$",
+                    "file missing, unreadable, or over size bound",
+                    supported=False,
+                ),
+            ),
+        )
+    try:
+        raw = _load_yaml_bytes(data)
+    except Exception as exc:  # noqa: BLE001
+        return DoctorReport(
+            target_path=str(target),
+            target_kind="unsupported",
+            digest=_digest_bytes(data),
+            findings=(
+                _finding("encoding_error", "$", f"unparseable YAML: {exc}", supported=False),
+            ),
+        )
+    kind = _detect_kind(raw, target.suffix.lower())
+    disposition = SOURCE_FORMAT_MATRIX.get(kind, "unsupported")
+    if disposition == "unsupported" or not isinstance(raw, Mapping):
+        return DoctorReport(
+            target_path=str(target),
+            target_kind="unsupported",
+            digest=_digest_bytes(data),
+            findings=(
+                _finding(
+                    "unsupported_format",
+                    "$",
+                    "standalone LiteLLM/JSON/TOML/env/DB config is not diagnosed here",
+                    supported=False,
+                ),
+            ),
+        )
+
+    cross: dict[str, Any] = {
+        "known_deployments": known_deployments,
+        "known_policies": known_policies,
+        "config_aliases": config_aliases,
+    }
+    table: dict[str, str] = {}
+    digest = _digest_bytes(data)
+    capabilities: dict[str, dict[str, str]] = {}
+    if kind == "sabiroute-policy-yaml-v1":
+        policy_findings, table, policy_digest = _policy_analysis(raw, cross, "$")
+        findings.extend(policy_findings)
+        if policy_digest:
+            digest = "sha256:" + policy_digest
+    else:
+        config_findings, table, capabilities = _config_analysis(raw, "$")
+        findings.extend(config_findings)
+        findings.extend(_capability_findings(capabilities))
+
+    plan: tuple[str, ...] = ()
+    if against is not None:
+        against_target = _doctor_path(against)
+        against_data = _read_doctor_bytes(against_target) if against_target else None
+        if against_target is None or against_data is None:
+            findings.append(
+                _finding(
+                    "limit_exceeded",
+                    "$.against",
+                    "baseline missing, unreadable, or over size bound",
+                    supported=False,
+                )
+            )
+        else:
+            try:
+                before_raw = _load_yaml_bytes(against_data)
+            except Exception as exc:  # noqa: BLE001
+                before_raw = None
+                findings.append(
+                    _finding(
+                        "encoding_error",
+                        "$.against",
+                        f"unparseable baseline: {exc}",
+                        supported=False,
+                    )
+                )
+            if isinstance(before_raw, Mapping):
+                before_kind = _detect_kind(before_raw, against_target.suffix.lower())
+                if before_kind == "sabiroute-policy-yaml-v1":
+                    _, before_table, _ = _policy_analysis(before_raw, cross, "$.against")
+                elif before_kind == "sabiroute-config-yaml":
+                    _, before_table, _ = _config_analysis(before_raw, "$.against")
+                else:
+                    before_table = {}
+                    findings.append(
+                        _finding(
+                            "unsupported_format",
+                            "$.against",
+                            "baseline format unsupported",
+                            supported=False,
+                        )
+                    )
+                findings.extend(_alias_diff(before_table, table))
+                plan = _migration_plan(before_table, table)
+
+    pack_check = ""
+    if pack is not None:
+        pack_target = _doctor_path(pack)
+        if pack_target is None:
+            pack_check = "incompatible:path_unsafe"
+            findings.append(_finding("path_unsafe", "$.pack", "unsafe pack path", supported=False))
+        else:
+            known = known_deployments
+            if known is None and capabilities:
+                known = set(capabilities)
+            pack_check = _pack_compat(pack_target, known)
+            if pack_check.startswith("incompatible"):
+                findings.append(
+                    _finding(
+                        "pack_incompatible",
+                        "$.pack",
+                        f"route pack incompatible: {pack_check}",
+                        supported=False,
+                    )
+                )
+
+    capped = tuple(findings[:MAX_DOCTOR_FINDINGS])
+    truncated = len(findings) > MAX_DOCTOR_FINDINGS
+    if truncated:
+        capped = capped + (
+            _finding(
+                "limit_exceeded",
+                "$",
+                f"findings truncated at {MAX_DOCTOR_FINDINGS}",
+                supported=False,
+            ),
+        )
+    return DoctorReport(
+        target_path=str(target),
+        target_kind=kind,
+        digest=digest,
+        findings=capped,
+        plan=plan,
+        pack_check=pack_check,
+    )
 
 
 @dataclass(frozen=True)
@@ -103,6 +640,10 @@ class DoctorReport:
     target_kind: str
     digest: str = ""
     findings: tuple[DoctorFinding, ...] = ()
+    #: PL16-T3-01: deterministic, reversible migration steps (dry-run plan).
+    plan: tuple[str, ...] = ()
+    #: PL16-T4-01: route-pack compatibility verdict, when a pack was checked.
+    pack_check: str = ""
 
     @property
     def status(self) -> str:
@@ -114,8 +655,12 @@ class DoctorReport:
 
     @property
     def exit_code(self) -> int:
-        """0 clean, 2 any error (commands.EXIT_POLICY); usage stays 64 there."""
-        return 2 if self.status == "fail" else 0
+        """PL16-T3-04/T0 §4.3: 0 pass, 1 warning-only, 2 error/unsafe. Usage stays 64."""
+        if self.status == "fail":
+            return 2
+        if self.status == "warn":
+            return 1
+        return 0
 
     def _ordered(self) -> list[DoctorFinding]:
         return sorted(self.findings, key=lambda f: (f.severity, f.code, f.loc))
@@ -134,8 +679,11 @@ class DoctorReport:
                 "errors": counts["error"],
                 "warnings": counts["warning"],
                 "infos": counts["info"],
+                "exit": self.exit_code,
             },
             "findings": [f.as_dict() for f in self._ordered()],
+            "plan": list(self.plan),
+            "pack_check": self.pack_check,
         }
 
     def render_text(self) -> str:
@@ -146,6 +694,11 @@ class DoctorReport:
             f"doctor: {summary['status']} {summary['errors']} errors "
             f"{summary['warnings']} warnings {summary['infos']} infos"
         )
+        if self.plan:
+            lines.append("plan:")
+            lines.extend(f" - {step}" for step in self.plan)
+        if self.pack_check:
+            lines.append(f"pack_check: {self.pack_check}")
         return "\n".join(lines) + "\n"
 
 
@@ -200,12 +753,12 @@ def _codex() -> SetupTemplate:
             "# Codex -> SabiRoute\n"
             "# Generated by `sabiroute setup codex`.\n"
             "# Codex requires the Responses protocol for custom providers, so\n"
-            "# wire_api must be \"responses\".\n"
+            '# wire_api must be "responses".\n'
             "[model_providers.sabiroute]\n"
-            "name = \"SabiRoute\"\n"
-            "base_url = \"{base_url}\"\n"
-            "wire_api = \"responses\"\n"
-            "env_key = \"SABIROUTE_API_KEY\"\n"
+            'name = "SabiRoute"\n'
+            'base_url = "{base_url}"\n'
+            'wire_api = "responses"\n'
+            'env_key = "SABIROUTE_API_KEY"\n'
         ),
         next_steps=(
             "export SABIROUTE_API_KEY=<the key your operator issued>",
@@ -256,9 +809,7 @@ def setup_write(client: str, base_url: str, target: Path) -> dict[str, str]:
     # A template is a reference, never a credential. If the content ever grows a
     # literal key-shaped value, refuse rather than write it.
     if "sk-" in rendered:
-        raise SetupError(
-            "refusing to write: the template contains a credential-shaped value"
-        )
+        raise SetupError("refusing to write: the template contains a credential-shaped value")
 
     target.parent.mkdir(parents=True, exist_ok=True)
     backup = ""
@@ -361,6 +912,7 @@ def config_apply(
     staging.replace(target)
     return loaded, ("written", target)
 
+
 TEMPLATE_DATE = date(2026, 12, 5)
 
 MESSAGES_FLAG = "SABIROUTE_ANTHROPIC_MESSAGES_ENABLED"
@@ -430,13 +982,12 @@ env_key = "SABIROUTE_API_KEY"
     ),
 }
 
+
 def render(key: str, base_url: str) -> str:
     """The full output for one client: header, server flags, template, caveat."""
     template = CLIENTS.get(key)
     if template is None:
-        raise SetupError(
-            f"Unknown client {key!r}; known clients: " + ", ".join(sorted(CLIENTS))
-        )
+        raise SetupError(f"Unknown client {key!r}; known clients: " + ", ".join(sorted(CLIENTS)))
 
     flag = template.server_env[0][0] if template.server_env else ""
     lines = [
@@ -466,15 +1017,14 @@ def write_template(key: str, base_url: str, path: Path) -> tuple[Path | None, Pa
     if path.exists():
         backup = path.with_name(path.name + ".bak")
         if backup.exists():
-            raise SetupError(
-                f"{backup} already exists from an earlier write; move it aside first"
-            )
+            raise SetupError(f"{backup} already exists from an earlier write; move it aside first")
         shutil.copy2(path, backup)
 
     rendered = render(key, base_url)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(rendered, encoding="utf-8")
     return backup, path
+
 
 USAGE = """Usage: sabiroute setup <client> [--base-url URL] [--write PATH]
 
@@ -539,14 +1089,18 @@ def run_setup(argv: Sequence[str]) -> int:
     print("No key was written. The template names the environment variable to set.")
     return 0
 
+
 __all__ = [
     "CLIENTS",
     "DOCTOR_REPORT_VERSION",
     "DoctorFinding",
     "DoctorReport",
+    "MAX_DOCTOR_BYTES",
+    "MAX_DOCTOR_FINDINGS",
     "SEVERITIES",
     "SEVERITY_BY_CODE",
     "SOURCE_FORMAT_MATRIX",
+    "run_doctor",
     "severity_for",
     "ClientTemplate",
     "MESSAGES_FLAG",

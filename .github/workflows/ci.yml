@@ -98,6 +98,11 @@ jobs:
       - name: Run routing benchmark pack (PL-14)
         run: uv run python scripts/run_routing_pack.py
 
+      # PL16-T4-03: shipped example policy must doctor clean. Exit 1
+      # (warnings) or 2 (errors/unsafe) both fail this step; no network.
+      - name: Doctor shipped config (PL-16)
+        run: uv run sabiroute doctor config/policies.example.yaml --json > /dev/null
+
       - name: Ruff check
         run: uv run ruff check src tests scripts config
 
