@@ -197,10 +197,6 @@ class SeatCliDependencies:
     # None means "not wired": `seat a2a delegate` then refuses
     # peer_not_allowlisted for every peer (fail closed).
     a2a: Any = None
-    # SC-T6-04 gate: supervisor state store for pending_approvals.
-    # None means "not wired": `connect --exec` then refuses
-    # approval_required for every seat (fail closed).
-    store: Any = None
     now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
 
 
