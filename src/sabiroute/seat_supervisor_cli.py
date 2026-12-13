@@ -1540,7 +1540,7 @@ def _budget(
     *,
     as_json: bool,
 ) -> int:
-    """SC-T8-06 (enforcement slice): ``seat budget envelope|check|tick``.
+    """SC-T8-06: ``seat budget envelope|check|tick|hold|draw|release|settle|account``.
 
     envelope <mission> <task> --seat <name> --estimate <usd>
     [--cap <usd>] [--reserve <usd>]: stamp a task-level cost
@@ -1549,15 +1549,26 @@ def _budget(
     charged spend (gateway ledger evidence, worst-tier priced) —
     ``ok``/``warn``/``trip``/``unknown`` (no evidence is never
     ``ok``). tick: like check, plus trips park the seat
-    (``budget.tripped`` ledgered with the verdict). Envelope
-    creation is mutating (not degraded-safe); check/tick are the
-    breaker surface.
+    (``budget.tripped`` ledgered with the verdict). Reservation
+    accounting (second half): hold <m> <t> --amount <usd> reserves
+    against the envelope reserve (refuses ``insufficient_reserve``);
+    draw settles actuals against the hold (refuses
+    ``draw_exceeds_hold``); release returns hold to available;
+    settle closes the envelope terminally (further moves refuse
+    ``envelope_settled``); account rolls up committed/available
+    reserve mission-wide. Every move ledgered ``budget.*``.
+    Mutating (envelope/hold/draw/release/settle): not degraded-safe.
     """
     from .harness.cost_envelopes import (
         CostEnvelope,
         EnvelopeRefused,
         plan_breaker,
+        plan_draw,
         plan_envelope,
+        plan_hold,
+        plan_release,
+        plan_settle,
+        reservation_account,
     )
     from .harness.seat_routing import aggregate_spend
 
@@ -1605,6 +1616,26 @@ def _budget(
         with daemon.store.transaction() as payload:
             envelopes = [CostEnvelope.from_dict(e) for e in _envelopes(payload)]
         return [v.as_dict() for v in plan_breaker(envelopes, spend_by_seat=_spend_evidence())]
+
+    def _find(mission_id: str, task_id: str) -> CostEnvelope:
+        with daemon.store.transaction() as payload:
+            for raw in _envelopes(payload):
+                if (raw.get("mission_id") == mission_id
+                        and raw.get("task_id") == task_id):
+                    return CostEnvelope.from_dict(raw)
+        raise SupervisorRefused(
+            "envelope_not_found",
+            f"no cost envelope for {mission_id!r}/{task_id!r}")
+
+    def _save(updated: CostEnvelope) -> None:
+        with daemon.store.transaction() as payload:
+            rows = _envelopes(payload)
+            for i, raw in enumerate(rows):
+                if (raw.get("mission_id") == updated.mission_id
+                        and raw.get("task_id") == updated.task_id):
+                    rows[i] = updated.as_dict()
+                    return
+            rows.append(updated.as_dict())
 
     try:
         if sub == "envelope":
@@ -1672,10 +1703,46 @@ def _budget(
                 as_json=as_json,
             )
             return EXIT_OK
+        if sub == "account":
+            with daemon.store.transaction() as payload:
+                envelopes = [CostEnvelope.from_dict(e) for e in _envelopes(payload)]
+            _emit(cli.stdout, reservation_account(envelopes), as_json=as_json)
+            return EXIT_OK
+        if sub in {"hold", "draw", "release", "settle"}:
+            if len(args) < 2:
+                raise SupervisorRefused(
+                    "usage",
+                    f"seat budget {sub} requires <mission> <task> "
+                    + ("--amount <usd>" if sub != "settle" else ""))
+            mission_id, task_id = args[0], args[1]
+            current = _find(mission_id, task_id)
+            amount = _option(rest, "--amount") or ""
+            if sub == "hold":
+                updated = plan_hold(current, amount_usd=amount)
+            elif sub == "draw":
+                updated = plan_draw(current, amount_usd=amount)
+            elif sub == "release":
+                updated = plan_release(current, amount_usd=amount)
+            else:
+                updated = plan_settle(current)
+            _save(updated)
+            _ledger(
+                f"budget.{sub}",
+                f"envelope_id={updated.envelope_id} "
+                f"held_micro_usd={updated.held_micro_usd} "
+                f"drawn_micro_usd={updated.drawn_micro_usd} "
+                f"available_micro_usd={updated.available_micro_usd()} "
+                f"status={updated.status}",
+                mission_id=mission_id, task_id=task_id,
+            )
+            _emit(cli.stdout, updated.as_dict(), as_json=as_json)
+            return EXIT_OK
     except EnvelopeRefused as exc:
         raise SupervisorRefused(exc.code, exc.reason) from exc
     raise SupervisorRefused(
-        "usage", f"unknown budget subcommand {sub!r} (envelope/check/tick)"
+        "usage",
+        f"unknown budget subcommand {sub!r} "
+        "(envelope/check/tick/hold/draw/release/settle/account)"
     )
 
 

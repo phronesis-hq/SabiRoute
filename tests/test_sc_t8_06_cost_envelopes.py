@@ -155,3 +155,125 @@ def test_envelope_without_estimate_refused(
         "budget", "envelope", "m1", "t1", "--seat", "dev", "--estimate", "0"])
     assert code == 64  # EXIT_USAGE
     assert lines[-1].startswith("usage:")
+
+# --- reservation accounting (second half) -------------------------------------
+
+from sabiroute.harness.cost_envelopes import (  # noqa: E402
+    plan_draw,
+    plan_hold,
+    plan_release,
+    plan_settle,
+    reservation_account,
+)
+
+
+def _env(**kw) -> object:
+    base = dict(mission_id="m1", task_id="t1", seat="dev",
+                estimate_usd="10.00", reserve_usd="4.00", now=NOW)
+    base.update(kw)
+    return plan_envelope(**base)
+
+def test_hold_draw_release_accounting_invariants() -> None:
+    env = _env()
+    held = plan_hold(env, amount_usd="1.50")
+    assert held.held_micro_usd == 1_500_000
+    assert held.available_micro_usd() == 2_500_000
+    assert held.status == "held"
+    drawn = plan_draw(held, amount_usd="0.50")
+    assert drawn.drawn_micro_usd == 500_000
+    assert drawn.held_micro_usd == 1_000_000
+    assert drawn.available_micro_usd() == 2_500_000
+    released = plan_release(drawn, amount_usd="1.00")
+    assert released.held_micro_usd == 0
+    assert released.status == "open"
+    assert released.available_micro_usd() == 3_500_000
+
+def test_hold_beyond_reserve_refuses() -> None:
+    env = _env()
+    with pytest.raises(EnvelopeRefused) as refused:
+        plan_hold(env, amount_usd="4.01")
+    assert refused.value.code == "insufficient_reserve"
+
+def test_draw_and_release_beyond_hold_refuse() -> None:
+    env = _env()
+    with pytest.raises(EnvelopeRefused) as draw_refused:
+        plan_draw(env, amount_usd="0.01")
+    assert draw_refused.value.code == "draw_exceeds_hold"
+    held = plan_hold(env, amount_usd="1.00")
+    with pytest.raises(EnvelopeRefused) as rel_refused:
+        plan_release(held, amount_usd="1.01")
+    assert rel_refused.value.code == "release_exceeds_hold"
+
+def test_settle_is_terminal_and_zeroes_hold() -> None:
+    env = _env()
+    held = plan_hold(env, amount_usd="1.00")
+    drawn = plan_draw(held, amount_usd="0.25")
+    settled = plan_settle(drawn)
+    assert settled.status == "settled"
+    assert settled.held_micro_usd == 0
+    assert settled.drawn_micro_usd == 250_000
+    with pytest.raises(EnvelopeRefused) as refused:
+        plan_hold(settled, amount_usd="0.01")
+    assert refused.value.code == "envelope_settled"
+
+def test_reservation_account_rollup() -> None:
+    env = _env()
+    held = plan_hold(env, amount_usd="1.00")
+    other = plan_envelope(mission_id="m1", task_id="t2", seat="dev",
+                          estimate_usd="2.00", reserve_usd="2.00", now=NOW)
+    account = reservation_account([held, other])
+    assert account["reserve_micro_usd"] == 6_000_000
+    assert account["held_micro_usd"] == 1_000_000
+    assert account["available_micro_usd"] == 5_000_000
+    settled = plan_settle(other)
+    account2 = reservation_account([held, settled])
+    assert account2["settled_envelopes"] == 1
+    assert account2["reserve_micro_usd"] == 4_000_000
+
+def test_cli_hold_draw_release_settle_flow(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli_mod, "_socket_up", lambda d: True)
+    h = make_harness(tmp_path)
+    up_default(h, name="dev")
+    code, env_row, _lines = _run(h, tmp_path, [
+        "budget", "envelope", "m1", "t1", "--seat", "dev",
+        "--estimate", "10.00", "--reserve", "4.00", "--json"])
+    assert code == 0, env_row
+    assert env_row["held_micro_usd"] == 0
+    assert env_row["available_micro_usd"] == 4_000_000
+
+    code, held, _lines = _run(h, tmp_path, [
+        "budget", "hold", "m1", "t1", "--amount", "1.50", "--json"])
+    assert code == 0, held
+    assert held["held_micro_usd"] == 1_500_000
+
+    code, _row, lines = _run(h, tmp_path, [
+        "budget", "hold", "m1", "t1", "--amount", "3.00"])
+    assert code == 2
+    assert lines[-1].startswith("insufficient_reserve:")
+
+    code, drawn, _lines = _run(h, tmp_path, [
+        "budget", "draw", "m1", "t1", "--amount", "0.50", "--json"])
+    assert code == 0, drawn
+    assert drawn["drawn_micro_usd"] == 500_000
+
+    code, settled, _lines = _run(h, tmp_path, [
+        "budget", "settle", "m1", "t1", "--json"])
+    assert code == 0, settled
+    assert settled["status"] == "settled"
+    assert settled["held_micro_usd"] == 0
+
+    code, _row, lines = _run(h, tmp_path, [
+        "budget", "hold", "m1", "t1", "--amount", "0.01"])
+    assert code == 2
+    assert lines[-1].startswith("envelope_settled:")
+
+    code, account, _lines = _run(h, tmp_path, ["budget", "account", "--json"])
+    assert code == 0, account
+    assert account["settled_envelopes"] == 1
+    assert account["settled_drawn_micro_usd"] == 500_000
+
+    with h.daemon.store.transaction() as payload_store:
+        kinds = [e["kind"] for e in payload_store.get("mission_events") or []]
+    assert "budget.hold" in kinds and "budget.settle" in kinds
