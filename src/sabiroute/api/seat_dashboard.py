@@ -18,6 +18,7 @@ marked ``Stale`` with its age, never blanked. ``unknown`` is rendered as
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
@@ -470,6 +471,785 @@ def seat_budget(name: str, request: Request, response: Response) -> dict[str, An
         if ledger.get("state") == "known" and ledger.get("request_count")
         else ("No spend recorded" if ledger.get("state") == "known" else None),
         **_freshness(request, as_of=budget_as_of),
+    }
+
+
+@plugins_router.get("/mission-control")
+def mission_control(request: Request, response: Response) -> dict[str, Any]:
+    """SC-T1-09: every team on this host in one aggregate view.
+
+    Per-team counts + seat rows, whole-host mission/lease totals,
+    roster parity against CLI `ps`, and the P-8 credit-ledger
+    totals when injected — under the seat dashboard's freshness
+    discipline. Unreadable state is an honest `unknown` panel;
+    injected-ledger absence stays `unknown`, never zero.
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    from ..harness.isolation import probe
+    from ..harness.mission_control import aggregate
+
+    state_dir = dashboard_state_dir(request)
+    rows, error = _read_state_file(state_dir)
+    if rows is None:
+        panel = _unknown_panel(request, error=error or "state unreadable")
+        panel["ps_parity"] = {"clean": False, "drifts": ["state unreadable"]}
+        panel["credit_ledger"] = {"state": "unknown", "spend_micro_usd": None}
+        return panel
+    detected = probe().level
+    seat_views = [
+        _row_view(row, state_dir, detected=detected)
+        for row in rows.values()
+        if isinstance(row, dict)
+    ]
+    # Payload slices for missions/leases ride beside the rows in the
+    # same state file (MissionStore/LeaseStore payload).
+    payload: dict[str, Any] = {}
+    state_path = state_dir / "supervisor" / "supervisor.json"
+    if state_path.exists():
+        try:
+            payload = json.loads(state_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            payload = {}
+    # Roster parity inputs: the ps shape maps row status through the
+    # same vocabulary the dashboard uses (daemon.ps() is supervisor-
+    # process state; here we derive the same fields from state rows).
+    ps_rows = [
+        {"name": row.get("name"), "status": row.get("status")}
+        for row in rows.values()
+        if isinstance(row, dict)
+    ]
+    credit_totals = _credit_totals_view(request)
+    body = aggregate(
+        seat_views,
+        ps_rows=ps_rows,
+        missions=payload.get("missions") or {},
+        leases=payload.get("leases") or {},
+        now_iso=datetime.now(UTC).isoformat(),
+        credit_totals=credit_totals,
+    )
+    as_of = datetime.now(UTC)
+    if state_path.exists():
+        as_of = datetime.fromtimestamp(state_path.stat().st_mtime, tz=UTC)
+    return {
+        **body,
+        "state": "known",
+        "empty_reason": "No seats running" if not seat_views else None,
+        **_freshness(request, as_of=as_of),
+    }
+
+
+def _digest_inputs(
+    request: Request,
+) -> tuple[Path, dict[str, Any], dict[str, Any] | None, str | None]:
+    """(state_dir, payload, rows, error) for the For You routes.
+
+    Same loading as mission-control: rows via ``_read_state_file``,
+    the rest of the payload (missions/approvals/dismissals) from the
+    same supervisor.json beside the rows.
+    """
+    from ..harness.seat_dashboard_view import _read_state_file
+
+    state_dir = dashboard_state_dir(request)
+    rows, error = _read_state_file(state_dir)
+    payload: dict[str, Any] = {}
+    state_path = state_dir / "supervisor" / "supervisor.json"
+    if state_path.exists():
+        try:
+            raw = json.loads(state_path.read_text(encoding="utf-8"))
+            payload = raw if isinstance(raw, dict) else {}
+        except (OSError, ValueError):
+            payload = {}
+    return state_dir, payload, rows, error
+
+
+def _digest_body(request: Request, payload: dict[str, Any], rows: dict[str, Any]) -> dict[str, Any]:
+    from ..harness.attention_digest import attention_digest
+    from ..harness.isolation import probe
+
+    state_dir = dashboard_state_dir(request)
+    detected = probe().level
+    seat_views = [
+        _row_view(row, state_dir, detected=detected)
+        for row in rows.values()
+        if isinstance(row, dict)
+    ]
+    digest = attention_digest(
+        seat_views,
+        missions=payload.get("missions") or {},
+        payload=payload,
+        dismissed_ids=payload.get("digest_dismissed") or [],
+    )
+    state_path = state_dir / "supervisor" / "supervisor.json"
+    as_of = datetime.now(UTC)
+    if state_path.exists():
+        as_of = datetime.fromtimestamp(state_path.stat().st_mtime, tz=UTC)
+    return {
+        "state": digest["state"],
+        "count": digest["count"],
+        "categories": digest["categories"],
+        "dismissed_count": digest["dismissed_count"],
+        "as_of": as_of.isoformat(),
+        **_freshness(request, as_of=as_of),
+    }
+
+
+@plugins_router.get("/approvals")
+def approvals_panel(request: Request, response: Response) -> dict[str, Any]:
+    """SC-T6-04 (UI remainder): the approval intervention centre.
+
+    Read model over the same ``pending_approvals`` queue the gate
+    consumes: live pendings oldest-first (longest waiting first),
+    expired pendings shown as expired (never answerable), and
+    recently decided rows newest-first. The panel sweeps stale
+    pendings to ``expired`` in the stored queue before shaping
+    (its one recorded mutation besides answers, via the existing
+    POST answer route). Unreadable state renders the honest
+    unknown board — never a false "all clear".
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    from datetime import datetime as _dt
+
+    from ..harness.approval_panel import panel_view, sweep_expired
+
+    state_dir, payload, _rows, error = _digest_inputs(request)
+    if payload is None:
+        return {
+            "state": "unknown",
+            "error": error or "state unreadable",
+            "pending": [], "expired": [], "recent": [],
+            "counts": {"pending": 0, "expired": 0, "total": 0},
+        }
+    now = _dt.now(UTC)
+    raw = payload.get("pending_approvals")
+    queue: list[dict[str, Any]] = [
+        dict(r) for r in raw if isinstance(r, dict)] if isinstance(raw, list) else []
+    if raw is not None and not isinstance(raw, list):
+        return {
+            "state": "unknown",
+            "error": "pending_approvals malformed (not a list)",
+            "pending": [], "expired": [], "recent": [],
+            "counts": {"pending": 0, "expired": 0, "total": 0},
+        }
+    swept_queue, swept_ids = sweep_expired([dict(r) for r in queue], now=now)
+    if swept_ids:
+        from ..harness.render import atomic_write
+
+        updated = dict(payload)
+        updated["pending_approvals"] = swept_queue
+        state_path = state_dir / "supervisor" / "supervisor.json"
+        atomic_write(
+            state_path,
+            json.dumps(updated, indent=2, sort_keys=True).encode("utf-8"),
+            "0600",
+        )
+    return panel_view(swept_queue, now=now)
+
+
+@plugins_router.get("/workflows")
+def workflows(request: Request, response: Response) -> dict[str, Any]:
+    """SC-T4-10 (first slice): declared workflow specs + run state.
+
+    Read model over ``workflow_specs`` / ``workflow_runs`` in the
+    state payload: specs validate (DAG, known stages/gates)
+    or refuse by name; runs replay their ledger events into
+    current state — a failed verification gate halts
+    ``needs_owner``, never auto-retried. Read-only; unreadable
+    state renders the honest unknown board.
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    from ..harness.workflow import WorkflowRefused, plan_workflow, replay_run
+
+    _state_dir, payload, rows, error = _digest_inputs(request)
+    if rows is None:
+        return {"state": "unknown", "error": error or "state unreadable",
+                "specs": [], "runs": []}
+    specs_out: list[dict[str, Any]] = []
+    raw_specs = payload.get("workflow_specs")
+    if isinstance(raw_specs, list):
+        for raw in raw_specs:
+            if not isinstance(raw, dict):
+                continue
+            try:
+                specs_out.append(plan_workflow(raw))
+            except WorkflowRefused as exc:
+                specs_out.append({
+                    "workflow_id": str(raw.get("workflow_id") or ""),
+                    "state": "refused", "code": exc.code, "reason": exc.reason})
+    events = payload.get("mission_events")
+    events = events if isinstance(events, list) else []
+    runs_out: list[dict[str, Any]] = []
+    raw_runs = payload.get("workflow_runs")
+    if isinstance(raw_runs, list):
+        for raw in raw_runs:
+            if not isinstance(raw, dict):
+                continue
+            run_events = [
+                e for e in events
+                if isinstance(e, dict)
+                and str(e.get("mission_id") or "") == str(raw.get("run_id") or "x")
+            ]
+            runs_out.append(replay_run(raw, run_events))
+    return {"state": "ok", "specs": specs_out, "runs": runs_out}
+
+
+@plugins_router.get("/images")
+def agent_images(request: Request, response: Response) -> dict[str, Any]:
+    """SC-T6-10 (first slice): declared seat images + readiness.
+
+    Read model over seat rows carrying a declared ``image``
+    ref: digest-pinned specs validate and manifest-check;
+    mutable tags refuse by name (``mutable_tag``); a missing
+    container tool is named, never assumed. Fresh-host
+    readiness needs a verified manifest + tool + smoke pass —
+    smoke evidence is not invented here, so images report
+    ``not_ready`` with the gap named until a runner records one.
+    Read-only; unreadable state renders the honest unknown board.
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    import shutil as _shutil
+
+    from ..harness.agent_image import ImageRefused, fresh_host_check, plan_image
+
+    _state_dir, _payload, rows, error = _digest_inputs(request)
+    if rows is None:
+        return {"state": "unknown", "error": error or "state unreadable",
+                "images": []}
+    tool = _shutil.which("docker") or _shutil.which("podman")
+    images: list[dict[str, Any]] = []
+    for name in sorted(rows):
+        row = rows.get(name)
+        if not isinstance(row, dict):
+            continue
+        ref = str(row.get("image") or "")
+        if not ref:
+            continue
+        try:
+            spec = plan_image(
+                ref,
+                harness=str(row.get("image_harness") or row.get("harness") or ""),
+                tools=list(row.get("image_tools") or []),
+                skills=list(row.get("image_skills") or []),
+            )
+        except ImageRefused as exc:
+            images.append({"seat": name, "ref": ref, "state": "refused",
+                           "code": exc.code, "reason": exc.reason})
+            continue
+        images.append({
+            "seat": name,
+            "spec": spec,
+            "fresh_host": fresh_host_check(spec, container_tool=tool, smoke=None),
+        })
+    return {"state": "ok", "container_tool": tool, "images": images}
+
+
+@plugins_router.get("/evaluation/configurations")
+def evaluation_configurations(request: Request, response: Response) -> dict[str, Any]:
+    """SC-T6-06 (configurations slice): outcomes by declared model config.
+
+    Seats group by their row'''s declared ``virtual_model``;
+    unconfigured seats are listed by name, never guessed into
+    a group. Groups rank only within the sufficient cohort
+    (pooled verified rate, pooled failure rate); small groups
+    are labelled ``insufficient``. Receipts re-verify through
+    the same SC-T6-08 seam as /evaluation. Read-only;
+    unreadable state renders the unknown board.
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    from ..harness.evaluation import compare_configurations
+
+    _state_dir, payload, rows, error = _digest_inputs(request)
+    if rows is None:
+        return {"state": "unknown", "error": error or "state unreadable",
+                "ranked": [], "insufficient": [], "unconfigured": []}
+    verified_ids: set[str] = set()
+    receipts_dir = _state_dir / "receipts"
+    if receipts_dir.is_dir():
+        from ..harness.receipts import ProofReceipt, verify_receipt
+        from ..seat_cli import JsonlTelemetryStore
+
+        seat_id_by_name = {
+            str(r.get("name") or ""): str(r.get("seat_id") or "")
+            for r in rows.values() if isinstance(r, dict)
+        }
+        telemetry = JsonlTelemetryStore(_state_dir / "telemetry")
+        for path in sorted(receipts_dir.glob("*.json")):
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                receipt = ProofReceipt.from_dict(raw)
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            seat_id = seat_id_by_name.get(receipt.seat_id, "")
+            journal_records: list[dict[str, Any]] = []
+            if seat_id:
+                records, journal_error = _read_journal(_state_dir, seat_id)
+                if not journal_error:
+                    journal_records = records
+            try:
+                samples = telemetry.samples_for(seat_id) if seat_id else []
+            except Exception:  # noqa: BLE001 - telemetry down = unverified
+                samples = []
+            result = verify_receipt(
+                receipt, journal_records=journal_records, samples=samples)
+            if result.ok:
+                verified_ids.add(receipt.receipt_id or receipt.computed_digest())
+    configs: dict[str, str | None] = {}
+    for row in rows.values():
+        if not isinstance(row, dict):
+            continue
+        name = str(row.get("name") or "")
+        if not name:
+            continue
+        declared = row.get("virtual_model")
+        configs[name] = (
+            str(declared) if isinstance(declared, str) and declared.strip()
+            else None)
+    return compare_configurations(
+        payload, configs, verified_receipt_ids=verified_ids)
+
+
+@plugins_router.get("/evaluation/trends")
+def evaluation_trends(request: Request, response: Response) -> dict[str, Any]:
+    """SC-T6-06 (trends slice): day-bucketed outcome history per seat.
+
+    Terminal tasks bucket by outcome day; undated tasks count
+    as ``undated_terminal``, never dropped or invented into a
+    day. Buckets below the sample minimum are labelled
+    ``insufficient``; direction compares the latest two
+    sufficient buckets''' verified rates. Receipts re-verify
+    through the same SC-T6-08 seam as /evaluation. Read-only;
+    unreadable state renders the unknown board.
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    from ..harness.evaluation import evaluate_trends
+
+    _state_dir, payload, rows, error = _digest_inputs(request)
+    if rows is None:
+        return {"state": "unknown", "error": error or "state unreadable",
+                "trends": []}
+    # Same verified-receipt computation as /evaluation (digest +
+    # journal/ledger re-verification); factored inline by reuse
+    # of the stored-receipts scan.
+    verified_ids: set[str] = set()
+    receipts_dir = _state_dir / "receipts"
+    if receipts_dir.is_dir():
+        from ..harness.receipts import ProofReceipt, verify_receipt
+        from ..seat_cli import JsonlTelemetryStore
+
+        seat_id_by_name = {
+            str(r.get("name") or ""): str(r.get("seat_id") or "")
+            for r in rows.values() if isinstance(r, dict)
+        }
+        telemetry = JsonlTelemetryStore(_state_dir / "telemetry")
+        for path in sorted(receipts_dir.glob("*.json")):
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                receipt = ProofReceipt.from_dict(raw)
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            seat_id = seat_id_by_name.get(receipt.seat_id, "")
+            journal_records: list[dict[str, Any]] = []
+            if seat_id:
+                records, journal_error = _read_journal(_state_dir, seat_id)
+                if not journal_error:
+                    journal_records = records
+            try:
+                samples = telemetry.samples_for(seat_id) if seat_id else []
+            except Exception:  # noqa: BLE001 - telemetry down = unverified
+                samples = []
+            result = verify_receipt(
+                receipt, journal_records=journal_records, samples=samples)
+            if result.ok:
+                verified_ids.add(receipt.receipt_id or receipt.computed_digest())
+    seats = sorted(
+        str(r.get("name") or "") for r in rows.values()
+        if isinstance(r, dict) and r.get("name"))
+    return evaluate_trends(
+        payload, seats, verified_receipt_ids=verified_ids)
+
+
+@plugins_router.get("/evaluation")
+def evaluation(request: Request, response: Response) -> dict[str, Any]:
+    """SC-T6-06 (first slice): measured outcomes per seat.
+
+    Aggregates mission task outcomes + verified-receipt rates
+    (receipt ids verified through the SC-T6-08 seam when a
+    receipts dir is readable; otherwise completions stay
+    unproven, never assumed) + telemetry ledger totals when a
+    ledger is injected. Read-only; small samples are labelled
+    ``insufficient`` and never ranked; unreadable state renders
+    the honest unknown board.
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    from ..harness.evaluation import evaluate_all
+
+    _state_dir, payload, rows, error = _digest_inputs(request)
+    if rows is None:
+        return {"state": "unknown", "error": error or "state unreadable",
+                "ranked": [], "insufficient": []}
+    seats = sorted(
+        str(r.get("name") or "") for r in rows.values()
+        if isinstance(r, dict) and r.get("name"))
+    # Verified receipt ids: receipts on disk re-verified against the
+    # seat's current journal + telemetry samples (the SC-T6-08
+    # verifier seam the CLI uses); anything unverifiable simply
+    # does not count as proven — completions stay named, not assumed.
+    verified_ids: set[str] = set()
+    receipts_dir = _state_dir / "receipts"
+    if receipts_dir.is_dir():
+        from ..harness.receipts import ProofReceipt, verify_receipt
+        from ..seat_cli import JsonlTelemetryStore
+
+        seat_id_by_name = {
+            str(r.get("name") or ""): str(r.get("seat_id") or "")
+            for r in rows.values() if isinstance(r, dict)
+        }
+        telemetry = JsonlTelemetryStore(_state_dir / "telemetry")
+        for path in sorted(receipts_dir.glob("*.json")):
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                receipt = ProofReceipt.from_dict(raw)
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            seat_id = seat_id_by_name.get(receipt.seat_id, "")
+            journal_records: list[dict[str, Any]] = []
+            if seat_id:
+                records, journal_error = _read_journal(_state_dir, seat_id)
+                if not journal_error:
+                    journal_records = records
+            try:
+                samples = telemetry.samples_for(seat_id) if seat_id else []
+            except Exception:  # noqa: BLE001 - telemetry down = unverified
+                samples = []
+            result = verify_receipt(
+                receipt, journal_records=journal_records, samples=samples)
+            if result.ok:
+                verified_ids.add(receipt.receipt_id or receipt.computed_digest())
+    ledgers: dict[str, dict[str, Any]] = {}
+    ledger_obj = getattr(request.app.state, "seat_credit_ledger", None)
+    if ledger_obj is not None:
+        try:
+            for seat in seats:
+                entries = ledger_obj.entries(seat)
+                ledgers[seat] = {
+                    "request_count": len(entries),
+                    "prompt_tokens": sum(
+                        int(getattr(e, "prompt_tokens", 0) or 0) for e in entries),
+                    "completion_tokens": sum(
+                        int(getattr(e, "completion_tokens", 0) or 0) for e in entries),
+                    "estimated_cost_usd": None,
+                    "unknown_cost_count": None,
+                    "unknown_token_count": None,
+                }
+        except Exception:  # noqa: BLE001 - ledger down means unknown
+            ledgers = {}
+    return evaluate_all(
+        payload, seats, ledgers=ledgers,
+        verified_receipt_ids=verified_ids)
+
+
+@plugins_router.get("/checkpoints")
+def checkpoints(request: Request, response: Response) -> dict[str, Any]:
+    """SC-T3-05 (checkpoints slice): applied-operation indexes per seat.
+
+    Folds each seat'''s journal into the idempotency index
+    (``scan_operations``): applied op_id -> latest seq,
+    duplicates named with all their seqs, unsequenced op
+    records counted (position unknown, never invented).
+    Unreadable journals render ``state: unknown`` per seat —
+    "already applied" is never claimed from absent evidence.
+    Read-only.
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    from ..harness.checkpoints import scan_operations
+
+    state_dir, _payload, rows, error = _digest_inputs(request)
+    if rows is None:
+        return {"state": "unknown", "error": error or "state unreadable",
+                "seats": []}
+    seats_out: list[dict[str, Any]] = []
+    for name in sorted(rows):
+        row = rows.get(name)
+        if not isinstance(row, dict):
+            continue
+        seat_id = str(row.get("seat_id") or "")
+        if not seat_id:
+            continue
+
+        if not _journal_path(state_dir, seat_id).exists():
+            seats_out.append({
+                "seat": name, "state": "unknown",
+                "error": "journal missing; applied operations "
+                         "cannot be claimed from absent evidence"})
+            continue
+        records, journal_error = _read_journal(state_dir, seat_id)
+        if journal_error:
+            seats_out.append({"seat": name, "state": "unknown",
+                              "error": journal_error})
+            continue
+        index = scan_operations(records)
+        seats_out.append({
+            "seat": name,
+            "state": "ok",
+            "applied": index["applied"],
+            "duplicates": index["duplicates"],
+            "unsequenced": index["unsequenced"],
+            "operations": index["operations"],
+        })
+    return {"state": "ok", "seats": seats_out}
+
+
+@plugins_router.get("/recovery")
+def recovery_plan(request: Request, response: Response) -> dict[str, Any]:
+    """SC-T3-05 (first slice): continuity plans for interrupted seats.
+
+    Joins watchdog verdicts + mission task states + leases +
+    journal presence into one resume/needs-owner/blocked/skip
+    plan per seat with live work. Read-only; unreadable state or
+    journals render ``blocked``/unknown honestly — nothing
+    resumes from absent evidence. Actual restart stays with the
+    supervisor; apply via ``seat recover``.
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    from datetime import datetime as _dt
+
+    from ..harness.recovery import plan_recovery
+
+    state_dir, payload, rows, error = _digest_inputs(request)
+    if rows is None:
+        return {"state": "unknown", "error": error or "state unreadable",
+                "plans": [], "counts": {"resume": 0, "needs_owner": 0,
+                                         "blocked": 0, "skip": 0}}
+    row_list = [r for r in rows.values() if isinstance(r, dict)]
+    journals: dict[str, list[dict[str, Any]] | None] = {}
+    journal_errors: dict[str, str] = {}
+    for row in row_list:
+        seat_id = str(row.get("seat_id") or "")
+        name = str(row.get("name") or "")
+        if not seat_id or not name:
+            continue
+        records, journal_error = _read_journal(state_dir, seat_id)
+        if journal_error:
+            journal_errors[name] = journal_error
+        else:
+            journals[name] = records
+    return plan_recovery(
+        payload, row_list, journals=journals,
+        journal_errors=journal_errors, now=_dt.now(UTC))
+
+
+@plugins_router.get("/for-you")
+def for_you(request: Request, response: Response) -> dict[str, Any]:
+    """SC-T1-05: the For You attention digest over this host.
+
+    Aggregates blocked seats, pending approval rows, failed/
+    quarantined seats, and completed-but-unverified tasks from the
+    same state files the seat dashboard reads. Dismissals the
+    owner recorded (``digest_dismissed`` in the state payload)
+    filter items out; "all clear" is explicit only when the
+    evidence slices are present and every category is empty —
+    otherwise ``unknown``.
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    _state_dir, payload, rows, error = _digest_inputs(request)
+    if rows is None:
+        panel = _unknown_panel(request, error=error or "state unreadable")
+        panel["count"] = None
+        panel["categories"] = {}
+        panel["dismissed_count"] = 0
+        return panel
+    return _digest_body(request, payload, rows)
+
+
+@plugins_router.get("/activity")
+def activity_feed(
+    request: Request, response: Response,
+    limit: int = 20, category: str = "",
+) -> dict[str, Any]:
+    """SC-T1-05 (feed half): live activity feed over seat journals.
+
+    Read-only roll-up of each seat's journal tail (newest first,
+    bounded by ``limit`` 1..100, optional closed-vocabulary
+    ``category`` filter). A seat whose journal is missing reports
+    ``journal_state: missing`` with no entries; a corrupt journal
+    reports ``journal_state: unknown`` with the error — an unread
+    journal is never rendered as a clean empty feed. Unknown
+    categories and out-of-range limits refuse by name.
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    from ..harness.activity_feed import (
+        CATEGORIES,
+        FeedRefused,
+        shape_feed,
+    )
+    from ..harness.seat_dashboard_view import _read_journal, _read_state_file
+
+    if category and category not in CATEGORIES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"unknown category {category!r}; vocabulary is {CATEGORIES}")
+    state_dir = dashboard_state_dir(request)
+    rows, error = _read_state_file(state_dir)
+    if rows is None:
+        return {
+            "state": "unknown",
+            "error": error or "state unreadable",
+            "seats": [],
+            "seats_known": 0,
+            "seats_total": 0,
+            "limit": limit,
+            "categories": list(CATEGORIES),
+        }
+    per_seat: dict[str, list[dict[str, Any]] | None] = {}
+    states: dict[str, str] = {}
+    errors: dict[str, str] = {}
+    for row in rows.values():
+        if not isinstance(row, dict):
+            continue
+        name = str(row.get("name") or "")
+        seat_id = str(row.get("seat_id") or "")
+        if not name:
+            continue
+        records, journal_error = _read_journal(state_dir, seat_id)
+        if journal_error:
+            per_seat[name] = None
+            states[name] = "unknown"
+            errors[name] = journal_error
+        elif not records:
+            per_seat[name] = []
+            states[name] = "missing"
+        else:
+            per_seat[name] = records
+            states[name] = "ok"
+    try:
+        body = shape_feed(
+            per_seat, limit=limit,
+            categories=(category,) if category else None,
+            journal_states=states, errors=errors)
+    except FeedRefused as exc:
+        raise HTTPException(status_code=400, detail=exc.reason) from exc
+    return body
+
+
+@plugins_router.post("/for-you/dismiss")
+def for_you_dismiss(
+    request: Request, response: Response, body: dict[str, Any]
+) -> dict[str, Any]:
+    """SC-T1-05: record a dismissal (the digest's one recorded action).
+
+    Body: ``{"dismiss": [ids], "undismiss": [ids]}`` — ids are the
+    digest item ids from ``GET /dashboard/for-you``. Stored in the
+    supervisor state payload (no new tables); nothing else is
+    mutated, and the response carries the refreshed digest.
+    """
+    from ..harness.attention_digest import apply_dismissals
+    from ..harness.render import atomic_write
+
+    dismiss = body.get("dismiss") or []
+    undismiss = body.get("undismiss") or []
+    if not isinstance(dismiss, list) or not isinstance(undismiss, list):
+        response.status_code = 400
+        return {"error": "dismiss/undismiss must be lists of item ids"}
+    state_dir, payload, rows, error = _digest_inputs(request)
+    if rows is None:
+        response.status_code = 409
+        return {"error": f"no readable supervisor state: {error}"}
+    state_path = state_dir / "supervisor" / "supervisor.json"
+    if not state_path.exists():
+        response.status_code = 409
+        return {"error": "no supervisor state to record a dismissal in"}
+    updated = apply_dismissals(dict(payload), dismiss=dismiss, undismiss=undismiss)
+    atomic_write(
+        state_path,
+        json.dumps(updated, indent=2, sort_keys=True).encode("utf-8"),
+        "0600",
+    )
+    _rows2, _err2 = rows, error
+    body_out = _digest_body(request, updated, _rows2)
+    body_out["dismissed_ids"] = updated.get("digest_dismissed") or []
+    return body_out
+
+
+@plugins_router.post("/approvals/{request_id}/answer")
+def approval_answer(
+    request_id: str, request: Request, response: Response, body: dict[str, Any]
+) -> dict[str, Any]:
+    """SC-T6-04 (seat-protocol slice): owner answers on the queue row.
+
+    Body: ``{"answer": "allow-once"|"allow-session"|"deny",
+    "by": <who, optional>}``. Closed vocabulary; expired rows
+    refuse 409 ``request_expired`` and never grant. The answer is
+    recorded on the row in the state payload and ledgered
+    ``approval.answered``; unknown ids 404, bad vocabulary 400.
+    """
+    from ..harness.approvals import ApprovalRefused, ApprovalRequest, plan_answer
+    from ..harness.render import atomic_write
+
+    answer = str(body.get("answer") or "")
+    answered_by = str(body.get("by") or "owner")
+    state_dir, payload, rows, error = _digest_inputs(request)
+    if rows is None:
+        response.status_code = 409
+        return {"error": f"no readable supervisor state: {error}"}
+    state_path = state_dir / "supervisor" / "supervisor.json"
+    queue = payload.get("pending_approvals")
+    if not isinstance(queue, list):
+        queue = []
+    found = next(
+        (r for r in queue if str(r.get("request_id")) == request_id), None)
+    if found is None:
+        response.status_code = 404
+        return {"error": f"approval request {request_id!r} is unknown"}
+    try:
+        decided = plan_answer(
+            ApprovalRequest.from_dict(found), answer, answered_by=answered_by)
+    except ApprovalRefused as exc:
+        response.status_code = 400 if exc.code == "unknown_answer" else 409
+        return {"error": exc.reason, "code": exc.code}
+    found.clear()
+    found.update(decided.as_dict())
+    payload["pending_approvals"] = queue
+    events = payload.get("mission_events")
+    if not isinstance(events, list):
+        events = []
+        payload["mission_events"] = events
+    events.append({
+        "mission_id": "", "task_id": "", "kind": "approval.answered",
+        "at": decided.answered_at,
+        "detail": f"request_id={request_id} answer={answer} by={answered_by}",
+    })
+    atomic_write(
+        state_path,
+        json.dumps(payload, indent=2, sort_keys=True).encode("utf-8"),
+        "0600",
+    )
+    return decided.as_dict()
+
+
+def _credit_totals_view(request: Request) -> dict[str, Any]:
+    """Whole-host P-8 totals when a ledger is injected; else unknown."""
+    ledger = getattr(request.app.state, "seat_credit_ledger", None)
+    if ledger is None:
+        return {"state": "unknown", "spend_micro_usd": None, "entry_count": None}
+    try:
+        tenants = getattr(ledger, "tenants", None)
+        names = list(tenants()) if callable(tenants) else []
+    except Exception:  # noqa: BLE001 - ledger down means unknown
+        return {"state": "unknown", "spend_micro_usd": None, "entry_count": None}
+    spend = 0
+    count = 0
+    for tenant in names:
+        try:
+            entries = ledger.entries(tenant)
+            balance = ledger.balance_micro_usd(tenant)
+        except Exception:  # noqa: BLE001 - one bad tenant stays unknown
+            return {"state": "unknown", "spend_micro_usd": None, "entry_count": None}
+        count += len(entries)
+        spend += -balance if balance < 0 else 0
+    return {
+        "state": "known",
+        "spend_micro_usd": spend,
+        "entry_count": count,
+        "tenant_count": len(names),
     }
 
 

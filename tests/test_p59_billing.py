@@ -31,11 +31,17 @@ def test_wallet_refuses_overdraft_without_charging() -> None:
 
 def test_checkout_usd_only_injected() -> None:
     intent = create_checkout_intent(
-        account_id="acct-1", amount_cents=500, reference="ref-1",
+        account_id="acct-1",
+        amount_cents=500,
+        reference="ref-1",
         initiate=lambda c, cur, ref: f"https://paystack.test/{ref}",
     )
     assert intent.checkout_url == "https://paystack.test/ref-1"
     with pytest.raises(ValueError):
-        create_checkout_intent(account_id="a", amount_cents=0, reference="r", initiate=lambda *a: "u")
+        create_checkout_intent(
+            account_id="a", amount_cents=0, reference="r", initiate=lambda *a: "u"
+        )
     with pytest.raises(ValueError):
-        create_checkout_intent(account_id="a", amount_cents=500, reference="r", initiate=lambda *a: "u", currency="NGN")
+        create_checkout_intent(
+            account_id="a", amount_cents=500, reference="r", initiate=lambda *a: "u", currency="NGN"
+        )

@@ -28,6 +28,7 @@ Design notes (read before extending):
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import secrets
 import time
@@ -58,9 +59,12 @@ from ..chat.store import (
 from ..freepool.eligibility import FREE_CHAT_MARKER
 from ..gateway import GatewayState
 from ..quotas import quota_reset_at, quota_window_start
-from ..security.keys import SABI_USER_ID_FIELD, issue_api_key
+from ..security.keys import SABI_USER_ID_FIELD, issue_api_key, revoke_api_key
+from .client_ip import resolve_client_ip
 
 router = APIRouter(tags=["sabichat"])
+
+logger = logging.getLogger(__name__)
 
 _bearer = HTTPBearer(auto_error=False)
 _bearer_dependency = Depends(_bearer)
@@ -163,6 +167,21 @@ class SabiChatService:
             # are non-secret identifiers; the plaintext never leaves memory.
             self._state.sabichat_service_key_id = record.key_id
             return {"Authorization": f"Bearer {plaintext}"}
+
+    async def aclose(self) -> None:
+        """Revoke this process's SabiChat service key during shutdown."""
+        key_id = self._service_key_id
+        self._service_plaintext = None
+        self._service_key_id = None
+        if getattr(self._state, "sabichat_service_key_id", None) == key_id:
+            self._state.sabichat_service_key_id = None
+        store = self._state.key_store
+        if key_id is None or store is None:
+            return
+        try:
+            await self._state.store_executor.run(revoke_api_key, store, key_id)
+        except Exception as exc:  # noqa: BLE001 — shutdown must not fail
+            logger.warning("SabiChat service key revoke failed: %s", type(exc).__name__)
 
     async def complete(
         self,
@@ -387,8 +406,7 @@ class PostMessageRequest(BaseModel):
 
 
 def _client_ip(request: Request) -> str:
-    client = request.client
-    return client.host if client is not None else "unknown"
+    return resolve_client_ip(request)
 
 
 @router.post("/v1/auth/register", status_code=201)

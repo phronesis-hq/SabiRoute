@@ -335,7 +335,10 @@ def test_config_rejects_unknown_capability_and_accepts_unknown_state() -> None:
         "coding": True,
         "vision": False,
     }
-    config = validate_config(SabiRouteConfig.from_mapping(base))
+    # base derives from make_config() (marked test credential) -> opt-in
+    config = validate_config(
+        SabiRouteConfig.from_mapping(base), allow_test_credentials=True
+    )
     profile = registry_from_config(config).get("primary").capabilities
     assert profile.supported == frozenset({Capability.CODING})
     assert profile.unsupported == frozenset({Capability.VISION})

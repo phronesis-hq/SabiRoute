@@ -23,6 +23,7 @@ import os
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -56,7 +57,19 @@ SUPERVISOR_VERBS = frozenset(
         "progress",
         "mission",
         "lease",
+        "recover",
         "refocus",
+        "team",
+        "watchdog",
+"handoff",
+"a2a",
+"approve",
+"budget",
+"knowledge",
+"match",
+"memory",
+"trust",
+        "worktree",
         "receipt",
         "discover",
         "adopt",
@@ -397,8 +410,32 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             code = _issue_receipt(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "refocus":
             code = _refocus(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "team":
+            code = _team(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "watchdog":
+            code = _watchdog(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "handoff":
+            code = _handoff(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "a2a":
+            code = _a2a(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "approve":
+            code = _approve(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "budget":
+            code = _budget(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "knowledge":
+            code = _knowledge(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "match":
+            code = _match(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "memory":
+            code = _memory(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "trust":
+            code = _trust(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "worktree":
+            code = _worktree(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "lease":
             code = _lease(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "recover":
+            code = _recover(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "mission":
             code = _mission(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "progress":
@@ -488,9 +525,12 @@ def _messaging_settings(cli: SupervisorCliDependencies) -> Any:
 
 def _transport(daemon: SupervisorDaemon, cli: SupervisorCliDependencies) -> Any:
     from .harness.messaging import FileTransport, OpenRigTransport
+    from .harness.project_isolation import project_state_dir
 
     settings = _messaging_settings(cli)
-    root = daemon.options.state_dir / "mailbox"
+    # SC-T6-05: mailboxes live under state/<project>/mailbox so two
+    # projects sharing a state root never share a mailbox.
+    root = project_state_dir(daemon.options.state_dir, daemon.options.project) / "mailbox"
     if getattr(settings, "transport", "file") == "openrig":
         return OpenRigTransport(root, max_body_bytes=int(settings.max_body_bytes))
     return FileTransport(root, max_body_bytes=int(settings.max_body_bytes))
@@ -527,20 +567,18 @@ def _ask(
     if sender is None:
         raise SupervisorRefused("unknown_recipient", f"sender seat {positional[0]!r} is unknown")
     rows = daemon.store.list_rows(daemon.options.project)
-    known = {row.name: row.seat_id for row in rows}
-    known.update({row.seat_id: row.seat_id for row in rows})
     role_members: dict[str, list[str]] = {}
     for row in rows:
         if row.role:
             role_members.setdefault(row.role, []).append(row.seat_id)
-    from .harness.messaging import resolve_recipients
+    from .harness.project_isolation import IsolationRefused, resolve_scoped_recipients
 
     try:
-        recipients = list(
-            resolve_recipients(to_target, known_seats=known, role_members=role_members)
-        )
-    except MessagingRefused as exc:
-        raise SupervisorRefused(exc.code, exc.message) from exc
+        recipients = resolve_scoped_recipients(
+            to_target, all_rows=daemon.store.list_rows(),
+            project=daemon.options.project, role_members=role_members)
+    except IsolationRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
     if len(recipients) != 1:
         raise SupervisorRefused(
             "usage", f"--to must resolve to exactly one seat for ask (got {len(recipients)})"
@@ -593,20 +631,18 @@ def _answer(
     if sender is None:
         raise SupervisorRefused("unknown_recipient", f"sender seat {positional[0]!r} is unknown")
     rows = daemon.store.list_rows(daemon.options.project)
-    known = {row.name: row.seat_id for row in rows}
-    known.update({row.seat_id: row.seat_id for row in rows})
     role_members: dict[str, list[str]] = {}
     for row in rows:
         if row.role:
             role_members.setdefault(row.role, []).append(row.seat_id)
-    from .harness.messaging import resolve_recipients
+    from .harness.project_isolation import IsolationRefused, resolve_scoped_recipients
 
     try:
-        recipients = list(
-            resolve_recipients(to_target, known_seats=known, role_members=role_members)
-        )
-    except MessagingRefused as exc:
-        raise SupervisorRefused(exc.code, exc.message) from exc
+        recipients = resolve_scoped_recipients(
+            to_target, all_rows=daemon.store.list_rows(),
+            project=daemon.options.project, role_members=role_members)
+    except IsolationRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
     if len(recipients) != 1:
         raise SupervisorRefused(
             "usage", f"--to must resolve to exactly one seat for answer (got {len(recipients)})"
@@ -738,6 +774,1222 @@ def _refocus(
     return EXIT_OK
 
 
+def _worktree(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T3-07: ``seat worktree <sub> <seat>`` — per-seat Git worktrees.
+
+    Subcommands: create <seat> | merge <seat> [--into <branch>] |
+    teardown <seat> | list. Each seat works on branch
+    ``sabiroute/<project>/<seat>`` under the SC-T6-05 workspace
+    grant, so concurrent seats never collide in one checkout.
+    Merges and teardowns are ledgered (worktree.merged events in
+    the mission store beside the seat events); dirty/unmerged
+    teardown refuses naming every file/branch. Mutating: not
+    degraded-safe.
+    """
+    from .harness.worktrees import (
+        WorktreeRefused,
+        create_worktree,
+        merge_back,
+        seat_worktree_path,
+        teardown_worktree,
+    )
+
+    root = daemon.options.project_dir
+    project = daemon.options.project
+    clock = daemon.options.clock
+    if not positional and not rest:
+        raise SupervisorRefused(
+            "usage", "seat worktree requires a subcommand (create/merge/teardown/list)")
+    sub = positional[0] if positional else rest[0]
+    args = positional[1:] if positional else rest[1:]
+    runner = getattr(daemon.options, "git_runner", None) or getattr(
+        daemon.options, "tmux_runner", None)
+
+    def _ledger(kind: str, seat: str, detail: str) -> None:
+        try:
+            with daemon.store.transaction() as payload:
+                payload.setdefault("mission_events", []).append({
+                    "mission_id": project, "kind": kind, "task_id": None,
+                    "at": clock().isoformat(), "detail": detail})
+        except Exception:  # noqa: BLE001 - ledger is best-effort evidence
+            pass
+
+    try:
+        if sub == "create":
+            if len(args) < 1:
+                raise SupervisorRefused("usage", "seat worktree create requires <seat>")
+            created = create_worktree(root, args[0], project=project, runner=runner)
+            _ledger("worktree.created", args[0],
+                    f"seat={args[0]} branch={created['branch']}")
+            _emit(cli.stdout, created, as_json=as_json)
+        elif sub == "merge":
+            if len(args) < 1:
+                raise SupervisorRefused("usage", "seat worktree merge requires <seat>")
+            merged = merge_back(root, args[0], project=project,
+                                target=_option(rest, "--into"), runner=runner)
+            _ledger("worktree.merged", args[0],
+                    f"seat={args[0]} branch={merged['branch']} sha={merged['merge_sha']}")
+            _emit(cli.stdout, merged, as_json=as_json)
+        elif sub == "teardown":
+            if len(args) < 1:
+                raise SupervisorRefused("usage", "seat worktree teardown requires <seat>")
+            removed = teardown_worktree(root, args[0], project=project, runner=runner)
+            _ledger("worktree.removed", args[0],
+                    f"seat={args[0]} branch={removed['branch']}")
+            _emit(cli.stdout, removed, as_json=as_json)
+        elif sub == "list":
+            rows = []
+            for row in daemon.store.list_rows(project):
+                path = seat_worktree_path(root, row.name)
+                rows.append({"seat": row.name, "path": str(path),
+                             "branch": f"sabiroute/{project}/{row.name}",
+                             "exists": (path / ".git").exists()})
+            _emit(cli.stdout, {"worktrees": rows}, as_json=as_json)
+        else:
+            raise SupervisorRefused("usage", f"unknown worktree subcommand {sub!r}")
+    except WorktreeRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    return EXIT_OK
+
+
+def _team(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T3-08: ``seat team grow|fork|shrink|diff`` — elastic resizing.
+
+    grow [--team <file>] [--count <n>]: bring up the next planned
+    seat(s) not currently live, from the team spec's original plan.
+    fork <source> <new> [--model <m>]: clone a live seat under a
+    fresh name. shrink <seat>: down an idle seat only — a live lease
+    or running task refuses ``seat_busy`` naming the blocker. diff
+    [--team <file>]: spec seats vs live roster, every divergence
+    named. grow/fork/shrink are ledgered (team.grown/forked/shrunk);
+    no spec file is ever edited. Mutating: not degraded-safe.
+
+    SC-T3-06: ``snapshot take|restore|check|list`` — a point-in-time
+    undo of this team's slice of the state payload on this host
+    (distinct from SC-T3-02 portable bundle export). take seals a
+    digest-checked document under snapshots/<name>.json; restore
+    puts the captured rows/missions/leases back (live processes are
+    never touched) and ledgers team.snapshot.restored; check exits
+    3 naming every drift when live state has moved since the take.
+    """
+    from .harness.elastic import (
+        ElasticRefused,
+        GrowSeat,
+        plan_fork,
+        plan_grow,
+        require_idle,
+        spec_roster_diff,
+    )
+    from .harness.leases import LeaseStore
+    from .harness.missions import MissionRefused, MissionStore
+
+    clock = daemon.options.clock
+    project = daemon.options.project
+
+    def _ledger(kind: str, seat: str, detail: str) -> None:
+        try:
+            with daemon.store.transaction() as payload:
+                payload.setdefault("mission_events", []).append({
+                    "mission_id": project, "kind": kind, "task_id": None,
+                    "at": clock().isoformat(), "detail": detail})
+        except Exception:  # noqa: BLE001 - ledger is best-effort evidence
+            pass
+
+    def _spec() -> tuple[Any, list[Any]]:
+        from .harness.team import TEAM_FILE_NAME, TeamSpecError, parse_team_spec
+
+        raw_path = _option(rest, "--team")
+        path = Path(raw_path).expanduser() if raw_path else None
+        if path is not None and path.is_dir():
+            path = path / TEAM_FILE_NAME
+        if path is None:
+            path = cli.deps.project_dir / TEAM_FILE_NAME
+        if not path.exists():
+            raise SupervisorRefused("team_not_found", f"no team file at {path}")
+        try:
+            document = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except yaml.YAMLError as exc:
+            raise SupervisorRefused("invalid_yaml", f"{path}: {exc}") from exc
+        try:
+            spec = parse_team_spec(document, path=str(path))
+        except TeamSpecError as exc:
+            raise SupervisorRefused(exc.code, exc.detail) from exc
+        return spec, [seat.name for seat in spec.seats]
+
+    def _bring_up(seat: GrowSeat, restart_policy: str) -> Any:
+        entry = cli.deps.registry.get(seat.harness)
+        if entry is None:
+            raise SupervisorRefused(
+                "unknown_harness", f"harness {seat.harness!r} is not in the registry"
+            )
+        return daemon.up(
+            name=seat.name,
+            manifest=entry.manifest,
+            virtual_model=seat.model,
+            known_models=cli.deps.known_models or frozenset(),
+            requested_mode=seat.permission_profile,
+            cwd=Path(seat.cwd) if seat.cwd else None,
+            budget_usd=seat.budget_usd,
+            restart_policy=seat.restart_policy or restart_policy,
+            guidance=seat.guidance,
+        )
+
+    if not positional and not rest:
+        raise SupervisorRefused(
+            "usage",
+            "seat team requires a subcommand (grow/fork/shrink/diff)",
+        )
+    sub = positional[0] if positional else rest[0]
+    args = positional[1:] if positional else rest[1:]
+    try:
+        if sub == "grow":
+            spec, _names = _spec()
+            count_raw = _option(rest, "--count")
+            try:
+                count = int(count_raw) if count_raw else 1
+            except ValueError as exc:
+                raise SupervisorRefused(
+                    "usage", f"--count must be an integer, got {count_raw!r}"
+                ) from exc
+            if count < 1:
+                raise SupervisorRefused("usage", "--count must be >= 1")
+            rows = daemon.store.list_rows(project)
+            planned = plan_grow(spec.seats, rows, count=count)
+            if not planned:
+                raise SupervisorRefused(
+                    "nothing_to_grow",
+                    "every seat in the spec is already live; "
+                    "nothing to grow (see seat team diff)",
+                )
+            grown: list[Any] = []
+            for seat_spec in planned:
+                # TeamSeat carries `permissions`/`budget`, not the plan's
+                # resolved names — resolve through a GrowSeat built here.
+                entry = cli.deps.registry.get(seat_spec.harness)
+                profile = seat_spec.permission_profile
+                if entry is not None and profile == "default":
+                    profile = entry.manifest.permissions_default
+                resolved = GrowSeat(
+                    name=seat_spec.name,
+                    harness=seat_spec.harness,
+                    model=seat_spec.model,
+                    permission_profile=profile,
+                    budget_usd=seat_spec.budget_usd,
+                    guidance=seat_spec.guidance,
+                    cwd=seat_spec.cwd,
+                    restart_policy=spec.restart_policy,
+                    source="plan",
+                )
+                row = _bring_up(resolved, spec.restart_policy)
+                grown.append(row)
+                _ledger(
+                    "team.grown", seat_spec.name,
+                    f"seat={seat_spec.name} harness={seat_spec.harness} "
+                    f"model={seat_spec.model} source=plan",
+                )
+            _emit(
+                cli.stdout,
+                {"grown": [r.to_dict() for r in grown],
+                 "count": len(grown)},
+                as_json=as_json,
+            )
+        elif sub == "fork":
+            if len(args) < 2:
+                raise SupervisorRefused(
+                    "usage", "seat team fork requires <source> <new-name>"
+                )
+            source_name, new_name = args[0], args[1]
+            source = daemon.store.get_row(source_name)
+            if source is None:
+                raise SupervisorRefused(
+                    "seat_not_found", f"no seat named {source_name!r}"
+                )
+            rows = daemon.store.list_rows(project)
+            try:
+                seat_spec = plan_fork(source, new_name, rows=rows)
+            except ElasticRefused as exc:
+                raise SupervisorRefused(exc.code, exc.reason) from exc
+            model = _option(rest, "--model")
+            if model:
+                seat_spec = GrowSeat(
+                    name=seat_spec.name, harness=seat_spec.harness, model=model,
+                    permission_profile=seat_spec.permission_profile,
+                    budget_usd=seat_spec.budget_usd, guidance=seat_spec.guidance,
+                    cwd=seat_spec.cwd,
+                    restart_policy=seat_spec.restart_policy,
+                    source=seat_spec.source,
+                )
+            row = _bring_up(seat_spec, source.restart_policy or "none")
+            _ledger(
+                "team.forked", new_name,
+                f"seat={new_name} from={source_name} "
+                f"harness={seat_spec.harness} model={seat_spec.model}",
+            )
+            _emit(cli.stdout, row.to_dict(), as_json=as_json)
+        elif sub == "shrink":
+            if len(args) < 1:
+                raise SupervisorRefused("usage", "seat team shrink requires <seat>")
+            name = args[0]
+            row = daemon.store.get_row(name)
+            if row is None:
+                raise SupervisorRefused("seat_not_found", f"no seat named {name!r}")
+            try:
+                require_idle(
+                    name,
+                    leases=LeaseStore(daemon.store).list_leases(clock=clock),
+                    missions=MissionStore(daemon.store).list_missions(),
+                    now_iso=clock().isoformat(),
+                )
+            except ElasticRefused as exc:
+                raise SupervisorRefused(exc.code, exc.reason) from exc
+            stopped = daemon.down(name)
+            _ledger(
+                "team.shrunk", name,
+                f"seat={name} drained=true status={stopped.status}",
+            )
+            _emit(cli.stdout, stopped.to_dict(), as_json=as_json)
+        elif sub == "diff":
+            _spec_obj, names = _spec()
+            diff = spec_roster_diff(
+                names, daemon.store.list_rows(project)
+            )
+            diff["team"] = _spec_obj.name
+            _emit(cli.stdout, diff, as_json=as_json)
+        elif sub == "snapshot":
+            code = _team_snapshot(daemon, rest, list(args), cli, as_json=as_json)
+            if code != EXIT_OK:
+                return code
+        else:
+            raise SupervisorRefused(
+                "usage",
+                f"unknown team subcommand {sub!r} (grow/fork/shrink/diff/snapshot)",
+            )
+    except MissionRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    return EXIT_OK
+
+
+def _approve(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T6-04 (seat-protocol slice): ``seat approve request|answer|list``.
+
+    request <seat> <action> [--ttl <seconds>]: raise a typed pending
+    permission row (fail-closed expiry). answer <request_id>
+    <allow-once|allow-session|deny> [--by <who>]: the owner answers
+    on the row; expired rows refuse ``request_expired`` and never
+    grant. Every request/answer/expiry is a mission-ledger event.
+    list: pending rows (the For You digest queue). Mutating
+    (request/answer): not degraded-safe.
+    """
+    from .harness.approvals import (
+        ApprovalRefused,
+        ApprovalRequest,
+        expire_stale,
+        live_rows,
+        plan_answer,
+        plan_request,
+    )
+
+    clock = daemon.options.clock
+    sub = positional[0] if positional else (rest[0] if rest else "")
+    args = positional[1:] if positional else rest[1:]
+    clock_iso = clock().isoformat() if callable(clock) else str(clock)
+
+    def _rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
+        raw = payload.get("pending_approvals")
+        if not isinstance(raw, list):
+            raw = []
+            payload["pending_approvals"] = raw
+        return raw
+
+    def _ledger(kind: str, detail: str, mission_id: str = "") -> None:
+        with daemon.store.transaction() as payload:
+            events = payload.get("mission_events")
+            if not isinstance(events, list):
+                events = []
+                payload["mission_events"] = events
+            events.append({
+                "mission_id": mission_id, "task_id": "",
+                "kind": kind, "at": clock_iso, "detail": detail,
+            })
+
+    def _sweep(payload: dict[str, Any]) -> list[str]:
+        rows, expired = expire_stale(_rows(payload), now=clock())
+        if expired:
+            payload["pending_approvals"] = rows
+        return expired
+
+    try:
+        if sub == "list":
+            with daemon.store.transaction() as payload:
+                expired = _sweep(payload)
+                items = live_rows(_rows(payload))
+            for rid in expired:
+                _ledger("approval.expired", f"request_id={rid}")
+            _emit(cli.stdout, {"pending": items, "expired": expired}, as_json=as_json)
+            return EXIT_OK
+        if sub == "request":
+            if len(args) < 2:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat approve request requires <seat> <action> [--ttl <seconds>]",
+                )
+            seat, action = args[0], args[1]
+            ttl_raw = _option(rest, "--ttl")
+            ttl_s = float(ttl_raw) if ttl_raw else 900.0
+            row = plan_request(
+                seat=seat, project=daemon.options.project, action=action,
+                detail=_option(rest, "--detail") or action,
+                ttl_s=ttl_s, now=clock(),
+            )
+            with daemon.store.transaction() as payload:
+                _sweep(payload)
+                _rows(payload).append(row.as_dict())
+            _ledger(
+                "approval.requested",
+                f"request_id={row.request_id} seat={seat} action={action} "
+                f"expires_at={row.expires_at}",
+            )
+            _emit(cli.stdout, row.as_dict(), as_json=as_json)
+            return EXIT_OK
+        if sub == "answer":
+            if len(args) < 2:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat approve answer requires <request_id> "
+                    "<allow-once|allow-session|deny>",
+                )
+            request_id, answer = args[0], args[1]
+            answered_by = _option(rest, "--by") or "owner"
+            with daemon.store.transaction() as payload:
+                _sweep(payload)
+                rows = _rows(payload)
+                found = next(
+                    (r for r in rows if str(r.get("request_id")) == request_id),
+                    None)
+                if found is None:
+                    raise SupervisorRefused(
+                        "request_not_found",
+                        f"approval request {request_id!r} is unknown")
+                decided = plan_answer(
+                    ApprovalRequest.from_dict(found), answer,
+                    answered_by=answered_by, now=clock())
+                found.clear()
+                found.update(decided.as_dict())
+                record = dict(found)
+            _ledger(
+                "approval.answered",
+                f"request_id={request_id} answer={answer} by={answered_by}",
+            )
+            _emit(cli.stdout, record, as_json=as_json)
+            return EXIT_OK
+    except ApprovalRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    raise SupervisorRefused(
+        "usage", f"unknown approve subcommand {sub!r} (request/answer/list)"
+    )
+
+
+def _a2a(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T8-10: ``seat a2a delegate|list`` — delegate across the external boundary.
+
+    delegate <mission> <task> --from <seat> --peer <name> --artifact <path>
+    [--receipt <id>]: the peer must be allowlisted in config
+    (``agent_protocols.a2a.peers``); a non-allowlisted peer is refused
+    by name before anything is recorded. The peer's returned artifact
+    bytes are sealed into a T8-08 envelope and stored with provenance
+    in state ``unaccepted`` — delegation never auto-accepts; the
+    existing ``seat handoff accept`` path owns acceptance. The receipt
+    defaults to the task's stored receipt and must exist. list:
+    stored delegation records. Mutating (delegate): not degraded-safe.
+    """
+    from .harness.a2a_handoff import A2ARefused, plan_delegation
+    from .harness.missions import MissionRefused, MissionStore
+
+    clock = daemon.options.clock
+    sub = positional[0] if positional else (rest[0] if rest else "")
+    args = positional[1:] if positional else rest[1:]
+    store = MissionStore(daemon.store)
+    clock_iso = clock().isoformat() if callable(clock) else str(clock)
+
+    def _delegations(payload: dict[str, Any]) -> list[dict[str, Any]]:
+        raw = payload.get("a2a_delegations")
+        if not isinstance(raw, list):
+            raw = []
+            payload["a2a_delegations"] = raw
+        return raw
+
+    def _ledger(kind: str, mission_id: str, task_id: str, detail: str) -> None:
+        with daemon.store.transaction() as payload:
+            events = payload.get("mission_events")
+            if not isinstance(events, list):
+                events = []
+                payload["mission_events"] = events
+            events.append({
+                "mission_id": mission_id, "task_id": task_id,
+                "kind": kind, "at": clock_iso, "detail": detail,
+            })
+
+    def _allowlisted_peers() -> list[str]:
+        settings = getattr(cli.deps, "a2a", None)
+        peers = getattr(settings, "peers", None) or []
+        return [str(getattr(p, "name", p)) for p in peers]
+
+    try:
+        if sub == "list":
+            with daemon.store.transaction() as payload:
+                items = [dict(item) for item in _delegations(payload)]
+            _emit(cli.stdout, {"delegations": items}, as_json=as_json)
+            return EXIT_OK
+        if sub == "delegate":
+            if len(args) < 2:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat a2a delegate requires <mission> <task> "
+                    "--from <seat> --peer <name> --artifact <path>",
+                )
+            mission_id, task_id = args[0], args[1]
+            from_seat = _option(rest, "--from") or ""
+            peer = _option(rest, "--peer") or ""
+            artifact_path = _option(rest, "--artifact") or ""
+            if not peer:
+                raise SupervisorRefused(
+                    "usage", "seat a2a delegate requires --peer <name>")
+            if not artifact_path:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat a2a delegate requires --artifact <path> "
+                    "(the bytes the peer returned)")
+            got = store.get_mission(mission_id)
+            if got is None:
+                raise SupervisorRefused(
+                    "mission_not_found", f"mission {mission_id!r} is unknown")
+            task = next(
+                (t for t in got.get("tasks") or [] if str(t.get("id")) == task_id),
+                None)
+            if task is None:
+                raise SupervisorRefused(
+                    "task_not_found",
+                    f"task {task_id!r} is unknown in mission {mission_id!r}")
+            path = Path(artifact_path)
+            if not path.is_file():
+                raise SupervisorRefused(
+                    "artifact_not_found", f"no artifact at {path}")
+            receipt_id = (
+                _option(rest, "--receipt") or str(task.get("receipt_id") or ""))
+            evidence: dict[str, Any] = {}
+            try:
+                evidence = daemon.progress(from_seat) if from_seat else {}
+            except Exception:  # noqa: BLE001 - progress is best-effort evidence
+                evidence = {}
+            record = plan_delegation(
+                peer=peer, allowlisted_peers=_allowlisted_peers(),
+                from_seat=from_seat, mission_id=mission_id, task_id=task_id,
+                artifact_content=path.read_bytes(), receipt_id=receipt_id,
+                evidence=evidence, delegated_at=clock(),
+            )
+            stored = {**record.as_dict(), "artifact_path": artifact_path}
+            with daemon.store.transaction() as payload:
+                _delegations(payload).append(stored)
+            _ledger(
+                "a2a.delegated", mission_id, task_id,
+                f"from={from_seat} peer={peer} "
+                f"artifact_sha256={record.result.artifact_sha256} "
+                f"receipt_id={receipt_id} checksum={record.envelope.checksum} "
+                f"state=unaccepted",
+            )
+            _emit(cli.stdout, stored, as_json=as_json)
+            return EXIT_OK
+    except MissionRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    except A2ARefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    raise SupervisorRefused(
+        "usage", f"unknown a2a subcommand {sub!r} (delegate/list)"
+    )
+
+
+def _handoff(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T8-08: ``seat handoff deliver|accept|list`` — verified work products.
+
+    deliver <mission> <task> --from <seat> --to <seat> --artifact <path>
+    [--receipt <id>] [--sha256 <digest>]: seal an envelope binding the
+    artifact digest to the producer's proof receipt and store it in
+    the mission store payload. The receipt defaults to the task's
+    stored receipt and must exist — unproven work cannot be handed
+    off. accept <mission> <task> [--artifact <path>]: the receiver
+    re-verifies the stored envelope (checksum, artifact bytes,
+    receipt) and only then records acceptance; a failed verdict is
+    ledgered and refused, never auto-accepted. list: stored envelopes.
+    Mutating (deliver/accept): not degraded-safe.
+    """
+    from .harness.handoff import (
+        HandoffEnvelope,
+        HandoffRefused,
+        artifact_digest,
+        plan_handoff,
+        verify_envelope,
+    )
+    from .harness.missions import MissionRefused, MissionStore
+
+    clock = daemon.options.clock
+    rows = daemon.store.list_rows(daemon.options.project)
+    known = {row.name for row in rows} | {row.seat_id for row in rows if row.seat_id}
+    sub = positional[0] if positional else (rest[0] if rest else "")
+    args = positional[1:] if positional else rest[1:]
+    store = MissionStore(daemon.store)
+    clock_iso = clock().isoformat() if callable(clock) else str(clock)
+
+    def _handoffs(payload: dict[str, Any]) -> list[dict[str, Any]]:
+        raw = payload.get("handoffs")
+        if not isinstance(raw, list):
+            raw = []
+            payload["handoffs"] = raw
+        return raw
+
+    def _find(mission_id: str, task_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+        for item in _handoffs(payload):
+            if item.get("mission_id") == mission_id and item.get("task_id") == task_id:
+                return item
+        return None
+
+    def _mission_task(mission_id: str, task_id: str) -> dict[str, Any]:
+        got = store.get_mission(mission_id)
+        if got is None:
+            raise SupervisorRefused(
+                "mission_not_found", f"mission {mission_id!r} is unknown")
+        for task in got.get("tasks") or []:
+            if str(task.get("id")) == task_id:
+                return dict(task)
+        raise SupervisorRefused(
+            "task_not_found", f"task {task_id!r} is unknown in mission {mission_id!r}")
+
+    def _ledger(kind: str, mission_id: str, task_id: str, detail: str) -> None:
+        with daemon.store.transaction() as payload:
+            events = payload.get("mission_events")
+            if not isinstance(events, list):
+                events = []
+                payload["mission_events"] = events
+            events.append({
+                "mission_id": mission_id, "task_id": task_id,
+                "kind": kind, "at": clock_iso, "detail": detail,
+            })
+
+    try:
+        if sub == "list":
+            with daemon.store.transaction() as payload:
+                items = [dict(item) for item in _handoffs(payload)]
+            for item in items:
+                item.setdefault("state", "delivered")
+            _emit(cli.stdout, {"handoffs": items}, as_json=as_json)
+            return EXIT_OK
+        if sub == "deliver":
+            if len(args) < 2:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat handoff deliver requires <mission> <task> "
+                    "--from <seat> --to <seat> --artifact <path>",
+                )
+            mission_id, task_id = args[0], args[1]
+            from_seat = _option(rest, "--from") or ""
+            to_seat = _option(rest, "--to") or ""
+            artifact_path = _option(rest, "--artifact") or ""
+            supplied_sha = _option(rest, "--sha256") or ""
+            if not artifact_path and not supplied_sha:
+                raise SupervisorRefused(
+                    "usage", "seat handoff deliver requires --artifact <path>")
+            task = _mission_task(mission_id, task_id)
+            receipt_id = _option(rest, "--receipt") or str(task.get("receipt_id") or "")
+            if artifact_path:
+                path = Path(artifact_path)
+                if not path.is_file():
+                    raise SupervisorRefused(
+                        "artifact_not_found", f"no artifact at {path}")
+                digest = artifact_digest(path.read_bytes())
+            else:
+                digest = supplied_sha
+            if supplied_sha and supplied_sha != digest:
+                raise SupervisorRefused(
+                    "artifact_drift",
+                    "supplied --sha256 does not match the artifact bytes")
+            evidence: dict[str, Any] = {}
+            try:
+                evidence = daemon.progress(from_seat) if from_seat else {}
+            except Exception:  # noqa: BLE001 - progress is best-effort evidence
+                evidence = {}
+            envelope = plan_handoff(
+                from_seat=from_seat, to_seat=to_seat,
+                mission_id=mission_id, task_id=task_id,
+                artifact_sha256=digest, receipt_id=receipt_id,
+                evidence=evidence, known_seats=known, sealed_at=clock(),
+            )
+            with daemon.store.transaction() as payload:
+                raw = _find(mission_id, task_id, payload)
+                delivered_record: dict[str, Any] = {
+                    **envelope.as_dict(), "artifact_path": artifact_path or None,
+                    "state": "delivered", "accepted_at": None}
+                record = delivered_record
+                if raw is None:
+                    _handoffs(payload).append(record)
+                else:
+                    raw.clear()
+                    raw.update(record)
+            _ledger(
+                "handoff.delivered", mission_id, task_id,
+                f"from={from_seat} to={to_seat} artifact_sha256={digest} "
+                f"receipt_id={receipt_id} checksum={envelope.checksum}",
+            )
+            _emit(cli.stdout, record, as_json=as_json)
+            return EXIT_OK
+        if sub == "accept":
+            if len(args) < 2:
+                raise SupervisorRefused(
+                    "usage", "seat handoff accept requires <mission> <task>")
+            mission_id, task_id = args[0], args[1]
+            task = _mission_task(mission_id, task_id)
+            stored: dict[str, Any] | None = None
+            with daemon.store.transaction() as payload:
+                found = _find(mission_id, task_id, payload)
+                stored = dict(found) if found is not None else None
+            record = stored  # type: ignore[assignment]
+            if record is None:
+                raise SupervisorRefused(
+                    "handoff_not_found",
+                    f"no handoff for task {task_id!r} in mission {mission_id!r}")
+            if record.get("state") == "accepted":
+                raise SupervisorRefused(
+                    "already_accepted",
+                    f"handoff for task {task_id!r} was already accepted")
+            envelope = HandoffEnvelope.from_dict(record)
+            artifact_content: bytes | None = None
+            artifact_path = _option(rest, "--artifact") or str(record.get("artifact_path") or "")
+            if artifact_path:
+                path = Path(artifact_path)
+                if not path.is_file():
+                    raise SupervisorRefused(
+                        "artifact_not_found", f"no artifact at {path}")
+                artifact_content = path.read_bytes()
+            verdict = verify_envelope(
+                envelope, artifact_content=artifact_content,
+                expected_receipt_id=str(task.get("receipt_id") or record.get("receipt_id") or ""),
+            )
+            _ledger(
+                "handoff.accepted" if verdict.accepted else "handoff.refused",
+                mission_id, task_id,
+                f"from={envelope.from_seat} to={envelope.to_seat} "
+                f"checksum={envelope.checksum}",
+            )
+            if not verdict.accepted:
+                raise SupervisorRefused("handoff_refused", verdict.reason)
+            with daemon.store.transaction() as payload:
+                raw = _find(mission_id, task_id, payload)
+                if raw is not None:
+                    raw["state"] = "accepted"
+                    raw["accepted_at"] = clock_iso
+                    record = dict(raw)
+            _emit(
+                cli.stdout,
+                {"envelope": record, "verdict": verdict.as_dict()},
+                as_json=as_json,
+            )
+            return EXIT_OK
+    except MissionRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    except HandoffRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    raise SupervisorRefused(
+        "usage", f"unknown handoff subcommand {sub!r} (deliver/accept/list)"
+    )
+
+
+def _budget(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T8-06: ``seat budget envelope|check|tick|hold|draw|release|settle|account``.
+
+    envelope <mission> <task> --seat <name> --estimate <usd>
+    [--cap <usd>] [--reserve <usd>]: stamp a task-level cost
+    envelope (fail-closed: no estimate, no envelope) in the state
+    payload. check: judge every open envelope against each seat's
+    charged spend (gateway ledger evidence, worst-tier priced) —
+    ``ok``/``warn``/``trip``/``unknown`` (no evidence is never
+    ``ok``). tick: like check, plus trips park the seat
+    (``budget.tripped`` ledgered with the verdict). Reservation
+    accounting (second half): hold <m> <t> --amount <usd> reserves
+    against the envelope reserve (refuses ``insufficient_reserve``);
+    draw settles actuals against the hold (refuses
+    ``draw_exceeds_hold``); release returns hold to available;
+    settle closes the envelope terminally (further moves refuse
+    ``envelope_settled``); account rolls up committed/available
+    reserve mission-wide. Every move ledgered ``budget.*``.
+    Mutating (envelope/hold/draw/release/settle): not degraded-safe.
+    """
+    from .harness.cost_envelopes import (
+        CostEnvelope,
+        EnvelopeRefused,
+        plan_breaker,
+        plan_draw,
+        plan_envelope,
+        plan_hold,
+        plan_release,
+        plan_settle,
+        reservation_account,
+    )
+    from .harness.seat_routing import aggregate_spend
+
+    clock = daemon.options.clock
+    sub = positional[0] if positional else (rest[0] if rest else "")
+    args = positional[1:] if positional else rest[1:]
+    clock_iso = clock().isoformat() if callable(clock) else str(clock)
+
+    def _envelopes(payload: dict[str, Any]) -> list[dict[str, Any]]:
+        raw = payload.get("cost_envelopes")
+        if not isinstance(raw, list):
+            raw = []
+            payload["cost_envelopes"] = raw
+        return raw
+
+    def _ledger(kind: str, detail: str, mission_id: str = "", task_id: str = "") -> None:
+        with daemon.store.transaction() as payload:
+            events = payload.get("mission_events")
+            if not isinstance(events, list):
+                events = []
+                payload["mission_events"] = events
+            events.append({
+                "mission_id": mission_id, "task_id": task_id,
+                "kind": kind, "at": clock_iso, "detail": detail,
+            })
+
+    def _spend_evidence() -> dict[str, int | None]:
+        from dataclasses import asdict, is_dataclass
+
+        evidence: dict[str, int | None] = {}
+        for row in daemon.store.list_rows(daemon.options.project):
+            samples = _telemetry_samples(daemon, row.seat_id)
+            if not samples:
+                evidence[row.name] = None
+                continue
+            mappings = [
+                asdict(s) if is_dataclass(s) and not isinstance(s, type) else s
+                for s in samples
+            ]
+            evidence[row.name] = aggregate_spend(
+                row.seat_id, mappings).charged_micro_usd()
+        return evidence
+
+    def _verdicts() -> list[dict[str, Any]]:
+        with daemon.store.transaction() as payload:
+            envelopes = [CostEnvelope.from_dict(e) for e in _envelopes(payload)]
+        return [v.as_dict() for v in plan_breaker(envelopes, spend_by_seat=_spend_evidence())]
+
+    def _find(mission_id: str, task_id: str) -> CostEnvelope:
+        with daemon.store.transaction() as payload:
+            for raw in _envelopes(payload):
+                if (raw.get("mission_id") == mission_id
+                        and raw.get("task_id") == task_id):
+                    return CostEnvelope.from_dict(raw)
+        raise SupervisorRefused(
+            "envelope_not_found",
+            f"no cost envelope for {mission_id!r}/{task_id!r}")
+
+    def _save(updated: CostEnvelope) -> None:
+        with daemon.store.transaction() as payload:
+            rows = _envelopes(payload)
+            for i, raw in enumerate(rows):
+                if (raw.get("mission_id") == updated.mission_id
+                        and raw.get("task_id") == updated.task_id):
+                    rows[i] = updated.as_dict()
+                    return
+            rows.append(updated.as_dict())
+
+    try:
+        if sub == "envelope":
+            if len(args) < 2:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat budget envelope requires <mission> <task> "
+                    "--seat <name> --estimate <usd>",
+                )
+            mission_id, task_id = args[0], args[1]
+            seat = _option(rest, "--seat") or ""
+            estimate = _option(rest, "--estimate") or ""
+            if not seat or not estimate:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat budget envelope requires --seat <name> and --estimate <usd>")
+            env = plan_envelope(
+                mission_id=mission_id, task_id=task_id, seat=seat,
+                estimate_usd=estimate,
+                cap_usd=_option(rest, "--cap"),
+                reserve_usd=_option(rest, "--reserve"),
+                now=clock(),
+            )
+            with daemon.store.transaction() as payload:
+                rows = _envelopes(payload)
+                rows[:] = [
+                    e for e in rows
+                    if not (e.get("mission_id") == mission_id
+                            and e.get("task_id") == task_id)]
+                rows.append(env.as_dict())
+            _ledger(
+                "budget.envelope",
+                f"envelope_id={env.envelope_id} seat={seat} "
+                f"estimate_micro_usd={env.estimate_micro_usd} "
+                f"cap_micro_usd={env.cap_micro_usd} "
+                f"reserve_micro_usd={env.reserve_micro_usd}",
+                mission_id=mission_id, task_id=task_id,
+            )
+            _emit(cli.stdout, env.as_dict(), as_json=as_json)
+            return EXIT_OK
+        if sub == "check":
+            _emit(cli.stdout, {"verdicts": _verdicts()}, as_json=as_json)
+            return EXIT_OK
+        if sub == "tick":
+            verdicts = _verdicts()
+            acted: list[dict[str, Any]] = []
+            for verdict in verdicts:
+                if verdict["verdict"] != "trip":
+                    continue
+                name = str(verdict["seat"])
+                row = daemon.store.get_row(name)
+                if row is None:
+                    continue
+                daemon.park(name, reason=f"budget_tripped:{verdict['reason']}")
+                _ledger(
+                    "budget.tripped",
+                    f"envelope_id={verdict['envelope_id']} seat={name} "
+                    f"spend_micro_usd={verdict['spend_micro_usd']} "
+                    f"cap_micro_usd={verdict['cap_micro_usd']}",
+                )
+                acted.append(verdict)
+            _emit(
+                cli.stdout,
+                {"verdicts": verdicts, "acted": acted},
+                as_json=as_json,
+            )
+            return EXIT_OK
+        if sub == "account":
+            with daemon.store.transaction() as payload:
+                envelopes = [CostEnvelope.from_dict(e) for e in _envelopes(payload)]
+            _emit(cli.stdout, reservation_account(envelopes), as_json=as_json)
+            return EXIT_OK
+        if sub in {"hold", "draw", "release", "settle"}:
+            if len(args) < 2:
+                raise SupervisorRefused(
+                    "usage",
+                    f"seat budget {sub} requires <mission> <task> "
+                    + ("--amount <usd>" if sub != "settle" else ""))
+            mission_id, task_id = args[0], args[1]
+            current = _find(mission_id, task_id)
+            amount = _option(rest, "--amount") or ""
+            if sub == "hold":
+                updated = plan_hold(current, amount_usd=amount)
+            elif sub == "draw":
+                updated = plan_draw(current, amount_usd=amount)
+            elif sub == "release":
+                updated = plan_release(current, amount_usd=amount)
+            else:
+                updated = plan_settle(current)
+            _save(updated)
+            _ledger(
+                f"budget.{sub}",
+                f"envelope_id={updated.envelope_id} "
+                f"held_micro_usd={updated.held_micro_usd} "
+                f"drawn_micro_usd={updated.drawn_micro_usd} "
+                f"available_micro_usd={updated.available_micro_usd()} "
+                f"status={updated.status}",
+                mission_id=mission_id, task_id=task_id,
+            )
+            _emit(cli.stdout, updated.as_dict(), as_json=as_json)
+            return EXIT_OK
+    except EnvelopeRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    raise SupervisorRefused(
+        "usage",
+        f"unknown budget subcommand {sub!r} "
+        "(envelope/check/tick/hold/draw/release/settle/account)"
+    )
+
+
+def _watchdog(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T6-07: ``seat watchdog check|tick|heartbeat``.
+
+    check: print the plan verdicts without acting. tick: act —
+    revive a killed seat exactly once (watchdog_revivals cap 1,
+    ledgered seat.watchdog_revived), quarantine on exhaustion
+    (needs_manual_intervention, ledgered), flag stale heartbeats
+    as `missed`. Owner-stopped and parked seats are never touched;
+    policy none/manual seats always skip. heartbeat <seat>:
+    record a heartbeat for a seat (row stamp + ledger event).
+    Mutating (tick/heartbeat): not degraded-safe.
+    """
+    from .harness.watchdog import (
+        DEFAULT_HEARTBEAT_STALE_S,
+        plan_watchdog,
+    )
+
+    clock = daemon.options.clock
+    rows = daemon.store.list_rows(daemon.options.project)
+    sub = positional[0] if positional else (rest[0] if rest else "")
+    args = positional[1:] if positional else rest[1:]
+
+    def _verdicts() -> list[dict[str, Any]]:
+        return plan_watchdog(
+            [r.to_dict() for r in rows],
+            now=clock(),
+            stale_s=DEFAULT_HEARTBEAT_STALE_S,
+        )
+
+    if sub == "check":
+        verdicts = _verdicts()
+        _emit(cli.stdout, {"verdicts": verdicts}, as_json=as_json)
+        return EXIT_OK
+    if sub == "heartbeat":
+        if len(args) < 1:
+            raise SupervisorRefused("usage", "seat watchdog heartbeat requires <seat>")
+        row = daemon.store.get_row(args[0])
+        if row is None:
+            raise SupervisorRefused("seat_not_found", f"no seat named {args[0]!r}")
+        from dataclasses import replace
+
+        daemon.store.save_row(replace(row, last_heartbeat_at=clock()))
+        daemon.store.append_event(
+            args[0], "seat.heartbeat", clock(), "source=watchdog-cli"
+        )
+        _emit(
+            cli.stdout,
+            {"seat": args[0], "last_heartbeat_at": clock().isoformat()},
+            as_json=as_json,
+        )
+        return EXIT_OK
+    if sub == "tick":
+        acted: list[dict[str, Any]] = []
+        for verdict in _verdicts():
+            action = verdict["action"]
+            name = verdict["seat"]
+            if action == "revive":
+                row = daemon.store.get_row(name)
+                if row is None:
+                    continue
+                from dataclasses import replace
+
+                bumped = replace(
+                    row, watchdog_revivals=row.watchdog_revivals + 1
+                )
+                daemon.store.save_row(bumped)
+                daemon.store.append_event(
+                    name, "seat.watchdog_revived", clock(),
+                    f"attempt={bumped.watchdog_revivals}",
+                )
+                try:
+                    daemon.restart(name)
+                except SupervisorRefused as exc:
+                    daemon.store.save_row(
+                        replace(bumped, status="needs_manual_intervention",
+                                no_restart_reason="watchdog_revive_refused")
+                    )
+                    daemon.store.append_event(
+                        name, "seat.watchdog_revive_refused", clock(), exc.code
+                    )
+                acted.append(verdict)
+            elif action == "quarantine":
+                row = daemon.store.get_row(name)
+                if row is None:
+                    continue
+                from dataclasses import replace
+
+                daemon.store.save_row(
+                    replace(row, status="needs_manual_intervention",
+                            no_restart_reason="watchdog_quarantine")
+                )
+                daemon.store.append_event(
+                    name, "seat.watchdog_quarantined", clock(),
+                    f"revivals={row.watchdog_revivals}",
+                )
+                acted.append(verdict)
+        _emit(
+            cli.stdout,
+            {"verdicts": _verdicts(), "acted": acted},
+            as_json=as_json,
+        )
+        return EXIT_OK
+    raise SupervisorRefused(
+        "usage", f"unknown watchdog subcommand {sub!r} (check/tick/heartbeat)"
+    )
+
+
+def _team_snapshot(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    args: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T3-06: ``seat team snapshot take|restore|check|list``.
+
+    take <name>: seal the team's rows/missions/leases + ps view
+    under snapshots/<name>.json in the state dir. restore <name>:
+    put the captured slice back (project rows replaced, other
+    projects untouched; live processes never touched) and ledger
+    team.snapshot.restored. check <name>: exit 0 when live state
+    matches, 3 naming every drift otherwise. list: snapshot names.
+    """
+    import json as _json
+
+    from .harness.snapshot import SnapshotRefused, capture, diff_against, restore_into, verify
+
+    clock = daemon.options.clock
+    project = daemon.options.project
+    snap_dir = daemon.options.state_dir / "snapshots"
+    if not args:
+        raise SupervisorRefused(
+            "usage",
+            "seat team snapshot requires take|restore|check|list",
+        )
+    verb, sargs = args[0], args[1:]
+
+    def _load(name: str) -> dict[str, Any]:
+        path = snap_dir / f"{name}.json"
+        if not path.exists():
+            raise SupervisorRefused(
+                "snapshot_not_found",
+                f"no team snapshot named {name!r} (looked in {snap_dir})",
+            )
+        try:
+            doc = _json.loads(path.read_text(encoding="utf-8"))
+        except _json.JSONDecodeError as exc:
+            raise SupervisorRefused(
+                "snapshot_invalid", f"snapshot {name!r}: not valid JSON ({exc})"
+            ) from exc
+        try:
+            return verify(doc)
+        except SnapshotRefused as exc:
+            raise SupervisorRefused(exc.code, exc.reason) from exc
+
+    try:
+        if verb == "take":
+            if len(sargs) < 1:
+                raise SupervisorRefused(
+                    "usage", "seat team snapshot take requires <name>"
+                )
+            doc = capture(
+                _payload_snapshot(daemon),
+                name=sargs[0],
+                project=project,
+                ps_rows=daemon.ps(),
+                taken_at=clock().isoformat(),
+            )
+            snap_dir.mkdir(parents=True, exist_ok=True)
+            path = snap_dir / f"{sargs[0]}.json"
+            path.write_text(_json.dumps(doc, indent=2), encoding="utf-8")
+            doc["path"] = str(path)
+            _emit(cli.stdout, doc, as_json=as_json)
+        elif verb == "list":
+            names = sorted(
+                p.stem for p in snap_dir.glob("*.json")
+            ) if snap_dir.exists() else []
+            _emit(cli.stdout, {"snapshots": names}, as_json=as_json)
+        elif verb == "restore":
+            if len(sargs) < 1:
+                raise SupervisorRefused(
+                    "usage", "seat team snapshot restore requires <name>"
+                )
+            doc = _load(sargs[0])
+            with daemon.store.transaction() as payload:
+                summary = restore_into(payload, doc)
+                payload.setdefault("mission_events", []).append({
+                    "mission_id": project,
+                    "kind": "team.snapshot.restored",
+                    "task_id": None,
+                    "at": clock().isoformat(),
+                    "detail": (
+                        f"snapshot={sargs[0]} removed={','.join(summary['removed_seats'])} "
+                        f"reinstated={','.join(summary['reinstated_seats'])}"
+                    ),
+                })
+            summary["snapshot"] = sargs[0]
+            _emit(cli.stdout, summary, as_json=as_json)
+        elif verb == "check":
+            if len(sargs) < 1:
+                raise SupervisorRefused(
+                    "usage", "seat team snapshot check requires <name>"
+                )
+            doc = _load(sargs[0])
+            result = diff_against(
+                doc,
+                live_ps=daemon.ps(),
+                live_payload=_payload_snapshot(daemon),
+            )
+            result["snapshot"] = sargs[0]
+            _emit(cli.stdout, result, as_json=as_json)
+            if not result["clean"]:
+                return EXIT_DEGRADED
+        else:
+            raise SupervisorRefused(
+                "usage", f"unknown snapshot subcommand {verb!r} (take/restore/check/list)"
+            )
+    except SnapshotRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    return EXIT_OK
+
+
+def _payload_snapshot(daemon: SupervisorDaemon) -> dict[str, Any]:
+    """Read the live payload slice snapshots compare against."""
+    raw = daemon.store._read()
+    return {
+        "rows": raw.get("rows") or {},
+        "missions": raw.get("missions") or {},
+        "leases": raw.get("leases") or {},
+    }
+
+
 def _lease(
     daemon: SupervisorDaemon,
     rest: Sequence[str],
@@ -795,6 +2047,73 @@ def _lease(
     return EXIT_OK
 
 
+def _recover(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T3-05 (first slice): ``seat recover [plan|<seat>] [--apply]``.
+
+    Continuity decisions over watchdog verdicts + mission tasks +
+    leases + journals (``harness/recovery.py``). Default prints
+    the plan; ``--apply <seat>`` performs a ``resume`` plan's
+    transitions through the mission store (ledgered
+    ``task.recovered``) and refuses everything else typed and
+    fail-closed. Process restart stays with the supervisor.
+    """
+    from datetime import datetime
+
+    from .harness.missions import MissionRefused
+    from .harness.recovery import apply_resume, plan_recovery
+    from .harness.seat_dashboard_view import _read_journal
+
+    sub = positional[0] if positional else ""
+    seat_filter = positional[1] if len(positional) > 1 else (sub or None)
+    apply_flag = "--apply" in rest
+    now = datetime.now(UTC)
+    with daemon.store.transaction() as payload:
+        rows = [
+            r for r in (payload.get("rows") or {}).values()
+            if isinstance(r, dict)
+        ] if isinstance(payload.get("rows"), dict) else []
+        journals: dict[str, list[dict[str, Any]] | None] = {}
+        journal_errors: dict[str, str] = {}
+        for row in rows:
+            seat_id = str(row.get("seat_id") or "")
+            name = str(row.get("name") or "")
+            if not seat_id or not name:
+                continue
+            records, journal_error = _read_journal(daemon.options.state_dir, seat_id)
+            if journal_error:
+                journal_errors[name] = journal_error
+            else:
+                journals[name] = records
+        plan = plan_recovery(
+            payload, rows, journals=journals,
+            journal_errors=journal_errors, now=now)
+    entries = plan["plans"]
+    if seat_filter and seat_filter != "plan":
+        entries = [p for p in entries if p["seat"] == seat_filter]
+    if apply_flag:
+        target_name = seat_filter if seat_filter and seat_filter != "plan" else ""
+        entry = next((p for p in entries if p["seat"] == target_name), None)
+        if entry is None:
+            raise SupervisorRefused(
+                "seat_not_found",
+                f"no recovery plan for seat {target_name!r}")
+        try:
+            result = apply_resume(daemon.store, entry, clock=daemon.options.clock)
+        except MissionRefused as exc:
+            raise SupervisorRefused(exc.code, exc.reason) from exc
+        _emit(cli.stdout, result, as_json=as_json)
+        return EXIT_OK
+    _emit(cli.stdout, {**plan, "plans": entries}, as_json=as_json)
+    return EXIT_OK
+
+
 def _issue_receipt(
     daemon: SupervisorDaemon,
     rest: Sequence[str],
@@ -836,6 +2155,687 @@ def _issue_receipt(
     return EXIT_OK
 
 
+def _trust(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T7-05: ``seat trust grant|revoke|check|list`` — plugin trust gate.
+
+    grant <plugin> --version <v> --publisher <id> --sha256 <digest>
+    [--compat-min <v>] [--compat-max <v>]: record known-good
+    publisher+integrity+compatibility evidence (the SC-T7-04
+    publish digest is the natural source). revoke --scope
+    plugin|version|publisher --target <id> [--version <v>]
+    [--reason <r>]: sticky refusal; revocation wins over every
+    other check. check <plugin> --version <v> --publisher <id>
+    --sha256 <digest> --host-version <v>: judge one candidate —
+    unknown plugins refuse ``no_trust_record`` (they stay
+    ``ungated``, per SC-T7-06, never trusted). Records persist
+    under state keys ``plugin_trust``/``plugin_revocations`` (no
+    new tables); every decision is a ``trust.*`` ledger event.
+    Mutating (grant/revoke): not degraded-safe.
+    """
+    from .harness.plugin_trust import (
+        Revocation,
+        TrustRecord,
+        TrustRefused,
+        judge_trust,
+        plan_revocation,
+        plan_trust_record,
+    )
+
+    clock = daemon.options.clock
+    clock_iso = clock().isoformat() if callable(clock) else str(clock)
+    sub = positional[0] if positional else (rest[0] if rest else "")
+    args = positional[1:] if positional else rest[1:]
+
+    def _records(payload: dict[str, Any]) -> list[dict[str, Any]]:
+        raw = payload.get("plugin_trust")
+        if not isinstance(raw, list):
+            raw = []
+            payload["plugin_trust"] = raw
+        return raw
+
+    def _revocations(payload: dict[str, Any]) -> list[dict[str, Any]]:
+        raw = payload.get("plugin_revocations")
+        if not isinstance(raw, list):
+            raw = []
+            payload["plugin_revocations"] = raw
+        return raw
+
+    def _record_from(row: dict[str, Any]) -> TrustRecord:
+        return TrustRecord(
+            plugin_id=str(row.get("plugin_id") or ""),
+            version=str(row.get("version") or ""),
+            publisher_id=str(row.get("publisher_id") or ""),
+            artifact_sha256=str(row.get("artifact_sha256") or ""),
+            compat_min=str(row.get("compat_min") or ""),
+            compat_max=str(row.get("compat_max") or ""),
+            granted_at=str(row.get("granted_at") or ""),
+            checksum=str(row.get("checksum") or ""),
+        )
+
+    def _revocation_from(row: dict[str, Any]) -> Revocation:
+        return Revocation(
+            scope=str(row.get("scope") or ""),
+            target=str(row.get("target") or ""),
+            version=str(row.get("version") or ""),
+            reason=str(row.get("reason") or ""),
+            revoked_at=str(row.get("revoked_at") or ""),
+            checksum=str(row.get("checksum") or ""),
+        )
+
+    def _load(payload: dict[str, Any]) -> tuple[list[TrustRecord], list[Revocation]]:
+        records: list[TrustRecord] = []
+        for row in _records(payload):
+            record = _record_from(row)
+            if record.checksum and record.checksum != record.computed_checksum():
+                raise SupervisorRefused(
+                    "checksum_mismatch",
+                    f"trust record for {record.plugin_id!r}@{record.version} "
+                    "does not match its checksum; refusing to use it")
+            records.append(record)
+        revocations = [_revocation_from(r) for r in _revocations(payload)]
+        return records, revocations
+
+    def _ledger(kind: str, subject: str, detail: str) -> None:
+        with daemon.store.transaction() as payload:
+            events = payload.get("mission_events")
+            if not isinstance(events, list):
+                events = []
+                payload["mission_events"] = events
+            events.append({
+                "mission_id": "", "task_id": subject,
+                "kind": kind, "at": clock_iso, "detail": detail,
+            })
+
+    try:
+        if sub == "list":
+            with daemon.store.transaction() as payload:
+                records, revocations = _load(payload)
+            _emit(cli.stdout, {
+                "trust_records": [r.as_dict() for r in records],
+                "revocations": [r.as_dict() for r in revocations],
+            }, as_json=as_json)
+            return EXIT_OK
+        if sub == "grant":
+            if len(args) < 1:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat trust grant requires a plugin id and "
+                    "--version/--publisher/--sha256")
+            try:
+                record = plan_trust_record(
+                    plugin_id=args[0],
+                    version=_option(rest, "--version") or "",
+                    publisher_id=_option(rest, "--publisher") or "",
+                    artifact_sha256=_option(rest, "--sha256") or "",
+                    compat_min=_option(rest, "--compat-min") or "",
+                    compat_max=_option(rest, "--compat-max") or "",
+                    granted_at=clock_iso,
+                )
+            except TrustRefused as exc:
+                raise SupervisorRefused(exc.code, exc.reason) from exc
+            stored = record.as_dict()
+            with daemon.store.transaction() as payload:
+                rows = _records(payload)
+                existing = next(
+                    (r for r in rows
+                     if r.get("plugin_id") == record.plugin_id
+                     and r.get("version") == record.version), None)
+                if existing is None:
+                    rows.append(stored)
+                else:
+                    existing.clear()
+                    existing.update(stored)
+            _ledger(
+                "trust.granted",
+                f"{record.plugin_id}@{record.version}",
+                f"publisher={record.publisher_id} sha256={record.artifact_sha256} "
+                f"checksum={record.checksum}")
+            _emit(cli.stdout, stored, as_json=as_json)
+            return EXIT_OK
+        if sub == "revoke":
+            try:
+                revocation = plan_revocation(
+                    scope=_option(rest, "--scope") or "",
+                    target=_option(rest, "--target")
+                    or (args[0] if args else ""),
+                    version=_option(rest, "--version") or "",
+                    reason=_option(rest, "--reason") or "",
+                    revoked_at=clock_iso,
+                )
+            except TrustRefused as exc:
+                raise SupervisorRefused(exc.code, exc.reason) from exc
+            stored_rev = revocation.as_dict()
+            with daemon.store.transaction() as payload:
+                _revocations(payload).append(stored_rev)
+            subject = (
+                f"{revocation.target}@{revocation.version}"
+                if revocation.scope == "version" else revocation.target)
+            _ledger(
+                "trust.revoked", subject,
+                f"scope={revocation.scope} reason={revocation.reason or '-'} "
+                f"checksum={revocation.checksum}")
+            _emit(cli.stdout, stored_rev, as_json=as_json)
+            return EXIT_OK
+        if sub == "check":
+            if len(args) < 1:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat trust check requires a plugin id and "
+                    "--version/--publisher/--sha256/--host-version")
+            with daemon.store.transaction() as payload:
+                records, revocations = _load(payload)
+            verdict = judge_trust(
+                plugin_id=args[0],
+                version=_option(rest, "--version") or "",
+                publisher_id=_option(rest, "--publisher") or "",
+                artifact_sha256=_option(rest, "--sha256") or "",
+                host_version=_option(rest, "--host-version") or "",
+                records=records, revocations=revocations,
+            )
+            _ledger(
+                "trust.checked", f"{verdict.plugin_id}@{verdict.version}",
+                f"verdict={verdict.code}")
+            if not verdict.ok:
+                raise SupervisorRefused(verdict.code, verdict.reason)
+            _emit(cli.stdout, verdict.as_dict(), as_json=as_json)
+            return EXIT_OK
+        raise SupervisorRefused(
+            "usage", "seat trust requires grant|revoke|check|list")
+    except SupervisorRefused:
+        raise
+    except TrustRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+
+def _memory(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T5-04: ``seat memory write|read|list|expire`` — governed memory.
+
+    write <id> --scope <s> --title <t> --body <b> --from-seat <s>
+    --from-team <team> [--ttl-days <n>] [--receipt <id>]...
+    [--artifact <sha>]... [--tag <t>]... [--mission <m>]...:
+    stamp a governed row (provenance + retention) under the state
+    payload key ``memories`` — no new tables, no parallel store.
+    Recap/compaction packets are ``mission``-scoped rows citing
+    their evidence the same way. read <id> [--as-seat <s>]
+    [--as-team <t>] [--as-role <r>] [--grant <team>:<gteam>]...:
+    permission-checked, fail-closed; expired rows refuse
+    ``memory_expired`` and are never served live. list [--scope s]:
+    live rows only (expired rows are reported, not hidden). expire:
+    sweep expired rows out of the store, ledgered. Every verdict
+    is a ``memory.*`` ledger event. Mutating (write/expire): not
+    degraded-safe.
+    """
+    from .harness.memory import (
+        MemoryRefused,
+        expire_stale,
+        judge_read,
+        plan_memory,
+        row_from_dict,
+    )
+
+    clock = daemon.options.clock
+    clock_iso = clock().isoformat() if callable(clock) else str(clock)
+    sub = positional[0] if positional else (rest[0] if rest else "")
+    args = positional[1:] if positional else rest[1:]
+
+    def _multi(name: str) -> list[str]:
+        values: list[str] = []
+        for i, tok in enumerate(rest):
+            if tok == name and i + 1 < len(rest):
+                values.append(rest[i + 1])
+        return values
+
+    def _rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
+        raw = payload.get("memories")
+        if not isinstance(raw, list):
+            raw = []
+            payload["memories"] = raw
+        return raw
+
+    def _ledger(kind: str, memory_id: str, detail: str) -> None:
+        with daemon.store.transaction() as payload:
+            events = payload.get("mission_events")
+            if not isinstance(events, list):
+                events = []
+                payload["mission_events"] = events
+            events.append({
+                "mission_id": "", "task_id": memory_id,
+                "kind": kind, "at": clock_iso, "detail": detail,
+            })
+
+    def _grants() -> dict[str, tuple[str, ...]]:
+        out: dict[str, list[str]] = {}
+        for spec in _multi("--grant"):
+            if ":" in spec:
+                team, grantee = spec.split(":", 1)
+                out.setdefault(team, []).append(grantee)
+        return {k: tuple(v) for k, v in out.items()}
+
+    try:
+        if sub == "list":
+            scope_filter = _option(rest, "--scope") or ""
+            with daemon.store.transaction() as payload:
+                items = [dict(item) for item in _rows(payload)]
+            live: list[dict[str, Any]] = []
+            expired: list[dict[str, Any]] = []
+            parsed = [row_from_dict(i) for i in items]
+            live_rows, expired_rows = expire_stale(parsed, clock_iso)
+            live_ids = {r.memory_id for r in live_rows}
+            for item, row in zip(items, parsed, strict=True):
+                (live if row.memory_id in live_ids else expired).append(item)
+            shown = [i for i in live
+                     if not scope_filter or i.get("scope") == scope_filter]
+            _emit(cli.stdout,
+                  {"memories": shown, "expired": expired},
+                  as_json=as_json)
+            return EXIT_OK
+        if sub == "expire":
+            with daemon.store.transaction() as payload:
+                raw = _rows(payload)
+                parsed = [row_from_dict(i) for i in raw]
+                live_rows, expired_rows = expire_stale(parsed, clock_iso)
+                live_ids = {r.memory_id for r in live_rows}
+                kept = [i for i in raw
+                        if i.get("memory_id") in live_ids]
+                raw.clear()
+                raw.extend(kept)
+            for row in expired_rows:
+                _ledger("memory.expired", row.memory_id,
+                        f"scope={row.scope} expired_at={row.expires_at()}")
+            _emit(cli.stdout, {
+                "expired": [r.as_dict() for r in expired_rows],
+                "live": len(live_rows),
+            }, as_json=as_json)
+            return EXIT_OK
+        if sub == "read":
+            if len(args) < 1:
+                raise SupervisorRefused(
+                    "usage", "seat memory read requires a memory id")
+            with daemon.store.transaction() as payload:
+                found = next(
+                    (dict(i) for i in _rows(payload)
+                     if i.get("memory_id") == args[0]), None)
+            if found is None:
+                raise SupervisorRefused(
+                    "memory_not_found", f"memory {args[0]!r} is unknown")
+            row = row_from_dict(found)
+            if row.checksum != row.computed_checksum():
+                raise SupervisorRefused(
+                    "checksum_mismatch",
+                    f"memory {row.memory_id!r} checksum does not match "
+                    "its contents; refusing to serve a tampered row")
+            verdict = judge_read(
+                row,
+                reader_seat=_option(rest, "--as-seat") or "",
+                reader_team=_option(rest, "--as-team") or "",
+                reader_role=_option(rest, "--as-role") or "",
+                now=clock_iso, team_grants=_grants())
+            if not verdict.ok:
+                raise SupervisorRefused(verdict.code, verdict.reason)
+            _emit(cli.stdout, found, as_json=as_json)
+            return EXIT_OK
+        if sub == "write":
+            if len(args) < 1:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat memory write requires an id and "
+                    "--scope/--title/--body/--from-seat/--from-team")
+            ttl_raw = _option(rest, "--ttl-days")
+            try:
+                ttl_days = int(ttl_raw) if ttl_raw else None
+            except ValueError as exc:
+                raise SupervisorRefused(
+                    "bad_ttl", f"--ttl-days {ttl_raw!r} is not an integer"
+                ) from exc
+            evidence: list[dict[str, Any]] = [
+                {"kind": "receipt", "ref": r} for r in _multi("--receipt")]
+            evidence += [
+                {"kind": "artifact", "ref": a} for a in _multi("--artifact")]
+            extra: dict[str, Any] = {}
+            missions = _multi("--mission")
+            if missions:
+                extra["missions"] = missions
+            try:
+                row = plan_memory(
+                    memory_id=args[0],
+                    scope=_option(rest, "--scope") or "",
+                    title=_option(rest, "--title") or "",
+                    body=_option(rest, "--body") or "",
+                    producer_seat=_option(rest, "--from-seat") or "",
+                    producer_team=_option(rest, "--from-team") or "",
+                    created_at=clock_iso, ttl_days=ttl_days,
+                    evidence=evidence, tags=_multi("--tag"), extra=extra,
+                )
+            except MemoryRefused as exc:
+                raise SupervisorRefused(exc.code, exc.reason) from exc
+            record = row.as_dict()
+            with daemon.store.transaction() as payload:
+                rows = _rows(payload)
+                existing = next(
+                    (r for r in rows if r.get("memory_id") == args[0]), None)
+                if existing is None:
+                    rows.append(record)
+                else:
+                    existing.clear()
+                    existing.update(record)
+            _ledger(
+                "memory.written", row.memory_id,
+                f"scope={row.scope} team={row.producer_team} "
+                f"ttl_days={row.ttl_days} checksum={row.checksum}")
+            _emit(cli.stdout, record, as_json=as_json)
+            return EXIT_OK
+        raise SupervisorRefused(
+            "usage", "seat memory requires write|read|list|expire")
+    except SupervisorRefused:
+        raise
+    except MemoryRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+
+def _match(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T8-05: ``seat match`` — which seat should take this work?
+
+    seat match [--need <capability>]... [--harness <kind>]
+    [--permission <read|write|exec|admin>] [--budget-usd <n>]
+    [--offer <json-file>|: capabilities/load come from declared
+    seat rows; a JSON offers file (list of offer objects) overrides
+    the roster for dry runs. Decisions come from
+    ``harness/matching.py``: hard requirements eliminate, never
+    rank in; no eligible seat refuses ``no_eligible_seat`` naming
+    every elimination. Read-only: matching never assigns and never
+    overrides gateway routing (SC-T8-01 owns provider routes).
+    """
+    from .harness.matching import (
+        MatchingRefused,
+        WorkRequirements,
+        offer_from_row,
+        plan_match,
+    )
+
+    def _multi(name: str) -> list[str]:
+        values: list[str] = []
+        for i, tok in enumerate(rest):
+            if tok == name and i + 1 < len(rest):
+                values.append(rest[i + 1])
+        return values
+
+    budget_raw = _option(rest, "--budget-usd")
+    try:
+        budget_usd = float(budget_raw) if budget_raw else None
+    except ValueError as exc:
+        raise SupervisorRefused(
+            "usage", f"--budget-usd {budget_raw!r} is not a number") from exc
+    req = WorkRequirements(
+        required_capabilities=tuple(_multi("--need")),
+        required_harness=_option(rest, "--harness") or "",
+        min_permission=_option(rest, "--permission") or "read",
+        budget_usd=budget_usd,
+    )
+    offers_path = _option(rest, "--offer")
+    if offers_path:
+        path = Path(offers_path)
+        if not path.is_file():
+            raise SupervisorRefused(
+                "offers_not_found", f"no offers file at {path}")
+        import json as _json
+
+        try:
+            raw_offers = _json.loads(path.read_text(encoding="utf-8"))
+        except Exception as exc:  # noqa: BLE001 - malformed offers refuse
+            raise SupervisorRefused(
+                "offers_malformed", f"offers file is not JSON: {exc}") from exc
+        if not isinstance(raw_offers, list):
+            raise SupervisorRefused(
+                "offers_malformed", "offers file must be a JSON list")
+        offers = [offer_from_row(dict(o)) if isinstance(o, dict) else None
+                  for o in raw_offers]
+        offer_rows = [o for o in offers if o is not None and o.seat]
+    else:
+        rows = daemon.store.list_rows(daemon.options.project)
+        offer_rows = [offer_from_row(row.as_dict())  # type: ignore[attr-defined]
+                      for row in rows]
+    try:
+        decision = plan_match(offer_rows, req)
+    except MatchingRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    _emit(cli.stdout, decision.as_dict(), as_json=as_json)
+    return EXIT_OK
+
+def _knowledge(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T5-05: ``seat knowledge share|list|show`` — verified findings
+    cross teams without conversation histories.
+
+    share <finding-id> --title <t> --body <b> --from-seat <s>
+    --from-team <team> --to-team <team> [--receipt <id>]...
+    [--artifact <sha256>]... [--tag <t>]... [--forbid <marker>]...
+    [--allow-producer <team>]... [--allow-consumer <team>]...
+    [--by <seat>]: the finding must cite evidence; every cited
+    receipt is re-verified against its stored receipt file and the
+    seat's current journal+ledger before sharing; policy (producer
+    allowlist, consumer allowlist, forbidden markers) is
+    fail-closed. The sealed packet is stored under the state
+    payload key ``knowledge`` and the share ledgered. list/show
+    re-verify packet checksums — a tampered packet refuses by name.
+    Mutating (share): not degraded-safe.
+    """
+    from .harness.knowledge import (
+        Finding,
+        KnowledgePacket,
+        KnowledgeRefused,
+        SharePolicy,
+        judge_share,
+        plan_finding,
+        seal_packet,
+        verify_packet,
+    )
+    from .harness.receipts import ProofReceipt, verify_receipt
+    from .harness.render import Journal
+
+    clock = daemon.options.clock
+    clock_iso = clock().isoformat() if callable(clock) else str(clock)
+    sub = positional[0] if positional else (rest[0] if rest else "")
+    args = positional[1:] if positional else rest[1:]
+
+    def _options_multi(name: str) -> list[str]:
+        values: list[str] = []
+        for i, tok in enumerate(rest):
+            if tok == name and i + 1 < len(rest):
+                values.append(rest[i + 1])
+        return values
+
+    def _packets(payload: dict[str, Any]) -> list[dict[str, Any]]:
+        raw = payload.get("knowledge")
+        if not isinstance(raw, list):
+            raw = []
+            payload["knowledge"] = raw
+        return raw
+
+    def _packet_from(row: dict[str, Any]) -> KnowledgePacket:
+        finding = Finding(
+            finding_id=str(row["finding"]["finding_id"]),
+            title=str(row["finding"].get("title") or ""),
+            body=str(row["finding"].get("body") or ""),
+            producer_seat=str(row["finding"].get("producer_seat") or ""),
+            producer_team=str(row["finding"].get("producer_team") or ""),
+            evidence=tuple(
+                dict(e) for e in row["finding"].get("evidence") or []),
+            tags=tuple(row["finding"].get("tags") or ()),
+        )
+        return KnowledgePacket(
+            finding=finding,
+            consumer_team=str(row.get("consumer_team") or ""),
+            shared_by=str(row.get("shared_by") or ""),
+            shared_at=str(row.get("shared_at") or ""),
+            checksum=str(row.get("checksum") or ""),
+        )
+
+    def _verify_cited_receipt(receipt_id: str, producer_seat: str) -> None:
+        path = daemon.options.state_dir / "receipts" / f"{receipt_id}.json"
+        if not path.is_file():
+            raise SupervisorRefused(
+                "receipt_not_found",
+                f"cited receipt {receipt_id!r} has no stored receipt file")
+        import json as _json
+
+        try:
+            receipt = ProofReceipt.from_dict(
+                _json.loads(path.read_text(encoding="utf-8")))
+        except Exception as exc:  # noqa: BLE001 - malformed = unverified
+            raise SupervisorRefused(
+                "receipt_unverified",
+                f"cited receipt {receipt_id!r} is malformed: {exc}") from exc
+        if receipt.seat_id != producer_seat:
+            raise SupervisorRefused(
+                "receipt_seat_mismatch",
+                f"cited receipt {receipt_id!r} belongs to seat "
+                f"{receipt.seat_id!r}, not producer {producer_seat!r}")
+        row = daemon.store.get_row(producer_seat)
+        journal_records: tuple[dict[str, Any], ...] = ()
+        if row is not None:
+            jpath = daemon._journal_dir / f"{row.seat_id}.jsonl"
+            if jpath.is_file():
+                journal_records = Journal(jpath).records()
+        result = verify_receipt(
+            receipt, journal_records=journal_records,
+            samples=_telemetry_samples(daemon, receipt.seat_id))
+        if not result.ok:
+            raise SupervisorRefused(
+                "receipt_unverified",
+                f"cited receipt {receipt_id!r} no longer verifies: "
+                f"{list(result.mismatches)}")
+
+    def _ledger(kind: str, finding_id: str, detail: str) -> None:
+        with daemon.store.transaction() as payload:
+            events = payload.get("mission_events")
+            if not isinstance(events, list):
+                events = []
+                payload["mission_events"] = events
+            events.append({
+                "mission_id": "", "task_id": finding_id,
+                "kind": kind, "at": clock_iso, "detail": detail,
+            })
+
+    try:
+        if sub == "list":
+            with daemon.store.transaction() as payload:
+                items = [dict(item) for item in _packets(payload)]
+            _emit(cli.stdout, {"knowledge": items}, as_json=as_json)
+            return EXIT_OK
+        if sub == "show":
+            if len(args) < 1:
+                raise SupervisorRefused(
+                    "usage", "seat knowledge show requires a finding id")
+            with daemon.store.transaction() as payload:
+                found = next(
+                    (dict(item) for item in _packets(payload)
+                     if item.get("finding", {}).get("finding_id") == args[0]),
+                    None)
+            if found is None:
+                raise SupervisorRefused(
+                    "finding_not_found", f"finding {args[0]!r} is unknown")
+            verdict = verify_packet(_packet_from(found))
+            if not verdict.ok:
+                raise SupervisorRefused(verdict.code, verdict.reason)
+            _emit(cli.stdout, found, as_json=as_json)
+            return EXIT_OK
+        if sub == "share":
+            if len(args) < 1:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat knowledge share requires a finding id and "
+                    "--title/--body/--from-seat/--from-team/--to-team")
+            finding_id = args[0]
+            producer_seat = _option(rest, "--from-seat") or ""
+            producer_team = _option(rest, "--from-team") or ""
+            consumer_team = _option(rest, "--to-team") or ""
+            evidence: list[dict[str, Any]] = [
+                {"kind": "receipt", "ref": r}
+                for r in _options_multi("--receipt")]
+            evidence += [
+                {"kind": "artifact", "ref": a}
+                for a in _options_multi("--artifact")]
+            try:
+                finding = plan_finding(
+                    finding_id=finding_id,
+                    title=_option(rest, "--title") or "",
+                    body=_option(rest, "--body") or "",
+                    producer_seat=producer_seat,
+                    producer_team=producer_team,
+                    evidence=evidence,
+                    tags=_options_multi("--tag"),
+                )
+            except KnowledgeRefused as exc:
+                raise SupervisorRefused(exc.code, exc.reason) from exc
+            for entry in finding.evidence:
+                if entry["kind"] == "receipt":
+                    _verify_cited_receipt(entry["ref"], producer_seat)
+            policy = SharePolicy(
+                allowed_producer_teams=tuple(
+                    _options_multi("--allow-producer")),
+                allowed_consumer_teams=tuple(
+                    _options_multi("--allow-consumer")),
+                forbidden_markers=tuple(_options_multi("--forbid")),
+            )
+            verdict = judge_share(finding, consumer_team, policy)
+            if not verdict.ok:
+                raise SupervisorRefused(verdict.code, verdict.reason)
+            packet = seal_packet(
+                finding, consumer_team=consumer_team,
+                shared_by=_option(rest, "--by") or producer_seat,
+                shared_at=clock_iso)
+            record = packet.as_dict()
+            with daemon.store.transaction() as payload:
+                rows = _packets(payload)
+                existing = next(
+                    (r for r in rows
+                     if r.get("finding", {}).get("finding_id") == finding_id
+                     and r.get("consumer_team") == consumer_team), None)
+                if existing is None:
+                    rows.append(record)
+                else:
+                    existing.clear()
+                    existing.update(record)
+            _ledger(
+                "knowledge.shared", finding_id,
+                f"from_team={producer_team} to_team={consumer_team} "
+                f"evidence={len(finding.evidence)} "
+                f"checksum={packet.checksum}")
+            _emit(cli.stdout, record, as_json=as_json)
+            return EXIT_OK
+        raise SupervisorRefused(
+            "usage",
+            "seat knowledge requires share|list|show")
+    except SupervisorRefused:
+        raise
+    except KnowledgeRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+
 def _mission(
     daemon: SupervisorDaemon,
     rest: Sequence[str],
@@ -856,6 +2856,7 @@ def _mission(
     SC-T6-08 receipts.
     """
     from .harness.missions import MissionRefused, MissionStore
+    from .harness.task_control import TaskControlRefused, plan_action
 
     store = MissionStore(daemon.store)
     clock = daemon.options.clock
@@ -897,6 +2898,60 @@ def _mission(
                 seat=_option(rest, "--seat"),
                 receipt_id=receipt_id, verified=verified)
             _emit(cli.stdout, task.as_dict(), as_json=as_json)
+        elif sub in {"pause", "resume"}:
+            # SC-T4-06: assignment-level hold. Decisions come from
+            # task_control (paused remembers pre_pause_status via
+            # MissionStore.transition); a mission-wide form applies
+            # per task and reports refused rows by name.
+            if len(args) < 1:
+                raise SupervisorRefused(
+                    "usage", f"seat mission {sub} requires <mission> [<task>]")
+            mission_id = args[0]
+            got = store.get_mission(mission_id)
+            if got is None:
+                raise SupervisorRefused(
+                    "mission_not_found", f"mission {mission_id!r} is unknown")
+            raw_tasks = (got.get("tasks") or []) if isinstance(got, dict) else []
+            tasks: list[dict[str, Any]] = [
+                t.as_dict() if hasattr(t, "as_dict") else dict(t)
+                for t in raw_tasks
+            ]
+            if len(args) >= 2:
+                task_id = args[1]
+                found_task: dict[str, Any] | None = next(
+                    (t for t in tasks if str(t.get("id")) == task_id), None)
+                task_row = found_task
+                if task_row is None:
+                    raise SupervisorRefused(
+                        "task_not_found",
+                        f"task {task_id!r} is unknown in mission {mission_id!r}")
+                try:
+                    decision = plan_action(task_row, sub)
+                except TaskControlRefused as exc:
+                    raise SupervisorRefused(exc.code, exc.reason) from exc
+                updated = store.transition(
+                    mission_id, task_id, decision.to_status, clock=clock)
+                _emit(cli.stdout, updated.as_dict(), as_json=as_json)
+            else:
+                applied: list[dict[str, Any]] = []
+                refused: list[dict[str, Any]] = []
+                for row_task in tasks:
+                    try:
+                        decision = plan_action(row_task, sub)
+                    except TaskControlRefused as exc:
+                        refused.append({
+                            "task_id": str(row_task.get("id") or ""),
+                            "code": exc.code, "reason": exc.reason})
+                        continue
+                    updated = store.transition(
+                        mission_id, decision.task_id, decision.to_status,
+                        clock=clock)
+                    applied.append(updated.as_dict())
+                _emit(
+                    cli.stdout,
+                    {"action": sub, "applied": applied, "refused": refused},
+                    as_json=as_json,
+                )
         elif sub == "show":
             if len(args) < 1:
                 raise SupervisorRefused("usage", "seat mission show requires a mission id")
@@ -1120,7 +3175,8 @@ def _send(
     ``message_sent`` record in the sender journal.
     """
 
-    from .harness.messaging import MessagingRefused, build_envelope, resolve_recipients
+    from .harness.messaging import MessagingRefused, build_envelope
+    from .harness.project_isolation import IsolationRefused, resolve_scoped_recipients
 
     if not positional:
         raise SupervisorRefused("usage", "seat send requires a sender seat name")
@@ -1146,18 +3202,18 @@ def _send(
             "unknown_recipient", f"sender seat {positional[0]!r} is unknown"
         )
     rows = daemon.store.list_rows(daemon.options.project)
-    known = {row.name: row.seat_id for row in rows}
-    known.update({row.seat_id: row.seat_id for row in rows})
     role_members: dict[str, list[str]] = {}
     for row in rows:
         if row.role:
             role_members.setdefault(row.role, []).append(row.seat_id)
     try:
-        recipients = list(
-            resolve_recipients(to_target, known_seats=known, role_members=role_members)
-        )
-    except MessagingRefused as exc:
-        raise SupervisorRefused(exc.code, exc.message) from exc
+        # SC-T6-05: scoped resolution — cross-project names refuse
+        # cross_project_access, never resolve (or leak) across projects.
+        recipients = resolve_scoped_recipients(
+            to_target, all_rows=daemon.store.list_rows(),
+            project=daemon.options.project, role_members=role_members)
+    except IsolationRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
     transport = _transport(daemon, cli)
     journal_ref: str | None = None
     journal = Journal(daemon._journal_dir / f"{sender.seat_id}.jsonl")
@@ -1275,7 +3331,8 @@ def _mcp(
     tool list (the operator-facing equivalent of tools/list).
     """
     from .harness.host import FirewallPolicy
-    from .harness.messaging import MessagingRefused, build_envelope, resolve_recipients
+    from .harness.messaging import MessagingRefused, build_envelope
+    from .harness.project_isolation import IsolationRefused, resolve_scoped_recipients
     from .harness.render import Journal
     from .harness.seat_mcp import (
         SeatMcpContext,
@@ -1333,10 +3390,10 @@ def _mcp(
     def _send_message(*, from_seat: str, to: str, body: str) -> Any:
         transport = _transport(daemon, cli)
         try:
-            recipients = list(
-                resolve_recipients(to, known_seats=known, role_members=role_members)
-            )
-        except MessagingRefused as exc:
+            recipients = resolve_scoped_recipients(
+                to, all_rows=daemon.store.list_rows(),
+                project=daemon.options.project, role_members=role_members)
+        except IsolationRefused as exc:
             return {"error": exc.code}
         receipts = []
         for seat_id in recipients:
@@ -1701,7 +3758,7 @@ def _context_pack(
             gate=lambda manifest, model: cli.deps.seat_service.check_gate(
                 manifest, virtual_model=model
             ),
-            live_seat_names=(row.name for row in daemon.store.list_rows()),
+            live_seat_names=(row.name for row in daemon.store.list_rows(daemon.options.project)),
             budget_cap_usd=_team_budget_cap(cli.deps.settings),
             path=str(path),
         )
@@ -1796,7 +3853,7 @@ def _exec_team(
             gate=lambda manifest, model: cli.deps.seat_service.check_gate(
                 manifest, virtual_model=model
             ),
-            live_seat_names=(row.name for row in daemon.store.list_rows()),
+            live_seat_names=(row.name for row in daemon.store.list_rows(daemon.options.project)),
             budget_cap_usd=_team_budget_cap(cli.deps.settings),
             path=str(path),
         )
@@ -1909,7 +3966,7 @@ def _export(
 
     seats = [
         PresetSeat(name=row.name, harness=row.manifest_id)
-        for row in daemon.store.list_rows()
+        for row in daemon.store.list_rows(daemon.options.project)
     ]
     try:
         exports = export_presets(
@@ -2431,8 +4488,18 @@ def _undo(
 ) -> int:
     if not positional:
         raise SupervisorRefused("usage", "seat undo requires a path")
-    target = Path(positional[0]).resolve()
-    for row in daemon.store.list_rows(daemon.options.project):
+    from .harness.project_isolation import path_within
+
+    scoped_rows = daemon.store.list_rows(daemon.options.project)
+    roots = [daemon.options.project_dir] + [Path(r.seat_home) for r in scoped_rows]
+    target = Path(positional[0])
+    if not any(path_within(target, root) for root in roots):
+        raise SupervisorRefused(
+            "path_outside_workspace",
+            f"undo target {target} is outside this project's workspace "
+            f"({daemon.options.project_dir}) and every seat home in it; refusing")
+    target = target.resolve()
+    for row in scoped_rows:
         journal = Journal(daemon._journal_dir / f"{row.seat_id}.jsonl")
         def _revoke_row(key_id: str | None = row.key_id) -> bool:
             return _revoke(daemon, key_id)

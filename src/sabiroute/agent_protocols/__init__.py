@@ -5,7 +5,16 @@ client. Neither can be reached by a request that was not already authorized
 by the gateway's own key store.
 """
 
-from .a2a import A2ASettings, A2ATask, A2ATaskRequest, TaskStore, agent_card, build_router
+from .a2a import (
+    A2APeer,
+    A2ASettings,
+    A2ATask,
+    A2ATaskRequest,
+    TaskStore,
+    agent_card,
+    build_router,
+    validate_a2a_peers,
+)
 from .acp import (
     AcpClient,
     AcpPeer,
@@ -16,6 +25,7 @@ from .acp import (
 )
 
 __all__ = [
+    "A2APeer",
     "A2ASettings",
     "A2ATask",
     "A2ATaskRequest",
@@ -27,5 +37,6 @@ __all__ = [
     "UnknownPeerError",
     "agent_card",
     "build_router",
+    "validate_a2a_peers",
     "validate_peers",
 ]

@@ -670,11 +670,11 @@ and COMPLETE). D13's original numbers 49-55 are remapped append-only:
 
 | D13 (proposed no.) | Official accepted no. | Scope | Build |
 |---|---|---|---|
-| 49 | 57 | Engine contract (providers/base.py protocol; gateway depends on protocol) | NOW |
-| 50 | 58 | Cloud account plane (multi-key, BYOK/aggregator/credits) | NOW after 57 |
-| 51 | 59 | Billing & checkout (one USD list price, Paystack, at-cost credits) | NOW after 58 |
-| 52 | 60 | Free Pool abuse controls + aggregator monitor | NOW |
-| 53 | 61 | Production-readiness gate (load test, artifact/status counts, backup/restore drill) | NOW |
+| 49 | 57 | Engine contract (providers/base.py protocol; gateway depends on protocol) | COMPLETE (#203) |
+| 50 | 58 | Cloud account plane (multi-key, BYOK/aggregator/credits) | COMPLETE (#203) |
+| 51 | 59 | Billing & checkout (one USD list price, Paystack, at-cost credits) | COMPLETE (#203) |
+| 52 | 60 | Free Pool abuse controls + aggregator monitor | COMPLETE (#203) |
+| 53 | 61 | Production-readiness gate (load test, artifact/status counts, backup/restore drill) | COMPLETE (#203) |
 | 54 | 62 | MCP server + capability packs (PL-1, PL-4) | OWNER PARALLEL — agent skips |
 | 55 | 63 | Route packs + TypeScript client (PL-2, PL-8) | OWNER PARALLEL — agent skips |
 
@@ -871,6 +871,12 @@ remaining tiers so each PL builds to its spec's Definition of Done.
   execution, no credentials or secret-bearing install arguments; signing
   remains a reserved slot (`null`) until a threat model is Accepted.
 - [x] No phase number assigned (unchanged from Tier 0 entry).
+- [x] **CLI ownership decided:** the registry verb lives in the existing
+  setup/config CLI as `sabiroute registry list|get|verify`, dispatched
+  through `src/sabiroute/commands.py` (`dispatch`) and reached from
+  `src/sabiroute/main.py`. No new console-script entry point, no
+  separate package. This resolves the wave register's open decision
+  "CLI ownership — setup vs pack vs registry vs doctor" for PL-11.
 
 Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tiers 1–5 as
 specified; static index v1 only; no phase number.

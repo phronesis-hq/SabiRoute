@@ -175,7 +175,7 @@ def test_refocus_cli_delivers_handoff_packet(tmp_path: Path) -> None:
     assert '"fencing_generation": 1' in payload
     assert '"to_seat": "qa"' in payload
     # Packet landed in the receiver's durable mailbox (keyed by seat id).
-    transport = FileTransport(h.daemon.options.state_dir / "mailbox")
+    transport = FileTransport(h.daemon.options.state_dir / h.daemon.options.project / "mailbox")
     inbox = transport.inbox(qa.seat_id)
     assert len(inbox) == 1
     body = inbox[0].body

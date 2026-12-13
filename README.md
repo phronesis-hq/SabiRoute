@@ -66,7 +66,7 @@ SabiRoute is in active alpha development (package version `0.1.0`). The determin
   - [🧠 Routing intelligence](#-routing-intelligence)
   - [🌐 Provider strategy](#-provider-strategy)
   - [🛣️ Engineering roadmap](#️-engineering-roadmap)
-    - [Phases 21–48 (proposed, not approved)](#phases-2148-proposed-not-approved)
+    - [Phases 21–63 (built; 57–63 D13 accepted 2026-12-13)](#phases-2163-built-5763-d13-accepted-2026-12-13)
   - [📊 ML readiness status (Phase 13)](#-ml-readiness-status-phase-13)
   - [🚀 Getting started](#-getting-started)
     - [API usage](#api-usage)
@@ -89,6 +89,14 @@ SabiRoute is in active alpha development (package version `0.1.0`). The determin
   - [👤 Author](#-author)
 
 ---
+
+> **Source of truth (stamped 2026-12-13): `main` is the single source of
+> truth for all future work.** `feat/sabiroute-routing-foundation` and all
+> other branches are stale/superseded (verified: foundation 0 patches
+> unique vs `main`; branch inventory classified merged/superseded). New
+> work branches from current `main`, merges via PR to `main`. Foundation
+> checkout `/Users/airm2/My ML Hub/SabiRoute` is read-only legacy — do not
+> build on it.
 
 ## 🎯 Why SabiRoute?
 
@@ -340,7 +348,7 @@ These labels are not interchangeable. *Implemented* is not *Complete*, and a gre
 | 14 | Benchmarking | Implemented | `scripts/benchmark.py` is reproducible and provenance-labelled: seeded, byte-identical repeats, SYNTHETIC by default, zero spend. A measured run over **30 real observations** (5 per working alias) is recorded, with genuine per-alias latency and reliability percentiles rather than one replicated sample ([docs/benchmarking.md](docs/benchmarking.md)). Still not Complete, because the comparison is **degenerate** — `sabiroute-groq` is both the earliest healthy deployment in configured order and the highest scorer (5/5, 630ms mean, score 1.0000), so priority and measured cannot differ. Closing it needs `sabiroute-openai` or `sabiroute-gemini` — both configured ahead of groq, both account-blocked — to become reachable. On 2026-12-03 the harness compared four strategies - priority, measured, latency, cost - over one measured set of 72 calls ([artifacts/phase14-nondegenerate-2026-12-03.md](artifacts/phase14-nondegenerate-2026-12-03.md)). All four still pick `sabiroute-groq` first because it is genuinely first in order, fastest and 12/12 reliable; rankings diverge at 2 of 6 positions and cost cannot rank until prices are declared. |
 | 15 | Admin dashboard | Complete | Read-only page at `/admin/dashboard` over the five existing admin endpoints, mounted beside the admin router so it cannot shadow it. **Browser-verified 2026-11-23 in a real Chrome:** unauthenticated shows a key prompt, a correct admin key populates all five panels, and a wrong key returns "rejected (401)" with zero rows. Admin auth unchanged — client keys are refused, and the endpoints fail closed with 503 when the secret is unconfigured. 53 tests ([docs/admin-dashboard.md](docs/admin-dashboard.md)). Console v2 (2026-11-28) merges health and latency into one routing table with two tbodies, replaces the four tiles and every sparkline with a flat ribbon and a display-size verdict, and adds a dark-only orbit field; its DOM behaviour is asserted by executing `dashboard.js` in Node, and it was rendered in headless Chrome on 2026-12-03 for a 14-check accessibility-tree pass ([record](artifacts/dashboard-expansion/PHASE-15-A11Y-TREE-2026-12-03.md)), accepted by the owner as the substitute for a human screen-reader pass — the visual judgement is the owner's. |
 | 16 | Private remote access / Tailscale | Complete | Loopback-only bind enforced in `config/remote_access.py` and wired into the `sabiroute` entry point; tailnet-only `tailscale serve` runbook, ACL guidance and rollback in [docs/remote-access.md](docs/remote-access.md); read-only posture check in `scripts/phase16_remote_access_check.py`. On 2026-12-04 the node macbook-pro-1.tail31754a.ts.net was attached and the posture check passed 5/5: loopback listener, tailnet-only serve of `127.0.0.1:8000`, no Funnel, Let's Encrypt certificate valid to 2027-03-03 ([artifacts/phase16-tailnet-attached-2026-12-04.md](artifacts/phase16-tailnet-attached-2026-12-04.md)). |
-| 17 | Security hardening | Complete | Independent scans recorded, and four findings remediated with tests: **F-07** redaction now masks `hf_`, `AIza` and JWT shapes before provider error text is persisted; **F-08** `/health/ready` returns a bare verdict so component names and rate-limit configuration are no longer disclosed to anonymous callers; **F-09** the readiness schema re-check is cached for 5s so probe loops cannot become database-query loops; **F-13** CSP, `X-Content-Type-Options` and HSTS are emitted on the app, both UIs and static assets. 24 new tests. Still open: **F-01** (credentials in `refs/original`, needs rotation), **F-02–F-06** (all in `.github/**`, a protected path), and F-10/F-11/F-12 which need design decisions rather than patches. No deployed probe or penetration test has run. As of 2026-12-03 F-01..F-13 are all closed: credential refs deleted with `195dad20df` unreachable and absent from every ref, workflows pinned to commit SHAs with least privilege, F-10 trusted-proxy allowlist, F-11 key revocation on shutdown, F-12 bounded executor shutdown; 1656 passed / 15 skipped after replay onto trunk. Owner actions still open: rotate the `openai` and `huggingface` credentials and commission the external penetration test. |
+| 17 | Security hardening | In progress | Independent scans recorded, and four findings remediated with tests: **F-07** redaction now masks `hf_`, `AIza` and JWT shapes before provider error text is persisted; **F-08** `/health/ready` returns a bare verdict so component names and rate-limit configuration are no longer disclosed to anonymous callers; **F-09** the readiness schema re-check is cached for 5s so probe loops cannot become database-query loops; **F-13** CSP, `X-Content-Type-Options` and HSTS are emitted on the app, both UIs and static assets. The current-main reconciliation also found F-10/F-11/F-12 absent despite their earlier closure report; they are now implemented with focused tests: trusted-proxy-only client IP resolution (including disabling Uvicorn's implicit proxy rewriting), SabiChat service-key revocation on shutdown, and a reusable bounded store thread pool with orderly shutdown. These changes have not been verified against a deployed instance. The 2026-12-03 report records F-01..F-13 closed, with credential refs deleted and workflows pinned to commit SHAs; current owner actions remain credential rotation and an external penetration test. |
 | 18 | Testing and regression | Complete | 101 new regression tests, all passing, covering surface that had none: `Router.route()`, `HealthRegistry.scoring_observation`, `DeploymentHealth.is_available()`, and 14 `api/completions.py` helpers. Suite 967 passed / 10 skipped. As of 2026-12-03 the suite runs 1642 passed / 1 skipped with PostgreSQL and Redis live, 5693 statements at 99% coverage, with Ruff, mypy, `git diff --check` and `node --check` clean. |
 | 19 | CI/CD | Complete | Hosted Actions verified green on `main` at `117082f` (run 45214417046, 2026-11-23): all five check steps passed on the runner — test suite with the Redis service container, Ruff, mypy, frontend syntax check, and the application container build. Supersedes the earlier note that the local docker build failed for lack of a daemon; the hosted runner builds the container. |
 | 20 | Production architecture | Complete | — A local Compose stack was proven end to end on 2026-12-03 - five services, fresh migrations `0001`-`0006`, ready health, one 200 completion through Groq recorded in the usage ledger, then teardown ([artifacts/phase20-compose-e2e-2026-12-03.md](artifacts/phase20-compose-e2e-2026-12-03.md)). Public exposure remains gated behind the owner's review. |
@@ -349,11 +357,11 @@ Phase 11 note: unknown capabilities are never treated as verified support; only 
 
 Cross-cutting workstreams (not phases — numbers, names, and gates above are unchanged): Free Pool runtime enforcement and usage attribution are implemented and API-tested (stub execution, file-backed database); the SabiChat backend (auth, sessions, conversations, gateway chat) is implemented and API-tested the same way; the SabiChat zero-build frontend (`web/`, served at `/app/`) is implemented with serving/contract tests and an optional Playwright smoke procedure; catalogue mapping, quotas, and shared inference remain gated behind Phase 20. None of this alters the Phase 13 training gates.
 
-### Phases 21–48 (built; statuses reconciled 2026-12-11)
+### Phases 21–63 (built; statuses reconciled 2026-12-11, D13 57–63 accepted 2026-12-13)
 
 [`docs/planning/PHASE_MAP.md`](docs/planning/PHASE_MAP.md) (prepared 2026-11-30) numbers 28 further phases: supply-chain hardening, two read-only discovery spikes, and 25 feature phases holding 27 features (16 core, 11 SabiCrew). The owner accepted the numbering on 2026-12-09 (D-07 accepted), and every specification these phases depend on is `Accepted` in [`docs/planning/APPROVALS.md`](docs/planning/APPROVALS.md). **Phases 00–20 above keep their numbers, names, and gates unchanged.**
 
-Every phase below is built and merged. The status column records the evidence level, not a proposal: **Complete** means implemented, tested, and live-verified; **Implemented** means code and passing tests, with live verification not recorded. The full suite on `main` at `31a4ffc` is 2889 passed / 17 skipped (environment-gated Redis and PostgreSQL only).
+Every phase below is built and merged. The status column records the evidence level, not a proposal: **Complete** means implemented, tested, and live-verified; **Implemented** means code and passing tests, with live verification not recorded. The full suite on `main` after #203 is 3565 passed / 17 skipped (environment-gated Redis and PostgreSQL only).
 
 | Phase | Focus | Status | Notes |
 |---:|---|---|---|
@@ -385,22 +393,30 @@ Every phase below is built and merged. The status column records the evidence le
 | 46 | SabiCrew: seat TUI or dashboard | Complete (2026-12-10) | SabiCrew; spans 15. Read-only web dashboard extension |
 | 47 | SabiCrew: sandboxed execution platforms | Complete (2026-12-10) | SabiCrew; spans 17, 20. Declare-and-refuse isolation |
 | 48 | SabiCrew: remote hosts for seats | Complete (2026-12-10) | SabiCrew; spans 17, 20. Seats are local-only: `--host` is refused `remote_seats_unsupported`; workaround is running SabiRoute on that host as a separate installation |
-| 49 | MCP / skills registry (bounded catalog, FS-015) | Completed (Option A resolution 2026-12-12) | Built #115-#117; acceptance ratified retroactively, D-49-D projection-only; `harness_plane.catalog_paths` default off |
-| 50 | Automatic model onboarding / capability metadata (P-1) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #123, #136, #143 |
-| 51 | Semantic caching for agent traffic (P-2) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #127, #137, #144; semantic layer off by default |
-| 52 | Traffic distillation (P-4) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #132, #138, #150; `training_authorized` stays false |
-| 53 | Hedged / speculative requests (P-5) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #129, #139, #145 |
-| 54 | Tenant RBAC, SSO, compliance pack (P-6) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #131, #140, #148 |
-| 55 | Unified batch scheduler (P-7) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #134, #141, #154; off unless `queue.enabled` |
-| 56 | Credits, reseller margins, A2A payments (P-8) | Complete (2026-12-12) | Accepted 2026-12-11; slices merged #133, #142, #156; A2A hook off by default, review-gated |
+| 49 | MCP / skills registry (bounded catalog, FS-015) (P-3) | COMPLETE | Option A resolution 2026-12-12; built #115-#117; D-49-D projection-only; `harness_plane.catalog_paths` default off |
+| 50 | Automatic model onboarding / capability metadata (P-1) | COMPLETE | Accepted 2026-12-11; slices merged #123, #136, #143 |
+| 51 | Semantic caching for agent traffic (P-2) | COMPLETE | Accepted 2026-12-11; slices merged #127, #137, #144; semantic layer off by default |
+| 52 | Traffic distillation (P-4) | COMPLETE | Accepted 2026-12-11; slices merged #132, #138, #150; `training_authorized` stays false |
+| 53 | Hedged / speculative requests (P-5) | COMPLETE | #193/#198 |
+| 54 | Tenant RBAC, SSO, compliance pack (P-6) | COMPLETE | #193/#198 |
+| 55 | Unified batch scheduler (P-7) | COMPLETE | #193/#198; off unless `queue.enabled` |
+| 56 | Credits, reseller margins, A2A payments (P-8) | COMPLETE | Accepted 2026-12-11; slices merged #133, #142, #156; A2A hook off by default, review-gated |
+| 57 | Engine contract (D13-49): `EngineClient` protocol, LiteLLM default | COMPLETE (#203) | Accepted 2026-12-13; `providers/protocol.py` |
+| 58 | Cloud account plane (D13-50): BYOK/aggregator/credits, digest-only keys | COMPLETE (#203) | Accepted 2026-12-13; off by default (`cloud_account.enabled`) |
+| 59 | Billing & checkout (D13-51): one USD price, at-cost wallets, injected Paystack | COMPLETE (#203) | Accepted 2026-12-13; off by default (`billing.enabled`) |
+| 60 | Free Pool abuse controls (D13-52): token buckets, aggregator kill switch | COMPLETE (#203) | Accepted 2026-12-13; off by default (`free_pool.enabled`) |
+| 61 | Production-readiness gate (D13-53): load drill + backup/restore drill | COMPLETE (#203) | Accepted 2026-12-13; explicit-run only |
+| 62 | MCP server + capability packs (D13-54, PL-1/PL-4) | Accepted 2026-12-13 — OWNER PARALLEL | Owner building plugins; agent skips, validate together |
+| 63 | Route packs + TypeScript client (D13-55, PL-2/PL-8) | Accepted 2026-12-13 — OWNER PARALLEL | Owner building plugins; agent skips, validate together |
 
-> **Register correction 2026-12-13:** phases 49-56 above are the canonical
-> owner-accepted register (49=P-3, 50=P-1, 51=P-2, 52=P-4, 53=P-5, 54=P-6,
-> 55=P-7, 56=P-8; see `docs/planning/PHASE_MAP.md`). The earlier D13 proposal
-> used the same numbers for different work (engine contract, cloud account,
-> billing, production gate, MCP packs, route packs/TS client) — that proposal
-> is superseded for numbering, was never accepted in `APPROVALS.md`, and none
-> of it is built. Do not read D13 phase numbers as this table.
+> **Register 2026-12-13 (merged):** canonical 49-56 (49=P-3, 50=P-1, 51=P-2,
+> 52=P-4, 53=P-5, 54=P-6, 55=P-7, 56=P-8) remain COMPLETE and unchanged.
+> D13 was accepted 2026-12-13 and remapped append-only to **57-63**
+> (57 engine contract, 58 cloud account, 59 billing, 60 free pool,
+> 61 readiness gate, 62 MCP packs PL-1/PL-4, 63 route packs/TS PL-2/PL-8);
+> 57-61 built in #203, 62-63 owner-parallel. D13's original 49-55 numbers
+> are superseded — do not read them as this table. See
+> `docs/planning/APPROVALS.md` + `PHASE_MAP.md`.
 
 The ordering above follows decision **D-07** (accepted 2026-12-09; SabiCrew Harness Connect before memory). The seven former parking-lot candidates were approved by the owner on 2026-12-11 ("Approve all") and numbered 50-56 above; the MCP/skills registry was numbered phase 49 and built. A parked item gets a number only after an owner decision, a written spec, and a threat review.
 

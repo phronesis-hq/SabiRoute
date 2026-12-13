@@ -367,11 +367,13 @@ class QueueStore:
         the scheduled path and the serial path leave identical rows.
         """
         with self._connect() as connection:
-            connection.execute(
+            cur = connection.execute(
                 "UPDATE queue_entries SET state = ?, attempts = ?,"
-                " last_error_class = ? WHERE queue_id = ?",
-                (state, attempts, error_class, queue_id),
+                " last_error_class = ? WHERE queue_id = ? AND state = ?",
+                (state, attempts, error_class, queue_id, REPLAYING),
             )
+            if cur.rowcount == 0:
+                raise QueueError("invalid_state", "record_outcome requires REPLAYING")
 
     def drain_one(
         self,
@@ -383,20 +385,13 @@ class QueueStore:
     ) -> str:
         """Claim, replay, and record one entry (Phase 55 scheduled path).
 
-        Mirrors ``drain`` for a single entry: recover stranded REPLAYING
-        rows, expire an expired target instead of replaying it, write
+        Mirrors ``drain`` for a single entry: expire an expired target
+        instead of replaying it, atomically claim (PENDING->REPLAYING), write
         REPLAYING before executing, then record delivered/retained/failed.
         Returns the resulting state, or the entry's current state when it
         is not pending (never double-delivers a claimed entry).
         """
         moment = now or datetime.now(UTC)
-        stranded = self.entries(state=REPLAYING)
-        if stranded:
-            with self._connect() as connection:
-                connection.executemany(
-                    "UPDATE queue_entries SET state = ? WHERE queue_id = ?",
-                    [(PENDING, entry.queue_id) for entry in stranded],
-                )
         entry = self.get(queue_id)
         if entry is None:
             return FAILED
@@ -410,10 +405,13 @@ class QueueStore:
                 )
             return EXPIRED
         with self._connect() as connection:
-            connection.execute(
-                "UPDATE queue_entries SET state = ? WHERE queue_id = ?",
-                (REPLAYING, entry.queue_id),
+            cur = connection.execute(
+                "UPDATE queue_entries SET state = ? WHERE queue_id = ? AND state = ?",
+                (REPLAYING, entry.queue_id, PENDING),
             )
+            if cur.rowcount == 0:
+                current = self.get(queue_id)
+                return current.state if current else FAILED
         claimed = self.get(queue_id)
         assert claimed is not None
         try:

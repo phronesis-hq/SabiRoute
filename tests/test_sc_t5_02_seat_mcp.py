@@ -44,7 +44,7 @@ def _two_seats(tmp_path: Path) -> tuple[Harness, object, object]:
 
 
 def _transport(h: Harness) -> FileTransport:
-    return FileTransport(h.daemon.options.state_dir / "mailbox")
+    return FileTransport(h.daemon.options.state_dir / h.daemon.options.project / "mailbox")
 
 
 def _proxy(
