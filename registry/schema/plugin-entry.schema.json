@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sabiroute.invalid/schema/plugin-entry.schema.json",
+  "title": "SabiRoute plugin registry entry (PL-11 format 1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "id",
+    "kind",
+    "version",
+    "artifact_uri",
+    "checksum_sha256",
+    "license",
+    "install_command",
+    "verified_at",
+    "category",
+    "signature"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Human-readable plugin name."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+      "description": "Stable plugin id; unique across the index."
+    },
+    "kind": {
+      "enum": ["plugin", "mcp-server", "skill"],
+      "description": "Entry kind; plugin is the PL-11 default."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+      "description": "Semantic version MAJOR.MINOR.PATCH."
+    },
+    "artifact_uri": {
+      "type": "string",
+      "pattern": "^https?://",
+      "description": "Static artifact location; never fetched during discovery."
+    },
+    "checksum_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of the artifact bytes."
+    },
+    "license": {
+      "type": "string",
+      "minLength": 1,
+      "description": "SPDX license identifier."
+    },
+    "install_command": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Documented install command; metadata only, never executed by SabiRoute."
+    },
+    "verified_at": {
+      "type": "string",
+      "description": "ISO 8601 date or timezone-aware timestamp of last verification."
+    },
+    "category": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Discovery category."
+    },
+    "signature": {
+      "type": "null",
+      "description": "Reserved; signing is deferred, so this must be null."
+    }
+  }
+}
