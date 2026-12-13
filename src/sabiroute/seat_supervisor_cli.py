@@ -58,6 +58,7 @@ SUPERVISOR_VERBS = frozenset(
         "lease",
         "refocus",
         "team",
+        "watchdog",
         "worktree",
         "receipt",
         "discover",
@@ -401,6 +402,8 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             code = _refocus(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "team":
             code = _team(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "watchdog":
+            code = _watchdog(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "worktree":
             code = _worktree(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "lease":
@@ -1050,6 +1053,120 @@ def _team(
     except MissionRefused as exc:
         raise SupervisorRefused(exc.code, exc.reason) from exc
     return EXIT_OK
+
+
+def _watchdog(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T6-07: ``seat watchdog check|tick|heartbeat``.
+
+    check: print the plan verdicts without acting. tick: act —
+    revive a killed seat exactly once (watchdog_revivals cap 1,
+    ledgered seat.watchdog_revived), quarantine on exhaustion
+    (needs_manual_intervention, ledgered), flag stale heartbeats
+    as `missed`. Owner-stopped and parked seats are never touched;
+    policy none/manual seats always skip. heartbeat <seat>:
+    record a heartbeat for a seat (row stamp + ledger event).
+    Mutating (tick/heartbeat): not degraded-safe.
+    """
+    from .harness.watchdog import (
+        DEFAULT_HEARTBEAT_STALE_S,
+        plan_watchdog,
+    )
+
+    clock = daemon.options.clock
+    rows = daemon.store.list_rows(daemon.options.project)
+    sub = positional[0] if positional else (rest[0] if rest else "")
+    args = positional[1:] if positional else rest[1:]
+
+    def _verdicts() -> list[dict[str, Any]]:
+        return plan_watchdog(
+            [r.to_dict() for r in rows],
+            now=clock(),
+            stale_s=DEFAULT_HEARTBEAT_STALE_S,
+        )
+
+    if sub == "check":
+        verdicts = _verdicts()
+        _emit(cli.stdout, {"verdicts": verdicts}, as_json=as_json)
+        return EXIT_OK
+    if sub == "heartbeat":
+        if len(args) < 1:
+            raise SupervisorRefused("usage", "seat watchdog heartbeat requires <seat>")
+        row = daemon.store.get_row(args[0])
+        if row is None:
+            raise SupervisorRefused("seat_not_found", f"no seat named {args[0]!r}")
+        from dataclasses import replace
+
+        daemon.store.save_row(replace(row, last_heartbeat_at=clock()))
+        daemon.store.append_event(
+            args[0], "seat.heartbeat", clock(), "source=watchdog-cli"
+        )
+        _emit(
+            cli.stdout,
+            {"seat": args[0], "last_heartbeat_at": clock().isoformat()},
+            as_json=as_json,
+        )
+        return EXIT_OK
+    if sub == "tick":
+        acted: list[dict[str, Any]] = []
+        for verdict in _verdicts():
+            action = verdict["action"]
+            name = verdict["seat"]
+            if action == "revive":
+                row = daemon.store.get_row(name)
+                if row is None:
+                    continue
+                from dataclasses import replace
+
+                bumped = replace(
+                    row, watchdog_revivals=row.watchdog_revivals + 1
+                )
+                daemon.store.save_row(bumped)
+                daemon.store.append_event(
+                    name, "seat.watchdog_revived", clock(),
+                    f"attempt={bumped.watchdog_revivals}",
+                )
+                try:
+                    daemon.restart(name)
+                except SupervisorRefused as exc:
+                    daemon.store.save_row(
+                        replace(bumped, status="needs_manual_intervention",
+                                no_restart_reason="watchdog_revive_refused")
+                    )
+                    daemon.store.append_event(
+                        name, "seat.watchdog_revive_refused", clock(), exc.code
+                    )
+                acted.append(verdict)
+            elif action == "quarantine":
+                row = daemon.store.get_row(name)
+                if row is None:
+                    continue
+                from dataclasses import replace
+
+                daemon.store.save_row(
+                    replace(row, status="needs_manual_intervention",
+                            no_restart_reason="watchdog_quarantine")
+                )
+                daemon.store.append_event(
+                    name, "seat.watchdog_quarantined", clock(),
+                    f"revivals={row.watchdog_revivals}",
+                )
+                acted.append(verdict)
+        _emit(
+            cli.stdout,
+            {"verdicts": _verdicts(), "acted": acted},
+            as_json=as_json,
+        )
+        return EXIT_OK
+    raise SupervisorRefused(
+        "usage", f"unknown watchdog subcommand {sub!r} (check/tick/heartbeat)"
+    )
 
 
 def _team_snapshot(
