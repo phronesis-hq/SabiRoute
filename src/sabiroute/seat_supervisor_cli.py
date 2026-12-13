@@ -2067,12 +2067,17 @@ def _recover(
     from datetime import datetime
 
     from .harness.missions import MissionRefused
-    from .harness.recovery import apply_resume, plan_recovery
+    from .harness.recovery import (
+        apply_resume,
+        plan_recovery,
+        restart_recovered_seat,
+    )
     from .harness.seat_dashboard_view import _read_journal
 
     sub = positional[0] if positional else ""
     seat_filter = positional[1] if len(positional) > 1 else (sub or None)
     apply_flag = "--apply" in rest
+    restart_flag = "--restart" in rest
     now = datetime.now(UTC)
     with daemon.store.transaction() as payload:
         rows = [
@@ -2097,7 +2102,7 @@ def _recover(
     entries = plan["plans"]
     if seat_filter and seat_filter != "plan":
         entries = [p for p in entries if p["seat"] == seat_filter]
-    if apply_flag:
+    if apply_flag or restart_flag:
         target_name = seat_filter if seat_filter and seat_filter != "plan" else ""
         entry = next((p for p in entries if p["seat"] == target_name), None)
         if entry is None:
@@ -2105,7 +2110,12 @@ def _recover(
                 "seat_not_found",
                 f"no recovery plan for seat {target_name!r}")
         try:
-            result = apply_resume(daemon.store, entry, clock=daemon.options.clock)
+            if restart_flag:
+                result = restart_recovered_seat(
+                    daemon, entry, clock=daemon.options.clock)
+            else:
+                result = apply_resume(
+                    daemon.store, entry, clock=daemon.options.clock)
         except MissionRefused as exc:
             raise SupervisorRefused(exc.code, exc.reason) from exc
         _emit(cli.stdout, result, as_json=as_json)
