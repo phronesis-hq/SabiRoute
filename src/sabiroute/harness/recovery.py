@@ -238,8 +238,78 @@ def _iso_now(clock: Any) -> str:
 
     return _now_iso(clock)
 
+
+def restart_recovered_seat(
+    daemon: Any,
+    plan_entry: dict[str, Any],
+    *,
+    clock: Any,
+) -> dict[str, Any]:
+    """Restart a seat whose recovery plan says ``resume`` (ledgered).
+
+    The composition the row completes: ``plan_recovery`` decides,
+    ``SupervisorDaemon.restart`` performs the process restart,
+    ``apply_resume`` lands the mission transitions, and every
+    resumed task ledgers ``seat.recovered`` naming the restart —
+    so the mission ledger alone proves the full continuity arc.
+
+    Refusals (all before the daemon is touched):
+
+    - non-resume plan -> :class:`MissionRefused` ``not_resumable``;
+    - seat unknown to the supervisor -> ``seat_unknown``;
+    - restart raises -> ``restart_failed`` naming the error —
+      the seat row stays down and no resume transition ledgers
+      (a seat that did not come back is never marked resumed).
+    """
+    if str(plan_entry.get("plan") or "") != "resume":
+        raise MissionRefused(
+            "not_resumable",
+            f"seat {plan_entry.get('seat')!r} has plan "
+            f"{plan_entry.get('plan')!r}; only 'resume' plans restart")
+    seat = str(plan_entry.get("seat") or "")
+    row = daemon.store.get_row(seat)
+    if row is None:
+        raise MissionRefused(
+            "seat_unknown",
+            f"seat {seat!r} is unknown to the supervisor; "
+            "nothing was restarted")
+    try:
+        restarted = daemon.restart(seat)
+    except Exception as exc:  # noqa: BLE001 - restart failure is evidence
+        raise MissionRefused(
+            "restart_failed",
+            f"supervisor restart of seat {seat!r} failed: "
+            f"{type(exc).__name__}: {exc}; no resume transition "
+            "was ledgered") from exc
+    resumed = apply_resume(daemon.store, plan_entry, clock=clock)
+    with daemon.store.transaction() as payload:
+        events = payload.get("mission_events")
+        if not isinstance(events, list):
+            events = []
+            payload["mission_events"] = events
+        for item in resumed["resumed"]:
+            events.append({
+                "mission_id": item["mission_id"],
+                "kind": "seat.recovered",
+                "task_id": item["task_id"],
+                "at": _iso_now(clock),
+                "detail": f"seat={seat} restarted pid="
+                          f"{getattr(restarted, 'pid', None)} "
+                          f"status={getattr(restarted, 'status', None)} "
+                          f"from_status={item['from_status']} "
+                          f"to_status={item['to_status']}",
+            })
+    return {
+        "seat": seat,
+        "restarted": True,
+        "pid": getattr(restarted, "pid", None),
+        "status": getattr(restarted, "status", None),
+        "resumed": resumed["resumed"],
+    }
+
 __all__ = [
     "DEAD_ACTIONS",
     "apply_resume",
     "plan_recovery",
+    "restart_recovered_seat",
 ]
