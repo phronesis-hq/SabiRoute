@@ -59,6 +59,7 @@ SUPERVISOR_VERBS = frozenset(
         "refocus",
         "team",
         "watchdog",
+"handoff",
         "worktree",
         "receipt",
         "discover",
@@ -404,6 +405,8 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             code = _team(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "watchdog":
             code = _watchdog(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "handoff":
+            code = _handoff(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "worktree":
             code = _worktree(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "lease":
@@ -1053,6 +1056,206 @@ def _team(
     except MissionRefused as exc:
         raise SupervisorRefused(exc.code, exc.reason) from exc
     return EXIT_OK
+
+
+def _handoff(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T8-08: ``seat handoff deliver|accept|list`` — verified work products.
+
+    deliver <mission> <task> --from <seat> --to <seat> --artifact <path>
+    [--receipt <id>] [--sha256 <digest>]: seal an envelope binding the
+    artifact digest to the producer's proof receipt and store it in
+    the mission store payload. The receipt defaults to the task's
+    stored receipt and must exist — unproven work cannot be handed
+    off. accept <mission> <task> [--artifact <path>]: the receiver
+    re-verifies the stored envelope (checksum, artifact bytes,
+    receipt) and only then records acceptance; a failed verdict is
+    ledgered and refused, never auto-accepted. list: stored envelopes.
+    Mutating (deliver/accept): not degraded-safe.
+    """
+    from .harness.handoff import (
+        HandoffEnvelope,
+        HandoffRefused,
+        artifact_digest,
+        plan_handoff,
+        verify_envelope,
+    )
+    from .harness.missions import MissionRefused, MissionStore
+
+    clock = daemon.options.clock
+    rows = daemon.store.list_rows(daemon.options.project)
+    known = {row.name for row in rows} | {row.seat_id for row in rows if row.seat_id}
+    sub = positional[0] if positional else (rest[0] if rest else "")
+    args = positional[1:] if positional else rest[1:]
+    store = MissionStore(daemon.store)
+    clock_iso = clock().isoformat() if callable(clock) else str(clock)
+
+    def _handoffs(payload: dict[str, Any]) -> list[dict[str, Any]]:
+        raw = payload.get("handoffs")
+        if not isinstance(raw, list):
+            raw = []
+            payload["handoffs"] = raw
+        return raw
+
+    def _find(mission_id: str, task_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+        for item in _handoffs(payload):
+            if item.get("mission_id") == mission_id and item.get("task_id") == task_id:
+                return item
+        return None
+
+    def _mission_task(mission_id: str, task_id: str) -> dict[str, Any]:
+        got = store.get_mission(mission_id)
+        if got is None:
+            raise SupervisorRefused(
+                "mission_not_found", f"mission {mission_id!r} is unknown")
+        for task in got.get("tasks") or []:
+            if str(task.get("id")) == task_id:
+                return dict(task)
+        raise SupervisorRefused(
+            "task_not_found", f"task {task_id!r} is unknown in mission {mission_id!r}")
+
+    def _ledger(kind: str, mission_id: str, task_id: str, detail: str) -> None:
+        with daemon.store.transaction() as payload:
+            events = payload.get("mission_events")
+            if not isinstance(events, list):
+                events = []
+                payload["mission_events"] = events
+            events.append({
+                "mission_id": mission_id, "task_id": task_id,
+                "kind": kind, "at": clock_iso, "detail": detail,
+            })
+
+    try:
+        if sub == "list":
+            with daemon.store.transaction() as payload:
+                items = [dict(item) for item in _handoffs(payload)]
+            for item in items:
+                item.setdefault("state", "delivered")
+            _emit(cli.stdout, {"handoffs": items}, as_json=as_json)
+            return EXIT_OK
+        if sub == "deliver":
+            if len(args) < 2:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat handoff deliver requires <mission> <task> "
+                    "--from <seat> --to <seat> --artifact <path>",
+                )
+            mission_id, task_id = args[0], args[1]
+            from_seat = _option(rest, "--from") or ""
+            to_seat = _option(rest, "--to") or ""
+            artifact_path = _option(rest, "--artifact") or ""
+            supplied_sha = _option(rest, "--sha256") or ""
+            if not artifact_path and not supplied_sha:
+                raise SupervisorRefused(
+                    "usage", "seat handoff deliver requires --artifact <path>")
+            task = _mission_task(mission_id, task_id)
+            receipt_id = _option(rest, "--receipt") or str(task.get("receipt_id") or "")
+            if artifact_path:
+                path = Path(artifact_path)
+                if not path.is_file():
+                    raise SupervisorRefused(
+                        "artifact_not_found", f"no artifact at {path}")
+                digest = artifact_digest(path.read_bytes())
+            else:
+                digest = supplied_sha
+            if supplied_sha and supplied_sha != digest:
+                raise SupervisorRefused(
+                    "artifact_drift",
+                    "supplied --sha256 does not match the artifact bytes")
+            evidence: dict[str, Any] = {}
+            try:
+                evidence = daemon.progress(from_seat) if from_seat else {}
+            except Exception:  # noqa: BLE001 - progress is best-effort evidence
+                evidence = {}
+            envelope = plan_handoff(
+                from_seat=from_seat, to_seat=to_seat,
+                mission_id=mission_id, task_id=task_id,
+                artifact_sha256=digest, receipt_id=receipt_id,
+                evidence=evidence, known_seats=known, sealed_at=clock(),
+            )
+            with daemon.store.transaction() as payload:
+                raw = _find(mission_id, task_id, payload)
+                delivered_record: dict[str, Any] = {
+                    **envelope.as_dict(), "artifact_path": artifact_path or None,
+                    "state": "delivered", "accepted_at": None}
+                record = delivered_record
+                if raw is None:
+                    _handoffs(payload).append(record)
+                else:
+                    raw.clear()
+                    raw.update(record)
+            _ledger(
+                "handoff.delivered", mission_id, task_id,
+                f"from={from_seat} to={to_seat} artifact_sha256={digest} "
+                f"receipt_id={receipt_id} checksum={envelope.checksum}",
+            )
+            _emit(cli.stdout, record, as_json=as_json)
+            return EXIT_OK
+        if sub == "accept":
+            if len(args) < 2:
+                raise SupervisorRefused(
+                    "usage", "seat handoff accept requires <mission> <task>")
+            mission_id, task_id = args[0], args[1]
+            task = _mission_task(mission_id, task_id)
+            stored: dict[str, Any] | None = None
+            with daemon.store.transaction() as payload:
+                found = _find(mission_id, task_id, payload)
+                stored = dict(found) if found is not None else None
+            record = stored  # type: ignore[assignment]
+            if record is None:
+                raise SupervisorRefused(
+                    "handoff_not_found",
+                    f"no handoff for task {task_id!r} in mission {mission_id!r}")
+            if record.get("state") == "accepted":
+                raise SupervisorRefused(
+                    "already_accepted",
+                    f"handoff for task {task_id!r} was already accepted")
+            envelope = HandoffEnvelope.from_dict(record)
+            artifact_content: bytes | None = None
+            artifact_path = _option(rest, "--artifact") or str(record.get("artifact_path") or "")
+            if artifact_path:
+                path = Path(artifact_path)
+                if not path.is_file():
+                    raise SupervisorRefused(
+                        "artifact_not_found", f"no artifact at {path}")
+                artifact_content = path.read_bytes()
+            verdict = verify_envelope(
+                envelope, artifact_content=artifact_content,
+                expected_receipt_id=str(task.get("receipt_id") or record.get("receipt_id") or ""),
+            )
+            _ledger(
+                "handoff.accepted" if verdict.accepted else "handoff.refused",
+                mission_id, task_id,
+                f"from={envelope.from_seat} to={envelope.to_seat} "
+                f"checksum={envelope.checksum}",
+            )
+            if not verdict.accepted:
+                raise SupervisorRefused("handoff_refused", verdict.reason)
+            with daemon.store.transaction() as payload:
+                raw = _find(mission_id, task_id, payload)
+                if raw is not None:
+                    raw["state"] = "accepted"
+                    raw["accepted_at"] = clock_iso
+                    record = dict(raw)
+            _emit(
+                cli.stdout,
+                {"envelope": record, "verdict": verdict.as_dict()},
+                as_json=as_json,
+            )
+            return EXIT_OK
+    except MissionRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    except HandoffRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    raise SupervisorRefused(
+        "usage", f"unknown handoff subcommand {sub!r} (deliver/accept/list)"
+    )
 
 
 def _watchdog(
