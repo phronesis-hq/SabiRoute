@@ -655,6 +655,62 @@ def for_you_dismiss(
     return body_out
 
 
+@plugins_router.post("/approvals/{request_id}/answer")
+def approval_answer(
+    request_id: str, request: Request, response: Response, body: dict[str, Any]
+) -> dict[str, Any]:
+    """SC-T6-04 (seat-protocol slice): owner answers on the queue row.
+
+    Body: ``{"answer": "allow-once"|"allow-session"|"deny",
+    "by": <who, optional>}``. Closed vocabulary; expired rows
+    refuse 409 ``request_expired`` and never grant. The answer is
+    recorded on the row in the state payload and ledgered
+    ``approval.answered``; unknown ids 404, bad vocabulary 400.
+    """
+    from ..harness.approvals import ApprovalRefused, ApprovalRequest, plan_answer
+    from ..harness.render import atomic_write
+
+    answer = str(body.get("answer") or "")
+    answered_by = str(body.get("by") or "owner")
+    state_dir, payload, rows, error = _digest_inputs(request)
+    if rows is None:
+        response.status_code = 409
+        return {"error": f"no readable supervisor state: {error}"}
+    state_path = state_dir / "supervisor" / "supervisor.json"
+    queue = payload.get("pending_approvals")
+    if not isinstance(queue, list):
+        queue = []
+    found = next(
+        (r for r in queue if str(r.get("request_id")) == request_id), None)
+    if found is None:
+        response.status_code = 404
+        return {"error": f"approval request {request_id!r} is unknown"}
+    try:
+        decided = plan_answer(
+            ApprovalRequest.from_dict(found), answer, answered_by=answered_by)
+    except ApprovalRefused as exc:
+        response.status_code = 400 if exc.code == "unknown_answer" else 409
+        return {"error": exc.reason, "code": exc.code}
+    found.clear()
+    found.update(decided.as_dict())
+    payload["pending_approvals"] = queue
+    events = payload.get("mission_events")
+    if not isinstance(events, list):
+        events = []
+        payload["mission_events"] = events
+    events.append({
+        "mission_id": "", "task_id": "", "kind": "approval.answered",
+        "at": decided.answered_at,
+        "detail": f"request_id={request_id} answer={answer} by={answered_by}",
+    })
+    atomic_write(
+        state_path,
+        json.dumps(payload, indent=2, sort_keys=True).encode("utf-8"),
+        "0600",
+    )
+    return decided.as_dict()
+
+
 def _credit_totals_view(request: Request) -> dict[str, Any]:
     """Whole-host P-8 totals when a ledger is injected; else unknown."""
     ledger = getattr(request.app.state, "seat_credit_ledger", None)

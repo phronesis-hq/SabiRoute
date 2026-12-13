@@ -61,6 +61,7 @@ SUPERVISOR_VERBS = frozenset(
         "watchdog",
 "handoff",
 "a2a",
+"approve",
         "worktree",
         "receipt",
         "discover",
@@ -410,6 +411,8 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             code = _handoff(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "a2a":
             code = _a2a(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "approve":
+            code = _approve(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "worktree":
             code = _worktree(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "lease":
@@ -1059,6 +1062,133 @@ def _team(
     except MissionRefused as exc:
         raise SupervisorRefused(exc.code, exc.reason) from exc
     return EXIT_OK
+
+
+def _approve(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T6-04 (seat-protocol slice): ``seat approve request|answer|list``.
+
+    request <seat> <action> [--ttl <seconds>]: raise a typed pending
+    permission row (fail-closed expiry). answer <request_id>
+    <allow-once|allow-session|deny> [--by <who>]: the owner answers
+    on the row; expired rows refuse ``request_expired`` and never
+    grant. Every request/answer/expiry is a mission-ledger event.
+    list: pending rows (the For You digest queue). Mutating
+    (request/answer): not degraded-safe.
+    """
+    from .harness.approvals import (
+        ApprovalRefused,
+        ApprovalRequest,
+        expire_stale,
+        live_rows,
+        plan_answer,
+        plan_request,
+    )
+
+    clock = daemon.options.clock
+    sub = positional[0] if positional else (rest[0] if rest else "")
+    args = positional[1:] if positional else rest[1:]
+    clock_iso = clock().isoformat() if callable(clock) else str(clock)
+
+    def _rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
+        raw = payload.get("pending_approvals")
+        if not isinstance(raw, list):
+            raw = []
+            payload["pending_approvals"] = raw
+        return raw
+
+    def _ledger(kind: str, detail: str, mission_id: str = "") -> None:
+        with daemon.store.transaction() as payload:
+            events = payload.get("mission_events")
+            if not isinstance(events, list):
+                events = []
+                payload["mission_events"] = events
+            events.append({
+                "mission_id": mission_id, "task_id": "",
+                "kind": kind, "at": clock_iso, "detail": detail,
+            })
+
+    def _sweep(payload: dict[str, Any]) -> list[str]:
+        rows, expired = expire_stale(_rows(payload), now=clock())
+        if expired:
+            payload["pending_approvals"] = rows
+        return expired
+
+    try:
+        if sub == "list":
+            with daemon.store.transaction() as payload:
+                expired = _sweep(payload)
+                items = live_rows(_rows(payload))
+            for rid in expired:
+                _ledger("approval.expired", f"request_id={rid}")
+            _emit(cli.stdout, {"pending": items, "expired": expired}, as_json=as_json)
+            return EXIT_OK
+        if sub == "request":
+            if len(args) < 2:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat approve request requires <seat> <action> [--ttl <seconds>]",
+                )
+            seat, action = args[0], args[1]
+            ttl_raw = _option(rest, "--ttl")
+            ttl_s = float(ttl_raw) if ttl_raw else 900.0
+            row = plan_request(
+                seat=seat, project=daemon.options.project, action=action,
+                detail=_option(rest, "--detail") or action,
+                ttl_s=ttl_s, now=clock(),
+            )
+            with daemon.store.transaction() as payload:
+                _sweep(payload)
+                _rows(payload).append(row.as_dict())
+            _ledger(
+                "approval.requested",
+                f"request_id={row.request_id} seat={seat} action={action} "
+                f"expires_at={row.expires_at}",
+            )
+            _emit(cli.stdout, row.as_dict(), as_json=as_json)
+            return EXIT_OK
+        if sub == "answer":
+            if len(args) < 2:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat approve answer requires <request_id> "
+                    "<allow-once|allow-session|deny>",
+                )
+            request_id, answer = args[0], args[1]
+            answered_by = _option(rest, "--by") or "owner"
+            with daemon.store.transaction() as payload:
+                _sweep(payload)
+                rows = _rows(payload)
+                found = next(
+                    (r for r in rows if str(r.get("request_id")) == request_id),
+                    None)
+                if found is None:
+                    raise SupervisorRefused(
+                        "request_not_found",
+                        f"approval request {request_id!r} is unknown")
+                decided = plan_answer(
+                    ApprovalRequest.from_dict(found), answer,
+                    answered_by=answered_by, now=clock())
+                found.clear()
+                found.update(decided.as_dict())
+                record = dict(found)
+            _ledger(
+                "approval.answered",
+                f"request_id={request_id} answer={answer} by={answered_by}",
+            )
+            _emit(cli.stdout, record, as_json=as_json)
+            return EXIT_OK
+    except ApprovalRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    raise SupervisorRefused(
+        "usage", f"unknown approve subcommand {sub!r} (request/answer/list)"
+    )
 
 
 def _a2a(
