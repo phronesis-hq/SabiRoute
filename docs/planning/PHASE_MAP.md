@@ -1,4 +1,4 @@
-# SabiRoute phase map: Phases 21 to 48 (Proposed)
+# SabiRoute phase map: Phases 21 to 48 (Accepted)
 
 Prepared 30 November 2026. Existing phases **00 to 20 are unchanged**. This file assigns new phase numbers to everything in the planning pack (`SCOPE_v1.md`) and the SabiCrew pack (`harness-plane/`). Numbers are **provisional until the owner signs below**. Effort figures are builder estimates in ideal days, not measurements; "n/e" means not estimated.
 

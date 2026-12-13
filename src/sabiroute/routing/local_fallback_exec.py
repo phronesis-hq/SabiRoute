@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ..providers.litellm_client import LiteLLMClient
+from ..providers.protocol import EngineClient
 from .local_fallback import FallbackPlan
 from .router import RouteDecision
 
@@ -50,7 +50,7 @@ def build_local_decision(plan: FallbackPlan) -> RouteDecision:
 
 
 async def execute_fallback(
-    client: LiteLLMClient,
+    client: EngineClient,
     plan: FallbackPlan,
     messages: Sequence[Mapping[str, Any]],
     *,

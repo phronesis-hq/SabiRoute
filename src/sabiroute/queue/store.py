@@ -410,10 +410,13 @@ class QueueStore:
                 )
             return EXPIRED
         with self._connect() as connection:
-            connection.execute(
-                "UPDATE queue_entries SET state = ? WHERE queue_id = ?",
-                (REPLAYING, entry.queue_id),
+            cur = connection.execute(
+                "UPDATE queue_entries SET state = ? WHERE queue_id = ? AND state = ?",
+                (REPLAYING, entry.queue_id, PENDING),
             )
+            if cur.rowcount == 0:
+                current = self.get(queue_id)
+                return current.state if current else FAILED
         claimed = self.get(queue_id)
         assert claimed is not None
         try:

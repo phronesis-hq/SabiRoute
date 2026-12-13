@@ -31,7 +31,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
-from ..providers.litellm_client import LiteLLMClient, LiteLLMClientError
+from ..providers.litellm_client import LiteLLMClientError
+from ..providers.protocol import EngineClient
 from ..providers.registry import ProviderRegistry
 from ..routing.router import RouteDecision
 
@@ -125,7 +126,7 @@ def _cost(
 
 
 async def _run_branch(
-    client: LiteLLMClient,
+    client: EngineClient,
     registry: ProviderRegistry,
     name: str,
     messages: Sequence[Mapping[str, Any]],
@@ -205,7 +206,7 @@ async def _run_branch(
 
 
 async def run_branches(
-    client: LiteLLMClient,
+    client: EngineClient,
     registry: ProviderRegistry,
     deployments: Sequence[str],
     messages: Sequence[Mapping[str, Any]],
