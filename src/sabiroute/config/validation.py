@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -7,6 +8,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from .models import SabiRouteConfig
 
 _ENV_REFERENCE_PATTERN = re.compile(r"^os\.environ/[A-Za-z_][A-Za-z0-9_]*$")
+# Explicit, default-off opt-in for literal *marked test* credentials only.
+TEST_CREDENTIAL_OPT_IN_ENV_VAR = "SABIROUTE_ALLOW_TEST_CREDENTIALS"
+_TEST_CREDENTIAL_OPT_IN_ENABLED = {"1", "true", "yes", "on"}
+_TEST_CREDENTIAL_OPT_IN_DISABLED = {"0", "false", "no", "off"}
 _ENV_REFERENCE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
@@ -14,13 +19,23 @@ class ConfigValidationError(ValueError):
     """Raised when SabiRoute configuration fails semantic validation."""
 
 
-def validate_config(config: SabiRouteConfig) -> SabiRouteConfig:
+def validate_config(
+    config: SabiRouteConfig,
+    *,
+    allow_test_credentials: bool | None = None,
+) -> SabiRouteConfig:
     """
     Validate SabiRoute configuration after Pydantic parsing.
 
     This function performs semantic checks that are more specific
     to SabiRoute than basic Pydantic type validation.
     """
+
+    allow_test = (
+        _allow_test_credentials_from_env()
+        if allow_test_credentials is None
+        else allow_test_credentials
+    )
 
     if not config.model_list:
         raise ConfigValidationError("model_list must contain at least one deployment.")
@@ -55,15 +70,23 @@ def validate_config(config: SabiRouteConfig) -> SabiRouteConfig:
                     f"Invalid environment reference in "
                     f"{deployment.model_name!r}: {api_key!r}"
                 )
-        elif api_key is not None and not _is_test_credential(api_key):
-            # Production configuration must not embed literal provider
-            # secrets. Only explicitly marked test credentials are
-            # accepted; everything else is treated as a secret.
-            # The offending value is never echoed (name only).
-            raise ConfigValidationError(
-                f"Deployment {deployment.model_name!r} embeds a literal "
-                f"api_key; use an 'os.environ/VAR_NAME' reference instead."
-            )
+        elif api_key is not None:
+            # Literal secrets are always rejected (never echoed). Marked
+            # test credentials need the explicit default-off opt-in.
+            if _is_test_credential(api_key):
+                if not allow_test:
+                    raise ConfigValidationError(
+                        f"Deployment {deployment.model_name!r} embeds a literal "
+                        f"test credential; literal test credentials are disabled "
+                        f"by default. Set {TEST_CREDENTIAL_OPT_IN_ENV_VAR}=1 to "
+                        f"allow them for controlled local testing only, or use "
+                        f"an 'os.environ/VAR_NAME' reference instead."
+                    )
+            else:
+                raise ConfigValidationError(
+                    f"Deployment {deployment.model_name!r} embeds a literal "
+                    f"api_key; use an 'os.environ/VAR_NAME' reference instead."
+                )
 
     if config.litellm_settings.request_timeout <= 0:
         raise ConfigValidationError(
@@ -80,6 +103,25 @@ def validate_config(config: SabiRouteConfig) -> SabiRouteConfig:
 WEBHOOK_EVENTS = frozenset(
     {"request.failed", "budget.exhausted", "deployment.cooldown"}
 )
+
+
+def _allow_test_credentials_from_env(raw: str | None = None) -> bool:
+    """Resolve the opt-in: unset/blank=off, garbage=fail loudly (no echo)."""
+    value = os.environ.get(TEST_CREDENTIAL_OPT_IN_ENV_VAR) if raw is None else raw
+    if value is None:
+        return False
+    token = value.strip().lower()
+    if not token:
+        return False
+    if token in _TEST_CREDENTIAL_OPT_IN_ENABLED:
+        return True
+    if token in _TEST_CREDENTIAL_OPT_IN_DISABLED:
+        return False
+    raise ConfigValidationError(
+        f"{TEST_CREDENTIAL_OPT_IN_ENV_VAR} must be one of '1', 'true', 'yes', "
+        f"'on', '0', 'false', 'no', 'off' (case-insensitive); got an "
+        f"unrecognized value."
+    )
 
 
 def _validate_webhooks(webhooks: object) -> None:

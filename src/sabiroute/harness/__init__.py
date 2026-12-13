@@ -56,6 +56,18 @@ from .progress import (
     seat_progress,
     work_slices,
 )
+from .project_isolation import (
+    IsolationRefused,
+    find_scoped,
+    path_within,
+    project_state_dir,
+    require_path_within,
+    require_same_project,
+    resolve_scoped_recipients,
+    rows_for_project,
+    scoped_state_path,
+    workspace_grants,
+)
 from .receipts import (
     ProofReceipt,
     VerificationResult,
@@ -123,8 +135,36 @@ from .telemetry import (
     reconcile,
 )
 from .validator import EXTRA_RULES, validate_manifest
+from .worktrees import (
+    Runner,
+    WorktreeRefused,
+    branch_for,
+    create_worktree,
+    is_repo,
+    merge_back,
+    seat_worktree_path,
+    teardown_worktree,
+)
 
 __all__ = [
+    "Runner",
+    "teardown_worktree",
+    "seat_worktree_path",
+    "merge_back",
+    "is_repo",
+    "create_worktree",
+    "branch_for",
+    "WorktreeRefused",
+    "workspace_grants",
+    "scoped_state_path",
+    "rows_for_project",
+    "resolve_scoped_recipients",
+    "require_same_project",
+    "require_path_within",
+    "project_state_dir",
+    "path_within",
+    "find_scoped",
+    "IsolationRefused",
     "refocus_task",
     "fencing_generation",
     "build_handoff_body",

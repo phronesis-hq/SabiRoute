@@ -1,4 +1,4 @@
-# SabiRoute phase map: Phases 21 to 48 (Proposed)
+# SabiRoute phase map: Phases 21 to 48 (Accepted)
 
 Prepared 30 November 2026. Existing phases **00 to 20 are unchanged**. This file assigns new phase numbers to everything in the planning pack (`SCOPE_v1.md`) and the SabiCrew pack (`harness-plane/`). Numbers are **provisional until the owner signs below**. Effort figures are builder estimates in ideal days, not measurements; "n/e" means not estimated.
 
@@ -117,14 +117,14 @@ the D-07-accepted ordering and phases 29-40 were built in exactly that order;
 the owner signed the table as written. The acceptance is the owner's; the agent
 recorded it and did not author it.*
 
-## Official D13 phases 57-63 (accepted 2026-12-13, owner; append-only)
+## Official D13 phases 57-63 (accepted 2026-12-13, owner; merged #203; append-only)
 
 | Phase | Focus | Status | Notes |
 |---|---|---|---|
-| 57 | Engine contract (D13 §49) | Accepted 2026-12-13 — building | ADR-002.3 prerequisite; protocol-first |
-| 58 | Cloud account plane (D13 §50) | Accepted 2026-12-13 — building after 57 | Phase 20 gate first |
-| 59 | Billing & checkout (D13 §51) | Accepted 2026-12-13 — building after 58 | No revenue machinery before 58 |
-| 60 | Free Pool abuse controls (D13 §52) | Accepted 2026-12-13 — building | D12 kill criteria |
-| 61 | Production-readiness gate (D13 §53) | Accepted 2026-12-13 — building | Load/backup evidence |
+| 57 | Engine contract (D13 §49) | COMPLETE (#203) | `providers/protocol.py`; LiteLLMClient default engine |
+| 58 | Cloud account plane (D13 §50) | COMPLETE (#203) | `cloud_account` off by default; digest-only keys |
+| 59 | Billing & checkout (D13 §51) | COMPLETE (#203) | `billing` off by default; USD-only, Paystack injected |
+| 60 | Free Pool abuse controls (D13 §52) | COMPLETE (#203) | `free_pool` off by default; kill switch |
+| 61 | Production-readiness gate (D13 §53) | COMPLETE (#203) | Load drill + backup/restore drill |
 | 62 | MCP packs PL-1/PL-4 (D13 §54) | Accepted 2026-12-13 — OWNER PARALLEL | Agent skips; validate together |
 | 63 | Route packs/TS PL-2/PL-8 (D13 §55) | Accepted 2026-12-13 — OWNER PARALLEL | Agent skips; validate together |

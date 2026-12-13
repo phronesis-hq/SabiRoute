@@ -194,7 +194,7 @@ automated browser suite in this repository `[V]`.
 ### Setup
 
 ```bash
-uv run uvicorn sabiroute.main:app --reload --port 8000
+uv run uvicorn --no-proxy-headers sabiroute.main:app --reload --port 8000
 ```
 
 The zero-build frontend is served from `web/` at `/app/` — plain HTML/CSS/vanilla JS, no build

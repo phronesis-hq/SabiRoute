@@ -161,6 +161,13 @@ class SupervisorSeatRow:
     isolation_backend: str | None = None
     #: ADR-004 role tag used for role:<name> broadcast resolution.
     role: str | None = None
+    #: SC-T6-07: automatic watchdog revivals already used on this row.
+    #: The watchdog revives a killed seat exactly once (cap 1);
+    #: a second kill quarantines instead of reviving again.
+    watchdog_revivals: int = 0
+    #: SC-T6-07: last heartbeat evidence for this seat (watchdog CLI
+    #: stamps it; telemetry samples also count via the heartbeats map).
+    last_heartbeat_at: datetime | None = None
 
     def to_dict(self) -> dict[str, Any]:
         payload: dict[str, Any] = {}
@@ -174,7 +181,7 @@ class SupervisorSeatRow:
         kwargs: dict[str, Any] = {}
         for item in cls.__dataclass_fields__:
             value = raw.get(item)
-            if item in ("started_at", "stopped_at") and isinstance(value, str):
+            if item in ("started_at", "stopped_at", "last_heartbeat_at") and isinstance(value, str):
                 value = datetime.fromisoformat(value)
             kwargs[item] = value
         return cls(**kwargs)
@@ -1425,6 +1432,7 @@ class SupervisorDaemon:
         guidance: str | None = None,
         restart_count: int = 0,
         cumulative_restarts: int = 0,
+        watchdog_revivals: int = 0,
     ) -> SupervisorSeatRow:
         """All-or-nothing ``up`` (§3): any step failure rolls back and revokes
         the issued key before returning."""
@@ -1626,6 +1634,7 @@ class SupervisorDaemon:
             budget_usd=budget_usd,
             rate_limit=rate_limit,
             restart_policy=restart_policy,
+            watchdog_revivals=watchdog_revivals,
             isolation_declared=declared_isolation,
             isolation_backend=isolation_backend,
             role=role,
@@ -1757,6 +1766,13 @@ class SupervisorDaemon:
         row = self.store.get_row(name)
         if row is None:
             raise SupervisorRefused("seat_not_found", f"seat {name!r} is unknown")
+        if row.project != self.options.project:
+            # SC-T6-05: progress is project-scoped; a foreign row is
+            # refused by name, never read across the boundary.
+            raise SupervisorRefused(
+                "cross_project_access",
+                f"seat {name!r} belongs to project {row.project!r}; this "
+                f"daemon serves project {self.options.project!r}")
         from .render import Journal
 
         journal_path = self._journal_dir / f"{row.seat_id}.jsonl"
@@ -1766,8 +1782,13 @@ class SupervisorDaemon:
         inbox_count: int | None = None
         try:
             from .messaging import FileTransport
+            from .project_isolation import project_state_dir
 
-            transport = FileTransport(self.options.state_dir / "mail")
+            # SC-T6-05: the scoped mailbox (state/<project>/mailbox),
+            # same root _transport writes to — never the shared root.
+            transport = FileTransport(
+                project_state_dir(self.options.state_dir, self.options.project)
+                / "mailbox")
             inbox_count = len(transport.inbox(row.seat_id, consume=False))
         except Exception:  # noqa: BLE001 - mail unreadable means unknown
             inbox_count = None
@@ -2049,6 +2070,10 @@ class SupervisorDaemon:
             manifest=self._require_manifest(row),
             virtual_model=row.virtual_model,
             known_models=frozenset(),
+            # SC-T6-07: a restart is not a fresh seat — the watchdog
+            # revival count and the seat's restart policy carry over.
+            restart_policy=row.restart_policy,
+            watchdog_revivals=row.watchdog_revivals,
             cwd=Path(row.cwd),
             # A fresh (non-resumed) start carries the counter forward and
             # increments it (§18.8: "restart_count +1").

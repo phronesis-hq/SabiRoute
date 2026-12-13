@@ -670,11 +670,11 @@ and COMPLETE). D13's original numbers 49-55 are remapped append-only:
 
 | D13 (proposed no.) | Official accepted no. | Scope | Build |
 |---|---|---|---|
-| 49 | 57 | Engine contract (providers/base.py protocol; gateway depends on protocol) | NOW |
-| 50 | 58 | Cloud account plane (multi-key, BYOK/aggregator/credits) | NOW after 57 |
-| 51 | 59 | Billing & checkout (one USD list price, Paystack, at-cost credits) | NOW after 58 |
-| 52 | 60 | Free Pool abuse controls + aggregator monitor | NOW |
-| 53 | 61 | Production-readiness gate (load test, artifact/status counts, backup/restore drill) | NOW |
+| 49 | 57 | Engine contract (providers/base.py protocol; gateway depends on protocol) | COMPLETE (#203) |
+| 50 | 58 | Cloud account plane (multi-key, BYOK/aggregator/credits) | COMPLETE (#203) |
+| 51 | 59 | Billing & checkout (one USD list price, Paystack, at-cost credits) | COMPLETE (#203) |
+| 52 | 60 | Free Pool abuse controls + aggregator monitor | COMPLETE (#203) |
+| 53 | 61 | Production-readiness gate (load test, artifact/status counts, backup/restore drill) | COMPLETE (#203) |
 | 54 | 62 | MCP server + capability packs (PL-1, PL-4) | OWNER PARALLEL — agent skips |
 | 55 | 63 | Route packs + TypeScript client (PL-2, PL-8) | OWNER PARALLEL — agent skips |
 
@@ -843,3 +843,16 @@ ADR-003 scope only.
 instruction. The acceptance is the owner's; the agent recorded it and did
 not author it. PL-15 recon gaps (in-memory sink, unwired helper) are
 Phase-40 closure work, not new PL-15 scope.*
+
+## D13 PL-11–PL-16 register inclusion: **Accepted for register (2026-12-13, owner) — NO new phases**
+
+Owner additions to D13 (PL-11 Registry, PL-12 Python SDK, PL-13 Provider
+Adapter Packs, PL-14 Routing Benchmark Packs, PL-15 Controlled MCP Tool
+Proxy = existing Phase 40 only, PL-16 Route Doctor) are accepted **for
+register inclusion only** in
+`docs/business/D13-plugin-skill-blueprint-and-phase-register.md` §2/§3.4.
+No new phase numbers are assigned and no implementation is authorised:
+each needs its own Accepted specification + phase entry first (PL-11
+reconciles with Phase 49; PL-12 needs Phase 26 wire freeze + Accepted SDK
+spec; PL-13 needs Phase 57 + threat/conformance spec; PL-14 reconciles
+Phases 14/23/43; PL-16 needs separate Accepted scope).

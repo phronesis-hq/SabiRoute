@@ -133,7 +133,9 @@ def test_config_otel_enabled_turns_the_gateway_state_on(
     raw = make_config().model_dump()
     raw["otel"] = {"enabled": True}
     state = build_gateway_state(
-        config=validate_config(SabiRouteConfig.from_mapping(raw)),
+        config=validate_config(
+            SabiRouteConfig.from_mapping(raw), allow_test_credentials=True
+        ),
         client=EchoStub(),
         key_store=InMemoryApiKeyStore(),
     )

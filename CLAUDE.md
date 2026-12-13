@@ -17,6 +17,7 @@ assume that branch. Verify the current branch and HEAD before any Git action —
 ---
 
 ## 1. The boundary that never blurs
+- **`main` is the source of truth (stamped 2026-12-13).** Branch all new work from current `main`; merge via PR to `main`. `feat/sabiroute-routing-foundation` and the legacy checkout at `SabiRoute/` are stale — never build on them.
 
 **SabiRoute decides. LiteLLM executes.**
 

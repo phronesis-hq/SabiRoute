@@ -6,6 +6,7 @@ import asyncio
 import collections
 import threading
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any, ParamSpec, TypeVar
 
 P = ParamSpec("P")
@@ -104,11 +105,10 @@ class BoundedStoreExecutor:
     - Results and worker exceptions propagate to the waiter that is still
       awaiting. A waiter that already left observes its own cancellation.
 
-    At most ``max_concurrency`` worker operations are active at once; each
-    runs on a daemon thread that exits when its call returns. SQLAlchemy
-    sessions/connections must stay inside a single worker call: the current
-    store methods open short-lived ``engine.begin()`` blocks, which
-    satisfies this constraint.
+    At most ``max_concurrency`` worker operations are active at once, served
+    by a fixed thread pool reused across calls. SQLAlchemy sessions/connections
+    must stay inside a single worker call: the current store methods open
+    short-lived ``engine.begin()`` blocks, which satisfies this constraint.
     """
 
     def __init__(self, max_concurrency: int = DEFAULT_MAX_STORE_CONCURRENCY) -> None:
@@ -117,6 +117,10 @@ class BoundedStoreExecutor:
         self._max_concurrency = max_concurrency
         self._semaphore = _LoopSemaphore(max_concurrency)
         self._in_use = 0
+        self._pool = ThreadPoolExecutor(
+            max_workers=max_concurrency,
+            thread_name_prefix="sabiroute-store",
+        )
 
     @property
     def max_concurrency(self) -> int:
@@ -160,20 +164,29 @@ class BoundedStoreExecutor:
                 # the waiter is long gone.
                 _release_capacity()
 
-        def _invoke() -> None:
+        def _invoke() -> tuple[str, Any]:
             try:
-                outcome: tuple[str, Any] = ("ok", func(*args, **kwargs))
+                return ("ok", func(*args, **kwargs))
             except BaseException as exc:
-                outcome = ("err", exc)
+                return ("err", exc)
+
+        def _deliver(future: Future[tuple[str, Any]]) -> None:
             try:
-                loop.call_soon_threadsafe(_settle, outcome)
+                loop.call_soon_threadsafe(_settle, future.result())
             except RuntimeError:
+                # The originating loop closed before the worker completed.
                 _release_capacity()
 
-        threading.Thread(
-            target=_invoke, daemon=True, name="sabiroute-store-worker"
-        ).start()
+        try:
+            self._pool.submit(_invoke).add_done_callback(_deliver)
+        except RuntimeError:
+            _release_capacity()
+            raise
         on_spawned = getattr(func, "_on_worker_spawned", None)
         if callable(on_spawned):
             on_spawned()
         return await finished
+
+    def shutdown(self, *, wait: bool = False) -> None:
+        """Stop accepting work; optionally wait for running operations."""
+        self._pool.shutdown(wait=wait)

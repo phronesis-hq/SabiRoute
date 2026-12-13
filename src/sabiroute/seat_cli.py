@@ -183,6 +183,8 @@ class SeatCliDependencies:
     config_path: str | None = None
     runner: Callable[[Sequence[str], Mapping[str, str], Path], int] | None = None
     seat_messaging: Any = None
+    # SC-T6-04 gate: supervisor state payload store (pending_approvals).
+    store: Any = None
     # FS-015 slice 2: the bounded catalog, loaded through
     # catalog_from_config. None means "not wired" (existing test
     # doubles); the registry verb then renders an honest empty section.
@@ -191,6 +193,10 @@ class SeatCliDependencies:
     # None means "not wired": the MCP surface then refuses
     # firewall_disabled for every call (fail closed, ADR-003).
     tool_firewall: Any = None
+    # SC-T8-10: A2A outbound delegation settings (peer allowlist).
+    # None means "not wired": `seat a2a delegate` then refuses
+    # peer_not_allowlisted for every peer (fail closed).
+    a2a: Any = None
     now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
 
 
@@ -602,8 +608,24 @@ def _build_dependencies(options: ConnectOptions, *, require_key: bool) -> SeatCl
         seat_messaging=config.seat_messaging,
         catalog=catalog,
         tool_firewall=getattr(config, "tool_firewall", None),
+        a2a=getattr(getattr(config, "agent_protocols", None), "a2a", None),
         config_path=options.config_path,
+        # SC-T6-04 gate: the production builder wires the supervisor
+        # state payload store (same file the daemon owns) so
+        # `connect --exec` can read pending_approvals. Unwired
+        # (tests, dry runs) the gate stays closed.
+        store=_build_approval_store(options.state_dir),
     )
+
+
+def _build_approval_store(state_dir: Path) -> Any:
+    """SupervisorStore over the daemon's state file, or None if unavailable."""
+    try:
+        from .harness.supervisor import SupervisorStore
+
+        return SupervisorStore(state_dir / "supervisor" / "state.json")
+    except Exception:  # noqa: BLE001 - unwired store = closed gate
+        return None
 
 
 def _seat_home(deps: SeatCliDependencies, manifest_id: str, token: str) -> Path:
@@ -786,6 +808,74 @@ def _bootstrap_supervisor_deps(args: list[str]) -> SeatCliDependencies:
     )
 
 
+def _approval_expired(expires_at: str, moment: Any) -> bool:
+    """True when an answered row is past its TTL (fail-closed on junk)."""
+    from datetime import datetime as _dt
+
+    parsed = None
+    try:
+        parsed = _dt.fromisoformat(str(expires_at).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return True
+    if parsed.tzinfo is None:
+
+        parsed = parsed.replace(tzinfo=UTC)
+    now = moment() if callable(moment) else moment
+    if isinstance(now, _dt) and now.tzinfo is None:
+
+        now = now.replace(tzinfo=UTC)
+    return not isinstance(now, _dt) or now >= parsed
+
+
+def _check_exec_approval(
+    deps: SeatCliDependencies, *, seat_name: str, action: str
+) -> None:
+    """SC-T6-04 gate: ``connect --exec`` needs a live allow row.
+
+    Reads the supervisor state payload's ``pending_approvals``
+    through the deps store: a request for this seat+action must
+    be answered ``allow-once`` or ``allow-session`` and unexpired.
+    Anything else — no store wired, no such request, still
+    pending, denied, or expired — refuses ``approval_required``
+    before any key is issued or command runs. Fail-closed by
+    construction: approval absence is never treated as consent.
+    """
+    store = deps.store
+    if store is None:
+        raise CliError(
+            "approval_required",
+            "connect --exec requires an owner approval; no approval "
+            "store is wired (fail-closed)")
+    try:
+        from .harness.approvals import ANSWERS, ApprovalRequest
+
+        with store.transaction() as payload:
+            raw = payload.get("pending_approvals")
+            rows = [ApprovalRequest.from_dict(r) for r in (raw or [])]
+        # Answered allow rows stay valid only until their expires_at;
+        # expire_stale sweeps only pending rows, so TTL is judged here.
+        allowed_answers = {"allow-once", "allow-session"} & set(ANSWERS)
+        allowed = [
+            r for r in rows
+            if r.seat == seat_name and r.action == action
+            and r.status in allowed_answers and r.answer in allowed_answers
+            and not _approval_expired(r.expires_at, deps.now())
+        ]
+    except CliError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - unreadable store = no consent
+        raise CliError(
+            "approval_required",
+            f"connect --exec approval could not be verified: {exc}"
+        ) from exc
+    if not allowed:
+        raise CliError(
+            "approval_required",
+            f"connect --exec for seat {seat_name!r} action {action!r} "
+            "has no live allow-once/allow-session approval; request "
+            "one with `seat approve request` and answer it first")
+
+
 def _connect(options: ConnectOptions, deps: SeatCliDependencies) -> int:
     if not deps.settings.enabled:
         raise CliError(
@@ -814,6 +904,10 @@ def _connect(options: ConnectOptions, deps: SeatCliDependencies) -> int:
         plan, _ = _plan(deps, manifest, options, seat=None, key=None, status="dry-run")
         _print_plan(plan, json_output=options.json_output)
         return EXIT_OK
+
+    # SC-T6-04 exec gate: checked before any key issuance or home
+    # writes, against the approval queue for this seat+action.
+    _check_exec_approval(deps, seat_name=manifest.id, action="connect.exec")
 
     home = _seat_home(deps, manifest.id, uuid4().hex)
     if home.is_symlink():

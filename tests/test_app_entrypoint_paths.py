@@ -63,7 +63,11 @@ def test_cli_entry_point_delegates_to_uvicorn(
     main_module.main([])
 
     assert captured["target"] == "sabiroute.main:app"
-    assert captured["kwargs"] == {"host": "localhost", "port": 9000}
+    assert captured["kwargs"] == {
+        "host": "localhost",
+        "port": 9000,
+        "proxy_headers": False,
+    }
 
 
 def test_cli_entry_point_refuses_a_non_loopback_bind(
@@ -87,6 +91,70 @@ def test_cli_entry_point_refuses_a_non_loopback_bind(
         main_module.main([])
 
     assert captured == {}
+
+
+def test_owned_executors_are_shutdown_before_store_resources(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    events: list[str] = []
+
+    class _Executor:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        def shutdown(self, *, wait: bool = False) -> None:
+            events.append(f"{self.name}:shutdown:{wait}")
+
+    class _Store:
+        def close(self) -> None:
+            events.append("store:close")
+
+    state = SimpleNamespace(
+        config=None,
+        key_store=_Store(),
+        rate_limiter=None,
+        chat_store=None,
+        webhooks=None,
+        store_executor=_Executor("store"),
+        password_executor=_Executor("password"),
+    )
+    monkeypatch.setattr(main_module, "build_gateway_state", lambda: state)
+
+    with TestClient(main_module.create_app()):
+        pass
+
+    assert events == [
+        "store:shutdown:True",
+        "password:shutdown:True",
+        "store:close",
+    ]
+
+
+def test_sabichat_service_closes_before_key_store() -> None:
+    events: list[str] = []
+
+    class _Store:
+        def close(self) -> None:
+            events.append("store:close")
+
+    class _SabiChat:
+        async def aclose(self) -> None:
+            events.append("sabichat:close")
+
+    state = SimpleNamespace(
+        key_store=_Store(),
+        rate_limiter=None,
+        chat_store=None,
+        store_executor=None,
+        sabichat_service_key_id=None,
+    )
+    app = main_module.create_app(state)
+    app.state.sabichat = _SabiChat()
+
+    with TestClient(app):
+        pass
+
+    assert events == ["sabichat:close", "store:close"]
 
 
 def test_redis_url_configures_the_rate_limiter(
