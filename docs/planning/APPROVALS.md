@@ -895,3 +895,26 @@ each needs its own Accepted specification + phase entry first (PL-11
 reconciles with Phase 49; PL-12 needs Phase 26 wire freeze + Accepted SDK
 spec; PL-13 needs Phase 57 + threat/conformance spec; PL-14 reconciles
 Phases 14/23/43; PL-16 needs separate Accepted scope).
+
+## PL-13 Tiers 1–3 + T5-03 (adapter runtime, conformance, distribution): **Accepted (2026-12-13, owner)**
+
+Basis: the owner's continuous-build authorization in session 2026-12-13
+("AUTHORIZED: PL13-T1-01..04, PL13-T2-01..05, PL13-T3-01..03 ... stop and
+report at T3 + T5-03"), recorded here at the owner's later directive to
+proceed. Phase 57 engine contract and the Tier 0 manifest/conformance
+freeze (above) satisfy the "threat/conformance spec" prerequisite for
+these tiers; loading remains explicit and fail-closed.
+
+- [x] Accept spec `docs/planning/plugins/PL-13_PROVIDER_ADAPTER_PACKS_BUILD_SPEC.md`
+  for PL13-T1-01..04, PL13-T2-01..05, PL13-T3-01..03, PL13-T5-03.
+- [x] No phase number assigned.
+- [x] NOT authorized: Tier 4 (reference adapter needs an owner curation
+  decision), PL13-T5-01 (sandbox decision), PL13-T5-02 beyond existing
+  health behaviour.
+
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tiers 1–3 +
+T5-03 only; adapters execute only behind EngineClient -> LiteLLM.
+
+*Recording note 2026-12-13: transcribed from the owner's session
+authorization quoted above. The acceptance is the owner's; the agent
+recorded it and did not author it.*
