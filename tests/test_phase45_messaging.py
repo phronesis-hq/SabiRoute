@@ -177,7 +177,7 @@ def test_journal_linkage_records_message_sent(tmp_path: Path) -> None:
     assert len(records) == before + 1
     assert records[-1].get("kind") == "message_sent"
     # The delivered envelope carries the journal_ref of the prior record.
-    box = h.daemon.options.state_dir / "mailbox"
+    box = h.daemon.options.state_dir / h.daemon.options.project / "mailbox"
     inbox = FileTransport(box).inbox(records[-1]["recipients"][0])
     assert inbox and inbox[-1].journal_ref
 
@@ -199,7 +199,9 @@ def test_role_broadcast_via_cli_and_body_file(tmp_path: Path) -> None:
     )
     assert code in (0, 3)
     qa_id = h.daemon.store.get_row("qa").seat_id
-    out = FileTransport(h.daemon.options.state_dir / "mailbox").inbox(qa_id)
+    out = FileTransport(
+        h.daemon.options.state_dir / h.daemon.options.project / "mailbox"
+    ).inbox(qa_id)
     assert [m.body for m in out] == ["broadcast hello"]
 
 
@@ -247,7 +249,7 @@ def test_unstamped_send_is_caller_asserted(
  ["send", "dev", "--to", "qa", "--body", "unstamped probe", "--json"], cli
  )
  assert code in (0, 3) # 3 = degraded-but-succeeded (no socket in tests)
- box = h.daemon.options.state_dir / "mailbox"
+ box = h.daemon.options.state_dir / h.daemon.options.project / "mailbox"
  inbox = FileTransport(box).inbox(row_qa.seat_id)
  assert [m.body for m in inbox] == ["unstamped probe"]
  assert [(m.from_seat, m.to_seat) for m in inbox] == [(row_dev.seat_id, row_qa.seat_id)]

@@ -131,7 +131,7 @@ def test_daemon_progress_counts_inbox_and_journal(tmp_path: Path) -> None:
         id=row.seat_id, name=row.name, home=home, cwd=tmp_path,
         model=row.virtual_model, gateway_base_url="http://127.0.0.1:4000",
         gateway_openai_base_url="http://127.0.0.1:4000/v1"), journal)
-    transport = FileTransport(h.daemon.options.state_dir / "mail")
+    transport = FileTransport(h.daemon.options.state_dir / h.daemon.options.project / "mailbox")
     transport.send(build_envelope(from_seat="tools", to_seat=row.seat_id,
                                   body="please review"))
     progress = h.daemon.progress("dev")

@@ -1757,6 +1757,13 @@ class SupervisorDaemon:
         row = self.store.get_row(name)
         if row is None:
             raise SupervisorRefused("seat_not_found", f"seat {name!r} is unknown")
+        if row.project != self.options.project:
+            # SC-T6-05: progress is project-scoped; a foreign row is
+            # refused by name, never read across the boundary.
+            raise SupervisorRefused(
+                "cross_project_access",
+                f"seat {name!r} belongs to project {row.project!r}; this "
+                f"daemon serves project {self.options.project!r}")
         from .render import Journal
 
         journal_path = self._journal_dir / f"{row.seat_id}.jsonl"
@@ -1766,8 +1773,13 @@ class SupervisorDaemon:
         inbox_count: int | None = None
         try:
             from .messaging import FileTransport
+            from .project_isolation import project_state_dir
 
-            transport = FileTransport(self.options.state_dir / "mail")
+            # SC-T6-05: the scoped mailbox (state/<project>/mailbox),
+            # same root _transport writes to — never the shared root.
+            transport = FileTransport(
+                project_state_dir(self.options.state_dir, self.options.project)
+                / "mailbox")
             inbox_count = len(transport.inbox(row.seat_id, consume=False))
         except Exception:  # noqa: BLE001 - mail unreadable means unknown
             inbox_count = None
