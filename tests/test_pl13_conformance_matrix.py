@@ -65,14 +65,16 @@ def test_all_required_error_classes_named() -> None:
 def test_retry_dispositions_match_gateway_policy() -> None:
     retryable = {req.error_class for req in REQUIRED_ERROR_CLASSES if req.retryable}
     # completions.py: retryable iff status absent, >=500, or in
-    # RETRYABLE_STATUS_CODES (429). timeout/transport have no status.
+    # RETRYABLE_STATUS_CODES = {401, 403, 429} (corrected in T2 against
+    # live code; the T0 draft wrongly marked AUTH non-retryable).
     assert retryable == {
         ErrorClass.TIMEOUT,
         ErrorClass.TRANSPORT,
+        ErrorClass.AUTH,
         ErrorClass.RATE_LIMIT,
         ErrorClass.SERVER,
     }
-    assert {ErrorClass.AUTH, ErrorClass.CLIENT}.isdisjoint(retryable)
+    assert ErrorClass.CLIENT not in retryable
 
 
 def test_complete_record_has_no_gaps() -> None:

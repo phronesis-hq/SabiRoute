@@ -117,10 +117,11 @@ REQUIRED_ERROR_CLASSES: tuple[ErrorClassRequirement, ...] = (
     ErrorClassRequirement(
         ErrorClass.AUTH,
         "status_code in {401, 403}",
-        False,
+        True,  # completions.py RETRYABLE_STATUS_CODES = {401, 403, 429}
         "Authentication-failure / account-credit class; a bad credential is "
-        "a configuration-or-account problem, not a provider outage, and is "
-        "not retried against the same deployment.",
+        "a configuration-or-account problem, not a provider outage. The "
+        "gateway currently classifies 401/403 as retryable (failover to "
+        "another deployment), though never as proof the credential is good.",
     ),
     ErrorClassRequirement(
         ErrorClass.RATE_LIMIT,
