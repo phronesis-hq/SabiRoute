@@ -93,6 +93,7 @@ def test_flag_off_all_seat_ops_refuse(tmp_path: Path) -> None:
 "knowledge": ["knowledge", "list"],
 "match": ["match", "--need", "tools"],
 "memory": ["memory", "list"],
+"trust": ["trust", "list"],
         "worktree": ["worktree", "list"],
         "receipt": ["receipt", "dev"],
         "context-pack": ["context-pack"],
