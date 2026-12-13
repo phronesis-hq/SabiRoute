@@ -56,6 +56,7 @@ SUPERVISOR_VERBS = frozenset(
         "progress",
         "mission",
         "lease",
+        "refocus",
         "receipt",
         "discover",
         "adopt",
@@ -394,6 +395,8 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             if not positional:
                 raise SupervisorRefused("usage", "seat receipt requires a seat name")
             code = _issue_receipt(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "refocus":
+            code = _refocus(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "lease":
             code = _lease(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "mission":
@@ -629,6 +632,109 @@ def _answer(
         },
         as_json=as_json,
     )
+    return EXIT_OK
+
+
+def _refocus(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T4-11: ``seat refocus <mission> <task> --to <seat> [--as <seat>|--seat <holder>]``.
+
+    Hands a running task's baton from its current lease holder to
+    ``--to``: the old lease is released, the fencing generation
+    advances (the old holder is fenced out — double execution after
+    refocus is impossible), a fresh lease issues to the receiver, and
+    a handoff packet (mission objective, task, the previous holder's
+    SC-T1-08 evidence-derived progress, generation) is delivered to
+    the receiver's durable mailbox. The transport's availability is
+    checked before the atomic handoff commits; if the durable send
+    still fails afterwards, the refusal names the new generation and
+    lease so the packet can be redelivered manually — the ledger
+    already records the moved baton, so nothing is silently lost.
+    Mutating: not degraded-safe.
+    """
+    from .harness.messaging import KIND_MESSAGE, MessagingRefused, build_envelope
+    from .harness.missions import MissionRefused, MissionStore
+    from .harness.refocus import RefocusRefused, build_handoff_body, refocus_task
+
+    if len(positional) < 2:
+        raise SupervisorRefused(
+            "usage", "seat refocus requires <mission> <task> --to <seat>")
+    mission_id, task_id = positional[0], positional[1]
+    to_seat = _option(rest, "--to") or ""
+    if not to_seat:
+        raise SupervisorRefused("usage", "seat refocus requires --to <seat>")
+    # Resolve receiver + current holder (row names or seat ids).
+    rows = daemon.store.list_rows(daemon.options.project)
+    by_name_or_id = {r.name: r for r in rows}
+    by_name_or_id.update({r.seat_id: r for r in rows})
+    receiver = by_name_or_id.get(to_seat)
+    if receiver is None:
+        raise SupervisorRefused(
+            "unknown_recipient", f"receiver seat {to_seat!r} is unknown")
+    got = MissionStore(daemon.store).get_mission(mission_id)
+    if got is None:
+        raise SupervisorRefused(
+            "mission_not_found", f"mission {mission_id!r} is unknown")
+    task_record = next((t for t in got["tasks"] if t["id"] == task_id), None)
+    if task_record is None:
+        raise SupervisorRefused(
+            "task_not_found",
+            f"task {task_id!r} is unknown in mission {mission_id!r}")
+    current_holder = str(task_record.get("seat") or "")
+    if _option(rest, "--as") or _option(rest, "--seat"):
+        asserted = _option(rest, "--as") or _option(rest, "--seat") or ""
+        if asserted != current_holder and asserted != to_seat:
+            raise SupervisorRefused(
+                "not_holder",
+                f"{asserted!r} does not currently hold task {task_id!r} "
+                f"(holder: {current_holder or 'none'})")
+    # Delivery gate first: messaging must be on and the transport
+    # available before any ownership moves.
+    transport = _transport(daemon, cli)
+    if not transport.available():
+        raise SupervisorRefused(
+            "transport_unavailable",
+            "message transport is unavailable; refusing to move the "
+            f"baton to {to_seat!r} without a deliverable handoff packet")
+    holder_row = by_name_or_id.get(current_holder)
+    progress: dict[str, Any] = {}
+    if holder_row is not None:
+        try:
+            progress = daemon.progress(holder_row.name)
+        except Exception:  # noqa: BLE001 - progress is best-effort evidence
+            progress = {}
+    ttl_raw = _option(rest, "--ttl")
+    ttl_s = float(ttl_raw) if ttl_raw else 3600.0
+    # Lease holders are seat names throughout (seat lease --seat <name>);
+    # the mailbox itself is keyed by seat id (send below).
+    try:
+        result = refocus_task(
+            daemon.store, mission_id, task_id, to_seat=receiver.name,
+            progress=progress, ttl_s=ttl_s, clock=daemon.options.clock)
+    except (MissionRefused, RefocusRefused) as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    body = build_handoff_body(
+        result, objective=str(got["mission"].get("objective") or ""),
+        task_title=str(task_record.get("title") or ""))
+    try:
+        envelope = build_envelope(
+            from_seat=result.from_seat, to_seat=receiver.seat_id, body=body,
+            kind=KIND_MESSAGE, sent_at=daemon.options.clock())
+        receipt = transport.send(envelope)
+    except MessagingRefused as exc:
+        raise SupervisorRefused(
+            exc.code,
+            f"{exc.message}; baton already moved at generation "
+            f"{result.fencing_generation} (lease {result.lease_id!r}) — "
+            "redeliver the handoff packet manually") from exc
+    _emit(cli.stdout, {**result.as_dict(), "receipt": receipt.as_dict()},
+          as_json=as_json)
     return EXIT_OK
 
 

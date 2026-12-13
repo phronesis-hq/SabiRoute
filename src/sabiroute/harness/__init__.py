@@ -63,6 +63,14 @@ from .receipts import (
     verified_for_feedback,
     verify_receipt,
 )
+from .refocus import (
+    RefocusRefused,
+    RefocusResult,
+    assert_fencing_current,
+    build_handoff_body,
+    fencing_generation,
+    refocus_task,
+)
 from .render import (
     Journal,
     RenderRefused,
@@ -117,6 +125,12 @@ from .telemetry import (
 from .validator import EXTRA_RULES, validate_manifest
 
 __all__ = [
+    "refocus_task",
+    "fencing_generation",
+    "build_handoff_body",
+    "assert_fencing_current",
+    "RefocusResult",
+    "RefocusRefused",
     "LeaseStore",
     "Lease",
     "Task",
