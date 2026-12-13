@@ -3245,6 +3245,36 @@ def _mcp_firewall_settings(cli: SupervisorCliDependencies) -> Any:
     return settings
 
 
+def _mcp_unproxied_warnings(
+    manifest: Any, seat_home: str | Path, fw: Any
+) -> list[dict[str, Any]]:
+    """ADR-003: report a seat config that names an MCP server directly.
+
+    Only meaningful while the firewall is enabled: with it off nothing
+    changes, so no warning is emitted. The proxy endpoint is not yet
+    rendered into seat configs (that is transport work, out of this
+    closure), so every direct server is reported.
+    """
+    if fw is None or not getattr(fw, "enabled", False):
+        return []
+    from .security.tool_firewall_proxy import WARNING_MCP_UNPROXIED, unproxied_servers
+
+    home = Path(seat_home)
+    warnings: list[dict[str, Any]] = []
+    for entry in getattr(manifest, "connect_files", ()) or ():
+        target = home / entry.path
+        try:
+            data = json.loads(target.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, Mapping):
+            continue
+        direct = unproxied_servers(data, proxy_endpoint="")
+        if direct:
+            warnings.append({"code": WARNING_MCP_UNPROXIED, "servers": list(direct)})
+    return warnings
+
+
 def _mcp(
     daemon: SupervisorDaemon,
     rest: Sequence[str],
@@ -3552,7 +3582,13 @@ def _up(
         restart_policy="on-failure" if "--on-failure" in rest else "none",
         role=_option(rest, "--role"),
     )
-    _emit(cli.stdout, row.to_dict(), as_json="--json" in rest)
+    payload = row.to_dict()
+    warnings = _mcp_unproxied_warnings(
+        entry.manifest, row.seat_home, _mcp_firewall_settings(cli)
+    )
+    if warnings:
+        payload["warnings"] = warnings
+    _emit(cli.stdout, payload, as_json="--json" in rest)
     return EXIT_OK
 
 

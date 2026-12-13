@@ -17,7 +17,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from fs008_support import Harness, make_harness, up_default
+from fs008_support import MODEL, Harness, make_harness, opencode_manifest, up_default
 
 from sabiroute.config.models import SeatMessagingSettings, ToolFirewallPolicy, ToolFirewallSettings
 from sabiroute.harness.host import FirewallPolicy, InMemoryAuditSink
@@ -259,3 +259,60 @@ def test_mcp_verb_lists_tools_and_flag_off_refuses(tmp_path: Path) -> None:
     off_cli = SupervisorCliDependencies(deps=off_deps, daemon=h.daemon, stdout=lines.append)
     assert run_supervisor_verb(["mcp"], off_cli) == 2
     assert any("harness_plane_disabled" in line for line in lines)
+
+
+def test_seat_up_warns_mcp_unproxied(tmp_path: Path) -> None:
+    """ADR-003 test 6: a seat config naming a server directly is reported."""
+
+    from dataclasses import replace
+
+    from sabiroute.config.models import ToolFirewallSettings
+    from sabiroute.harness.model import ConnectFile
+    from sabiroute.seat_cli import SeatCliDependencies
+    from sabiroute.seat_supervisor_cli import (
+        SupervisorCliDependencies,
+        _mcp_unproxied_warnings,
+        _up,
+    )
+
+    h = make_harness(tmp_path)
+    manifest = replace(
+        opencode_manifest(),
+        connect_files=(
+            ConnectFile(
+                path="cfg/mcp.json",
+                template='{"mcpServers": {"direct": {"command": "mcp-fs"}}}',
+            ),
+        ),
+    )
+    registry = SimpleNamespace(resolve=lambda mid: SimpleNamespace(manifest=manifest))
+    fw = ToolFirewallSettings(enabled=True)
+    deps = SeatCliDependencies(
+        settings=h.daemon.options.settings,
+        registry=registry,  # type: ignore[arg-type]
+        seat_service=h.service,
+        telemetry_store=h.telemetry,
+        state_dir=h.daemon.options.state_dir,
+        project_dir=h.daemon.options.project_dir,
+        gateway_url="http://127.0.0.1:8000",
+        tool_firewall=fw,
+    )
+    lines: list[str] = []
+    cli = SupervisorCliDependencies(deps=deps, daemon=h.daemon, stdout=lines.append)
+    code = _up(
+        h.daemon,
+        ["lead", "--manifest", "x", "--model", MODEL, "--json"],
+        ["lead", "x", MODEL],
+        cli,
+    )
+    assert code == 0
+    payload = json.loads(lines[-1])
+    assert payload["warnings"] == [{"code": "mcp_unproxied", "servers": ["direct"]}]
+
+    # Flag off: nothing changes, so no warning is emitted.
+    assert (
+        _mcp_unproxied_warnings(
+            manifest, payload["seat_home"], ToolFirewallSettings(enabled=False)
+        )
+        == []
+    )
