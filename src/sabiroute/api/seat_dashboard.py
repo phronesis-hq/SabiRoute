@@ -742,6 +742,66 @@ def agent_images(request: Request, response: Response) -> dict[str, Any]:
     return {"state": "ok", "container_tool": tool, "images": images}
 
 
+@plugins_router.get("/evaluation/trends")
+def evaluation_trends(request: Request, response: Response) -> dict[str, Any]:
+    """SC-T6-06 (trends slice): day-bucketed outcome history per seat.
+
+    Terminal tasks bucket by outcome day; undated tasks count
+    as ``undated_terminal``, never dropped or invented into a
+    day. Buckets below the sample minimum are labelled
+    ``insufficient``; direction compares the latest two
+    sufficient buckets''' verified rates. Receipts re-verify
+    through the same SC-T6-08 seam as /evaluation. Read-only;
+    unreadable state renders the unknown board.
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    from ..harness.evaluation import evaluate_trends
+
+    _state_dir, payload, rows, error = _digest_inputs(request)
+    if rows is None:
+        return {"state": "unknown", "error": error or "state unreadable",
+                "trends": []}
+    # Same verified-receipt computation as /evaluation (digest +
+    # journal/ledger re-verification); factored inline by reuse
+    # of the stored-receipts scan.
+    verified_ids: set[str] = set()
+    receipts_dir = _state_dir / "receipts"
+    if receipts_dir.is_dir():
+        from ..harness.receipts import ProofReceipt, verify_receipt
+        from ..seat_cli import JsonlTelemetryStore
+
+        seat_id_by_name = {
+            str(r.get("name") or ""): str(r.get("seat_id") or "")
+            for r in rows.values() if isinstance(r, dict)
+        }
+        telemetry = JsonlTelemetryStore(_state_dir / "telemetry")
+        for path in sorted(receipts_dir.glob("*.json")):
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                receipt = ProofReceipt.from_dict(raw)
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            seat_id = seat_id_by_name.get(receipt.seat_id, "")
+            journal_records: list[dict[str, Any]] = []
+            if seat_id:
+                records, journal_error = _read_journal(_state_dir, seat_id)
+                if not journal_error:
+                    journal_records = records
+            try:
+                samples = telemetry.samples_for(seat_id) if seat_id else []
+            except Exception:  # noqa: BLE001 - telemetry down = unverified
+                samples = []
+            result = verify_receipt(
+                receipt, journal_records=journal_records, samples=samples)
+            if result.ok:
+                verified_ids.add(receipt.receipt_id or receipt.computed_digest())
+    seats = sorted(
+        str(r.get("name") or "") for r in rows.values()
+        if isinstance(r, dict) and r.get("name"))
+    return evaluate_trends(
+        payload, seats, verified_receipt_ids=verified_ids)
+
+
 @plugins_router.get("/evaluation")
 def evaluation(request: Request, response: Response) -> dict[str, Any]:
     """SC-T6-06 (first slice): measured outcomes per seat.

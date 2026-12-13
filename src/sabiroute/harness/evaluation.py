@@ -64,6 +64,8 @@ def _tasks_for_seat(payload: dict[str, Any], seat: str) -> list[dict[str, Any]]:
                 "status": str(raw.get("status") or "pending"),
                 "receipt_id": raw.get("receipt_id"),
                 "title": str(raw.get("title") or ""),
+"created_at": str(raw.get("created_at") or ""),
+"updated_at": str(raw.get("updated_at") or ""),
             })
     return out
 
@@ -183,8 +185,112 @@ def evaluate_all(
         },
     }
 
+
+def _bucket_day(stamp: str) -> str | None:
+    """ISO date bucket for a task stamp; None when unparseable."""
+    text = str(stamp or "").strip()
+    if not text:
+        return None
+    try:
+        from datetime import datetime
+
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed.date().isoformat()
+
+def seat_trend(
+    payload: dict[str, Any],
+    seat: str,
+    *,
+    verified_receipt_ids: Any = None,
+    min_samples: int = DEFAULT_MIN_SAMPLES,
+) -> dict[str, Any]:
+    """Day-bucketed outcome history for one seat (pure).
+
+    Terminal tasks bucket by ``updated_at`` day (when the
+    outcome landed); unparseable stamps count as ``undated``
+    — never silently dropped or invented into a day. Each
+    bucket carries the same honest rates as the sheet
+    (verified rate over completions, failure rate over
+    terminal); buckets below ``min_samples`` are labelled
+    ``insufficient``. ``direction`` compares the latest two
+    sufficient buckets''' verified rates (``improving`` /
+    ``declining`` / ``flat``), and is ``insufficient`` when
+    fewer than two suffice — a one-bucket trend is not a trend.
+    """
+    verified = set(verified_receipt_ids or ())
+    tasks = _tasks_for_seat(payload or {}, seat)
+    buckets: dict[str, dict[str, Any]] = {}
+    undated = 0
+    for task in tasks:
+        if task["status"] not in _TERMINAL:
+            continue
+        day = _bucket_day(task["updated_at"]) or _bucket_day(task["created_at"])
+        if day is None:
+            undated += 1
+            continue
+        bucket = buckets.setdefault(day, {
+            "day": day, "samples": 0, "completed": 0, "failed": 0,
+            "cancelled": 0, "proven": 0,
+        })
+        bucket["samples"] += 1
+        bucket[task["status"]] = bucket.get(task["status"], 0) + 1
+        if (task["status"] == "completed" and task.get("receipt_id")
+                and str(task["receipt_id"]) in verified):
+            bucket["proven"] += 1
+    ordered = [buckets[day] for day in sorted(buckets)]
+    for bucket in ordered:
+        bucket["verified_rate"] = (
+            bucket["proven"] / bucket["completed"]
+            if bucket["completed"] else None)
+        terminal = bucket["samples"]
+        bucket["failure_rate"] = (
+            bucket["failed"] / terminal if terminal else None)
+        bucket["state"] = (
+            "ok" if bucket["samples"] >= min_samples else "insufficient")
+    sufficient = [b for b in ordered if b["state"] == "ok"
+                  and b["verified_rate"] is not None]
+    if len(sufficient) >= 2:
+        delta = sufficient[-1]["verified_rate"] - sufficient[-2]["verified_rate"]
+        direction = ("improving" if delta > 0 else
+                     "declining" if delta < 0 else "flat")
+    else:
+        delta = None
+        direction = "insufficient"
+    return {
+        "seat": seat,
+        "state": "ok" if ordered else "unknown",
+        "buckets": ordered,
+        "undated_terminal": undated,
+        "direction": direction,
+        "verified_rate_delta": delta,
+    }
+
+def evaluate_trends(
+    payload: dict[str, Any] | None,
+    seats: list[str],
+    *,
+    verified_receipt_ids: Any = None,
+    min_samples: int = DEFAULT_MIN_SAMPLES,
+) -> dict[str, Any]:
+    """Trends per seat; ``payload=None`` renders unknown."""
+    if payload is None:
+        return {"state": "unknown", "trends": []}
+    return {
+        "state": "ok",
+        "trends": [
+            seat_trend(payload, seat,
+                       verified_receipt_ids=verified_receipt_ids,
+                       min_samples=min_samples)
+            for seat in seats
+        ],
+    }
+
 __all__ = [
     "DEFAULT_MIN_SAMPLES",
     "evaluate_all",
     "evaluate_seat",
+    "evaluate_trends",
+    "seat_trend",
 ]
