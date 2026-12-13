@@ -53,6 +53,7 @@ SUPERVISOR_VERBS = frozenset(
         "restart",
         "park",
         "preflight",
+        "progress",
         "discover",
         "adopt",
         "unpark",
@@ -89,7 +90,7 @@ DEGRADED_SAFE_VERBS = frozenset(
     {
         "ps", "logs", "undo", "export", "import", "registry",
         "inbox", "send", "terminal", "roster",
-        "context-pack", "doctor", "mcp", "preflight", "discover",
+        "context-pack", "doctor", "mcp", "preflight", "discover", "progress",
         "ask", "answer", "pending", "supervisor", "wait",
     }
 )
@@ -386,6 +387,10 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             code = _ask(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "answer":
             code = _answer(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "progress":
+            if not positional:
+                raise SupervisorRefused("usage", "seat progress requires a seat name")
+            _emit(cli.stdout, daemon.progress(positional[0]), as_json=as_json)
         elif verb == "preflight":
             _emit(cli.stdout, daemon.preflight(), as_json=as_json)
         elif verb == "discover":

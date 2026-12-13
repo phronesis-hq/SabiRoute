@@ -41,6 +41,12 @@ from .plugin import (
     sabicrew_main,
     sabicrew_plugin,
 )
+from .progress import (
+    derive_phase,
+    progress_summary,
+    seat_progress,
+    work_slices,
+)
 from .receipts import (
     ProofReceipt,
     VerificationResult,
@@ -102,6 +108,10 @@ from .telemetry import (
 from .validator import EXTRA_RULES, validate_manifest
 
 __all__ = [
+    "work_slices",
+    "seat_progress",
+    "progress_summary",
+    "derive_phase",
     "scenario_ids",
     "run_scenario",
     "run_all",

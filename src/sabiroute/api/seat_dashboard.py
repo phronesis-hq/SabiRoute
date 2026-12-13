@@ -345,6 +345,16 @@ def seat_detail(name: str, request: Request, response: Response) -> dict[str, An
                 )
         except Exception: # noqa: BLE001 - evidence down means unknown
             pass
+    from ..harness.progress import seat_progress as _seat_progress
+
+    _records_for_progress, _ = _read_journal(
+        state_dir, str(row.get("seat_id") or "")
+    )
+    view["progress"] = _seat_progress(
+        row=row,
+        journal_records=_records_for_progress,
+        events=[],
+    )
     records, journal_error = _read_journal(state_dir, str(row.get("seat_id") or ""))
     view["journal_count"] = len(records) if journal_error is None else None
     if journal_error is not None:

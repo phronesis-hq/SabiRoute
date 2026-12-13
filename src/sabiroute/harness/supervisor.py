@@ -1732,6 +1732,40 @@ class SupervisorDaemon:
             shutil.rmtree(home, ignore_errors=True)
         return closed
 
+    def progress(self, name: str) -> dict[str, Any]:
+        """SC-T1-08: one seat's progress from its journal+events+mailbox.
+
+        Reads the seat's file journal and event stream and counts
+        unconsumed inbox mail; unknown seats refuse seat_not_found.
+        A seat with no evidence reports empty slices, never a score.
+        """
+        from .progress import seat_progress
+
+        row = self.store.get_row(name)
+        if row is None:
+            raise SupervisorRefused("seat_not_found", f"seat {name!r} is unknown")
+        from .render import Journal
+
+        journal_path = self._journal_dir / f"{row.seat_id}.jsonl"
+        records: tuple[dict[str, Any], ...] = ()
+        if journal_path.is_file():
+            records = Journal(journal_path).records()
+        inbox_count: int | None = None
+        try:
+            from .messaging import FileTransport
+
+            transport = FileTransport(self.options.state_dir / "mail")
+            inbox_count = len(transport.inbox(row.seat_id, consume=False))
+        except Exception:  # noqa: BLE001 - mail unreadable means unknown
+            inbox_count = None
+        return seat_progress(
+            row=row.to_dict(),
+            journal_records=records,
+            events=self.store.events(name),
+            inbox_count=inbox_count,
+            now=self.options.clock(),
+        )
+
     def preflight(self) -> dict[str, Any]:
         """SC-T1-07: read-only adoptability report for every stored row."""
         rows = preflight_rows(self.store.list_rows(self.options.project))
