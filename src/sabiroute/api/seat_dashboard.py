@@ -947,6 +947,57 @@ def evaluation(request: Request, response: Response) -> dict[str, Any]:
         verified_receipt_ids=verified_ids)
 
 
+@plugins_router.get("/checkpoints")
+def checkpoints(request: Request, response: Response) -> dict[str, Any]:
+    """SC-T3-05 (checkpoints slice): applied-operation indexes per seat.
+
+    Folds each seat'''s journal into the idempotency index
+    (``scan_operations``): applied op_id -> latest seq,
+    duplicates named with all their seqs, unsequenced op
+    records counted (position unknown, never invented).
+    Unreadable journals render ``state: unknown`` per seat —
+    "already applied" is never claimed from absent evidence.
+    Read-only.
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    from ..harness.checkpoints import scan_operations
+
+    state_dir, _payload, rows, error = _digest_inputs(request)
+    if rows is None:
+        return {"state": "unknown", "error": error or "state unreadable",
+                "seats": []}
+    seats_out: list[dict[str, Any]] = []
+    for name in sorted(rows):
+        row = rows.get(name)
+        if not isinstance(row, dict):
+            continue
+        seat_id = str(row.get("seat_id") or "")
+        if not seat_id:
+            continue
+
+        if not _journal_path(state_dir, seat_id).exists():
+            seats_out.append({
+                "seat": name, "state": "unknown",
+                "error": "journal missing; applied operations "
+                         "cannot be claimed from absent evidence"})
+            continue
+        records, journal_error = _read_journal(state_dir, seat_id)
+        if journal_error:
+            seats_out.append({"seat": name, "state": "unknown",
+                              "error": journal_error})
+            continue
+        index = scan_operations(records)
+        seats_out.append({
+            "seat": name,
+            "state": "ok",
+            "applied": index["applied"],
+            "duplicates": index["duplicates"],
+            "unsequenced": index["unsequenced"],
+            "operations": index["operations"],
+        })
+    return {"state": "ok", "seats": seats_out}
+
+
 @plugins_router.get("/recovery")
 def recovery_plan(request: Request, response: Response) -> dict[str, Any]:
     """SC-T3-05 (first slice): continuity plans for interrupted seats.
