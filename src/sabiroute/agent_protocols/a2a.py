@@ -38,13 +38,48 @@ STATE_COMPLETED = "completed"
 STATE_FAILED = "failed"
 
 
+class A2APeer(BaseModel):
+    """SC-T8-10: one allowlisted outbound peer. URL is config, never input."""
+
+    name: str
+    base_url: str
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
 class A2ASettings(BaseModel):
-    """TBR-15 A2A config. Disabled by default (D-15-A)."""
+    """TBR-15 A2A config. Disabled by default (D-15-A).
+
+    SC-T8-10 adds the outbound delegation allowlist: ``peers`` names
+    the external agents a seat may delegate to. Same posture as ACP
+    (D-15-E/F): the name is the only thing a caller supplies, the URL
+    comes from config, and non-loopback/non-private peers are refused
+    at startup (see :func:`validate_a2a_peers`).
+    """
 
     enabled: bool = False
     max_tasks: int = Field(default=256, ge=1, le=10_000)
     task_ttl_seconds: float = Field(default=3600.0, gt=0)
+    peers: list[A2APeer] = Field(default_factory=list)
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+def validate_a2a_peers(settings: A2ASettings) -> None:
+    """Refuse a peer we would dial somewhere public (mirrors ACP D-15-F)."""
+    from urllib.parse import urlparse
+
+    from .acp import _is_private_host
+
+    for peer in settings.peers:
+        parsed = urlparse(peer.base_url)
+        if parsed.scheme not in {"http", "https"}:
+            raise ValueError(
+                f"A2A peer {peer.name!r} must be http or https, not "
+                f"{parsed.scheme or 'empty'!r}."
+            )
+        host = parsed.hostname or ""
+        if not _is_private_host(host):
+            raise ValueError(
+                f"Refusing A2A peer {peer.name!r} at {peer.base_url!r}: peers "
+                "must be loopback or a private tailnet address."
+            )
 
 
 @dataclass
@@ -244,6 +279,7 @@ def build_router(state: Any, settings: A2ASettings) -> APIRouter:
 
 
 __all__ = [
+    "A2APeer",
     "A2ASettings",
     "A2ATask",
     "A2ATaskRequest",
