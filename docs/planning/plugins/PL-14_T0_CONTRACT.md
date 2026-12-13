@@ -306,3 +306,45 @@ formal spec acceptance in `APPROVALS.md` remains the owner's separate act.
   runs after writing its artifacts.
 
 Tests: `tests/test_pl14_t5_hardening.py` (14 passed, VERIFIED BY RUNTIME).
+
+## 15. Closeout gap audit (2026-12-13, `feat/pl14-closeout` off `7b7c35f`)
+
+Item-by-item re-audit of PL14-T0-01..T5-03 against merged code and
+suites. One real gap found and pinned: recorded-shaped fixtures were
+validated (T0 load, T2-01 provenance, T2-04 chronology) but never
+replayed end-to-end to a verdict/report. Closed by
+`tests/test_pl14_closeout_recorded_replay.py` (3 tests: recorded pack
+replays through `run_pack_checked` — the single admission point — to a
+pass verdict; recorded report keeps `streaming: unknown`; loading
+shipped `config/routes/` policies leaves the benchmark report
+byte-identical under canonical JSON). No production code changed.
+
+| Item | Evidence | State |
+|---|---|---|
+| PL14-T0-01 pack manifest | `routing_packs.PackManifest`; T0 suite | VERIFIED BY RUNTIME |
+| PL14-T0-02 scenario fixtures | `ScenarioFixture`, explicit synthetic/recorded | VERIFIED BY RUNTIME |
+| PL14-T0-03 baseline/verdict rules | `verdict_for_pack`; T0 suite | VERIFIED BY RUNTIME |
+| PL14-T1-01 deterministic replay | `routing_pack_runner.replay_one/run_pack` | VERIFIED BY RUNTIME |
+| PL14-T1-02 unknown != support | capability tests; closeout recorded report | VERIFIED BY RUNTIME |
+| PL14-T1-03 health/cooldown filter | runner + T1/T5 isolation tests | VERIFIED BY RUNTIME |
+| PL14-T1-04 fallback sequence | attempted/exhausted tests | VERIFIED BY RUNTIME |
+| PL14-T2-01 provenance gate | `validate_pack_for_run`; closeout replay via `run_pack_checked` | VERIFIED BY RUNTIME |
+| PL14-T2-02 secret/redaction scan | `scan_pack_fixtures`, position-only refusals | VERIFIED BY RUNTIME |
+| PL14-T2-03 baseline checksum | content digest pin; tamper tests | VERIFIED BY RUNTIME |
+| PL14-T2-04 chronology if used | `validate_pack_chronology`; recorded pack with `recorded_at` replays | VERIFIED BY RUNTIME |
+| PL14-T3-01 stable JSON | `render_json` canonical; stability tests | VERIFIED BY RUNTIME |
+| PL14-T3-02 human explanation | `RouteExplanation` capture; text tests | VERIFIED BY RUNTIME |
+| PL14-T3-03 reproducible naming | digest-named artifacts; pruning | VERIFIED BY RUNTIME |
+| PL14-T4-01 CI blocks merge | `scripts/run_routing_pack.py` 5/5 exit 0; regression/stale-pin exits | VERIFIED BY RUNTIME |
+| PL14-T4-02 community validator | `routing_pack_validator`; unknown-field refusals | VERIFIED BY RUNTIME |
+| PL14-T4-03 route-pack coexistence | policy load leaves verdict (T4) and report bytes (closeout) unchanged | VERIFIED BY RUNTIME |
+| PL14-T5-01 large-fixture limits | `CODE_LIMIT` bounds + 60s run budget | VERIFIED BY RUNTIME |
+| PL14-T5-02 parallel isolation | fresh registry per scenario; interleaving tests | VERIFIED BY RUNTIME |
+| PL14-T5-03 retention/cleanup | `prune_artifacts` shape-gated | VERIFIED BY RUNTIME |
+
+Spec section 16 DoD: provenance validation (T2-01), deterministic
+result (T1-01/T3-01), tamper tests (T2-03/T4-01), no
+live-provider/no-training proof (runner surface tests; router replay
+only), routing explanation (T3-02), redaction (T2-02), exact runtime
+evidence (114 PL-14 tests + CI script 5/5 exit 0 on this branch).
+
