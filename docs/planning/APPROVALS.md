@@ -670,11 +670,11 @@ and COMPLETE). D13's original numbers 49-55 are remapped append-only:
 
 | D13 (proposed no.) | Official accepted no. | Scope | Build |
 |---|---|---|---|
-| 49 | 57 | Engine contract (providers/base.py protocol; gateway depends on protocol) | NOW |
-| 50 | 58 | Cloud account plane (multi-key, BYOK/aggregator/credits) | NOW after 57 |
-| 51 | 59 | Billing & checkout (one USD list price, Paystack, at-cost credits) | NOW after 58 |
-| 52 | 60 | Free Pool abuse controls + aggregator monitor | NOW |
-| 53 | 61 | Production-readiness gate (load test, artifact/status counts, backup/restore drill) | NOW |
+| 49 | 57 | Engine contract (providers/base.py protocol; gateway depends on protocol) | COMPLETE (#203) |
+| 50 | 58 | Cloud account plane (multi-key, BYOK/aggregator/credits) | COMPLETE (#203) |
+| 51 | 59 | Billing & checkout (one USD list price, Paystack, at-cost credits) | COMPLETE (#203) |
+| 52 | 60 | Free Pool abuse controls + aggregator monitor | COMPLETE (#203) |
+| 53 | 61 | Production-readiness gate (load test, artifact/status counts, backup/restore drill) | COMPLETE (#203) |
 | 54 | 62 | MCP server + capability packs (PL-1, PL-4) | OWNER PARALLEL — agent skips |
 | 55 | 63 | Route packs + TypeScript client (PL-2, PL-8) | OWNER PARALLEL — agent skips |
 
