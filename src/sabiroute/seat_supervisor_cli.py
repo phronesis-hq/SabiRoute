@@ -57,6 +57,7 @@ SUPERVISOR_VERBS = frozenset(
         "mission",
         "lease",
         "refocus",
+        "team",
         "worktree",
         "receipt",
         "discover",
@@ -398,6 +399,8 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             code = _issue_receipt(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "refocus":
             code = _refocus(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "team":
+            code = _team(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "worktree":
             code = _worktree(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "lease":
@@ -821,6 +824,217 @@ def _worktree(
         else:
             raise SupervisorRefused("usage", f"unknown worktree subcommand {sub!r}")
     except WorktreeRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    return EXIT_OK
+
+
+def _team(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T3-08: ``seat team grow|fork|shrink|diff`` — elastic resizing.
+
+    grow [--team <file>] [--count <n>]: bring up the next planned
+    seat(s) not currently live, from the team spec's original plan.
+    fork <source> <new> [--model <m>]: clone a live seat under a
+    fresh name. shrink <seat>: down an idle seat only — a live lease
+    or running task refuses ``seat_busy`` naming the blocker. diff
+    [--team <file>]: spec seats vs live roster, every divergence
+    named. grow/fork/shrink are ledgered (team.grown/forked/shrunk);
+    no spec file is ever edited. Mutating: not degraded-safe.
+    """
+    from .harness.elastic import (
+        ElasticRefused,
+        GrowSeat,
+        plan_fork,
+        plan_grow,
+        require_idle,
+        spec_roster_diff,
+    )
+    from .harness.leases import LeaseStore
+    from .harness.missions import MissionRefused, MissionStore
+
+    clock = daemon.options.clock
+    project = daemon.options.project
+
+    def _ledger(kind: str, seat: str, detail: str) -> None:
+        try:
+            with daemon.store.transaction() as payload:
+                payload.setdefault("mission_events", []).append({
+                    "mission_id": project, "kind": kind, "task_id": None,
+                    "at": clock().isoformat(), "detail": detail})
+        except Exception:  # noqa: BLE001 - ledger is best-effort evidence
+            pass
+
+    def _spec() -> tuple[Any, list[Any]]:
+        from .harness.team import TEAM_FILE_NAME, TeamSpecError, parse_team_spec
+
+        raw_path = _option(rest, "--team")
+        path = Path(raw_path).expanduser() if raw_path else None
+        if path is not None and path.is_dir():
+            path = path / TEAM_FILE_NAME
+        if path is None:
+            path = cli.deps.project_dir / TEAM_FILE_NAME
+        if not path.exists():
+            raise SupervisorRefused("team_not_found", f"no team file at {path}")
+        try:
+            document = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except yaml.YAMLError as exc:
+            raise SupervisorRefused("invalid_yaml", f"{path}: {exc}") from exc
+        try:
+            spec = parse_team_spec(document, path=str(path))
+        except TeamSpecError as exc:
+            raise SupervisorRefused(exc.code, exc.detail) from exc
+        return spec, [seat.name for seat in spec.seats]
+
+    def _bring_up(seat: GrowSeat, restart_policy: str) -> Any:
+        entry = cli.deps.registry.get(seat.harness)
+        if entry is None:
+            raise SupervisorRefused(
+                "unknown_harness", f"harness {seat.harness!r} is not in the registry"
+            )
+        return daemon.up(
+            name=seat.name,
+            manifest=entry.manifest,
+            virtual_model=seat.model,
+            known_models=cli.deps.known_models or frozenset(),
+            requested_mode=seat.permission_profile,
+            cwd=Path(seat.cwd) if seat.cwd else None,
+            budget_usd=seat.budget_usd,
+            restart_policy=seat.restart_policy or restart_policy,
+            guidance=seat.guidance,
+        )
+
+    if not positional and not rest:
+        raise SupervisorRefused(
+            "usage",
+            "seat team requires a subcommand (grow/fork/shrink/diff)",
+        )
+    sub = positional[0] if positional else rest[0]
+    args = positional[1:] if positional else rest[1:]
+    try:
+        if sub == "grow":
+            spec, _names = _spec()
+            count_raw = _option(rest, "--count")
+            try:
+                count = int(count_raw) if count_raw else 1
+            except ValueError as exc:
+                raise SupervisorRefused(
+                    "usage", f"--count must be an integer, got {count_raw!r}"
+                ) from exc
+            if count < 1:
+                raise SupervisorRefused("usage", "--count must be >= 1")
+            rows = daemon.store.list_rows(project)
+            planned = plan_grow(spec.seats, rows, count=count)
+            if not planned:
+                raise SupervisorRefused(
+                    "nothing_to_grow",
+                    "every seat in the spec is already live; "
+                    "nothing to grow (see seat team diff)",
+                )
+            grown: list[Any] = []
+            for seat_spec in planned:
+                # TeamSeat carries `permissions`/`budget`, not the plan's
+                # resolved names — resolve through a GrowSeat built here.
+                entry = cli.deps.registry.get(seat_spec.harness)
+                profile = seat_spec.permission_profile
+                if entry is not None and profile == "default":
+                    profile = entry.manifest.permissions_default
+                resolved = GrowSeat(
+                    name=seat_spec.name,
+                    harness=seat_spec.harness,
+                    model=seat_spec.model,
+                    permission_profile=profile,
+                    budget_usd=seat_spec.budget_usd,
+                    guidance=seat_spec.guidance,
+                    cwd=seat_spec.cwd,
+                    restart_policy=spec.restart_policy,
+                    source="plan",
+                )
+                row = _bring_up(resolved, spec.restart_policy)
+                grown.append(row)
+                _ledger(
+                    "team.grown", seat_spec.name,
+                    f"seat={seat_spec.name} harness={seat_spec.harness} "
+                    f"model={seat_spec.model} source=plan",
+                )
+            _emit(
+                cli.stdout,
+                {"grown": [r.to_dict() for r in grown],
+                 "count": len(grown)},
+                as_json=as_json,
+            )
+        elif sub == "fork":
+            if len(args) < 2:
+                raise SupervisorRefused(
+                    "usage", "seat team fork requires <source> <new-name>"
+                )
+            source_name, new_name = args[0], args[1]
+            source = daemon.store.get_row(source_name)
+            if source is None:
+                raise SupervisorRefused(
+                    "seat_not_found", f"no seat named {source_name!r}"
+                )
+            rows = daemon.store.list_rows(project)
+            try:
+                seat_spec = plan_fork(source, new_name, rows=rows)
+            except ElasticRefused as exc:
+                raise SupervisorRefused(exc.code, exc.reason) from exc
+            model = _option(rest, "--model")
+            if model:
+                seat_spec = GrowSeat(
+                    name=seat_spec.name, harness=seat_spec.harness, model=model,
+                    permission_profile=seat_spec.permission_profile,
+                    budget_usd=seat_spec.budget_usd, guidance=seat_spec.guidance,
+                    cwd=seat_spec.cwd,
+                    restart_policy=seat_spec.restart_policy,
+                    source=seat_spec.source,
+                )
+            row = _bring_up(seat_spec, source.restart_policy or "none")
+            _ledger(
+                "team.forked", new_name,
+                f"seat={new_name} from={source_name} "
+                f"harness={seat_spec.harness} model={seat_spec.model}",
+            )
+            _emit(cli.stdout, row.to_dict(), as_json=as_json)
+        elif sub == "shrink":
+            if len(args) < 1:
+                raise SupervisorRefused("usage", "seat team shrink requires <seat>")
+            name = args[0]
+            row = daemon.store.get_row(name)
+            if row is None:
+                raise SupervisorRefused("seat_not_found", f"no seat named {name!r}")
+            try:
+                require_idle(
+                    name,
+                    leases=LeaseStore(daemon.store).list_leases(clock=clock),
+                    missions=MissionStore(daemon.store).list_missions(),
+                    now_iso=clock().isoformat(),
+                )
+            except ElasticRefused as exc:
+                raise SupervisorRefused(exc.code, exc.reason) from exc
+            stopped = daemon.down(name)
+            _ledger(
+                "team.shrunk", name,
+                f"seat={name} drained=true status={stopped.status}",
+            )
+            _emit(cli.stdout, stopped.to_dict(), as_json=as_json)
+        elif sub == "diff":
+            _spec_obj, names = _spec()
+            diff = spec_roster_diff(
+                names, daemon.store.list_rows(project)
+            )
+            diff["team"] = _spec_obj.name
+            _emit(cli.stdout, diff, as_json=as_json)
+        else:
+            raise SupervisorRefused(
+                "usage", f"unknown team subcommand {sub!r} (grow/fork/shrink/diff)"
+            )
+    except MissionRefused as exc:
         raise SupervisorRefused(exc.code, exc.reason) from exc
     return EXIT_OK
 
