@@ -71,6 +71,7 @@ def _row_view(
     status = str(row.get("status") or "")
     return {
         "name": row.get("name"),
+        "project": row.get("project"),
         "state": _STATUS_TO_STATE.get(status, "unknown"),
         "status": status or "unknown",
         "manifest_id": row.get("manifest_id"),
@@ -90,6 +91,11 @@ def _row_view(
         "last_activity": last_activity,
         "budget_usd": row.get("budget_usd"),
         "unknown_cost_count": None,
+        # SC-T1-09: the count helper's `needs_you` reads `attention`;
+        # a seat needing the owner is one in a failed/quarantined
+        # state (the vocabulary's two owner-action states).
+        "attention": _STATUS_TO_STATE.get(status, "unknown")
+        in ("failed", "quarantined"),
         "model_divergence": model_divergence(
             row.get("virtual_model") if isinstance(row.get("virtual_model"), str) else None,
             None,
