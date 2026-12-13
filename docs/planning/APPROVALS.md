@@ -1156,3 +1156,13 @@ Checked against `main` (`e13bbaf`): full suite re-run locally is
 2 failures are specific to the factory's PL-3 branch (`feat/pl3-t0-schema`
 @ `f40cfc3`, qitems `pl-3` validation reruns), not present on main. PL-3 is
 not declared done pending comparison with the factory line.
+
+*Supersession note (merge resolution): the PL-13 Tiers 1-5 acceptance above (2026-12-13) post-dates and supersedes this entry's Tier 4 / T5-01 / T5-02 exclusions; both entries retained verbatim for provenance.*
+
+## PL-3 — Observability Plugins (Wave 2, first)
+
+- **Status:** Accepted 2026-12-13 (owner, CHEF_P via factory steer)
+- **Scope:** Tiers T0–T5, following the Wave 1 pattern (PL-11/PL-16 entries). Factory owns planning, design, build, review, QA; CHEF_P steers.
+- **Basis:** PL3-T0-01 recon — export surface already exists (`src/sabiroute/monitoring/otel.py` 13 attributes, off by default, never raises); gaps are versioned Grafana dashboard JSON, packaged monitor, drop-counter documentation (T1-03/T3 work).
+- **Sequencing:** PL-3 starts on a successor branch off the integrated PL-16 line (`a3c5376`, `fix/pl16-integrated`). No advance to PL-7 until PL-3 is declared COMPLETED and owner-accepted. PL-5 excluded; PL-1/2/4/8 owner-parallel skip.
+- **Integration:** PL-16 integrated commit `a3c5376` accepted as the Wave 2 base (owner-verified: 30 PL-16 tests pass on the integrated tree). Not pushed/merged without explicit owner authorization.

@@ -31,6 +31,8 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Final, Protocol
 
+from .export_schema import SPAN_ATTRIBUTE_NAMES
+
 logger = logging.getLogger(__name__)
 
 ENABLED_ENV: Final = "SABIROUTE_OTEL_ENABLED"
@@ -40,24 +42,9 @@ _FALSY: Final = frozenset({"0", "false", "no", "off"})
 
 INSTRUMENTATION_SCOPE: Final = "sabiroute.gateway"
 
-#: Every attribute an exported span may carry. Pinned by a test.
-ATTRIBUTE_NAMES: Final = frozenset(
-    {
-        "sabiroute.request_id",
-        "sabiroute.protocol",
-        "sabiroute.requested_model",
-        "sabiroute.deployment",
-        "sabiroute.routing_policy",
-        "sabiroute.attempts",
-        "sabiroute.status",
-        "sabiroute.failure_category",
-        "sabiroute.latency_ms",
-        "sabiroute.prompt_tokens",
-        "sabiroute.completion_tokens",
-        "sabiroute.total_tokens",
-        "sabiroute.actual_cost_usd",
-    }
-)
+#: Every attribute an exported span may carry. Pinned by a test; the set
+#: itself lives in ``export_schema`` so the schema and exporter cannot drift.
+ATTRIBUTE_NAMES: Final = SPAN_ATTRIBUTE_NAMES
 
 
 class SpanExporter(Protocol):
