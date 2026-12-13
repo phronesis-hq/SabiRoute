@@ -645,6 +645,86 @@ def approvals_panel(request: Request, response: Response) -> dict[str, Any]:
     return panel_view(swept_queue, now=now)
 
 
+@plugins_router.get("/evaluation")
+def evaluation(request: Request, response: Response) -> dict[str, Any]:
+    """SC-T6-06 (first slice): measured outcomes per seat.
+
+    Aggregates mission task outcomes + verified-receipt rates
+    (receipt ids verified through the SC-T6-08 seam when a
+    receipts dir is readable; otherwise completions stay
+    unproven, never assumed) + telemetry ledger totals when a
+    ledger is injected. Read-only; small samples are labelled
+    ``insufficient`` and never ranked; unreadable state renders
+    the honest unknown board.
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    from ..harness.evaluation import evaluate_all
+
+    _state_dir, payload, rows, error = _digest_inputs(request)
+    if rows is None:
+        return {"state": "unknown", "error": error or "state unreadable",
+                "ranked": [], "insufficient": []}
+    seats = sorted(
+        str(r.get("name") or "") for r in rows.values()
+        if isinstance(r, dict) and r.get("name"))
+    # Verified receipt ids: receipts on disk re-verified against the
+    # seat's current journal + telemetry samples (the SC-T6-08
+    # verifier seam the CLI uses); anything unverifiable simply
+    # does not count as proven — completions stay named, not assumed.
+    verified_ids: set[str] = set()
+    receipts_dir = _state_dir / "receipts"
+    if receipts_dir.is_dir():
+        from ..harness.receipts import ProofReceipt, verify_receipt
+        from ..seat_cli import JsonlTelemetryStore
+
+        seat_id_by_name = {
+            str(r.get("name") or ""): str(r.get("seat_id") or "")
+            for r in rows.values() if isinstance(r, dict)
+        }
+        telemetry = JsonlTelemetryStore(_state_dir / "telemetry")
+        for path in sorted(receipts_dir.glob("*.json")):
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                receipt = ProofReceipt.from_dict(raw)
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            seat_id = seat_id_by_name.get(receipt.seat_id, "")
+            journal_records: list[dict[str, Any]] = []
+            if seat_id:
+                records, journal_error = _read_journal(_state_dir, seat_id)
+                if not journal_error:
+                    journal_records = records
+            try:
+                samples = telemetry.samples_for(seat_id) if seat_id else []
+            except Exception:  # noqa: BLE001 - telemetry down = unverified
+                samples = []
+            result = verify_receipt(
+                receipt, journal_records=journal_records, samples=samples)
+            if result.ok:
+                verified_ids.add(receipt.receipt_id or receipt.computed_digest())
+    ledgers: dict[str, dict[str, Any]] = {}
+    ledger_obj = getattr(request.app.state, "seat_credit_ledger", None)
+    if ledger_obj is not None:
+        try:
+            for seat in seats:
+                entries = ledger_obj.entries(seat)
+                ledgers[seat] = {
+                    "request_count": len(entries),
+                    "prompt_tokens": sum(
+                        int(getattr(e, "prompt_tokens", 0) or 0) for e in entries),
+                    "completion_tokens": sum(
+                        int(getattr(e, "completion_tokens", 0) or 0) for e in entries),
+                    "estimated_cost_usd": None,
+                    "unknown_cost_count": None,
+                    "unknown_token_count": None,
+                }
+        except Exception:  # noqa: BLE001 - ledger down means unknown
+            ledgers = {}
+    return evaluate_all(
+        payload, seats, ledgers=ledgers,
+        verified_receipt_ids=verified_ids)
+
+
 @plugins_router.get("/recovery")
 def recovery_plan(request: Request, response: Response) -> dict[str, Any]:
     """SC-T3-05 (first slice): continuity plans for interrupted seats.
