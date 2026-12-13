@@ -818,14 +818,14 @@ Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tier 0 only.
 instruction. The acceptance is the owner's; the agent recorded it and did
 not author it. Depends on FS-002 acceptance above.*
 
-## PL-14 Tiers 1–5 (routing benchmark packs): **recorded acceptance pending owner signature**
+## PL-14 Tiers 1–5 (routing benchmark packs): **Accepted (2026-12-13, owner)**
 
 Basis: each tier was built under explicit per-slice owner authorization
 in session (wrap-up decisions: "Authorize T1 here", "Authorize T2-04
 here", "Authorize T3 here", "Authorize T4 here", "Authorize T5 here",
 each after the tier's proof gate was presented) and merged via PR #234
-(merge `a5f20ef`, CI green). This entry records that authorisation
-trail; the acceptance itself is the owner's signature below. Runtime
+(merge `a5f20ef`, CI green). Recorded here retrospectively on the owner's
+in-session instruction "Complete the PL-14 acceptance path" (2026-12-13). Runtime
 evidence per tier: contract `docs/planning/plugins/PL-14_T0_CONTRACT.md`
 §7–§14; suites `tests/test_pl14_t1_routing_pack_runner.py` (9),
 `t2_provenance_gate` (11), `t2_fixture_scan` (7), `t2_baseline_checksum`
@@ -833,28 +833,29 @@ evidence per tier: contract `docs/planning/plugins/PL-14_T0_CONTRACT.md`
 `t5_hardening` (14); combined PL-14/FS-002/router/health selection
 216 passed at merge.
 
-- [ ] Accept spec `docs/planning/plugins/PL-14_ROUTING_BENCHMARK_PACKS_BUILD_SPEC.md`
+- [x] Accept spec `docs/planning/plugins/PL-14_ROUTING_BENCHMARK_PACKS_BUILD_SPEC.md`
   for **Tiers 1–5** (PL14-T1-01..04, T2-01..04, T3-01..03, T4-01..03,
   T5-01..03), completing the Tier 0 entry above.
-- [ ] PL14-T1: in-process scenario runner over the real Router
+- [x] PL14-T1: in-process scenario runner over the real Router
   (`routing_pack_runner.py`); no provider execution, no ML training.
-- [ ] PL14-T2: integrity gates (`routing_pack_integrity.py`) — provenance,
+- [x] PL14-T2: integrity gates (`routing_pack_integrity.py`) — provenance,
   secret scan, content-digest pin, chronology-if-used.
-- [ ] PL14-T3: stable JSON reporting, human route explanations,
+- [x] PL14-T3: stable JSON reporting, human route explanations,
   reproducible artifact naming (`routing_pack_report.py`).
-- [ ] PL14-T4: pinned CI pack blocks merge on regression
+- [x] PL14-T4: pinned CI pack blocks merge on regression
   (`scripts/run_routing_pack.py`, `benchmarks/routing/`); community
   validator fails unknown fields/deployments (`routing_pack_validator.py`).
-- [ ] PL14-T5: fixture size/time bounds (`CODE_LIMIT`), replay isolation,
+- [x] PL14-T5: fixture size/time bounds (`CODE_LIMIT`), replay isolation,
   artifact retention (`prune_artifacts`).
-- [ ] No phase number assigned (unchanged from Tier 0 entry).
+- [x] No phase number assigned (unchanged from Tier 0 entry).
 
-Approved by: SabiRoute owner Date: __________ Conditions: __________
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tiers 1–5 as built and merged in PR #234; no phase number assigned; no live provider calls or ML training.
 
-*Recording note: drafted from the in-session authorization trail above
-for the owner's signature; not an acceptance until signed. The Tier 0
-entry's "Tiers 1-5 are not authorized by this entry" remains accurate
-for that entry.*
+*Recording note 2026-12-13: the acceptance is the owner's, given by the
+in-session instruction above after the merged evidence was presented;
+the agent recorded it. The Tier 0 entry's "Tiers 1-5 are not authorized
+by this entry" remains accurate for that entry; this entry completes
+it. Drafted first as PR #237, signed in-branch by owner instruction.*
 
 ## PL-15 parameters (controlled MCP tool proxy): **Accepted (2026-12-13, owner)**
 
