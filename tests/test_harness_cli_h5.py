@@ -201,8 +201,45 @@ def make_deps(
         known_models=frozenset({MODEL}),
         runner=runner,
         now=lambda: NOW,
+        store=_approval_store(),
     )
     return deps, store, issuer, telemetry, service
+
+
+class _ApprovalStore:
+    """SC-T6-04 gate fixture: an allow-once row for every seat+action
+    the connect --exec tests exercise (gate checks seat+connect.exec)."""
+
+    def __init__(self) -> None:
+        from datetime import timedelta as _td
+
+        from sabiroute.harness.approvals import plan_answer, plan_request
+
+        rows = []
+        for seat in ("opencode", "claude-code", "codex", "dev"):
+            request = plan_request(
+                seat=seat, project="proj", action="connect.exec",
+                now=NOW - _td(seconds=60), ttl_s=3600.0)
+            answered = plan_answer(
+                request, answer="allow-once", now=NOW - _td(seconds=30))
+            rows.append(answered.as_dict())
+        self._payload = {"pending_approvals": rows}
+
+    def transaction(self):  # context manager yielding the payload dict
+        payload = self._payload
+
+        class _Tx:
+            def __enter__(self_inner):
+                return payload
+
+            def __exit__(self_inner, *exc):
+                return False
+
+        return _Tx()
+
+
+def _approval_store() -> _ApprovalStore:
+    return _ApprovalStore()
 
 
 def test_connect_exec_stamps_seat_name_without_raising(
