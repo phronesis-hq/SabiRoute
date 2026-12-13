@@ -250,13 +250,138 @@ def smoke_for_digest(
             latest = record
     return latest
 
+
+def plan_container_run(
+    spec: dict[str, Any],
+    *,
+    container_tool: str | None,
+    argv: list[str],
+) -> dict[str, Any]:
+    """Plan a container run of ``argv`` in the image (delegated exec).
+
+    Composition, in order — every refusal fires before any
+    other decision:
+
+    1. spec manifest must verify (tampered contents never run);
+    2. a container tool must be named (``container_tool_missing``);
+    3. the inner argv must be non-empty (``usage``).
+
+    The planned argv is ``<tool> run --rm <ref> <inner...>`` —
+    always digest-pinned via the verified spec, never a
+    mutable ref. This module plans; spawning stays with the
+    caller's executor (tests inject a fake runner).
+    """
+    verdict = verify_manifest(spec)
+    if not verdict["ok"]:
+        raise ImageRefused(str(verdict["code"]), str(verdict["reason"]))
+    if not container_tool or not str(container_tool).strip():
+        raise ImageRefused(
+            "container_tool_missing",
+            "no container tool available (docker/podman not found); "
+            "container run refused cleanly — nothing was executed")
+    inner = [str(a) for a in (argv or [])]
+    if not inner:
+        raise ImageRefused(
+            "usage",
+            "container run argv is empty; nothing to execute")
+    tool = str(container_tool).strip()
+    ref = f"{spec.get('name')}@{spec.get('digest')}"
+    return {
+        "action": "run",
+        "tool": tool,
+        "ref": ref,
+        "argv": [tool, "run", "--rm", ref, *inner],
+    }
+
+def execute_container_run(
+    spec: dict[str, Any],
+    *,
+    container_tool: str | None,
+    argv: list[str],
+    runner: Any,
+) -> dict[str, Any]:
+    """Plan then invoke ``runner(argv)``; map its exit to a result.
+
+    ``runner`` is injected (a subprocess runner in production,
+    a fake in tests) with signature ``runner(argv) ->
+    (exit_code, stdout, stderr)``. A nonzero exit plans
+    ``fail``; a runner exception plans ``fail`` with the error
+    named — execution failures are evidence, never exceptions
+    escaping as fabricated success. Refusals from
+    :func:`plan_container_run` propagate typed and happen
+    *before* the runner is touched.
+    """
+    plan = plan_container_run(spec, container_tool=container_tool, argv=argv)
+    try:
+        exit_code, stdout, stderr = runner(plan["argv"])
+    except Exception as exc:  # noqa: BLE001 - runner down = failed run
+        return {
+            "action": "run", "ref": plan["ref"], "argv": plan["argv"],
+            "result": "fail", "exit_code": None,
+            "error": f"{type(exc).__name__}: {exc}",
+            "stdout": "", "stderr": "",
+        }
+    return {
+        "action": "run", "ref": plan["ref"], "argv": plan["argv"],
+        "result": "pass" if int(exit_code) == 0 else "fail",
+        "exit_code": int(exit_code),
+        "error": None,
+        "stdout": stdout or "", "stderr": stderr or "",
+    }
+
+def plan_sandboxed_run(
+    spec: dict[str, Any],
+    *,
+    container_tool: str | None,
+    argv: list[str],
+    sandbox_level: str,
+    seat_home: str,
+    workdir: str,
+) -> dict[str, Any]:
+    """Container run argv composed under the SC-T6-03 sandbox wrap.
+
+    Delegation seam: :func:`plan_container_run` pins the
+    image; ``isolation.plan_wrap`` (seatbelt on macOS,
+    bubblewrap on Linux) wraps the *tool itself* so the
+    container runtime runs inside the declared sandbox.
+    ``sandbox_level`` other than ``"sandbox"`` returns the
+    unwrapped container plan with ``backend: "none"`` —
+    declared-isolation honesty: a ``sandbox`` claim with no
+    available backend refuses ``SandboxRefused`` from
+    ``plan_wrap`` instead of silently downgrading.
+    """
+    from .isolation import plan_wrap
+
+    plan = plan_container_run(spec, container_tool=container_tool, argv=argv)
+    if str(sandbox_level or "") != "sandbox":
+        return {**plan, "backend": "none", "evidence": []}
+    from pathlib import Path as _Path
+
+    wrap = plan_wrap(
+        plan["argv"], declared="sandbox",
+        home=_Path(seat_home), cwd=_Path(workdir))
+    if wrap is None:  # declared sandbox but no wrap planned: refuse, never downgrade
+        raise ImageRefused(
+            "sandbox_unavailable",
+            "sandbox declared but plan_wrap returned no wrap; "
+            "refusing instead of silently running unwrapped")
+    return {
+        **plan,
+        "argv": list(wrap.argv),
+        "backend": wrap.backend,
+        "evidence": list(wrap.evidence),
+    }
+
 __all__ = [
     "ImageRefused",
     "fresh_host_check",
     "image_manifest",
     "parse_image_ref",
     "plan_image",
+    "execute_container_run",
+    "plan_container_run",
     "plan_pull",
+    "plan_sandboxed_run",
     "record_smoke",
     "smoke_for_digest",
     "verify_manifest",
