@@ -187,8 +187,23 @@ async def run_conformance(
 
     # T2-04 policy boundary: handle surface + env-only credentials.
     engine_attrs = {a for a in vars(engine) if not a.startswith("_")}
-    forbidden = {"route", "score", "policy", "budget", "health", "select"}
-    surface_ok = not (engine_attrs & forbidden)
+    # Substring match, not exact: a bypass surface named ``bypass_budget``
+    # or ``override_health`` must fail just like a bare ``budget``.
+    forbidden = (
+        "route",
+        "score",
+        "policy",
+        "budget",
+        "health",
+        "select",
+        "bypass",
+        "override",
+        "cooldown",
+        "fallback",
+        "credential",
+        "secret",
+    )
+    surface_ok = not any(tok in attr for attr in engine_attrs for tok in forbidden)
     try:
         resolve_adapter_credential("literal-secret")
         cred_ok = False

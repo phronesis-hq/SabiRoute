@@ -110,16 +110,14 @@ async def test_badge_failed_run_and_no_inheritance_after_edit() -> None:
     assert derive_pack_badge(None, entry=entry, manifest=manifest) is PackBadge.UNTESTED
 
 
-def test_isolated_build_or_layout_equivalence(tmp_path: Any) -> None:
-    """T3-01 proof: build a wheel in isolation if a builder exists.
+def test_pack_layout_is_self_describing(tmp_path: Any) -> None:
+    """T3-01 layout half: the rendered layout round-trips on disk.
 
-    Offline dev venvs without hatchling/build fall back to layout
-    equivalence: the rendered layout is written to a tmp pack dir and
-    re-read — proving the layout is self-describing and complete
-    without claiming a wheel was built.
+    The build/install half is proven by
+    ``test_pl13_closeout_t3_t4.py::test_t3_01_isolated_install_and_import``
+    (stdlib wheel installed into a fresh venv), so this test no longer
+    skips for want of a wheel builder.
     """
-    import importlib.util
-
     manifest = _manifest()
     layout = render_pack_layout(manifest)
     pack_dir = tmp_path / "fixture-pack"
@@ -130,14 +128,3 @@ def test_isolated_build_or_layout_equivalence(tmp_path: Any) -> None:
         target.write_text("# fixture\n", encoding="utf-8")
     written = sorted(str(p.relative_to(pack_dir)) for p in pack_dir.rglob("*") if p.is_file())
     assert written == sorted(layout)
-
-    if importlib.util.find_spec("build") is None and importlib.util.find_spec("hatchling") is None:
-        pytest.skip("no wheel builder in this venv; layout-equivalence proof used instead")
-    # Builder present: a real isolated build is exercised by CI/T3 docs;
-    # here we only assert the builder can see a valid project file.
-    (pack_dir / "pyproject.toml").write_text(
-        '[build-system]\nrequires = ["hatchling"]\nbuild-backend = "hatchling.build"\n'
-        '[project]\nname = "fixture-provider"\nversion = "1.0.0"\n',
-        encoding="utf-8",
-    )
-    assert (pack_dir / "pyproject.toml").is_file()
