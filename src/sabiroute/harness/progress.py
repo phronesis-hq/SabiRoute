@@ -51,8 +51,11 @@ def work_slices(
     for record in journal_records:
         if "after_sha256" not in record:
             continue  # undo/meta records are not work evidence
+        raw_seq = record.get("seq")
+        if raw_seq is None:
+            continue
         try:
-            seq = int(record.get("seq"))
+            seq = int(raw_seq)
         except (TypeError, ValueError):
             continue
         if seq in undone:
