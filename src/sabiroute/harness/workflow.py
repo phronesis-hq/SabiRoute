@@ -738,6 +738,117 @@ def execute_next_transport(
     return execute_next(
         payload_store, run, clock=clock, stub_results=outcomes)
 
+
+def retry_stage_transport(
+    payload_store: Any,
+    run: dict[str, Any],
+    stage_id: str,
+    *,
+    clock: Any,
+    transport: Any,
+    ack_owner: bool = False,
+) -> dict[str, Any]:
+    """Retry one failed non-gate stage over a real seat transport.
+
+    Transport twin of :func:`retry_stage` (which stays the stub
+    path). The ledger pre-judges the stage BEFORE any dispatch,
+    so every refusal precedes transport contact: failed gates
+    refuse ``gate_terminal``, completed stages
+    ``already_completed``, never-failed stages ``not_failed``,
+    unknown stages ``unknown_stage``, unstarted runs
+    ``run_not_started``. An unavailable transport refuses
+    ``transport_down``; a duplicate receipt refuses
+    ``duplicate_dispatch`` — both before anything ledgers.
+
+    On dispatch the single-stage envelope goes to the stage'''s
+    declared seat (correlation ``workflow:<run>:<stage>``);
+    a delivered receipt ledgers the retry pass, an undelivered
+    receipt or transport exception ledgers the retry fail —
+    never a fabricated pass. Detail names the transport path
+    (``retry via transport``) so transport retries are
+    distinguishable from stub retries in the ledger.
+    """
+    from .missions import MissionStore, _now_iso
+
+    run_id = str(run.get("run_id") or "")
+    if not run_id:
+        raise WorkflowRefused("usage", "run_id is required to retry")
+    # Pre-judge from the ledger BEFORE transport contact: the
+    # same vocabulary retry_stage enforces, so refusals never
+    # dispatch and never ledger.
+    store = MissionStore(payload_store)
+    if store.get_mission(run_id) is None:
+        raise WorkflowRefused(
+            "run_not_started",
+            f"run {run_id!r} has no mission; retry refused")
+    with payload_store.transaction() as payload:
+        ledger_all = payload.get("mission_events")
+        ledger_all = ledger_all if isinstance(ledger_all, list) else []
+        prior = [e for e in ledger_all
+                 if isinstance(e, dict)
+                 and str(e.get("mission_id") or "") == run_id]
+    spec = run.get("spec") or {}
+    stage_ids = {str(s.get("id")) for s in spec.get("stages") or []}
+    if stage_id not in stage_ids:
+        raise WorkflowRefused(
+            "unknown_stage",
+            f"stage {stage_id!r} is not declared in workflow "
+            f"{run.get('workflow_id')!r}; retry refused")
+    gates = {str(g) for g in spec.get("gates") or []}
+    statuses = _stage_statuses(prior)
+    if stage_id in gates:
+        raise WorkflowRefused(
+            "gate_terminal",
+            f"stage {stage_id!r} is a verification gate; gates are "
+            "terminal — reset requires an owner decision")
+    if statuses.get(stage_id) == "completed":
+        raise WorkflowRefused(
+            "already_completed",
+            f"stage {stage_id!r} already completed; "
+            "completed work is never re-run")
+    kinds = [str(e.get("kind") or "") for e in prior
+             if str(e.get("task_id") or "") == stage_id]
+    if "workflow.stage_failed" not in kinds:
+        raise WorkflowRefused(
+            "not_failed",
+            f"stage {stage_id!r} has no failure on the ledger; "
+            "only failed stages retry")
+    if transport is None or not getattr(transport, "available", lambda: False)():
+        raise WorkflowRefused(
+            "transport_down",
+            "seat transport unavailable; retry refused "
+            "before anything was dispatched or ledgered")
+    # Latest failure wins: a stage_failed after the last
+    # completion is what makes this stage retryable (the
+    # completed-check above already consumed the terminal case).
+    outcomes = _transport_outcomes(transport, run, [stage_id])
+    outcome = outcomes.get(stage_id, "fail")
+    new_events = [
+        {"mission_id": run_id, "kind": "workflow.stage_started",
+         "task_id": stage_id, "at": _now_iso(clock),
+         "detail": "retry via transport"},
+        {"mission_id": run_id,
+         "kind": ("workflow.stage_completed" if outcome == "pass"
+                  else "workflow.stage_failed"),
+         "task_id": stage_id, "at": _now_iso(clock),
+         "detail": "retry via transport"},
+    ]
+    with payload_store.transaction() as payload:
+        ledger = payload.get("mission_events")
+        if not isinstance(ledger, list):
+            ledger = []
+            payload["mission_events"] = ledger
+        ledger.extend(new_events)
+    verdict = advance_run(run, prior + new_events)
+    return {
+        "run_id": run_id,
+        "stage": stage_id,
+        "status": verdict["status"],
+        "reason": verdict["reason"],
+        "events": new_events,
+        "stage_statuses": verdict["stage_statuses"],
+    }
+
 __all__ = [
     "WorkflowRefused",
     "advance_run",
@@ -750,5 +861,6 @@ __all__ = [
     "plan_workflow",
     "replay_run",
     "retry_stage",
+    "retry_stage_transport",
     "spec_digest",
 ]
