@@ -1,6 +1,6 @@
 # FS-002: Capability evidence and route-decision record
 
-- **Status:** Proposed (see `APPROVALS.md`). Not accepted; no code may start on this spec until the owner accepts it.
+- **Status:** Accepted (2026-12-13, owner) — see `APPROVALS.md`. Accepted with the safe defaults for Q1–Q5 below; Phase 23 implementation already present in tree (`src/sabiroute/evidence.py`, `src/sabiroute/decisions.py`).
 - **Date / owner:** 2 December 2026 / SabiRoute owner
 - **Phase:** 23 in `PHASE_MAP.md` (prepared 30 Nov 2026, itself **Proposed and unsigned** — the number is provisional until the owner signs that map). Existing phases touched: 02 (provider expansion / evidence), 07 (observability), 11 (capability-aware deterministic routing), 12 (measured deterministic scoring), 14 (benchmark harness), 15 (admin dashboard, read-only consumer). Phases 00–20 are not renumbered.
 - **Base commit:** `fd78413cdf58f9f0b64765a3b1c4c904b895d727` (`git rev-parse HEAD` in the main checkout, 2026-12-02). The working tree has tracked modifications to `docs/capabilities.md` and `docs/planning/APPROVALS.md` from other work; every evidence line below was read from the committed tree, and this spec touches neither file. **Part 2's preflight requires a clean tracked tree** (`prompts/02_sliceA_evidence.md:41`), so code start needs a separate worktree or a clean checkout.
@@ -152,4 +152,4 @@ Assumptions: no provider probing; evidence supplied by config and test artifacts
 
 ## Approval
 
-Approved by: ______ Date: ______ Conditions: ______
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Accepted with safe defaults Q1 (admin credential only, recorded on row), Q2 (null expiry never verified), Q3 (30-day decision retention, configurable), Q4 (config alone never upgrades unknown for explicitly required capabilities), Q5 (dashboard wiring deferred). Recorded retrospectively against the in-tree Phase 23 implementation.

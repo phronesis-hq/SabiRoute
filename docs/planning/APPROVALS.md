@@ -767,3 +767,79 @@ Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tier 0 only.
 authorization ("Yes, accept both"). The acceptance is the owner's; the
 agent recorded it and did not author it. The contract is additions-only in
 `setup_cli.py`; no engine, no wiring, no writes.*
+
+## FS-002 (Phase 23 capability evidence + route-decision record): **Accepted (2026-12-13, owner)**
+
+Basis: the owner's in-session instruction "implement and sign PL-14, and
+PL-15 parameters in approvals.md", accepted with the spec's own safe
+defaults Q1–Q5. Recorded retrospectively: the Phase 23 implementation is
+already in tree (`src/sabiroute/evidence.py`, `src/sabiroute/decisions.py`,
+`src/sabiroute/api/decisions_admin.py`) with passing suites
+(`test_fs002_*`, `test_phase23_benchmark_completeness.py`,
+`test_capability_evidence_contract.py`).
+
+- [x] Q1: only an admin credential may write capability evidence, recorded
+  on the row; no self-service.
+- [x] Q2: null `expires_at` is never verified; explicitly required
+  capabilities read `unknown`.
+- [x] Q3: decision retention 30 days, configurable.
+- [x] Q4: config-declared support never upgrades `unknown` for explicitly
+  required capabilities; legacy chat unchanged.
+- [x] Q5: dashboard wiring of `/admin/decisions` deferred to its own row.
+- [x] No phase number change (Phase 23 as recorded in `PHASE_MAP.md`).
+
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: safe defaults Q1–Q5.
+
+*Recording note 2026-12-13: transcribed from the owner's in-session
+instruction. The acceptance is the owner's; the agent recorded it and did
+not author it.*
+
+## PL-14 Tier 0 (routing benchmark packs): **Accepted (2026-12-13, owner)**
+
+Basis: the owner's in-session instruction above, after the Tier 0 slice
+was built and re-verified on the integration branch (25 passed).
+
+- [x] Accept spec `docs/planning/plugins/PL-14_ROUTING_BENCHMARK_PACKS_BUILD_SPEC.md`
+  for **Tier 0 only** (PL14-T0-01..03).
+- [x] PL14-T0-01: pack manifest frozen
+  (`src/sabiroute/benchmarks/routing_packs.py` `PackManifest`); baselines
+  pinned by `sha256:` digest, malformed pin refused at load.
+- [x] PL14-T0-02: scenario fixtures frozen (`ScenarioFixture`); synthetic/
+  recorded source explicit per scenario, recorded requires provenance.
+- [x] PL14-T0-03: baseline and verdict rules frozen
+  (`evaluate_scenario`, `verdict_for_pack`); deterministic pass/fail,
+  unknown capability never upgraded, cost only via `CostProvenance`.
+- [x] No phase number assigned. Tiers 1-5 (runner, integrity, reporting,
+  ecosystem, hardening) are **not** authorized by this entry.
+
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tier 0 only.
+
+*Recording note 2026-12-13: transcribed from the owner's in-session
+instruction. The acceptance is the owner's; the agent recorded it and did
+not author it. Depends on FS-002 acceptance above.*
+
+## PL-15 parameters (controlled MCP tool proxy): **Accepted (2026-12-13, owner)**
+
+Basis: the owner's in-session instruction above. ADR-003's threat model
+(`docs/planning/harness-plane/ADR-003_tool_call_firewall.md`, Accepted
+2026-12-08) is accepted as PL-15's threat model; PL-15 remains a D13
+register mapping onto Phase 40 / ADR-003 — not a new phase.
+
+- [x] Threat model adopted: deny by default; TBR-07 allow/deny vocabulary;
+  fail closed on policy/audit/server-resolution failure; audit durable and
+  content-free (arguments never stored); one proxy per seat, opt-in per
+  project; `tool_call_audit` retention 30 days.
+- [x] Accept spec `docs/planning/plugins/PL-15_CONTROLLED_MCP_TOOL_PROXY_BUILD_SPEC.md`
+  for **Tier 0 only** (PL15-T0-01..03), limited to ADR-003's own gaps:
+  durable audit sink, seat-up `mcp_unproxied` wiring, `policy_unavailable`
+  path.
+- [x] No new phase number, no second permission model, no duplicate proxy.
+  Tiers 1-5 and any scope beyond ADR-003 are **not** authorized.
+
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tier 0 only;
+ADR-003 scope only.
+
+*Recording note 2026-12-13: transcribed from the owner's in-session
+instruction. The acceptance is the owner's; the agent recorded it and did
+not author it. PL-15 recon gaps (in-memory sink, unwired helper) are
+Phase-40 closure work, not new PL-15 scope.*
