@@ -846,6 +846,14 @@ def _team(
     [--team <file>]: spec seats vs live roster, every divergence
     named. grow/fork/shrink are ledgered (team.grown/forked/shrunk);
     no spec file is ever edited. Mutating: not degraded-safe.
+
+    SC-T3-06: ``snapshot take|restore|check|list`` — a point-in-time
+    undo of this team's slice of the state payload on this host
+    (distinct from SC-T3-02 portable bundle export). take seals a
+    digest-checked document under snapshots/<name>.json; restore
+    puts the captured rows/missions/leases back (live processes are
+    never touched) and ledgers team.snapshot.restored; check exits
+    3 naming every drift when live state has moved since the take.
     """
     from .harness.elastic import (
         ElasticRefused,
@@ -1030,13 +1038,144 @@ def _team(
             )
             diff["team"] = _spec_obj.name
             _emit(cli.stdout, diff, as_json=as_json)
+        elif sub == "snapshot":
+            code = _team_snapshot(daemon, rest, list(args), cli, as_json=as_json)
+            if code != EXIT_OK:
+                return code
         else:
             raise SupervisorRefused(
-                "usage", f"unknown team subcommand {sub!r} (grow/fork/shrink/diff)"
+                "usage",
+                f"unknown team subcommand {sub!r} (grow/fork/shrink/diff/snapshot)",
             )
     except MissionRefused as exc:
         raise SupervisorRefused(exc.code, exc.reason) from exc
     return EXIT_OK
+
+
+def _team_snapshot(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    args: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T3-06: ``seat team snapshot take|restore|check|list``.
+
+    take <name>: seal the team's rows/missions/leases + ps view
+    under snapshots/<name>.json in the state dir. restore <name>:
+    put the captured slice back (project rows replaced, other
+    projects untouched; live processes never touched) and ledger
+    team.snapshot.restored. check <name>: exit 0 when live state
+    matches, 3 naming every drift otherwise. list: snapshot names.
+    """
+    import json as _json
+
+    from .harness.snapshot import SnapshotRefused, capture, diff_against, restore_into, verify
+
+    clock = daemon.options.clock
+    project = daemon.options.project
+    snap_dir = daemon.options.state_dir / "snapshots"
+    if not args:
+        raise SupervisorRefused(
+            "usage",
+            "seat team snapshot requires take|restore|check|list",
+        )
+    verb, sargs = args[0], args[1:]
+
+    def _load(name: str) -> dict[str, Any]:
+        path = snap_dir / f"{name}.json"
+        if not path.exists():
+            raise SupervisorRefused(
+                "snapshot_not_found",
+                f"no team snapshot named {name!r} (looked in {snap_dir})",
+            )
+        try:
+            doc = _json.loads(path.read_text(encoding="utf-8"))
+        except _json.JSONDecodeError as exc:
+            raise SupervisorRefused(
+                "snapshot_invalid", f"snapshot {name!r}: not valid JSON ({exc})"
+            ) from exc
+        try:
+            return verify(doc)
+        except SnapshotRefused as exc:
+            raise SupervisorRefused(exc.code, exc.reason) from exc
+
+    try:
+        if verb == "take":
+            if len(sargs) < 1:
+                raise SupervisorRefused(
+                    "usage", "seat team snapshot take requires <name>"
+                )
+            doc = capture(
+                _payload_snapshot(daemon),
+                name=sargs[0],
+                project=project,
+                ps_rows=daemon.ps(),
+                taken_at=clock().isoformat(),
+            )
+            snap_dir.mkdir(parents=True, exist_ok=True)
+            path = snap_dir / f"{sargs[0]}.json"
+            path.write_text(_json.dumps(doc, indent=2), encoding="utf-8")
+            doc["path"] = str(path)
+            _emit(cli.stdout, doc, as_json=as_json)
+        elif verb == "list":
+            names = sorted(
+                p.stem for p in snap_dir.glob("*.json")
+            ) if snap_dir.exists() else []
+            _emit(cli.stdout, {"snapshots": names}, as_json=as_json)
+        elif verb == "restore":
+            if len(sargs) < 1:
+                raise SupervisorRefused(
+                    "usage", "seat team snapshot restore requires <name>"
+                )
+            doc = _load(sargs[0])
+            with daemon.store.transaction() as payload:
+                summary = restore_into(payload, doc)
+                payload.setdefault("mission_events", []).append({
+                    "mission_id": project,
+                    "kind": "team.snapshot.restored",
+                    "task_id": None,
+                    "at": clock().isoformat(),
+                    "detail": (
+                        f"snapshot={sargs[0]} removed={','.join(summary['removed_seats'])} "
+                        f"reinstated={','.join(summary['reinstated_seats'])}"
+                    ),
+                })
+            summary["snapshot"] = sargs[0]
+            _emit(cli.stdout, summary, as_json=as_json)
+        elif verb == "check":
+            if len(sargs) < 1:
+                raise SupervisorRefused(
+                    "usage", "seat team snapshot check requires <name>"
+                )
+            doc = _load(sargs[0])
+            result = diff_against(
+                doc,
+                live_ps=daemon.ps(),
+                live_payload=_payload_snapshot(daemon),
+            )
+            result["snapshot"] = sargs[0]
+            _emit(cli.stdout, result, as_json=as_json)
+            if not result["clean"]:
+                return EXIT_DEGRADED
+        else:
+            raise SupervisorRefused(
+                "usage", f"unknown snapshot subcommand {verb!r} (take/restore/check/list)"
+            )
+    except SnapshotRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    return EXIT_OK
+
+
+def _payload_snapshot(daemon: SupervisorDaemon) -> dict[str, Any]:
+    """Read the live payload slice snapshots compare against."""
+    raw = daemon.store._read()
+    return {
+        "rows": raw.get("rows") or {},
+        "missions": raw.get("missions") or {},
+        "leases": raw.get("leases") or {},
+    }
 
 
 def _lease(
