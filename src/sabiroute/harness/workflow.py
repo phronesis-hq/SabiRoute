@@ -615,11 +615,136 @@ def retry_stage(
         "stage_statuses": verdict["stage_statuses"],
     }
 
+
+def _transport_outcomes(
+    transport: Any,
+    run: dict[str, Any],
+    stage_ids: list[str],
+    *,
+    sender: str = "workflow",
+) -> dict[str, str]:
+    """Deliver one dispatch envelope per stage; map receipts to outcomes.
+
+    A delivered receipt plans ``pass``; a duplicate receipt
+    (the transport already held this correlation) refuses —
+    dispatching the same stage twice is never silently
+    re-planned. An undelivered receipt or a transport
+    exception plans ``fail`` for that stage (named in the
+    ledger detail by the caller), never a fabricated pass.
+    """
+    from .messaging import MessageEnvelope
+
+    spec = run.get("spec") or {}
+    seats = {str(s.get("id")): str(s.get("seat") or "")
+             for s in spec.get("stages") or []}
+    run_id = str(run.get("run_id") or "")
+    outcomes: dict[str, str] = {}
+    for stage_id in stage_ids:
+        envelope = MessageEnvelope(
+            format=1,
+            from_seat=sender,
+            to_seat=seats.get(stage_id, ""),
+            team_id=run_id,
+            budget_attribution=sender,
+            journal_ref=None,
+            correlation_id=f"workflow:{run_id}:{stage_id}",
+            delivery="durable-log",
+            body=f"workflow stage {stage_id} of run {run_id}",
+            sent_at="",
+        )
+        try:
+            receipt = transport.send(envelope)
+        except Exception:  # noqa: BLE001 - transport down = stage fail
+            outcomes[stage_id] = "fail"
+            continue
+        if getattr(receipt, "duplicate", False):
+            raise WorkflowRefused(
+                "duplicate_dispatch",
+                f"stage {stage_id!r} of run {run_id!r} already "
+                "dispatched (correlation held by transport); "
+                "re-dispatch refused")
+        outcomes[stage_id] = "pass" if getattr(receipt, "delivered", False) else "fail"
+    return outcomes
+
+def execute_run_transport(
+    payload_store: Any,
+    run: dict[str, Any],
+    *,
+    clock: Any,
+    transport: Any,
+) -> dict[str, Any]:
+    """Execute a run start-to-finish over a real seat transport.
+
+    Same ledger contract as :func:`execute_run` (materialised
+    tasks, topological stage events, gate halt), but outcomes
+    come from dispatching each stage to its seat over the
+    ``messaging.Transport`` protocol instead of injected
+    stubs. Unavailable transports refuse ``transport_down``
+    before anything ledgers; duplicate dispatch refuses by
+    name. Delivery is dispatch evidence — the seat's own
+    completion still arrives as its journal/mission activity,
+    which ``advance_run``/replay judge independently.
+    """
+    if transport is None or not getattr(transport, "available", lambda: False)():
+        raise WorkflowRefused(
+            "transport_down",
+            "seat transport unavailable; execution refused "
+            "before anything was dispatched or ledgered")
+    spec = run.get("spec") or {}
+    stage_ids = [str(s.get("id")) for s in spec.get("stages") or []]
+    order = _topo_order(
+        stage_ids, [list(e) for e in spec.get("edges") or []])
+    outcomes = _transport_outcomes(transport, run, order)
+    return execute_run(payload_store, run, clock=clock, stub_results=outcomes)
+
+def execute_next_transport(
+    payload_store: Any,
+    run: dict[str, Any],
+    *,
+    clock: Any,
+    transport: Any,
+) -> dict[str, Any]:
+    """One scheduling tick over a real seat transport.
+
+    Eligibility/ledger rules are :func:`execute_next`'''s; only
+    the outcome source changes (dispatch receipts instead of
+    injected stubs).
+    """
+    if transport is None or not getattr(transport, "available", lambda: False)():
+        raise WorkflowRefused(
+            "transport_down",
+            "seat transport unavailable; tick refused "
+            "before anything was dispatched or ledgered")
+    # Peek eligibility without executing: read ledger, plan, dispatch.
+    from .missions import MissionStore
+
+    run_id = str(run.get("run_id") or "")
+    store = MissionStore(payload_store)
+    if store.get_mission(run_id) is None:
+        raise WorkflowRefused(
+            "run_not_started",
+            f"run {run_id!r} has no mission; tick refused — "
+            "start the run with execute_run_transport first")
+    with payload_store.transaction() as payload:
+        ledger_all = payload.get("mission_events")
+        ledger_all = ledger_all if isinstance(ledger_all, list) else []
+        prior = [e for e in ledger_all
+                 if isinstance(e, dict)
+                 and str(e.get("mission_id") or "") == run_id]
+    schedule = plan_next_stages(run, prior)
+    if schedule["status"] in ("needs_owner", "completed"):
+        return {**schedule, "executed": [], "events": []}
+    outcomes = _transport_outcomes(transport, run, schedule["eligible"])
+    return execute_next(
+        payload_store, run, clock=clock, stub_results=outcomes)
+
 __all__ = [
     "WorkflowRefused",
     "advance_run",
     "execute_next",
+    "execute_next_transport",
     "execute_run",
+    "execute_run_transport",
     "plan_next_stages",
     "plan_run",
     "plan_workflow",
