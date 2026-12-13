@@ -713,3 +713,57 @@ authorization ("Accept in APPROVALS") given after the Tier 0 build report
 was presented. The acceptance is the owner's; the agent recorded it and
 did not author it. The pre-existing `commands.py` ADR-002.3 boundary
 violation is unchanged by this slice and remains a separate fix.*
+
+## PL-11 Tier 0 (plugin registry and discovery): **Accepted (2026-12-13, owner)**
+
+Basis: the owner's in-session authorization "Yes, accept both" given after
+the Tier 0 build report was presented and re-verified on the integration
+branch (61 passed, ruff/mypy clean).
+
+- [x] Accept spec `docs/planning/plugins/PL-11_PLUGIN_REGISTRY_BUILD_SPEC.md`
+  for **Tier 0 only** (PL11-T0-01..03).
+- [x] PL11-T0-01: entry schema frozen
+  (`src/sabiroute/harness/plugin_registry.py`); 11 required fields, unknown
+  fields fail, `signature` must be `null`, secret-like `install_command`
+  rejected.
+- [x] PL11-T0-02: deterministic index format frozen; entries sorted by `id`,
+  duplicate ids raise, `index_sha256` over canonical entries.
+- [x] PL11-T0-03: pinning and verification rules frozen; exact version +
+  checksum pin, 180-day stale cadence, unparseable `verified_at` is stale.
+- [x] No phase number assigned. Tiers 1-5 (discovery CLI, verification,
+  security, distribution, ecosystem, hardening) are **not** authorized by
+  this entry; each needs its own acceptance.
+
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tier 0 only.
+
+*Recording note 2026-12-13: transcribed from the owner's in-session
+authorization ("Yes, accept both"). The acceptance is the owner's; the
+agent recorded it and did not author it. Field names reuse
+`CatalogEntry`/`plugin_index.py`/`plugin_publish.py`; no parallel format.*
+
+## PL-16 Tier 0 (route migration and compatibility doctor): **Accepted (2026-12-13, owner)**
+
+Basis: the owner's in-session authorization "Yes, accept both" given after
+the Tier 0 build report was presented and re-verified on the integration
+branch (10 new tests pass, ruff/mypy clean).
+
+- [x] Accept spec `docs/planning/plugins/PL-16_ROUTE_MIGRATION_DOCTOR_BUILD_SPEC.md`
+  for **Tier 0 only** (PL16-T0-01..03).
+- [x] PL16-T0-01: source-format matrix frozen (`src/sabiroute/setup_cli.py`
+  `SOURCE_FORMAT_MATRIX`); SabiRoute YAML supported, standalone LiteLLM/
+  JSON/TOML/env/DB/live probes unsupported.
+- [x] PL16-T0-02: finding severities frozen (`SEVERITY_BY_CODE`,
+  `severity_for`); existing refusal codes are errors, unknown codes fail
+  closed to error.
+- [x] PL16-T0-03: report contract frozen (`DoctorFinding`/`DoctorReport`);
+  stable JSON + text, exit codes 0/2 matching `commands.py`.
+- [x] No phase number assigned. PL-16 lives in the existing setup/config CLI;
+  no standalone package and no `doctor` command is authorized by this entry.
+  Tiers 1-5 are **not** authorized; each needs its own acceptance.
+
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tier 0 only.
+
+*Recording note 2026-12-13: transcribed from the owner's in-session
+authorization ("Yes, accept both"). The acceptance is the owner's; the
+agent recorded it and did not author it. The contract is additions-only in
+`setup_cli.py`; no engine, no wiring, no writes.*
