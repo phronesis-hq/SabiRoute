@@ -34,6 +34,7 @@ trend/engine slices remain the Large remainder.
 
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -185,6 +186,25 @@ def evaluate_all(
         },
     }
 
+
+def _parse_stamp(value: Any) -> datetime | None:
+    """Parse an ISO stamp to an aware datetime; None if unusable."""
+    from datetime import UTC
+
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+def _iso_now(clock: Any) -> str:
+    """Render the injected clock’s instant as ISO text."""
+    moment = clock() if callable(clock) else clock
+    isoformat = getattr(moment, "isoformat", None)
+    return str(isoformat()) if callable(isoformat) else str(moment)
 
 def _bucket_day(stamp: str) -> str | None:
     """ISO date bucket for a task stamp; None when unparseable."""
@@ -576,6 +596,113 @@ def run_benchmark(
         },
     }
 
+
+# --- scheduled re-evaluation runs ---------------------------------------
+
+_EVAL_RUNS_KEY = "evaluation_runs"
+
+def _eval_runs(payload: dict[str, Any]) -> dict[str, Any]:
+    runs = payload.get(_EVAL_RUNS_KEY)
+    if not isinstance(runs, dict):
+        runs = {}
+        payload[_EVAL_RUNS_KEY] = runs
+    return runs
+
+def plan_scheduled_evaluations(
+    payload: dict[str, Any] | None,
+    schedules: list[dict[str, Any]],
+    *,
+    now: datetime,
+) -> dict[str, Any]:
+    """Which scheduled suites are due at `now` (pure).
+
+    A schedule is {"suite_id", "interval_s", "last_run_at"}.
+    Due = never run, or interval elapsed since last run. Invalid
+    schedules (missing id/interval) are listed in `invalid` by
+    index and never run; duplicate suite_ids refuse
+    `duplicate_schedule`. Payload None -> state unknown.
+    """
+    if payload is None:
+        return {"state": "unknown", "due": [], "not_due": [], "invalid": []}
+    seen: set[str] = set()
+    due: list[dict[str, Any]] = []
+    not_due: list[dict[str, Any]] = []
+    invalid: list[int] = []
+    for idx, sched in enumerate(schedules or []):
+        if not isinstance(sched, dict):
+            invalid.append(idx)
+            continue
+        suite_id = str(sched.get("suite_id") or "").strip()
+        try:
+            interval = float(sched.get("interval_s"))  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            interval = -1.0
+        if not suite_id or interval <= 0:
+            invalid.append(idx)
+            continue
+        if suite_id in seen:
+            raise EvaluationRefused(
+                "duplicate_schedule",
+                f"schedule for suite {suite_id!r} declared twice")
+        seen.add(suite_id)
+        last = _parse_stamp(sched.get("last_run_at"))
+        entry = {"suite_id": suite_id, "interval_s": interval,
+                 "last_run_at": sched.get("last_run_at")}
+        if last is None:
+            due.append({**entry, "reason": "never_run"})
+        else:
+            elapsed = (now - last).total_seconds()
+            entry["elapsed_s"] = elapsed
+            if elapsed >= interval:
+                due.append({**entry, "reason": "interval_elapsed"})
+            else:
+                not_due.append(entry)
+    return {"state": "ok", "due": due, "not_due": not_due, "invalid": invalid}
+
+def record_evaluation_run(
+    payload_store: Any,
+    suite_id: str,
+    result: dict[str, Any],
+    *,
+    clock: Any,
+) -> dict[str, Any]:
+    """Ledger one benchmark run record in the supervisor payload.
+
+    Refuses `usage` on empty suite_id; refuses storing a result
+    whose state is not "ok" (`run_not_ok`) — unknown evidence is
+    never recorded as a successful run. Record carries case
+    counts and per-seat ranked list from the result.
+    """
+    sid = str(suite_id or "").strip()
+    if not sid:
+        raise EvaluationRefused("usage", "suite_id is required to record a run")
+    if not isinstance(result, dict) or result.get("state") != "ok":
+        raise EvaluationRefused(
+            "run_not_ok",
+            "only ok benchmark results are recorded as runs; "
+            "unknown/failed evidence is never stored as success")
+    stamp = _iso_now(clock)
+    raw_counts = result.get("counts")
+    counts: dict[str, Any] = dict(raw_counts) if isinstance(raw_counts, dict) else {}
+    record = {
+        "suite_id": sid,
+        "ran_at": stamp,
+        "ranked": list(result.get("ranked") or []),
+        "counts": dict(counts),
+    }
+    with payload_store.transaction() as payload:
+        _eval_runs(payload)[sid] = record
+    return record
+
+def list_evaluation_runs(payload: dict[str, Any] | None) -> dict[str, Any]:
+    """Stored run records sorted by suite_id. None -> unknown."""
+    if payload is None:
+        return {"state": "unknown", "runs": []}
+    runs = payload.get(_EVAL_RUNS_KEY)
+    runs = runs if isinstance(runs, dict) else {}
+    return {"state": "ok",
+            "runs": [runs[k] for k in sorted(runs)]}
+
 __all__ = [
     "DEFAULT_MIN_SAMPLES",
     "evaluate_all",
@@ -585,5 +712,8 @@ __all__ = [
     "list_evaluations",
     "EvaluationRefused",
     "run_benchmark",
+    "plan_scheduled_evaluations",
+    "record_evaluation_run",
+    "list_evaluation_runs",
     "seat_trend",
 ]

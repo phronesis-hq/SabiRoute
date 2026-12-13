@@ -881,6 +881,41 @@ def evaluation_trends(request: Request, response: Response) -> dict[str, Any]:
         payload, seats, verified_receipt_ids=verified_ids)
 
 
+@plugins_router.get("/evaluations/schedule")
+def evaluations_schedule(request: Request, response: Response) -> dict[str, Any]:
+    """SC-T6-06 (scheduled slice): due suites + stored run records.
+
+    Read-only: plans which declared schedules are due at request
+    time (never-run / interval elapsed) from the supervisor
+    payload's `evaluation_schedules`, and lists `evaluation_runs`
+    records. Unreadable state renders the honest unknown board;
+    duplicate schedules surface as a typed error field, never a
+    fabricated empty plan.
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    from datetime import UTC, datetime
+
+    from ..harness.evaluation import (
+        EvaluationRefused,
+        list_evaluation_runs,
+        plan_scheduled_evaluations,
+    )
+
+    _state_dir, payload, rows, error = _digest_inputs(request)
+    if rows is None:
+        return {"state": "unknown", "error": error or "state unreadable",
+                "due": [], "not_due": [], "invalid": [], "runs": []}
+    schedules = payload.get("evaluation_schedules") if payload else None
+    schedules = schedules if isinstance(schedules, list) else []
+    try:
+        plan = plan_scheduled_evaluations(
+            payload, schedules, now=datetime.now(UTC))
+    except EvaluationRefused as exc:
+        return {"state": "unknown", "error": f"{exc.code}: {exc.reason}",
+                "due": [], "not_due": [], "invalid": [], "runs": []}
+    runs = list_evaluation_runs(payload)
+    return {**plan, "runs": runs.get("runs", [])}
+
 @plugins_router.get("/evaluations")
 def evaluations(request: Request, response: Response) -> dict[str, Any]:
     """SC-T6-06 (evaluations slice): flat per-seat evaluation list.
