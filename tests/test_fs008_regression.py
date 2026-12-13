@@ -85,6 +85,7 @@ def test_flag_off_all_seat_ops_refuse(tmp_path: Path) -> None:
         "lease": ["lease", "list"],
         "refocus": ["refocus", "m1", "t1", "--to", "qa"],
         "team": ["team", "diff"],
+        "watchdog": ["watchdog", "check"],
         "worktree": ["worktree", "list"],
         "receipt": ["receipt", "dev"],
         "context-pack": ["context-pack"],
