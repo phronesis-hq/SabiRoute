@@ -538,6 +538,123 @@ def mission_control(request: Request, response: Response) -> dict[str, Any]:
     }
 
 
+def _digest_inputs(
+    request: Request,
+) -> tuple[Path, dict[str, Any], dict[str, Any] | None, str | None]:
+    """(state_dir, payload, rows, error) for the For You routes.
+
+    Same loading as mission-control: rows via ``_read_state_file``,
+    the rest of the payload (missions/approvals/dismissals) from the
+    same supervisor.json beside the rows.
+    """
+    from ..harness.seat_dashboard_view import _read_state_file
+
+    state_dir = dashboard_state_dir(request)
+    rows, error = _read_state_file(state_dir)
+    payload: dict[str, Any] = {}
+    state_path = state_dir / "supervisor" / "supervisor.json"
+    if state_path.exists():
+        try:
+            raw = json.loads(state_path.read_text(encoding="utf-8"))
+            payload = raw if isinstance(raw, dict) else {}
+        except (OSError, ValueError):
+            payload = {}
+    return state_dir, payload, rows, error
+
+
+def _digest_body(request: Request, payload: dict[str, Any], rows: dict[str, Any]) -> dict[str, Any]:
+    from ..harness.attention_digest import attention_digest
+    from ..harness.isolation import probe
+
+    state_dir = dashboard_state_dir(request)
+    detected = probe().level
+    seat_views = [
+        _row_view(row, state_dir, detected=detected)
+        for row in rows.values()
+        if isinstance(row, dict)
+    ]
+    digest = attention_digest(
+        seat_views,
+        missions=payload.get("missions") or {},
+        payload=payload,
+        dismissed_ids=payload.get("digest_dismissed") or [],
+    )
+    state_path = state_dir / "supervisor" / "supervisor.json"
+    as_of = datetime.now(UTC)
+    if state_path.exists():
+        as_of = datetime.fromtimestamp(state_path.stat().st_mtime, tz=UTC)
+    return {
+        "state": digest["state"],
+        "count": digest["count"],
+        "categories": digest["categories"],
+        "dismissed_count": digest["dismissed_count"],
+        "as_of": as_of.isoformat(),
+        **_freshness(request, as_of=as_of),
+    }
+
+
+@plugins_router.get("/for-you")
+def for_you(request: Request, response: Response) -> dict[str, Any]:
+    """SC-T1-05: the For You attention digest over this host.
+
+    Aggregates blocked seats, pending approval rows, failed/
+    quarantined seats, and completed-but-unverified tasks from the
+    same state files the seat dashboard reads. Dismissals the
+    owner recorded (``digest_dismissed`` in the state payload)
+    filter items out; "all clear" is explicit only when the
+    evidence slices are present and every category is empty —
+    otherwise ``unknown``.
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    _state_dir, payload, rows, error = _digest_inputs(request)
+    if rows is None:
+        panel = _unknown_panel(request, error=error or "state unreadable")
+        panel["count"] = None
+        panel["categories"] = {}
+        panel["dismissed_count"] = 0
+        return panel
+    return _digest_body(request, payload, rows)
+
+
+@plugins_router.post("/for-you/dismiss")
+def for_you_dismiss(
+    request: Request, response: Response, body: dict[str, Any]
+) -> dict[str, Any]:
+    """SC-T1-05: record a dismissal (the digest's one recorded action).
+
+    Body: ``{"dismiss": [ids], "undismiss": [ids]}`` — ids are the
+    digest item ids from ``GET /dashboard/for-you``. Stored in the
+    supervisor state payload (no new tables); nothing else is
+    mutated, and the response carries the refreshed digest.
+    """
+    from ..harness.attention_digest import apply_dismissals
+    from ..harness.render import atomic_write
+
+    dismiss = body.get("dismiss") or []
+    undismiss = body.get("undismiss") or []
+    if not isinstance(dismiss, list) or not isinstance(undismiss, list):
+        response.status_code = 400
+        return {"error": "dismiss/undismiss must be lists of item ids"}
+    state_dir, payload, rows, error = _digest_inputs(request)
+    if rows is None:
+        response.status_code = 409
+        return {"error": f"no readable supervisor state: {error}"}
+    state_path = state_dir / "supervisor" / "supervisor.json"
+    if not state_path.exists():
+        response.status_code = 409
+        return {"error": "no supervisor state to record a dismissal in"}
+    updated = apply_dismissals(dict(payload), dismiss=dismiss, undismiss=undismiss)
+    atomic_write(
+        state_path,
+        json.dumps(updated, indent=2, sort_keys=True).encode("utf-8"),
+        "0600",
+    )
+    _rows2, _err2 = rows, error
+    body_out = _digest_body(request, updated, _rows2)
+    body_out["dismissed_ids"] = updated.get("digest_dismissed") or []
+    return body_out
+
+
 def _credit_totals_view(request: Request) -> dict[str, Any]:
     """Whole-host P-8 totals when a ledger is injected; else unknown."""
     ledger = getattr(request.app.state, "seat_credit_ledger", None)
