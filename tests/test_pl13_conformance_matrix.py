@@ -131,15 +131,18 @@ def test_gateway_does_not_depend_on_adapter_t0_modules() -> None:
 
 
 def test_no_adapter_discovery_surface_exists_in_providers() -> None:
-    # PL13-T1-01 (discovery/loading) is out of T0 scope: no loader symbols.
+    # PL13-T1-01 supersedes the T0 absence assertion: loading now exists, but
+    # only as one explicit, allowlist-gated function. Discovery/scanning and
+    # entry-point enumeration remain forbidden surfaces.
     tree_names: set[str] = set()
     for path in (SRC / "providers").glob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 tree_names.add(node.name.lower())
-    for forbidden in ("discover", "load_adapter", "load_adapters", "entry_point"):
+    for forbidden in ("discover", "entry_point", "scan"):
         assert not any(forbidden in name for name in tree_names), forbidden
+    assert "load_adapter" in tree_names  # the single sanctioned loader (T1-01)
 
 
 def test_conformance_module_exposes_the_frozen_matrix() -> None:
