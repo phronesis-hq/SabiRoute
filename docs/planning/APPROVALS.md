@@ -684,3 +684,32 @@ off by default until explicitly enabled. D13 source:
 `docs/business/D13-plugin-skill-blueprint-and-phase-register.md`
 (imported from ebc0935; was Proposed, now accepted as 57-63 above).
 
+
+## PL-13 Tier 0 (provider adapter packs): **Accepted (2026-12-13, owner)**
+
+Basis: the owner's in-session button authorization "Accept in APPROVALS"
+accepting the recommended option, after the Tier 0 slice was built and
+tested in the same session (31 passed, ruff/mypy clean).
+
+- [x] Accept spec `docs/planning/plugins/PL-13_PROVIDER_ADAPTER_PACKS_BUILD_SPEC.md`
+  for **Tier 0 only** (PL13-T0-01..03).
+- [x] PL13-T0-01: adapter manifest schema frozen
+  (`src/sabiroute/providers/adapter_manifest.py`); unknown fields fail;
+  `engine_api` pinned to `sabi-provider-v1`; entrypoint never imported.
+- [x] PL13-T0-02: conformance matrix frozen
+  (`src/sabiroute/providers/conformance.py`); all required operations and
+  error classes named against the `EngineClient` protocol and the
+  gateway's existing error categorization.
+- [x] PL13-T0-03: import/call-boundary tests pass
+  (`tests/test_pl13_conformance_matrix.py`); no discovery/loading exists.
+- [x] No phase number assigned. Tiers 1-5 (discovery/loading, runtime,
+  safety/conformance runs, distribution, ecosystem, hardening) are **not**
+  authorized by this entry; each needs its own acceptance.
+
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tier 0 only.
+
+*Recording note 2026-12-13: transcribed from the owner's in-session
+authorization ("Accept in APPROVALS") given after the Tier 0 build report
+was presented. The acceptance is the owner's; the agent recorded it and
+did not author it. The pre-existing `commands.py` ADR-002.3 boundary
+violation is unchanged by this slice and remains a separate fix.*
