@@ -81,7 +81,19 @@ class CostEnvelope:
     reserve_micro_usd: int
     cap_micro_usd: int
     created_at: str
-    status: str = "open"
+    status: str = "open"  # open | held | released | settled
+    # Reservation accounting (SC-T8-06 second half): the hold against
+    # the reserve, and actuals drawn against it. ``held_micro_usd``
+    # is the in-flight reservation; ``drawn_micro_usd`` is settled
+    # spend attributed to this envelope. Available = reserve - held
+    # - drawn, never negative by construction (draws refuse).
+    held_micro_usd: int = 0
+    drawn_micro_usd: int = 0
+
+    def available_micro_usd(self) -> int:
+        """Reserve still free to hold: reserve - held - drawn."""
+        return (self.reserve_micro_usd - self.held_micro_usd
+                - self.drawn_micro_usd)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -94,6 +106,9 @@ class CostEnvelope:
             "cap_micro_usd": self.cap_micro_usd,
             "created_at": self.created_at,
             "status": self.status,
+            "held_micro_usd": self.held_micro_usd,
+            "drawn_micro_usd": self.drawn_micro_usd,
+            "available_micro_usd": self.available_micro_usd(),
         }
 
     @classmethod
@@ -108,6 +123,8 @@ class CostEnvelope:
             cap_micro_usd=int(data.get("cap_micro_usd") or 0),
             created_at=str(data.get("created_at") or ""),
             status=str(data.get("status") or "open"),
+            held_micro_usd=int(data.get("held_micro_usd") or 0),
+            drawn_micro_usd=int(data.get("drawn_micro_usd") or 0),
         )
 
 def plan_envelope(
@@ -214,6 +231,114 @@ def plan_breaker(
             env, spend_micro_usd=spend_by_seat.get(env.seat)))
     return verdicts
 
+# --- reservation accounting (SC-T8-06 second half) ---------------------------
+#
+# Lifecycle: open --hold--> held --release--> open
+#            held/open --draw--> (drawn grows, hold converts)
+#            any live --settle--> settled (terminal; holds zeroed)
+#
+# Invariants: a hold never exceeds available reserve; a draw never
+# exceeds held (you cannot settle spend you never reserved); a
+# release never exceeds held; settle zeroes the hold and leaves
+# drawn as the envelope's actuals. Every illegal move refuses
+# with a typed code naming the envelope.
+
+def _live(env: CostEnvelope, action: str) -> None:
+    if env.status == "settled":
+        raise EnvelopeRefused(
+            "envelope_settled",
+            f"envelope {env.envelope_id} is settled; {action} refused "
+            "(settled envelopes are terminal history)",
+            envelope_id=env.envelope_id)
+
+def _amount(value: Any, action: str) -> int:
+    micro = _to_micro_usd(value)
+    if micro <= 0:
+        raise EnvelopeRefused(
+            "usage",
+            f"{action} requires a positive amount; got {value!r}")
+    return micro
+
+def plan_hold(env: CostEnvelope, *, amount_usd: Any) -> CostEnvelope:
+    """Reserve ``amount`` of the envelope's still-available reserve."""
+    _live(env, "hold")
+    amount = _amount(amount_usd, "hold")
+    available = env.available_micro_usd()
+    if amount > available:
+        raise EnvelopeRefused(
+            "insufficient_reserve",
+            f"hold of {amount} micro-USD exceeds available reserve "
+            f"{available} on envelope {env.envelope_id} "
+            f"(reserve {env.reserve_micro_usd}, held {env.held_micro_usd}, "
+            f"drawn {env.drawn_micro_usd})",
+            envelope_id=env.envelope_id)
+    from dataclasses import replace
+
+    return replace(env, held_micro_usd=env.held_micro_usd + amount,
+                   status="held")
+
+def plan_draw(env: CostEnvelope, *, amount_usd: Any) -> CostEnvelope:
+    """Settle ``amount`` of actual spend against the current hold."""
+    _live(env, "draw")
+    amount = _amount(amount_usd, "draw")
+    if amount > env.held_micro_usd:
+        raise EnvelopeRefused(
+            "draw_exceeds_hold",
+            f"draw of {amount} micro-USD exceeds held "
+            f"{env.held_micro_usd} on envelope {env.envelope_id}; "
+            "hold before you draw",
+            envelope_id=env.envelope_id)
+    from dataclasses import replace
+
+    return replace(env, held_micro_usd=env.held_micro_usd - amount,
+                   drawn_micro_usd=env.drawn_micro_usd + amount,
+                   status="held" if env.held_micro_usd - amount > 0
+                   else "open")
+
+def plan_release(env: CostEnvelope, *, amount_usd: Any) -> CostEnvelope:
+    """Return ``amount`` of the hold back to the available reserve."""
+    _live(env, "release")
+    amount = _amount(amount_usd, "release")
+    if amount > env.held_micro_usd:
+        raise EnvelopeRefused(
+            "release_exceeds_hold",
+            f"release of {amount} micro-USD exceeds held "
+            f"{env.held_micro_usd} on envelope {env.envelope_id}",
+            envelope_id=env.envelope_id)
+    from dataclasses import replace
+
+    remaining = env.held_micro_usd - amount
+    return replace(env, held_micro_usd=remaining,
+                   status="held" if remaining > 0 else "open")
+
+def plan_settle(env: CostEnvelope) -> CostEnvelope:
+    """Close the envelope: zero the hold, keep drawn as actuals."""
+    _live(env, "settle")
+    from dataclasses import replace
+
+    return replace(env, held_micro_usd=0, status="settled")
+
+def reservation_account(
+    envelopes: list[CostEnvelope],
+) -> dict[str, Any]:
+    """Mission-wide reservation roll-up over live envelopes.
+
+    ``committed`` = held + drawn across non-settled envelopes;
+    ``available`` = reserve − committed. Settled envelopes report
+    their drawn actuals separately and never count as available.
+    """
+    live = [e for e in envelopes or [] if e.status != "settled"]
+    settled = [e for e in envelopes or [] if e.status == "settled"]
+    return {
+        "live_envelopes": len(live),
+        "reserve_micro_usd": sum(e.reserve_micro_usd for e in live),
+        "held_micro_usd": sum(e.held_micro_usd for e in live),
+        "drawn_micro_usd": sum(e.drawn_micro_usd for e in live),
+        "available_micro_usd": sum(e.available_micro_usd() for e in live),
+        "settled_envelopes": len(settled),
+        "settled_drawn_micro_usd": sum(e.drawn_micro_usd for e in settled),
+    }
+
 __all__ = [
     "WARN_FRACTION",
     "CostEnvelope",
@@ -221,5 +346,10 @@ __all__ = [
     "EnvelopeVerdict",
     "judge_envelope",
     "plan_breaker",
+    "plan_draw",
     "plan_envelope",
+    "plan_hold",
+    "plan_release",
+    "plan_settle",
+    "reservation_account",
 ]
