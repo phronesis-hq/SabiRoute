@@ -58,7 +58,7 @@ def _config_with_unknown_capability() -> SabiRouteConfig:
                 ]
             }
         ),
-        allow_test_credentials=True
+        allow_test_credentials=True,
     )
 
 
@@ -149,12 +149,8 @@ def test_tool_catalog_index_agrees_with_its_own_filter(
         "primary",
         "secondary",
     ]
-    filtered = client.get(
-        "/admin/tool-catalog?capability=streaming", headers=HEADERS
-    ).json()
-    assert [row["deployment"] for row in filtered["items"]] == body["available"][
-        "streaming"
-    ]
+    filtered = client.get("/admin/tool-catalog?capability=streaming", headers=HEADERS).json()
+    assert [row["deployment"] for row in filtered["items"]] == body["available"]["streaming"]
 
 
 def test_an_unknown_capability_is_not_available(
@@ -164,9 +160,7 @@ def test_an_unknown_capability_is_not_available(
     body = client.get("/admin/tool-catalog", headers=HEADERS).json()
     assert body["available"]["tool_use"] == ["declared"]
     assert body["unknown"]["tool_use"] == ["undeclared"]
-    filtered = client.get(
-        "/admin/tool-catalog?capability=tool_use", headers=HEADERS
-    ).json()
+    filtered = client.get("/admin/tool-catalog?capability=tool_use", headers=HEADERS).json()
     assert [row["deployment"] for row in filtered["items"]] == ["declared"]
 
 
@@ -206,11 +200,7 @@ def test_the_module_persists_nothing() -> None:
     # The spec's "composed, not stored" claim, checked on the source: no
     # engine, no session, no write verb in the module that serves radar.
     source = (
-        Path(__file__).resolve().parents[1]
-        / "src"
-        / "sabiroute"
-        / "api"
-        / "radar_admin.py"
+        Path(__file__).resolve().parents[1] / "src" / "sabiroute" / "api" / "radar_admin.py"
     ).read_text(encoding="utf-8")
     for forbidden in ("insert(", "update(", "delete(", "commit(", "engine"):
         assert forbidden not in source, forbidden

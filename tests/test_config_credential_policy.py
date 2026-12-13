@@ -99,7 +99,14 @@ def test_marked_test_credential_rejected_by_default():
     try:
         validate_config(
             SabiRouteConfig.from_mapping(
-                {"model_list": [{"model_name": "t", "litellm_params": {"model": "openai/x", "api_key": "sk-test-x"}}]}
+                {
+                    "model_list": [
+                        {
+                            "model_name": "t",
+                            "litellm_params": {"model": "openai/x", "api_key": "sk-test-x"},
+                        }
+                    ]
+                }
             )
         )
     except ConfigValidationError as exc:
@@ -113,9 +120,16 @@ def test_test_credential_opt_in_env(monkeypatch):
     from sabiroute.config.models import SabiRouteConfig
     from sabiroute.config.validation import ConfigValidationError, validate_config
 
-    cfg = {"model_list": [{"model_name": "t", "litellm_params": {"model": "openai/x", "api_key": "sk-test-x"}}]}
+    cfg = {
+        "model_list": [
+            {"model_name": "t", "litellm_params": {"model": "openai/x", "api_key": "sk-test-x"}}
+        ]
+    }
     monkeypatch.setenv("SABIROUTE_ALLOW_TEST_CREDENTIALS", "1")
-    assert validate_config(SabiRouteConfig.from_mapping(cfg)).model_list[0].litellm_params.api_key == "sk-test-x"
+    assert (
+        validate_config(SabiRouteConfig.from_mapping(cfg)).model_list[0].litellm_params.api_key
+        == "sk-test-x"
+    )
     monkeypatch.setenv("SABIROUTE_ALLOW_TEST_CREDENTIALS", "maybe")
     try:
         validate_config(SabiRouteConfig.from_mapping(cfg))
