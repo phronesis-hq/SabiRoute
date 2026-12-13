@@ -23,6 +23,14 @@ from .feedback import (
     feedback_from_receipt,
 )
 from .loader import ManifestRegistry, load_manifest, load_registry
+from .missions import (
+    MISSION_STATUSES,
+    TASK_STATUSES,
+    Mission,
+    MissionRefused,
+    MissionStore,
+    Task,
+)
 from .model import (
     PROTOCOL_KINDS,
     PROTOCOLS,
@@ -108,6 +116,12 @@ from .telemetry import (
 from .validator import EXTRA_RULES, validate_manifest
 
 __all__ = [
+    "Task",
+    "MissionStore",
+    "MissionRefused",
+    "Mission",
+    "TASK_STATUSES",
+    "MISSION_STATUSES",
     "work_slices",
     "seat_progress",
     "progress_summary",

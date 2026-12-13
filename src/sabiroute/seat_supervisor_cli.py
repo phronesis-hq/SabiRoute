@@ -54,6 +54,8 @@ SUPERVISOR_VERBS = frozenset(
         "park",
         "preflight",
         "progress",
+        "mission",
+        "receipt",
         "discover",
         "adopt",
         "unpark",
@@ -387,6 +389,12 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             code = _ask(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "answer":
             code = _answer(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "receipt":
+            if not positional:
+                raise SupervisorRefused("usage", "seat receipt requires a seat name")
+            code = _issue_receipt(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "mission":
+            code = _mission(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "progress":
             if not positional:
                 raise SupervisorRefused("usage", "seat progress requires a seat name")
@@ -619,6 +627,182 @@ def _answer(
         as_json=as_json,
     )
     return EXIT_OK
+
+
+def _issue_receipt(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T6-08 CLI: ``seat receipt <seat> --run <id>`` — issue + store.
+
+    Binds the seat's CURRENT journal + telemetry samples into a proof
+    receipt, persists it under receipts/<id>.json, and prints it.
+    Completion (seat mission complete --receipt) re-verifies it.
+    """
+    from .harness.receipts import issue_receipt
+    from .harness.render import Journal
+
+    if not positional:
+        raise SupervisorRefused("usage", "seat receipt requires a seat name")
+    name = positional[0]
+    row = daemon.store.get_row(name)
+    if row is None:
+        raise SupervisorRefused("seat_not_found", f"no seat named {name!r}")
+    run_id = _option(rest, "--run") or "run-1"
+    jpath = daemon._journal_dir / f"{row.seat_id}.jsonl"
+    records = Journal(jpath).records() if jpath.is_file() else ()
+    receipt = issue_receipt(
+        seat_id=row.seat_id, run_id=run_id, journal_records=records,
+        samples=_telemetry_samples(daemon, row.seat_id),
+        issued_at=daemon.options.clock(),
+    )
+    import json as _json
+
+    dest_dir = daemon.options.state_dir / "receipts"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    (dest_dir / f"{receipt.receipt_id}.json").write_text(
+        _json.dumps(receipt.as_dict(), indent=2), encoding="utf-8")
+    _emit(cli.stdout, receipt.as_dict(), as_json=as_json)
+    return EXIT_OK
+
+
+def _mission(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T3-04: ``seat mission <sub> ...`` — mission/task lifecycle.
+
+    Subcommands: create <id> --objective <text> | list |
+    add-task <mission> <task> --title <text> [--seat <name>] |
+    assign/start/fail/cancel <mission> <task> [--seat <name>] |
+    complete <mission> <task> --receipt <id> (stored receipt re-verified
+    against the seat journal+ledger) |
+    show <mission> | close <mission>.
+    Lifecycle transitions are ledger events; completion consumes
+    SC-T6-08 receipts.
+    """
+    from .harness.missions import MissionRefused, MissionStore
+
+    store = MissionStore(daemon.store)
+    clock = daemon.options.clock
+    if not rest and not positional:
+        raise SupervisorRefused(
+            "usage", "seat mission requires a subcommand (create/list/show/add-task/close/complete)"
+        )
+    sub = positional[0] if positional else rest[0]
+    args = positional[1:] if positional else rest[1:]
+    try:
+        if sub == "create":
+            if len(args) < 1:
+                raise SupervisorRefused("usage", "seat mission create requires an id")
+            objective = _option(rest, "--objective") or ""
+            mission = store.create_mission(args[0], objective, clock=clock)
+            _emit(cli.stdout, mission.as_dict(), as_json=as_json)
+        elif sub == "list":
+            _emit(cli.stdout, {"missions": store.list_missions()}, as_json=as_json)
+        elif sub == "add-task":
+            if len(args) < 2:
+                raise SupervisorRefused("usage", "seat mission add-task requires <mission> <task>")
+            title = _option(rest, "--title") or ""
+            task = store.add_task(args[0], args[1], title,
+                                  seat=_option(rest, "--seat"), clock=clock)
+            _emit(cli.stdout, task.as_dict(), as_json=as_json)
+        elif sub in {"assign", "start", "fail", "cancel", "complete"}:
+            if len(args) < 2:
+                raise SupervisorRefused(
+                    "usage", f"seat mission {sub} requires <mission> <task>")
+            target = {"assign": "assigned", "start": "running",
+                      "fail": "failed", "cancel": "cancelled",
+                      "complete": "completed"}[sub]
+            receipt_id = _option(rest, "--receipt")
+            verified = False
+            if sub == "complete":
+                verified = _verify_stored_receipt(daemon, receipt_id, args)
+            task = store.transition(
+                args[0], args[1], target, clock=clock,
+                seat=_option(rest, "--seat"),
+                receipt_id=receipt_id, verified=verified)
+            _emit(cli.stdout, task.as_dict(), as_json=as_json)
+        elif sub == "show":
+            if len(args) < 1:
+                raise SupervisorRefused("usage", "seat mission show requires a mission id")
+            got = store.get_mission(args[0])
+            if got is None:
+                raise SupervisorRefused("mission_not_found", f"mission {args[0]!r} is unknown")
+            _emit(cli.stdout, {**got, "events": store.events(args[0])}, as_json=as_json)
+        elif sub == "close":
+            if len(args) < 1:
+                raise SupervisorRefused("usage", "seat mission close requires a mission id")
+            mission = store.close_mission(args[0], clock=clock)
+            _emit(cli.stdout, mission.as_dict(), as_json=as_json)
+        else:
+            raise SupervisorRefused("usage", f"unknown mission subcommand {sub!r}")
+    except MissionRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    return EXIT_OK
+
+
+def _verify_stored_receipt(
+    daemon: SupervisorDaemon, receipt_id: str | None, args: Sequence[str]
+) -> bool:
+    """Re-verify a stored receipt against the seat's CURRENT journal+ledger.
+
+    Receipts issued via ``seat receipt`` are stored under
+    ``<state>/receipts/<receipt_id>.json``; completion re-derives the
+    evidence now (journal + telemetry samples) and verifies. Absent,
+    malformed or drifted receipts are unverified — completion refuses.
+    """
+    if not receipt_id:
+        return False
+    from .harness.receipts import ProofReceipt, verify_receipt
+    from .harness.render import Journal
+
+    path = daemon.options.state_dir / "receipts" / f"{receipt_id}.json"
+    if not path.is_file():
+        return False
+    import json as _json
+
+    try:
+        receipt = ProofReceipt.from_dict(_json.loads(path.read_text(encoding="utf-8")))
+    except Exception:  # noqa: BLE001 - malformed stored receipt = unverified
+        return False
+    row = daemon.store.get_row(args[1] and _task_seat_name(daemon, args) or "")
+    journal_records: tuple[dict[str, Any], ...] = ()
+    if row is not None:
+        jpath = daemon._journal_dir / f"{row.seat_id}.jsonl"
+        if jpath.is_file():
+            journal_records = Journal(jpath).records()
+    samples = _telemetry_samples(daemon, receipt.seat_id)
+    result = verify_receipt(receipt, journal_records=journal_records, samples=samples)
+    return bool(result.ok)
+
+
+def _task_seat_name(daemon: SupervisorDaemon, args: Sequence[str]) -> str:
+    """Seat name for a task (from the stored task record), or ''."""
+    from .harness.missions import MissionStore
+
+    got = MissionStore(daemon.store).get_mission(args[0])
+    if got is None:
+        return ""
+    for task in got["tasks"]:
+        if task["id"] == args[1]:
+            return str(task.get("seat") or "")
+    return ""
+
+
+def _telemetry_samples(daemon: SupervisorDaemon, seat_id: str) -> list[Any]:
+    from .seat_cli import JsonlTelemetryStore
+
+    store = JsonlTelemetryStore(daemon.options.state_dir / "telemetry")
+    return list(store.samples_for(seat_id))
 
 
 def _wait(
