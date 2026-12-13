@@ -59,6 +59,17 @@ from .render import (
     resolve_target,
     seat_environment,
 )
+from .scenarios import (
+    SCENARIOS,
+    Scenario,
+    ScenarioFailure,
+    ScenarioResult,
+    StepResult,
+    get_scenario,
+    run_all,
+    run_scenario,
+    scenario_ids,
+)
 from .schema import MANIFEST_SCHEMA, export_schema
 from .seats import (
     CapabilityBlock,
@@ -91,6 +102,15 @@ from .telemetry import (
 from .validator import EXTRA_RULES, validate_manifest
 
 __all__ = [
+    "scenario_ids",
+    "run_scenario",
+    "run_all",
+    "get_scenario",
+    "StepResult",
+    "ScenarioResult",
+    "ScenarioFailure",
+    "Scenario",
+    "SCENARIOS",
     "feedback_from_receipt",
     "FeedbackResult",
     "FeedbackRefusal",
