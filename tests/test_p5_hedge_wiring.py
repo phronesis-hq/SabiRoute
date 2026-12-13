@@ -35,7 +35,10 @@ def _state(client: Any, *, hedging: HedgingConfig) -> Any:
     # (make_config leaves costs unpriced, which correctly refuses hedges.)
     models = [
         entry.model_copy(
-            update={"input_cost_per_million_tokens": Decimal("0.01")}
+            update={
+                "input_cost_per_million_tokens": Decimal("0.01"),
+                "output_cost_per_million_tokens": Decimal("0.01"),
+            }
         )
         for entry in base.model_list
     ]

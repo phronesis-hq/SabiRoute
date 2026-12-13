@@ -39,9 +39,20 @@ def _body() -> dict[str, Any]:
     return {"model": "primary", "messages": [{"role": "user", "content": "hi"}]}
 
 
+class _FrozenDatetime(datetime):
+    @classmethod
+    def now(cls, tz: Any = None) -> _FrozenDatetime:
+        return cls.fromtimestamp(NOW.timestamp(), tz=UTC)
+
+
+def _freeze_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("sabiroute.queue.store.datetime", _FrozenDatetime)
+
+
 def _setup(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, jobs: int = 3
 ) -> QueueStore:
+    _freeze_clock(monkeypatch)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(
         "sabiroute.config.loader.load_config",
@@ -152,3 +163,50 @@ def test_paused_jobs_are_not_run_by_scheduled_drain(
     assert "delivered: 1" in out, out
     paused = store.get(first.queue_id)
     assert paused is not None and paused.state == "paused"
+
+
+def test_scheduled_drain_expires_instead_of_replaying_expired(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # F4 regression: entries enqueued at NOW with 24h TTL are expired by
+    # NOW+2d; the scheduled drain must expire, never replay, them.
+    store = _setup(monkeypatch, tmp_path, jobs=2)
+    monkeypatch.setattr("sabiroute.commands._replay_entry", lambda e: True)
+
+    class _Later(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> _Later:
+            later = NOW.fromordinal(NOW.toordinal() + 2)
+            return cls.fromtimestamp(later.timestamp(), tz=UTC)
+
+    monkeypatch.setattr("sabiroute.queue.store.datetime", _Later)
+    code = commands.dispatch(["queue", "drain", "--concurrency", "2"])
+    out = capsys.readouterr().out
+    assert code == commands.EXIT_OK, out
+    assert "delivered: 0" in out, out
+    assert {e.state for e in store.entries()} == {"expired"}
+
+
+def test_scheduled_drain_does_not_double_deliver(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # F4 regression: a second scheduled drain over delivered rows replays
+    # nothing (entries are claimed, never pending again).
+    store = _setup(monkeypatch, tmp_path, jobs=2)
+    sent: list[str] = []
+
+    def fake(entry: Any) -> bool:
+        sent.append(entry.queue_id)
+        return True
+
+    monkeypatch.setattr("sabiroute.commands._replay_entry", fake)
+    assert commands.dispatch(["queue", "drain", "--concurrency", "2"]) == commands.EXIT_OK
+    capsys.readouterr()
+    assert commands.dispatch(["queue", "drain", "--concurrency", "2"]) == commands.EXIT_OK
+    capsys.readouterr()
+    assert len(sent) == 2
+    assert {e.state for e in store.entries()} == {DELIVERED}
