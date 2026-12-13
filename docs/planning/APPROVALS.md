@@ -697,3 +697,38 @@ each needs its own Accepted specification + phase entry first (PL-11
 reconciles with Phase 49; PL-12 needs Phase 26 wire freeze + Accepted SDK
 spec; PL-13 needs Phase 57 + threat/conformance spec; PL-14 reconciles
 Phases 14/23/43; PL-16 needs separate Accepted scope).
+
+## PL-16 Tiers 1-3 (read-only analysis, safety, migration output): **Accepted (2026-12-13, owner)**
+
+Basis: owner's in-session authorization "Accept T1-T3 first" (2026-12-13),
+extending the PL-16 Tier 0 acceptance (spec
+`docs/planning/plugins/PL-16_ROUTE_MIGRATION_DOCTOR_BUILD_SPEC.md` at
+3937d8f: Tier 0 only, later tiers need their own entry). This is that entry.
+
+- [x] Accept spec sections 5-7 for **PL16-T1-01..04, PL16-T2-01..04,
+  PL16-T3-01..04**. Proof gates per spec tables: valid source produces
+  findings; unsupported fields named; alias diff deterministic; unknown
+  capability never upgraded; secret patterns never emitted; traversal/
+  symlinks refused; analysis leaves files unchanged; zero network calls;
+  dry-run plan complete/reversible; text and JSON reports agree; exit
+  codes distinguish safe/warning/blocking (+usage 64 per T0 contract).
+- [x] CLI owner: existing setup/config CLI (`src/sabiroute/commands.py`
+  dispatch + `src/sabiroute/setup_cli.py` doctor functions). No standalone
+  package, no new entrypoint. Supported sources: SabiRoute `config.yaml`
+  and policy file `schema_version: 1` only (T0 matrix).
+- [x] Boundaries reaffirmed (spec section 2/13): read-only always, no
+  config writes, no credential reads/echoes (env refs by name only),
+  zero provider network calls, unknown stays unknown, traversal/symlink
+  paths refused.
+- [x] Not authorized by this entry: T4-01 route-pack integration, T4-03
+  CI wiring beyond a documented exit-code check, T5 hardening,
+  migration export/writes, any phase number.
+
+Approved by: SabiRoute owner Date: 2026-12-13 Conditions: Tiers 1-3 only,
+read-only, stop at T3.
+
+*Recording note 2026-12-13: transcribed from the owner's in-session
+"Accept T1-T3 first". The acceptance is the owner's; the agent recorded
+it and did not author it. The spec file itself lives on
+feat/sabiroute-routing-foundation (3937d8f) and is not on this branch;
+this entry keys to spec sections 5-7 as read there.*
