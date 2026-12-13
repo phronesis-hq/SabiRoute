@@ -22,6 +22,133 @@ from .policy import (
     unified_diff,
 )
 
+# --- PL-16 T0: route migration / compatibility doctor contract -----------
+# PL16-T0-01..03 only: source-format matrix, finding severities, and the
+# stable text+JSON report contract. No analysis engine, no config writes,
+# no credential reads, no provider probes; "unknown" stays unknown.
+# Lives here, in the existing setup/config CLI, per D13 PL-16 placement.
+
+DOCTOR_REPORT_VERSION = 1
+
+#: PL16-T0-01 supported/unsupported source formats (disposition per format).
+SOURCE_FORMAT_MATRIX: dict[str, str] = {
+    "sabiroute-config-yaml": "supported",
+    "sabiroute-policy-yaml-v1": "supported",
+    "litellm-deployment-fields": "partial",
+    "extra-forbid-keys": "unsupported",
+    "standalone-litellm-yaml": "unsupported",
+    "json-toml-env": "unsupported",
+    "db-redis-resident": "unsupported",
+    "live-provider-probe": "unsupported",
+}
+
+#: PL16-T0-02 severity per stable code; unlisted codes fail closed to error.
+SEVERITY_BY_CODE: dict[str, str] = {
+    "config_missing": "error",
+    "config_schema": "error",
+    "config_env": "error",
+    "schema": "error",
+    "schema_version": "error",
+    "unknown_alias": "error",
+    "duplicate_route": "error",
+    "missing_deployment": "error",
+    "conflict": "error",
+    "unknown_policy": "error",
+    "capability_declaration": "error",
+    "capability_evidence": "error",
+    "local_deployment": "error",
+    "extra_allowed_field": "warning",
+    "digest_drift": "warning",
+}
+
+SEVERITIES = frozenset({"error", "warning", "info"})
+
+
+def severity_for(code: str) -> str:
+    """PL16-T0-02: severity for a stable code; unknown codes fail closed."""
+    return SEVERITY_BY_CODE.get(code, "error")
+
+
+@dataclass(frozen=True)
+class DoctorFinding:
+    """One PL16-T0-03 finding. ``loc`` is a path/key, never a secret value."""
+
+    code: str
+    severity: str
+    loc: str
+    message: str
+    supported: bool = True
+
+    def __post_init__(self) -> None:
+        if self.severity not in SEVERITIES:
+            raise ValueError(f"unknown severity {self.severity!r}")
+        if "sk-" in self.message or "sk-" in self.loc:
+            raise ValueError("findings must not carry credential-shaped values")
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "code": self.code,
+            "severity": self.severity,
+            "loc": self.loc,
+            "message": self.message,
+            "supported": self.supported,
+        }
+
+
+@dataclass(frozen=True)
+class DoctorReport:
+    """PL16-T0-03 report contract, stable across text and JSON renderings."""
+
+    target_path: str
+    target_kind: str
+    digest: str = ""
+    findings: tuple[DoctorFinding, ...] = ()
+
+    @property
+    def status(self) -> str:
+        if any(f.severity == "error" for f in self.findings):
+            return "fail"
+        if any(f.severity == "warning" for f in self.findings):
+            return "warn"
+        return "pass"
+
+    @property
+    def exit_code(self) -> int:
+        """0 clean, 2 any error (commands.EXIT_POLICY); usage stays 64 there."""
+        return 2 if self.status == "fail" else 0
+
+    def _ordered(self) -> list[DoctorFinding]:
+        return sorted(self.findings, key=lambda f: (f.severity, f.code, f.loc))
+
+    def as_dict(self) -> dict[str, object]:
+        counts = {s: sum(1 for f in self.findings if f.severity == s) for s in sorted(SEVERITIES)}
+        return {
+            "doctor_report_version": DOCTOR_REPORT_VERSION,
+            "target": {
+                "path": self.target_path,
+                "kind": self.target_kind,
+                "digest": self.digest,
+            },
+            "summary": {
+                "status": self.status,
+                "errors": counts["error"],
+                "warnings": counts["warning"],
+                "infos": counts["info"],
+            },
+            "findings": [f.as_dict() for f in self._ordered()],
+        }
+
+    def render_text(self) -> str:
+        lines = [f"{f.severity} {f.code} {f.loc}: {f.message}" for f in self._ordered()]
+        summary = self.as_dict()["summary"]
+        assert isinstance(summary, dict)
+        lines.append(
+            f"doctor: {summary['status']} {summary['errors']} errors "
+            f"{summary['warnings']} warnings {summary['infos']} infos"
+        )
+        return "\n".join(lines) + "\n"
+
+
 #: Every template records the client version and the date it was last verified
 #: against, so a stale template is visible rather than silently wrong.
 TEMPLATE_VERIFIED_ON = "2026-12-05"
@@ -414,6 +541,13 @@ def run_setup(argv: Sequence[str]) -> int:
 
 __all__ = [
     "CLIENTS",
+    "DOCTOR_REPORT_VERSION",
+    "DoctorFinding",
+    "DoctorReport",
+    "SEVERITIES",
+    "SEVERITY_BY_CODE",
+    "SOURCE_FORMAT_MATRIX",
+    "severity_for",
     "ClientTemplate",
     "MESSAGES_FLAG",
     "RESPONSES_FLAG",
