@@ -576,7 +576,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     # FS-005: subcommands dispatch before the server starts, so `sabiroute
     # setup` and `sabiroute config ...` never bind a port or start traffic.
     # PL-11: `sabiroute registry ...` is read-only and lives in the same CLI.
-    if args and args[0] in {"config", "setup", "registry"}:
+    if args and args[0] in {"config", "setup", "registry", "doctor"}:
         from sabiroute.commands import dispatch
 
         raise SystemExit(dispatch(args))

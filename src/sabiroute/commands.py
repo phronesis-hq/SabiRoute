@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .policy import PolicyError
-from .setup_cli import SetupError, setup_dry_run, setup_write
+from .setup_cli import SetupError, run_doctor, setup_dry_run, setup_write
 
 EXIT_OK = 0
 EXIT_POLICY = 2
@@ -60,6 +60,8 @@ def dispatch(argv: list[str]) -> int:
 
     if command == "setup":
         return _setup(rest)
+    if command == "doctor":
+        return _doctor(rest)
     if command == "config":
         return _config(rest)
     if command == "outcomes":
@@ -127,11 +129,47 @@ def _setup(args: list[str]) -> int:
         return EXIT_POLICY
 
 
+def _doctor(args: list[str]) -> int:
+    """PL16-T3-03: `sabiroute doctor <path> [--against <path>] [--pack <path>] [--json]`."""
+    import json as _json
+
+    file_target = _option(args, "--file")
+    if not args and file_target is None:
+        print(
+            "usage: sabiroute doctor <path> [--against <path>] [--pack <path>] [--json]",
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
+    target = file_target or args[0]
+    if target.startswith("-"):
+        print(
+            "usage: sabiroute doctor <path> [--against <path>] [--pack <path>] [--json]",
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
+    against = _option(args, "--against")
+    pack = _option(args, "--pack")
+    report = run_doctor(
+        Path(target),
+        against=Path(against) if against else None,
+        pack=Path(pack) if pack else None,
+    )
+    if "--json" in args:
+        print(_json.dumps(report.as_dict(), sort_keys=True))
+    else:
+        sys.stdout.write(report.render_text())
+    return report.exit_code
+
+
 def _config(args: list[str]) -> int:
     if not args:
         print(_usage(), file=sys.stderr)
         return EXIT_USAGE
     action = args[0]
+    if action == "doctor":
+        # Alias of top-level `sabiroute doctor` (PL16-T3-03): stand-alone
+        # validation, no cross-check load required.
+        return _doctor(args[1:])
     path = _option(args, "--file")
     if path is None:
         print("--file is required", file=sys.stderr)
