@@ -1,0 +1,190 @@
+"""SC-T6-06 (first slice): Agent Performance and Evaluation Engine.
+
+The row asks for evaluating seats, harnesses, and model
+configurations on *measured task outcomes*, with metrics that
+reconcile with source task records and small samples labelled
+insufficient. The evidence seams already exist: mission
+task states (``harness/missions.py``), verified proof receipts
+(``harness/receipts.py``, SC-T6-08), and telemetry ledger
+entries (``harness/telemetry.py``).
+
+This slice is the measured-outcome core:
+
+- :func:`evaluate_seat` aggregates one seat's mission tasks
+  into outcome counts (completed / failed / cancelled /
+  live), carries the *verified completion rate* (verified
+  receipts over completions — an unverified completion is
+  measured but never counted as proven), reconciles task
+  outcomes against receipt outcomes (completed tasks without
+  verified receipts are named, not hidden), and folds in the
+  telemetry ledger totals when present (unknown counts stay
+  unknown, never zero-filled);
+- samples below ``min_samples`` are labelled
+  ``insufficient`` with the sample size named — a verdict on
+  two tasks is not a verdict;
+- :func:`evaluate_all` ranks seats only within the sufficient
+  cohort (insufficient seats are listed, never ranked into a
+  false ordering), unknown state renders ``state: unknown``.
+
+No new tables: evaluation is computed from the state payload
+(``missions``) plus injected ledger entries; receipts are
+verified through the existing SC-T6-08 verifier. Longitudinal
+trend/engine slices remain the Large remainder.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Any
+
+DEFAULT_MIN_SAMPLES = 5
+
+_TERMINAL = frozenset({"completed", "failed", "cancelled"})
+_LIVE = frozenset({"pending", "assigned", "running", "paused"})
+
+def _tasks_for_seat(payload: dict[str, Any], seat: str) -> list[dict[str, Any]]:
+    missions = payload.get("missions") if isinstance(payload, dict) else None
+    out: list[dict[str, Any]] = []
+    if not isinstance(missions, dict):
+        return out
+    for mission_id, mission in missions.items():
+        if not isinstance(mission, dict):
+            continue
+        tasks = mission.get("tasks")
+        if not isinstance(tasks, dict):
+            continue
+        for task_id, raw in tasks.items():
+            if not isinstance(raw, dict):
+                continue
+            if str(raw.get("seat") or "") != seat:
+                continue
+            out.append({
+                "mission_id": str(mission_id),
+                "task_id": str(task_id),
+                "status": str(raw.get("status") or "pending"),
+                "receipt_id": raw.get("receipt_id"),
+                "title": str(raw.get("title") or ""),
+            })
+    return out
+
+def _money(value: Any) -> str | None:
+    if value is None:
+        return None
+    try:
+        return str(Decimal(str(value)))
+    except Exception:  # noqa: BLE001 - money rendering never crashes eval
+        return None
+
+def evaluate_seat(
+    payload: dict[str, Any],
+    seat: str,
+    *,
+    ledger: dict[str, Any] | None = None,
+    verified_receipt_ids: Any = None,
+    min_samples: int = DEFAULT_MIN_SAMPLES,
+) -> dict[str, Any]:
+    """Measured outcome sheet for one seat (pure).
+
+    ``verified_receipt_ids`` is the set of receipt ids the
+    SC-T6-08 verifier accepted (injected by the caller/route —
+    evaluation never re-verifies silently). Completed tasks
+    carrying a verified receipt id count as proven; completions
+    without one are named in ``unverified_completions``.
+    """
+    tasks = _tasks_for_seat(payload or {}, seat)
+    verified = set(verified_receipt_ids or ())
+    by_status: dict[str, int] = {}
+    for task in tasks:
+        by_status[task["status"]] = by_status.get(task["status"], 0) + 1
+    completed = by_status.get("completed", 0)
+    proven = [
+        t for t in tasks
+        if t["status"] == "completed"
+        and t.get("receipt_id") and str(t["receipt_id"]) in verified
+    ]
+    unverified = [
+        {"mission_id": t["mission_id"], "task_id": t["task_id"],
+         "receipt_id": t.get("receipt_id")}
+        for t in tasks
+        if t["status"] == "completed"
+        and not (t.get("receipt_id") and str(t["receipt_id"]) in verified)
+    ]
+    terminal = sum(by_status.get(s, 0) for s in _TERMINAL)
+    live = sum(by_status.get(s, 0) for s in _LIVE)
+    samples = len(tasks)
+    sufficient = samples >= min_samples
+    sheet: dict[str, Any] = {
+        "seat": seat,
+        "state": "ok" if sufficient else "insufficient",
+        "samples": samples,
+        "min_samples": min_samples,
+        "by_status": dict(sorted(by_status.items())),
+        "terminal": terminal,
+        "live": live,
+        "completed": completed,
+        "proven_completions": len(proven),
+        "verified_rate": (
+            (len(proven) / completed) if completed else None),
+        "failure_rate": (
+            (by_status.get("failed", 0) / terminal) if terminal else None),
+        "unverified_completions": unverified,
+        "ledger": None,
+    }
+    if ledger is not None:
+        sheet["ledger"] = {
+            "request_count": ledger.get("request_count"),
+            "prompt_tokens": ledger.get("prompt_tokens"),
+            "completion_tokens": ledger.get("completion_tokens"),
+            "estimated_cost_usd": _money(ledger.get("estimated_cost_usd")),
+            "unknown_cost_count": ledger.get("unknown_cost_count"),
+            "unknown_token_count": ledger.get("unknown_token_count"),
+        }
+    return sheet
+
+def evaluate_all(
+    payload: dict[str, Any] | None,
+    seats: list[str],
+    *,
+    ledgers: dict[str, dict[str, Any]] | None = None,
+    verified_receipt_ids: Any = None,
+    min_samples: int = DEFAULT_MIN_SAMPLES,
+) -> dict[str, Any]:
+    """Rank seats within the sufficient cohort only.
+
+    Insufficient seats are listed with their sample sizes,
+    never ranked into a false ordering. ``payload=None`` means
+    the evidence could not be read: ``state: unknown``.
+    """
+    if payload is None:
+        return {"state": "unknown", "ranked": [], "insufficient": []}
+    sheets = [
+        evaluate_seat(
+            payload, seat,
+            ledger=(ledgers or {}).get(seat),
+            verified_receipt_ids=verified_receipt_ids,
+            min_samples=min_samples)
+        for seat in seats
+    ]
+    ranked = [s for s in sheets if s["state"] == "ok"]
+    ranked.sort(
+        key=lambda s: (
+            -(s["verified_rate"] or 0.0),
+            (s["failure_rate"] if s["failure_rate"] is not None else 1.0),
+            s["seat"]))
+    insufficient = [s for s in sheets if s["state"] != "ok"]
+    return {
+        "state": "ok",
+        "ranked": ranked,
+        "insufficient": insufficient,
+        "counts": {
+            "seats": len(sheets),
+            "ranked": len(ranked),
+            "insufficient": len(insufficient),
+        },
+    }
+
+__all__ = [
+    "DEFAULT_MIN_SAMPLES",
+    "evaluate_all",
+    "evaluate_seat",
+]
