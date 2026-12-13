@@ -2069,7 +2069,9 @@ def _recover(
     from .harness.missions import MissionRefused
     from .harness.recovery import (
         apply_resume,
+        execute_auto_restart,
         plan_recovery,
+        reset_auto_restart,
         restart_recovered_seat,
     )
     from .harness.seat_dashboard_view import _read_journal
@@ -2078,6 +2080,8 @@ def _recover(
     seat_filter = positional[1] if len(positional) > 1 else (sub or None)
     apply_flag = "--apply" in rest
     restart_flag = "--restart" in rest
+    auto_flag = "--auto" in rest
+    reset_flag = "--auto-reset" in rest
     now = datetime.now(UTC)
     with daemon.store.transaction() as payload:
         rows = [
@@ -2102,7 +2106,7 @@ def _recover(
     entries = plan["plans"]
     if seat_filter and seat_filter != "plan":
         entries = [p for p in entries if p["seat"] == seat_filter]
-    if apply_flag or restart_flag:
+    if apply_flag or restart_flag or auto_flag or reset_flag:
         target_name = seat_filter if seat_filter and seat_filter != "plan" else ""
         entry = next((p for p in entries if p["seat"] == target_name), None)
         if entry is None:
@@ -2110,7 +2114,16 @@ def _recover(
                 "seat_not_found",
                 f"no recovery plan for seat {target_name!r}")
         try:
-            if restart_flag:
+            if reset_flag:
+                result = reset_auto_restart(
+                    daemon.store, target_name,
+                    clock=daemon.options.clock,
+                    mission_id=str(entry.get("tasks", [{}])[0].get("mission_id") or "")
+                    if entry.get("tasks") else "")
+            elif auto_flag:
+                result = execute_auto_restart(
+                    daemon, entry, clock=daemon.options.clock, now=now)
+            elif restart_flag:
                 result = restart_recovered_seat(
                     daemon, entry, clock=daemon.options.clock)
             else:

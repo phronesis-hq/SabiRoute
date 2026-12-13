@@ -307,9 +307,200 @@ def restart_recovered_seat(
         "resumed": resumed["resumed"],
     }
 
+
+# --- SC-T3-05 auto-restart policy (watchdog-driven, bounded) -----------------
+
+DEFAULT_MAX_AUTO_ATTEMPTS = 3
+DEFAULT_BASE_BACKOFF_S = 30.0
+DEFAULT_MAX_BACKOFF_S = 900.0
+
+def _parse_instant(value: Any) -> datetime | None:
+
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed
+
+def auto_restart_history(events: list[dict[str, Any]], seat: str) -> dict[str, Any]:
+    """Fold the ledger into one seat'''s auto-restart attempts.
+
+    Counts ``seat.auto_restart`` events for the seat since the
+    last ``seat.auto_reset`` (owner reset restarts the budget);
+    manual ``seat.recovered`` restarts are not auto attempts
+    and never consume the budget.
+    """
+    attempts = 0
+    last_at: str | None = None
+    resets = 0
+    for event in events or []:
+        if not isinstance(event, dict):
+            continue
+        detail = str(event.get("detail") or "")
+        # detail format is "seat=<name> ...": require the exact
+        # token so seat "dev" never matches "dev2" events.
+        tokens = detail.split()
+        if not tokens or tokens[0] != f"seat={seat}":
+            continue
+        kind = str(event.get("kind") or "")
+        if kind == "seat.auto_reset":
+            attempts = 0
+            resets += 1
+        elif kind == "seat.auto_restart":
+            attempts += 1
+            last_at = str(event.get("at") or "") or last_at
+    return {"attempts": attempts, "last_at": last_at, "resets": resets}
+
+def plan_auto_restart(
+    plan_entry: dict[str, Any],
+    history: dict[str, Any],
+    *,
+    now: datetime,
+    max_attempts: int = DEFAULT_MAX_AUTO_ATTEMPTS,
+    base_backoff_s: float = DEFAULT_BASE_BACKOFF_S,
+    max_backoff_s: float = DEFAULT_MAX_BACKOFF_S,
+) -> dict[str, Any]:
+    """Decide one watchdog auto-restart (pure).
+
+    - non-resume plans refuse ``not_resumable`` (needs_owner is
+      never auto-restarted — ownership stays with the owner);
+    - attempts at/over ``max_attempts`` refuse
+      ``attempts_exhausted`` naming count + cap (owner reset
+      via ``reset_auto_restart`` is the only way back);
+    - inside the exponential backoff window refuse
+      ``backing_off`` naming ``retry_after_s``;
+    - otherwise ``auto_restart`` with the attempt number and
+      the backoff that will apply after it.
+    """
+    if str(plan_entry.get("plan") or "") != "resume":
+        raise MissionRefused(
+            "not_resumable",
+            f"seat {plan_entry.get('seat')!r} has plan "
+            f"{plan_entry.get('plan')!r}; needs_owner/blocked/skip "
+            "plans are never auto-restarted")
+    attempts = int(history.get("attempts") or 0)
+    if attempts >= max_attempts:
+        raise MissionRefused(
+            "attempts_exhausted",
+            f"seat {plan_entry.get('seat')!r} already auto-restarted "
+            f"{attempts} time(s) (cap {max_attempts}); owner reset "
+            "required before any further automatic restart")
+    if attempts > 0:
+        last = _parse_instant(history.get("last_at"))
+        window = min(base_backoff_s * (2 ** (attempts - 1)), max_backoff_s)
+        if last is not None:
+            elapsed = (now - last).total_seconds()
+            if elapsed < window:
+                raise MissionRefused(
+                    "backing_off",
+                    f"seat {plan_entry.get('seat')!r} is inside its "
+                    f"auto-restart backoff ({window:.0f}s after "
+                    f"attempt {attempts}); retry after "
+                    f"{window - elapsed:.0f}s")
+    next_backoff = min(base_backoff_s * (2 ** attempts), max_backoff_s)
+    return {
+        "action": "auto_restart",
+        "seat": str(plan_entry.get("seat") or ""),
+        "attempt": attempts + 1,
+        "max_attempts": max_attempts,
+        "next_backoff_s": next_backoff,
+    }
+
+def execute_auto_restart(
+    daemon: Any,
+    plan_entry: dict[str, Any],
+    *,
+    clock: Any,
+    now: datetime,
+    max_attempts: int = DEFAULT_MAX_AUTO_ATTEMPTS,
+    base_backoff_s: float = DEFAULT_BASE_BACKOFF_S,
+    max_backoff_s: float = DEFAULT_MAX_BACKOFF_S,
+) -> dict[str, Any]:
+    """One bounded watchdog auto-restart tick (ledgered).
+
+    Reads the seat'''s attempt history from the mission ledger,
+    asks :func:`plan_auto_restart`, and only then restarts via
+    :func:`restart_recovered_seat` — refusals therefore precede
+    any daemon touch. On success the attempt ledgers
+    ``seat.auto_restart`` (attempt n/cap) beside the
+    ``seat.recovered`` events the restart composition writes.
+    """
+    seat = str(plan_entry.get("seat") or "")
+    with daemon.store.transaction() as payload:
+        ledger = payload.get("mission_events")
+        ledger = ledger if isinstance(ledger, list) else []
+    history = auto_restart_history(ledger, seat)
+    decision = plan_auto_restart(
+        plan_entry, history, now=now,
+        max_attempts=max_attempts,
+        base_backoff_s=base_backoff_s, max_backoff_s=max_backoff_s)
+    result = restart_recovered_seat(daemon, plan_entry, clock=clock)
+    with daemon.store.transaction() as payload:
+        events = payload.get("mission_events")
+        if not isinstance(events, list):
+            events = []
+            payload["mission_events"] = events
+        stamp = _iso_now(clock)
+        for item in result["resumed"]:
+            events.append({
+                "mission_id": item["mission_id"],
+                "kind": "seat.auto_restart",
+                "task_id": item["task_id"],
+                "at": stamp,
+                "detail": f"seat={seat} attempt={decision['attempt']}/"
+                          f"{decision['max_attempts']} "
+                          f"pid={result.get('pid')} "
+                          f"next_backoff_s={decision['next_backoff_s']:.0f}",
+            })
+    return {**result, "attempt": decision["attempt"],
+            "max_attempts": decision["max_attempts"]}
+
+
+def reset_auto_restart(
+    payload_store: Any,
+    seat: str,
+    *,
+    clock: Any,
+    mission_id: str = "",
+) -> dict[str, Any]:
+    """Owner reset: clear a seat'''s auto-restart attempt budget.
+
+    The only sanctioned way back from ``attempts_exhausted`` —
+    an explicit owner act, ledgered ``seat.auto_reset``. The
+    reset itself never restarts anything.
+    """
+    name = str(seat or "").strip()
+    if not name:
+        raise MissionRefused("usage", "seat is required for auto-reset")
+    with payload_store.transaction() as payload:
+        events = payload.get("mission_events")
+        if not isinstance(events, list):
+            events = []
+            payload["mission_events"] = events
+        events.append({
+            "mission_id": str(mission_id or ""),
+            "kind": "seat.auto_reset",
+            "task_id": "",
+            "at": _iso_now(clock),
+            "detail": f"seat={name} owner reset",
+        })
+    return {"seat": name, "reset": True}
+
 __all__ = [
     "DEAD_ACTIONS",
     "apply_resume",
+    "DEFAULT_BASE_BACKOFF_S",
+    "DEFAULT_MAX_AUTO_ATTEMPTS",
+    "DEFAULT_MAX_BACKOFF_S",
+    "auto_restart_history",
+    "execute_auto_restart",
+    "plan_auto_restart",
     "plan_recovery",
+    "reset_auto_restart",
     "restart_recovered_seat",
 ]
