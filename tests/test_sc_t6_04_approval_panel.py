@@ -82,6 +82,15 @@ def test_unknown_queue_is_unknown_not_all_clear() -> None:
 # --- API ----------------------------------------------------------------------
 
 def _client(tmp_path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    # Re-anchor the module NOW to real wall-clock time BEFORE the
+    # API test builds its rows: the route sweeps against
+    # datetime.now(UTC), so an import-time NOW drifts past the
+    # 900s TTL and the "pending" row expires (pre-existing
+    # time-bomb, defused here).
+    global NOW
+    from datetime import datetime as _dt
+
+    NOW = _dt.now(_dt.now().astimezone().tzinfo)
     from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
 
     from sabiroute.config.models import HarnessPlaneSettings, SeatDashboardSettings
@@ -102,6 +111,7 @@ def _client(tmp_path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
 
 def _seed(state_dir, queue: list[dict]) -> None:
     import json as _json
+
 
     (state_dir / "supervisor" / "supervisor.json").write_text(_json.dumps({
         "rows": {
