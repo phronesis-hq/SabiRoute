@@ -372,6 +372,45 @@ def plan_sandboxed_run(
         "evidence": list(wrap.evidence),
     }
 
+
+def execute_pull(
+    spec: dict[str, Any],
+    *,
+    container_tool: str | None,
+    runner: Any,
+) -> dict[str, Any]:
+    """Plan then invoke ``runner(argv)`` for the pull; map the exit.
+
+    Pull twin of :func:`execute_container_run`: the pull argv
+    comes from :func:`plan_pull` (verified manifest, named
+    tool, digest-pinned ref — refusals propagate typed and
+    happen *before* the runner is touched), then the injected
+    ``runner(argv) -> (exit_code, stdout, stderr)`` runs it.
+    Exit 0 plans ``pass``; a nonzero exit plans ``fail`` with
+    stdout/stderr carried; a runner exception plans ``fail``
+    with the error named. The result vocabulary is the closed
+    smoke vocabulary, so a passed pull is exactly the evidence
+    :func:`record_smoke` accepts — a pull that did not happen
+    is never recorded as success.
+    """
+    plan = plan_pull(spec, container_tool=container_tool)
+    try:
+        exit_code, stdout, stderr = runner(plan["argv"])
+    except Exception as exc: # noqa: BLE001 - runner down = failed pull
+        return {
+            "action": "pull", "ref": plan["ref"], "argv": plan["argv"],
+            "result": "fail", "exit_code": None,
+            "error": f"{type(exc).__name__}: {exc}",
+            "stdout": "", "stderr": "",
+        }
+    return {
+        "action": "pull", "ref": plan["ref"], "argv": plan["argv"],
+        "result": "pass" if int(exit_code) == 0 else "fail",
+        "exit_code": int(exit_code),
+        "error": None,
+        "stdout": stdout or "", "stderr": stderr or "",
+    }
+
 __all__ = [
     "ImageRefused",
     "fresh_host_check",
@@ -379,6 +418,7 @@ __all__ = [
     "parse_image_ref",
     "plan_image",
     "execute_container_run",
+    "execute_pull",
     "plan_container_run",
     "plan_pull",
     "plan_sandboxed_run",
