@@ -25,6 +25,8 @@ from typing import Any, Protocol
 __all__ = [
     "AuditEntry",
     "LedgerWriter",
+    "OutcomeRecorder",
+    "record_feedback_via_host",
     "AuditSink",
     "CapabilityChecker",
     "CapabilityResolution",
@@ -300,6 +302,55 @@ class LedgerWriter(Protocol):
         supersedes: str | None = None,
         now: datetime | None = None,
     ) -> Any: ...
+
+class OutcomeRecorder(Protocol):
+    """Record one feedback outcome through the host's outcome plane.
+
+    The harness plane never reaches into gateway outcome storage
+    directly (facade rule, SC-T8-07): the host adapter injects this,
+    and the one sanctioned delegate below is the physical extraction
+    seam. Returns (outcome_id, error_kind) — error_kind None on success.
+    """
+
+    def record_feedback(
+        self, *, logical_request_id: str, source: str, outcome: str,
+        error_class: str | None, user_signal: str | None,
+        recorded_at: datetime | None,
+    ) -> tuple[str | None, str | None]: ...
+
+def record_feedback_via_host(
+    engine: Any,
+    recorder: OutcomeRecorder | None = None, *, logical_request_id: str,
+    source: str, outcome: str, error_class: str | None,
+    user_signal: str | None, recorded_at: datetime | None,
+) -> tuple[str | None, str | None]:
+    """Injected recorder wins; else the sanctioned gateway delegate.
+
+    The lazy ``outcomes`` import lives ONLY here (physical extraction
+    severs host.py), mirroring run_seat_cli/load_harness_plane_config.
+    """
+    if recorder is not None:
+        return recorder.record_feedback(
+            logical_request_id=logical_request_id, source=source,
+            outcome=outcome, error_class=error_class,
+            user_signal=user_signal, recorded_at=recorded_at,
+        )
+    from .. import outcomes as _outcomes
+
+    payload: dict[str, Any] = {
+        "logical_request_id": logical_request_id,
+        "source": source,
+        "outcome": outcome,
+        "error_class": error_class,
+        "user_signal": user_signal,
+    }
+    if recorded_at is not None:
+        payload["recorded_at"] = recorded_at.isoformat()
+    try:
+        _status, row = _outcomes.record(engine, payload=payload)
+    except _outcomes.OutcomeError as exc:
+        return None, getattr(exc, "kind", "outcome_refused")
+    return str(row.get("outcome_id")), None
 
 def default_seat_state_dir() -> Path:
     """Default seat state dir, plugin-owned (FS-014/TUI share the CLI path).

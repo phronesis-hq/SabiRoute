@@ -64,6 +64,7 @@ def feedback_from_receipt(
     user_signal: str | None = None,
     source: str = "sabicrew",
     recorded_at: datetime | None = None,
+    recorder: Any = None,
 ) -> FeedbackResult:
     """Record one verified, non-divergent receipt as routing feedback.
 
@@ -100,30 +101,21 @@ def feedback_from_receipt(
         )
     if outcome == "success" and error_class is not None:
         return _refuse("invalid_feedback", "success outcome cannot carry error_class")
-    # Write through the one outcome path.
-    from .. import outcomes as _outcomes
+    # Write through the host facade seam (never a gateway import here:
+    # harness/host.py is the single sanctioned reachability point).
+    from .host import record_feedback_via_host
 
-    # The outcome wire schema is closed (normalize reads an allowlist);
-    # receipt identity travels in source suffixing is NOT possible, so
-    # the receipt id is bound via the caller-visible result instead and
-    # remains retrievable per logical request through records_for().
-    payload: dict[str, Any] = {
-        "logical_request_id": logical_request_id,
-        "source": source,
-        "outcome": outcome,
-        "error_class": error_class,
-        "user_signal": user_signal,
-    }
-    if recorded_at is not None:
-        payload["recorded_at"] = recorded_at.isoformat()
-    try:
-        _status, row = _outcomes.record(engine, payload=payload)
-    except _outcomes.OutcomeError as exc:
-        return _refuse(getattr(exc, "kind", "outcome_refused"),
-                       f"outcome plane refused: {exc}")
+    # The outcome wire fields are built inside the host seam.
+    outcome_id, error_kind = record_feedback_via_host(
+        engine, recorder, logical_request_id=logical_request_id,
+        source=source, outcome=outcome, error_class=error_class,
+        user_signal=user_signal, recorded_at=recorded_at,
+    )
+    if error_kind is not None:
+        return _refuse(error_kind, f"outcome plane refused: {error_kind}")
     return FeedbackResult(
         recorded=True,
-        outcome_id=str(row.get("outcome_id")),
+        outcome_id=outcome_id,
         receipt_id=receipt_id,
     )
 
