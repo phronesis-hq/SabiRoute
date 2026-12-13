@@ -3551,7 +3551,7 @@ def _mcp(
         # ``tool_call_audit`` table is an append-only JSONL file.
         from .security.tool_firewall_proxy import JsonlAuditSink
 
-        audit = JsonlAuditSink(
+        audit: Any = JsonlAuditSink(
             Path(daemon.options.state_dir) / "tool_call_audit.jsonl",
             retention_days=int(getattr(fw, "audit_retention_days", 30) or 30),
             now=daemon.options.clock,
