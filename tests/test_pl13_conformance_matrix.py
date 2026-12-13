@@ -65,14 +65,16 @@ def test_all_required_error_classes_named() -> None:
 def test_retry_dispositions_match_gateway_policy() -> None:
     retryable = {req.error_class for req in REQUIRED_ERROR_CLASSES if req.retryable}
     # completions.py: retryable iff status absent, >=500, or in
-    # RETRYABLE_STATUS_CODES (429). timeout/transport have no status.
+    # RETRYABLE_STATUS_CODES = {401, 403, 429} (corrected in T2 against
+    # live code; the T0 draft wrongly marked AUTH non-retryable).
     assert retryable == {
         ErrorClass.TIMEOUT,
         ErrorClass.TRANSPORT,
+        ErrorClass.AUTH,
         ErrorClass.RATE_LIMIT,
         ErrorClass.SERVER,
     }
-    assert {ErrorClass.AUTH, ErrorClass.CLIENT}.isdisjoint(retryable)
+    assert ErrorClass.CLIENT not in retryable
 
 
 def test_complete_record_has_no_gaps() -> None:
@@ -131,15 +133,18 @@ def test_gateway_does_not_depend_on_adapter_t0_modules() -> None:
 
 
 def test_no_adapter_discovery_surface_exists_in_providers() -> None:
-    # PL13-T1-01 (discovery/loading) is out of T0 scope: no loader symbols.
+    # PL13-T1-01 supersedes the T0 absence assertion: loading now exists, but
+    # only as one explicit, allowlist-gated function. Discovery/scanning and
+    # entry-point enumeration remain forbidden surfaces.
     tree_names: set[str] = set()
     for path in (SRC / "providers").glob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 tree_names.add(node.name.lower())
-    for forbidden in ("discover", "load_adapter", "load_adapters", "entry_point"):
+    for forbidden in ("discover", "entry_point", "scan"):
         assert not any(forbidden in name for name in tree_names), forbidden
+    assert "load_adapter" in tree_names  # the single sanctioned loader (T1-01)
 
 
 def test_conformance_module_exposes_the_frozen_matrix() -> None:
