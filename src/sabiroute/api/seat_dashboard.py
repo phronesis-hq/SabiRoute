@@ -645,6 +645,56 @@ def approvals_panel(request: Request, response: Response) -> dict[str, Any]:
     return panel_view(swept_queue, now=now)
 
 
+@plugins_router.get("/images")
+def agent_images(request: Request, response: Response) -> dict[str, Any]:
+    """SC-T6-10 (first slice): declared seat images + readiness.
+
+    Read model over seat rows carrying a declared ``image``
+    ref: digest-pinned specs validate and manifest-check;
+    mutable tags refuse by name (``mutable_tag``); a missing
+    container tool is named, never assumed. Fresh-host
+    readiness needs a verified manifest + tool + smoke pass —
+    smoke evidence is not invented here, so images report
+    ``not_ready`` with the gap named until a runner records one.
+    Read-only; unreadable state renders the honest unknown board.
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    import shutil as _shutil
+
+    from ..harness.agent_image import ImageRefused, fresh_host_check, plan_image
+
+    _state_dir, _payload, rows, error = _digest_inputs(request)
+    if rows is None:
+        return {"state": "unknown", "error": error or "state unreadable",
+                "images": []}
+    tool = _shutil.which("docker") or _shutil.which("podman")
+    images: list[dict[str, Any]] = []
+    for name in sorted(rows):
+        row = rows.get(name)
+        if not isinstance(row, dict):
+            continue
+        ref = str(row.get("image") or "")
+        if not ref:
+            continue
+        try:
+            spec = plan_image(
+                ref,
+                harness=str(row.get("image_harness") or row.get("harness") or ""),
+                tools=list(row.get("image_tools") or []),
+                skills=list(row.get("image_skills") or []),
+            )
+        except ImageRefused as exc:
+            images.append({"seat": name, "ref": ref, "state": "refused",
+                           "code": exc.code, "reason": exc.reason})
+            continue
+        images.append({
+            "seat": name,
+            "spec": spec,
+            "fresh_host": fresh_host_check(spec, container_tool=tool, smoke=None),
+        })
+    return {"state": "ok", "container_tool": tool, "images": images}
+
+
 @plugins_router.get("/evaluation")
 def evaluation(request: Request, response: Response) -> dict[str, Any]:
     """SC-T6-06 (first slice): measured outcomes per seat.
