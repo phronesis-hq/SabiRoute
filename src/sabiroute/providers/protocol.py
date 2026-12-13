@@ -19,6 +19,48 @@ if TYPE_CHECKING:
     from .litellm_client import LiteLLMStream
 
 
+class EngineError(RuntimeError):
+    """Normalized engine failure: the plane's view of any engine error.
+
+    Concrete engines raise their own subclass (``LiteLLMClientError`` today);
+    plane code catches only this type, so swapping the engine never requires
+    touching the plane. Carries the classification fields the gateway's
+    error categorization reads.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        response_body: Any = None,
+        timed_out: bool = False,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.response_body = response_body
+        self.timed_out = timed_out
+
+
+def build_default_engine(
+    *,
+    base_url: str = "http://127.0.0.1:4000",
+    api_key: str | None = None,
+    timeout_seconds: float = 120.0,
+) -> EngineClient:
+    """Construct the default engine (LiteLLM today).
+
+    The single sanctioned construction point for the concrete client
+    outside ``gateway.py``'s composition root. Plane modules call this
+    instead of importing the engine implementation (ADR-002.3).
+    """
+    from .litellm_client import LiteLLMClient
+
+    return LiteLLMClient(
+        base_url=base_url, api_key=api_key, timeout_seconds=timeout_seconds
+    )
+
+
 @runtime_checkable
 class EngineClient(Protocol):
     """Structural contract every provider engine must satisfy."""
@@ -49,4 +91,4 @@ class EngineClient(Protocol):
         ...
 
 
-__all__ = ["EngineClient"]
+__all__ = ["EngineClient", "EngineError", "build_default_engine"]

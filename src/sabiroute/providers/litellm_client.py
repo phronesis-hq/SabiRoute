@@ -6,23 +6,16 @@ from typing import Any
 import httpx
 
 from ..routing.router import RouteDecision
+from .protocol import EngineError
 
 
-class LiteLLMClientError(RuntimeError):
-    """Normalized error raised when the LiteLLM gateway cannot execute a request."""
+class LiteLLMClientError(EngineError):
+    """Normalized error raised when the LiteLLM gateway cannot execute a request.
 
-    def __init__(
-        self,
-        message: str,
-        *,
-        status_code: int | None = None,
-        response_body: Any = None,
-        timed_out: bool = False,
-    ) -> None:
-        super().__init__(message)
-        self.status_code = status_code
-        self.response_body = response_body
-        self.timed_out = timed_out
+    Subclasses the plane-owned ``EngineError`` so plane modules catch the
+    base type and never import this concrete error (ADR-002.3). Existing
+    ``except LiteLLMClientError`` sites keep working unchanged.
+    """
 
 
 class LiteLLMStream:

@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
-from ..providers.litellm_client import LiteLLMClient, LiteLLMClientError
+from ..providers.protocol import EngineClient, EngineError
 from ..providers.registry import ProviderRegistry
 from ..routing.router import RouteDecision
 
@@ -77,7 +77,7 @@ class BranchResult:
         }
 
 
-def classify(exc: LiteLLMClientError) -> str:
+def classify(exc: EngineError) -> str:
     """The CLAUDE.md §7 failure class for one client error. Never "unknown"."""
     if getattr(exc, "timed_out", False):
         return "timeout"
@@ -125,7 +125,7 @@ def _cost(
 
 
 async def _run_branch(
-    client: LiteLLMClient,
+    client: EngineClient,
     registry: ProviderRegistry,
     name: str,
     messages: Sequence[Mapping[str, Any]],
@@ -165,7 +165,7 @@ async def _run_branch(
             failure_category="timeout",
             error=f"branch exceeded {timeout_seconds:.0f}s",
         )
-    except LiteLLMClientError as exc:
+    except EngineError as exc:
         return BranchResult(
             deployment=name,
             ok=False,
@@ -205,7 +205,7 @@ async def _run_branch(
 
 
 async def run_branches(
-    client: LiteLLMClient,
+    client: EngineClient,
     registry: ProviderRegistry,
     deployments: Sequence[str],
     messages: Sequence[Mapping[str, Any]],

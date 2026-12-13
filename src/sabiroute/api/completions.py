@@ -11,7 +11,7 @@ from collections.abc import AsyncIterator, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import ROUND_FLOOR, Decimal
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Request
@@ -66,7 +66,10 @@ from ..memory.retrieval import (
 from ..memory.trust import Capability as MemoryCapability
 from ..memory.trust import can_read as memory_can_read
 from ..monitoring.request_log import REQUEST_LOG
-from ..providers.litellm_client import LiteLLMClientError, LiteLLMStream
+from ..providers.protocol import EngineError
+
+if TYPE_CHECKING:
+    from ..providers.litellm_client import LiteLLMStream
 from ..quotas import (
     QUOTA_EXCEEDED,
     QUOTA_MAX_TOKENS_REQUIRED,
@@ -716,7 +719,7 @@ def _estimate_prompt_tokens(messages: Any) -> int:
         return 0
 
 
-def _error_category(exc: LiteLLMClientError) -> str:
+def _error_category(exc: EngineError) -> str:
     if exc.status_code is None:
         return "timeout" if exc.timed_out else "transport"
     if exc.status_code in {401, 403}:
@@ -2826,11 +2829,11 @@ async def chat_completions(
                 try:
                     first_frame = await anext(stream_iterator)
                 except StopAsyncIteration as exc:
-                    raise LiteLLMClientError(
+                    raise EngineError(
                         "LiteLLM stream ended before its first event."
                     ) from exc
                 except Exception as exc:
-                    raise LiteLLMClientError(
+                    raise EngineError(
                         "LiteLLM stream failed before its first event."
                     ) from exc
             else:
@@ -2856,7 +2859,7 @@ async def chat_completions(
                         ),
                         reason="hedged_second_branch_won",
                     )
-        except LiteLLMClientError as exc:
+        except EngineError as exc:
             attempt_completed_at = datetime.now(UTC)
             if stream_session is not None:
                 try:
@@ -3416,7 +3419,7 @@ async def chat_completions(
                 max_tokens=attempt_max_tokens,
                 extras=fallback_extras,
             )
-        except LiteLLMClientError as exc:
+        except EngineError as exc:
             # Spec §6: the original cloud error wins. The local error is
             # diagnostic detail, recorded but never the headline.
             state.errors.record(

@@ -477,7 +477,7 @@ def _replay_entry(entry: object) -> bool:
     import asyncio
     import json
 
-    from .providers.litellm_client import LiteLLMClient, LiteLLMClientError
+    from .providers.protocol import EngineError, build_default_engine
     from .routing.router import RouteDecision
 
     body = json.loads(getattr(entry, "body", "{}"))
@@ -494,7 +494,7 @@ def _replay_entry(entry: object) -> bool:
         extra_headers.update({str(k): str(v) for k, v in stored_headers.items()})
     if idempotency_key:
         extra_headers["Idempotency-Key"] = str(idempotency_key)
-    client = LiteLLMClient()
+    client = build_default_engine()
     try:
         asyncio.run(
             client.chat_completion(
@@ -506,6 +506,6 @@ def _replay_entry(entry: object) -> bool:
                 **body,
             )
         )
-    except LiteLLMClientError:
+    except EngineError:
         return False
     return True
