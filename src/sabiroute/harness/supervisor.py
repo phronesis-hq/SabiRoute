@@ -28,7 +28,8 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -203,6 +204,18 @@ class SupervisorStore:
             json.dumps(payload, indent=2, sort_keys=True).encode("utf-8"),
             "0600",
         )
+
+    @contextmanager
+    def transaction(self) -> Iterator[dict[str, Any]]:
+        """SC-T3-04: locked read-modify-write over the whole payload.
+
+        Mission/task records live beside rows/events (no new tables);
+        exits write atomically, exceptions leave the file untouched.
+        """
+        with self._lock:
+            payload = self._read()
+            yield payload
+            self._write(payload)
 
     def save_row(self, row: SupervisorSeatRow) -> None:
         with self._lock:

@@ -81,6 +81,8 @@ def test_flag_off_all_seat_ops_refuse(tmp_path: Path) -> None:
         "discover": ["discover"],
         "adopt": ["adopt", "dev"],
         "progress": ["progress", "dev"],
+        "mission": ["mission", "list"],
+        "receipt": ["receipt", "dev"],
         "context-pack": ["context-pack"],
         "doctor": ["doctor"],
             "mcp": ["mcp"],
