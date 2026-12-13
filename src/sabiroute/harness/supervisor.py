@@ -1552,7 +1552,19 @@ class SupervisorDaemon:
                 seat_key=plaintext,
             )
             journal = Journal(self._journal_dir / f"{seat.id}.jsonl")
-            render_manifest(manifest, context, journal)
+            rendered = render_manifest(manifest, context, journal)
+            # PL-15 closure (ADR-003 test 6): a rendered config naming an
+            # MCP server directly bypasses the controlled proxy. Warn at
+            # seat-up (names only); the seat still starts.
+            if rendered.unproxied_servers:
+                journal.record(
+                    {
+                        "kind": "warning",
+                        "code": "mcp_unproxied",
+                        "seat_id": seat.id,
+                        "servers": list(rendered.unproxied_servers),
+                    }
+                )
             if guidance:
                 _write_guidance_block(home, name, guidance, journal)
             skills_projected = _project_catalog_skills(

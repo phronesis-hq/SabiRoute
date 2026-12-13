@@ -73,14 +73,26 @@ class FirewallPolicy:
         return True, REASON_ALLOWED
 
     @classmethod
-    def from_any(cls, policy: Any) -> FirewallPolicy:
-        """Copy fields off any gateway-shaped policy (duck-typed)."""
+    def from_any(cls, policy: Any) -> FirewallPolicy | None:
+        """Copy fields off any gateway-shaped policy (duck-typed).
+
+        Returns None when the policy cannot be read — the caller refuses
+        with ``policy_unavailable`` rather than guessing (ADR-003 test 4;
+        PL-15 closure). An unreadable policy is never fabricated into an
+        empty one, which would silently deny-or-allow by accident.
+        """
         if isinstance(policy, cls):
             return policy
-        return cls(
-            allow=frozenset(getattr(policy, "allow", ()) or ()),
-            deny=frozenset(getattr(policy, "deny", ()) or ()),
-        )
+        if policy is None:
+            return None
+        try:
+            allow = frozenset(policy.allow)
+            deny = frozenset(policy.deny)
+        except Exception:  # noqa: BLE001 - unreadable policy fails closed
+            return None
+        if not all(isinstance(item, str) for item in allow | deny):
+            return None
+        return cls(allow=allow, deny=deny)
 
 
 @dataclass(frozen=True, slots=True)

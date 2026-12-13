@@ -28,6 +28,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any, Protocol
 
 from .tool_firewall import (
@@ -40,6 +41,8 @@ from .tool_firewall import (
 REASON_SERVER_UNKNOWN = "server_unknown"
 REASON_AUDIT_UNAVAILABLE = "audit_unavailable"
 REASON_FIREWALL_DISABLED = "firewall_disabled"
+#: PL-15 closure (ADR-003 test 4): the policy itself could not be read.
+REASON_POLICY_UNAVAILABLE = "policy_unavailable"
 
 #: The gate warning a seat carries when its config names a server directly.
 WARNING_MCP_UNPROXIED = "mcp_unproxied"
@@ -106,6 +109,80 @@ class InMemoryAuditSink:
             del self.rows[: len(self.rows) - self.maxlen]
 
 
+class SqliteAuditSink:
+    """Durable content-free audit sink (ADR-003 test 2/3/5; PL-15 closure).
+
+    Persists one row per decision to a ``tool_call_audit`` table in a
+    sqlite database under the seat state dir. Arguments are never a
+    column. A write failure raises, and the proxy fails closed on it.
+    """
+
+    SCHEMA = (
+        "CREATE TABLE IF NOT EXISTS tool_call_audit ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "project_id TEXT NOT NULL, seat_id TEXT NOT NULL, "
+        "server TEXT NOT NULL, tool TEXT NOT NULL, "
+        "decision TEXT NOT NULL, reason TEXT NOT NULL, at TEXT NOT NULL)"
+    )
+
+    def __init__(self, db_path: Path) -> None:
+        self.db_path = Path(db_path)
+
+    def write(self, entry: AuditEntry) -> None:
+        import sqlite3
+
+        conn = sqlite3.connect(str(self.db_path))
+        try:
+            conn.execute(self.SCHEMA)
+            conn.execute(
+                "INSERT INTO tool_call_audit"
+                " (project_id, seat_id, server, tool, decision, reason, at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    entry.project_id,
+                    entry.seat_id,
+                    entry.server,
+                    entry.tool,
+                    entry.decision,
+                    entry.reason,
+                    entry.at.isoformat(),
+                ),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def rows(self) -> list[AuditEntry]:
+        import sqlite3
+
+        if not self.db_path.exists():
+            return []
+        conn = sqlite3.connect(str(self.db_path))
+        try:
+            try:
+                cursor = conn.execute(
+                    "SELECT project_id, seat_id, server, tool, decision, reason, at"
+                    " FROM tool_call_audit ORDER BY id"
+                )
+                fetched = cursor.fetchall()
+            except sqlite3.OperationalError:
+                return []
+        finally:
+            conn.close()
+        return [
+            AuditEntry(
+                project_id=str(r[0]),
+                seat_id=str(r[1]),
+                server=str(r[2]),
+                tool=str(r[3]),
+                decision=str(r[4]),
+                reason=str(r[5]),
+                at=datetime.fromisoformat(str(r[6])),
+            )
+            for r in fetched
+        ]
+
+
 @dataclass(frozen=True, slots=True)
 class ServerSpec:
     """One real MCP server the proxy holds."""
@@ -131,6 +208,24 @@ class FirewallPolicy:
         if tool not in self.allow:
             return False, REASON_NOT_ALLOWED
         return True, REASON_ALLOWED
+
+    @classmethod
+    def from_any(cls, policy: Any) -> FirewallPolicy | None:
+        """Copy fields off any gateway-shaped policy (duck-typed).
+
+        Returns None when the policy cannot be read — the caller refuses
+        with ``policy_unavailable`` rather than guessing (ADR-003 test 4).
+        """
+        if isinstance(policy, cls):
+            return policy
+        try:
+            allow = frozenset(policy.allow)
+            deny = frozenset(policy.deny)
+        except Exception:  # noqa: BLE001 - unreadable policy fails closed
+            return None
+        if not all(isinstance(item, str) for item in allow | deny):
+            return None
+        return cls(allow=allow, deny=deny)
 
 
 class ToolCallProxy:
@@ -200,7 +295,10 @@ class ToolCallProxy:
             return ProxyDecision(server, str(tool), False, REASON_MALFORMED)
         if server not in self.servers:
             return ProxyDecision(server, tool, False, REASON_SERVER_UNKNOWN)
-        allowed, reason = self.policy.decide(tool)
+        policy = FirewallPolicy.from_any(self.policy)
+        if policy is None:
+            return ProxyDecision(server, tool, False, REASON_POLICY_UNAVAILABLE)
+        allowed, reason = policy.decide(tool)
         return ProxyDecision(server, tool, allowed, reason)
 
     def _record(self, decision: ProxyDecision) -> bool:
