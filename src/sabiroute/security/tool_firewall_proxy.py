@@ -25,6 +25,9 @@ enforcement points.
 
 from __future__ import annotations
 
+import json
+import os
+import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -182,6 +185,83 @@ class SqliteAuditSink:
             )
             for r in fetched
         ]
+class JsonlAuditSink:
+    """Durable, content-free audit sink: one JSON line per row, append-only.
+
+    ADR-003 requires durable audit rows. The seat store is a JSON file
+    (``SupervisorStore``), not SQL, so the durable equivalent of the
+    proposed ``tool_call_audit`` table is an append-only JSONL file. Rows
+    are content-free by construction (``AuditEntry.as_dict``), and a write
+    that raises makes the proxy fail closed.
+    """
+
+    def __init__(
+        self,
+        path: Path,
+        *,
+        retention_days: int = 30,
+        now: Callable[[], datetime] | None = None,
+    ) -> None:
+        self.path = Path(path)
+        self.retention_days = retention_days
+        self._now = now or (lambda: datetime.now(UTC))
+        self._lock = threading.Lock()
+
+    def write(self, entry: AuditEntry) -> None:
+        line = json.dumps(entry.as_dict(), sort_keys=True)
+        with self._lock:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with self.path.open("a", encoding="utf-8") as handle:
+                handle.write(line + "\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+
+    def rows(self) -> list[AuditEntry]:
+        if not self.path.exists():
+            return []
+        out: list[AuditEntry] = []
+        for line in self.path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                raw = json.loads(line)
+            except ValueError:
+                continue
+            try:
+                out.append(
+                    AuditEntry(
+                        project_id=str(raw["project_id"]),
+                        seat_id=str(raw["seat_id"]),
+                        server=str(raw["server"]),
+                        tool=str(raw["tool"]),
+                        decision=str(raw["decision"]),
+                        reason=str(raw["reason"]),
+                        at=datetime.fromisoformat(str(raw["at"])),
+                    )
+                )
+            except (KeyError, ValueError):
+                continue
+        return out
+
+    def prune(self) -> int:
+        """Drop rows older than the retention window; returns rows removed."""
+
+        rows = self.rows()
+        kept = prune_audit(rows, now=self._now(), retention_days=self.retention_days)
+        removed = len(rows) - len(kept)
+        if removed:
+            with self._lock:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = self.path.with_suffix(self.path.suffix + ".tmp")
+                tmp.write_text(
+                    "".join(
+                        json.dumps(row.as_dict(), sort_keys=True) + "\n"
+                        for row in kept
+                    ),
+                    encoding="utf-8",
+                )
+                os.replace(tmp, self.path)
+        return removed
 
 
 @dataclass(frozen=True, slots=True)

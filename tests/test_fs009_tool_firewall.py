@@ -8,6 +8,7 @@ audit row.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -31,6 +32,7 @@ from sabiroute.security.tool_firewall_proxy import (
     AuditEntry,
     FirewallPolicy,
     InMemoryAuditSink,
+    JsonlAuditSink,
     ServerSpec,
     ToolCallProxy,
     prune_audit,
@@ -242,6 +244,46 @@ def test_prune_audit_drops_rows_past_retention() -> None:
                      NOW - timedelta(days=31))
     fresh = AuditEntry("p1", "s1", "fs", "read_file", "allowed", "allowed", NOW)
     assert prune_audit([old, fresh], now=NOW, retention_days=30) == [fresh]
+
+
+# --- durable sink (ADR-003: durable, content-free audit) --------------------
+
+
+def test_jsonl_audit_sink_is_durable_and_content_free(tmp_path: Path) -> None:
+    path = tmp_path / "audit" / "tool_call_audit.jsonl"
+    sink = JsonlAuditSink(path, now=lambda: NOW)
+    proxy = ToolCallProxy(
+        enabled=True,
+        servers=SERVERS,
+        policy=FirewallPolicy(allow=frozenset({"read_file"})),
+        audit=sink,
+        project_id="p1",
+        seat_id="seat-1",
+        now=lambda: NOW,
+        forward=lambda server, tool, arguments: "ok",
+    )
+    proxy.call("fs", "read_file", {"path": "/secret", "token": "sk-abc123"})
+    # A fresh sink over the same file sees the row: durable, not process-local.
+    reopened = JsonlAuditSink(path, now=lambda: NOW)
+    rows = reopened.rows()
+    assert len(rows) == 1
+    assert rows[0].tool == "read_file" and rows[0].decision == "allowed"
+    dumped = path.read_text(encoding="utf-8")
+    assert "/secret" not in dumped and "sk-abc123" not in dumped
+
+
+def test_jsonl_audit_sink_prunes_old_rows(tmp_path: Path) -> None:
+    path = tmp_path / "tool_call_audit.jsonl"
+    sink = JsonlAuditSink(path, retention_days=30, now=lambda: NOW)
+    sink.write(
+        AuditEntry("p1", "s1", "fs", "read_file", "allowed", "allowed",
+                   NOW - timedelta(days=31))
+    )
+    sink.write(
+        AuditEntry("p1", "s1", "fs", "read_file", "allowed", "allowed", NOW)
+    )
+    assert sink.prune() == 1
+    assert [row.at for row in sink.rows()] == [NOW]
 
 
 # --- config shape -----------------------------------------------------------

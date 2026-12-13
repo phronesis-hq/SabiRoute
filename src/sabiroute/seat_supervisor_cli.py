@@ -3511,10 +3511,25 @@ def _mcp(
         read_journal=_read_journal,
         messaging_enabled=messaging_on,
     )
+    if enabled:
+        # ADR-003: durable, content-free rows while the firewall is on.
+        # The seat store is JSON, so the durable equivalent of the proposed
+        # ``tool_call_audit`` table is an append-only JSONL file.
+        from .security.tool_firewall_proxy import JsonlAuditSink
+
+        audit = JsonlAuditSink(
+            Path(daemon.options.state_dir) / "tool_call_audit.jsonl",
+            retention_days=int(getattr(fw, "audit_retention_days", 30) or 30),
+            now=daemon.options.clock,
+        )
+    else:
+        # Flag off: no new file, no new table. Refusals still record in
+        # memory as evidence, exactly as before.
+        audit = default_audit_sink(daemon.options.state_dir)
     proxy = SeatMcpProxy(
         enabled=enabled,
         policy=policy,
-        audit=default_audit_sink(daemon.options.state_dir),
+        audit=audit,
         context=context,
         now=daemon.options.clock,
     )
