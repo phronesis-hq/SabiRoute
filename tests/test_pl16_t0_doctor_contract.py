@@ -77,6 +77,7 @@ def test_report_json_is_stable_and_sorted() -> None:
         "errors": 1,
         "warnings": 1,
         "infos": 1,
+        "exit": 2,
     }
     findings = payload["findings"]
     assert isinstance(findings, list)
@@ -104,7 +105,8 @@ def test_report_text_and_exit_codes() -> None:
         findings=(DoctorFinding("digest_drift", "warning", "$", "digest moved"),),
     )
     assert warn_only.status == "warn"
-    assert warn_only.exit_code == 0
+    assert warn_only.exit_code == 1
+    assert warn_only.as_dict()["summary"]["exit"] == 1
 
 
 def test_finding_rejects_credential_shaped_values_and_bad_severity() -> None:

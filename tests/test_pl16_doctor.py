@@ -63,6 +63,9 @@ def test_config_supported_capability_states(tmp_path: Path) -> None:
     severities = {f.code: f.severity for f in report.findings}
     assert severities["capability_unknown"] == "info"
     assert severities["capability_unsupported"] == "warning"
+    assert report.status == "warn"
+    assert report.exit_code == 1
+    assert report.as_dict()["summary"]["exit"] == 1
 
 
 def test_duplicate_alias_and_bad_schema_version(tmp_path: Path) -> None:
@@ -165,6 +168,7 @@ def test_cli_doctor_json_and_exit_codes(tmp_path: Path, capsys) -> None:
     payload = json.loads(capsys.readouterr().out)
     assert rc == 0
     assert payload["summary"]["status"] == "pass"
+    assert payload["summary"]["exit"] == 0
     assert payload["doctor_report_version"] == 1
 
     bad = _write(tmp_path, "bad.yaml", {"schema_version": 99, "policy_name": "x", "routes": []})
@@ -172,6 +176,13 @@ def test_cli_doctor_json_and_exit_codes(tmp_path: Path, capsys) -> None:
     out = capsys.readouterr().out
     assert rc2 == 2
     assert "doctor: fail" in out
+
+    warn = _write(tmp_path, "warn.yaml", GOOD_CONFIG)
+    rc3 = dispatch(["doctor", str(warn), "--json"])
+    warn_payload = json.loads(capsys.readouterr().out)
+    assert rc3 == 1
+    assert warn_payload["summary"]["status"] == "warn"
+    assert warn_payload["summary"]["exit"] == 1
 
     assert dispatch(["doctor"]) == 64
 
@@ -228,3 +239,75 @@ def test_findings_capped(tmp_path: Path) -> None:
 
     assert len(report.findings) <= MAX_DOCTOR_FINDINGS + 1
     assert "limit_exceeded" in _codes(report)
+
+
+def test_network_isolation_no_socket_or_http_calls(tmp_path: Path, monkeypatch) -> None:
+    import socket
+
+    def _boom(*args, **kwargs):
+        raise AssertionError("doctor must not perform network I/O")
+
+    monkeypatch.setattr(socket, "create_connection", _boom)
+    monkeypatch.setattr(socket.socket, "connect", _boom)
+    report = run_doctor(_write(tmp_path, "c.yaml", GOOD_CONFIG))
+    assert report.target_kind == "sabiroute-config-yaml"
+
+
+
+def test_symlink_path_is_refused(tmp_path: Path) -> None:
+    target = _write(tmp_path, "real.yaml", GOOD_POLICY)
+    link = tmp_path / "link.yaml"
+    link.symlink_to(target)
+    report = run_doctor(link)
+    assert "path_unsafe" in _codes(report)
+    assert report.status == "fail"
+    assert report.exit_code == 2
+
+
+def test_symlinked_parent_dir_refused_os_symlink_ancestor_ok() -> None:
+    """T2-02 precision: caller-chosen symlink dir refused; OS-level symlink
+    ancestors (/var -> /private/var) must not false-refuse real paths.
+    Uses an unresolved TemporaryDirectory root (/var/... on macOS) so the
+    OS-symlink-ancestor case is actually exercised."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as _d:
+        tmp_path = Path(_d)
+        _run_symlink_parent_case(tmp_path)
+
+
+def _run_symlink_parent_case(tmp_path: Path) -> None:
+    real_dir = tmp_path / "realdir"
+    real_dir.mkdir()
+    target = real_dir / "p.yaml"
+    target.write_text("schema_version: 1\npolicy_name: x\nroutes: []\n")
+    link_dir = tmp_path / "linkdir"
+    link_dir.symlink_to(real_dir, target_is_directory=True)
+    refused = run_doctor(link_dir / "p.yaml")
+    assert "path_unsafe" in _codes(refused)
+    assert refused.exit_code == 2
+    ok = run_doctor(target)
+    assert "path_unsafe" not in _codes(ok)
+    assert ok.status == "pass"
+
+
+def test_symlinked_parent_under_tmp_symlink_root_refused() -> None:
+    """T2-02 regression: /tmp is itself a symlink on macOS; a caller-chosen
+    linkdir under it must still be refused (resolves below a real ancestor)."""
+    import tempfile
+
+    root = Path(tempfile.gettempdir())
+    with tempfile.TemporaryDirectory(dir=root) as _d:
+        base = Path(_d)
+        real_dir = base / "realdir"
+        real_dir.mkdir()
+        target = real_dir / "p.yaml"
+        target.write_text("schema_version: 1\npolicy_name: x\nroutes: []\n")
+        link_dir = base / "linkdir"
+        link_dir.symlink_to(real_dir, target_is_directory=True)
+        refused = run_doctor(link_dir / "p.yaml")
+        assert "path_unsafe" in _codes(refused)
+        assert refused.exit_code == 2
+        ok = run_doctor(target)
+        assert "path_unsafe" not in _codes(ok)
+        assert ok.status == "pass"

@@ -109,9 +109,37 @@ _SECRET_VALUE_RE = re.compile(r"^(sk-|sk_live|ghp_|gho_|AKIA[0-9A-Z]{12,})")
 
 
 def _doctor_path(path: Path) -> Path | None:
-    """Resolved target path, or None when the path is unsafe (T2)."""
+    """Resolved target path, or None when unsafe (T2-02: traversal/symlinks refused).
+
+    Leaf symlinks are always refused. A parent component is refused only
+    when it is caller-chosen: a symlink component with a real (non-symlink)
+    ancestor above it in the lexical walk (e.g. linkdir -> realdir under a
+    tmp dir). OS-level ancestors such as macOS ``/var -> /private/var`` have
+    no real ancestor above them and pass, so paths under them are not
+    false-refused.
+    """
     try:
-        resolved = path.expanduser().resolve(strict=False)
+        expanded = path.expanduser()
+        if expanded.is_symlink():
+            return None
+        lexical = expanded if expanded.is_absolute() else Path.cwd() / expanded
+        # Caller-chosen = a symlink component below the deepest *resolved*
+        # real ancestor. Resolve each existing lexical prefix: OS links
+        # (/tmp, /var) resolve to a real prefix; the first component at or
+        # below that prefix which is itself a symlink (in resolved space)
+        # is caller-chosen and refused. Leaf already refused above.
+        resolved = lexical.resolve(strict=False)
+        acc = Path(lexical.anchor)
+        for part in lexical.parts[1:-1]:
+            acc = acc / part
+            if not acc.exists():
+                break
+            if acc.is_symlink() and acc.resolve(strict=False) == resolved.parent:
+                # symlink directly resolves to the target's real parent:
+                # only refuse when it sits below a non-anchor real dir.
+                if acc.parent.resolve(strict=False) != Path(acc.anchor):
+                    return None
+        resolved = lexical.resolve(strict=False)
     except (OSError, RuntimeError):
         return None
     if not str(resolved).strip() or "\x00" in str(resolved):
@@ -627,8 +655,12 @@ class DoctorReport:
 
     @property
     def exit_code(self) -> int:
-        """0 clean, 2 any error (commands.EXIT_POLICY); usage stays 64 there."""
-        return 2 if self.status == "fail" else 0
+        """PL16-T3-04/T0 §4.3: 0 pass, 1 warning-only, 2 error/unsafe. Usage stays 64."""
+        if self.status == "fail":
+            return 2
+        if self.status == "warn":
+            return 1
+        return 0
 
     def _ordered(self) -> list[DoctorFinding]:
         return sorted(self.findings, key=lambda f: (f.severity, f.code, f.loc))
@@ -647,6 +679,7 @@ class DoctorReport:
                 "errors": counts["error"],
                 "warnings": counts["warning"],
                 "infos": counts["info"],
+                "exit": self.exit_code,
             },
             "findings": [f.as_dict() for f in self._ordered()],
             "plan": list(self.plan),
