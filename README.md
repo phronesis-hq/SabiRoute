@@ -66,7 +66,7 @@ SabiRoute is in active alpha development (package version `0.1.0`). The determin
   - [🧠 Routing intelligence](#-routing-intelligence)
   - [🌐 Provider strategy](#-provider-strategy)
   - [🛣️ Engineering roadmap](#️-engineering-roadmap)
-    - [Phases 21–48 (proposed, not approved)](#phases-2148-proposed-not-approved)
+    - [Phases 21–63 (built; 57–63 D13 accepted 2026-12-13)](#phases-2163-built-5763-d13-accepted-2026-12-13)
   - [📊 ML readiness status (Phase 13)](#-ml-readiness-status-phase-13)
   - [🚀 Getting started](#-getting-started)
     - [API usage](#api-usage)
@@ -349,11 +349,11 @@ Phase 11 note: unknown capabilities are never treated as verified support; only 
 
 Cross-cutting workstreams (not phases — numbers, names, and gates above are unchanged): Free Pool runtime enforcement and usage attribution are implemented and API-tested (stub execution, file-backed database); the SabiChat backend (auth, sessions, conversations, gateway chat) is implemented and API-tested the same way; the SabiChat zero-build frontend (`web/`, served at `/app/`) is implemented with serving/contract tests and an optional Playwright smoke procedure; catalogue mapping, quotas, and shared inference remain gated behind Phase 20. None of this alters the Phase 13 training gates.
 
-### Phases 21–48 (built; statuses reconciled 2026-12-11)
+### Phases 21–63 (built; statuses reconciled 2026-12-11, D13 57–63 accepted 2026-12-13)
 
 [`docs/planning/PHASE_MAP.md`](docs/planning/PHASE_MAP.md) (prepared 2026-11-30) numbers 28 further phases: supply-chain hardening, two read-only discovery spikes, and 25 feature phases holding 27 features (16 core, 11 SabiCrew). The owner accepted the numbering on 2026-12-09 (D-07 accepted), and every specification these phases depend on is `Accepted` in [`docs/planning/APPROVALS.md`](docs/planning/APPROVALS.md). **Phases 00–20 above keep their numbers, names, and gates unchanged.**
 
-Every phase below is built and merged. The status column records the evidence level, not a proposal: **Complete** means implemented, tested, and live-verified; **Implemented** means code and passing tests, with live verification not recorded. The full suite on `main` at `31a4ffc` is 2889 passed / 17 skipped (environment-gated Redis and PostgreSQL only).
+Every phase below is built and merged. The status column records the evidence level, not a proposal: **Complete** means implemented, tested, and live-verified; **Implemented** means code and passing tests, with live verification not recorded. The full suite on `main` after #203 is 3565 passed / 17 skipped (environment-gated Redis and PostgreSQL only).
 
 | Phase | Focus | Status | Notes |
 |---:|---|---|---|
