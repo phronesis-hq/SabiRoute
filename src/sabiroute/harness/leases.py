@@ -41,6 +41,15 @@ def _now(clock: Any) -> datetime:
         return value
     raise MissionRefused("clock_required", f"lease clock returned {value!r}")
 
+def _leases_dict(payload: dict[str, Any]) -> dict[str, Any]:
+    """The payload's lease table, created on first use (SC-T4-05/T4-11)."""
+    leases = payload.get("leases")
+    if not isinstance(leases, dict):
+        leases = {}
+        payload["leases"] = leases
+    return leases
+
+
 @dataclass(frozen=True)
 class Lease:
     lease_id: str
@@ -77,11 +86,7 @@ class LeaseStore:
         self._store = payload_store
 
     def _leases(self, payload: dict[str, Any]) -> dict[str, Any]:
-        leases = payload.get("leases")
-        if not isinstance(leases, dict):
-            leases = {}
-            payload["leases"] = leases
-        return leases
+        return _leases_dict(payload)
 
     def _events(self, payload: dict[str, Any]) -> list[dict[str, Any]]:
         raw = payload.get("mission_events")
