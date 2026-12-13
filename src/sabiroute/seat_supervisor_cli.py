@@ -62,6 +62,7 @@ SUPERVISOR_VERBS = frozenset(
 "handoff",
 "a2a",
 "approve",
+"budget",
         "worktree",
         "receipt",
         "discover",
@@ -413,6 +414,8 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             code = _a2a(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "approve":
             code = _approve(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "budget":
+            code = _budget(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "worktree":
             code = _worktree(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "lease":
@@ -1514,6 +1517,153 @@ def _handoff(
         raise SupervisorRefused(exc.code, exc.reason) from exc
     raise SupervisorRefused(
         "usage", f"unknown handoff subcommand {sub!r} (deliver/accept/list)"
+    )
+
+
+def _budget(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T8-06 (enforcement slice): ``seat budget envelope|check|tick``.
+
+    envelope <mission> <task> --seat <name> --estimate <usd>
+    [--cap <usd>] [--reserve <usd>]: stamp a task-level cost
+    envelope (fail-closed: no estimate, no envelope) in the state
+    payload. check: judge every open envelope against each seat's
+    charged spend (gateway ledger evidence, worst-tier priced) —
+    ``ok``/``warn``/``trip``/``unknown`` (no evidence is never
+    ``ok``). tick: like check, plus trips park the seat
+    (``budget.tripped`` ledgered with the verdict). Envelope
+    creation is mutating (not degraded-safe); check/tick are the
+    breaker surface.
+    """
+    from .harness.cost_envelopes import (
+        CostEnvelope,
+        EnvelopeRefused,
+        plan_breaker,
+        plan_envelope,
+    )
+    from .harness.seat_routing import aggregate_spend
+
+    clock = daemon.options.clock
+    sub = positional[0] if positional else (rest[0] if rest else "")
+    args = positional[1:] if positional else rest[1:]
+    clock_iso = clock().isoformat() if callable(clock) else str(clock)
+
+    def _envelopes(payload: dict[str, Any]) -> list[dict[str, Any]]:
+        raw = payload.get("cost_envelopes")
+        if not isinstance(raw, list):
+            raw = []
+            payload["cost_envelopes"] = raw
+        return raw
+
+    def _ledger(kind: str, detail: str, mission_id: str = "", task_id: str = "") -> None:
+        with daemon.store.transaction() as payload:
+            events = payload.get("mission_events")
+            if not isinstance(events, list):
+                events = []
+                payload["mission_events"] = events
+            events.append({
+                "mission_id": mission_id, "task_id": task_id,
+                "kind": kind, "at": clock_iso, "detail": detail,
+            })
+
+    def _spend_evidence() -> dict[str, int | None]:
+        from dataclasses import asdict, is_dataclass
+
+        evidence: dict[str, int | None] = {}
+        for row in daemon.store.list_rows(daemon.options.project):
+            samples = _telemetry_samples(daemon, row.seat_id)
+            if not samples:
+                evidence[row.name] = None
+                continue
+            mappings = [
+                asdict(s) if is_dataclass(s) and not isinstance(s, type) else s
+                for s in samples
+            ]
+            evidence[row.name] = aggregate_spend(
+                row.seat_id, mappings).charged_micro_usd()
+        return evidence
+
+    def _verdicts() -> list[dict[str, Any]]:
+        with daemon.store.transaction() as payload:
+            envelopes = [CostEnvelope.from_dict(e) for e in _envelopes(payload)]
+        return [v.as_dict() for v in plan_breaker(envelopes, spend_by_seat=_spend_evidence())]
+
+    try:
+        if sub == "envelope":
+            if len(args) < 2:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat budget envelope requires <mission> <task> "
+                    "--seat <name> --estimate <usd>",
+                )
+            mission_id, task_id = args[0], args[1]
+            seat = _option(rest, "--seat") or ""
+            estimate = _option(rest, "--estimate") or ""
+            if not seat or not estimate:
+                raise SupervisorRefused(
+                    "usage",
+                    "seat budget envelope requires --seat <name> and --estimate <usd>")
+            env = plan_envelope(
+                mission_id=mission_id, task_id=task_id, seat=seat,
+                estimate_usd=estimate,
+                cap_usd=_option(rest, "--cap"),
+                reserve_usd=_option(rest, "--reserve"),
+                now=clock(),
+            )
+            with daemon.store.transaction() as payload:
+                rows = _envelopes(payload)
+                rows[:] = [
+                    e for e in rows
+                    if not (e.get("mission_id") == mission_id
+                            and e.get("task_id") == task_id)]
+                rows.append(env.as_dict())
+            _ledger(
+                "budget.envelope",
+                f"envelope_id={env.envelope_id} seat={seat} "
+                f"estimate_micro_usd={env.estimate_micro_usd} "
+                f"cap_micro_usd={env.cap_micro_usd} "
+                f"reserve_micro_usd={env.reserve_micro_usd}",
+                mission_id=mission_id, task_id=task_id,
+            )
+            _emit(cli.stdout, env.as_dict(), as_json=as_json)
+            return EXIT_OK
+        if sub == "check":
+            _emit(cli.stdout, {"verdicts": _verdicts()}, as_json=as_json)
+            return EXIT_OK
+        if sub == "tick":
+            verdicts = _verdicts()
+            acted: list[dict[str, Any]] = []
+            for verdict in verdicts:
+                if verdict["verdict"] != "trip":
+                    continue
+                name = str(verdict["seat"])
+                row = daemon.store.get_row(name)
+                if row is None:
+                    continue
+                daemon.park(name, reason=f"budget_tripped:{verdict['reason']}")
+                _ledger(
+                    "budget.tripped",
+                    f"envelope_id={verdict['envelope_id']} seat={name} "
+                    f"spend_micro_usd={verdict['spend_micro_usd']} "
+                    f"cap_micro_usd={verdict['cap_micro_usd']}",
+                )
+                acted.append(verdict)
+            _emit(
+                cli.stdout,
+                {"verdicts": verdicts, "acted": acted},
+                as_json=as_json,
+            )
+            return EXIT_OK
+    except EnvelopeRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
+    raise SupervisorRefused(
+        "usage", f"unknown budget subcommand {sub!r} (envelope/check/tick)"
     )
 
 

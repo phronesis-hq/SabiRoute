@@ -88,6 +88,7 @@ def test_flag_off_all_seat_ops_refuse(tmp_path: Path) -> None:
         "watchdog": ["watchdog", "check"],
 "handoff": ["handoff", "deliver", "m1", "t1"],
 "approve": ["approve", "answer", "req-x", "deny"],
+"budget": ["budget", "check"],
 "a2a": ["a2a", "delegate", "m1", "t1"],
         "worktree": ["worktree", "list"],
         "receipt": ["receipt", "dev"],
