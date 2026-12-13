@@ -61,6 +61,8 @@ SEVERITY_BY_CODE: dict[str, str] = {
     "digest_drift": "warning",
     "unsupported_field": "error",
     "capability_unknown": "info",
+    "secret_pattern": "error",
+    "unsafe_path": "error",
     "alias_added": "info",
     "alias_removed": "info",
     "alias_renamed": "info",
@@ -285,6 +287,57 @@ def _capability_findings(raw: dict[str, object]) -> list[DoctorFinding]:
     return findings
 
 
+# --- PL-16 T2: safety (secret scan, safe paths) -----------------------------
+_SECRET_PATTERNS = (
+    "sk-", "sk_live", "sk-proj", "AKIA", "ghp_", "github_pat_",
+    "xoxb-", "BEGIN PRIVATE KEY", "Bearer ",
+)
+
+
+def scan_secrets(raw: object, loc: str = "$") -> list[DoctorFinding]:
+    """PL16-T2-01: recursive scan; findings name the KEY, never the value.
+
+    ``os.environ/NAME`` references are the sanctioned form and always pass.
+    """
+    findings: list[DoctorFinding] = []
+    if isinstance(raw, dict):
+        for key, value in raw.items():
+            findings += scan_secrets(value, f"{loc}.{key}")
+    elif isinstance(raw, list):
+        for i, value in enumerate(raw):
+            findings += scan_secrets(value, f"{loc}[{i}]")
+    elif isinstance(raw, str):
+        if raw.startswith("os.environ/"):
+            return findings
+        for pat in _SECRET_PATTERNS:
+            if pat in raw:
+                findings.append(_finding(
+                    "secret_pattern", loc,
+                    f"credential-shaped value at {loc} (redacted, not emitted)"))
+                break
+    return findings
+
+
+def safe_doctor_path(path: Path) -> Path:
+    """PL16-T2-02: refuse traversal/symlink escapes; return resolved path."""
+    p = Path(path)
+    if ".." in p.parts:
+        raise ValueError(f"unsafe path (traversal): {p}")
+    resolved = p.resolve()
+    # any existing component that is a symlink -> refuse (doctor reads raw)
+    cur = Path(p.anchor) if p.is_absolute() else Path.cwd()
+    probe = Path(p.anchor) / Path(*p.parts[1:]) if p.is_absolute() else p
+    parts = probe.parts
+    acc = Path(parts[0]) if parts else cur
+    for part in parts[1:]:
+        acc = acc / part
+        if acc.is_symlink():
+            raise ValueError(f"unsafe path (symlink component): {acc}")
+    if resolved.is_symlink():
+        raise ValueError(f"unsafe path (symlink): {p}")
+    return resolved
+
+
 def analyze_source(
     path: Path,
     *,
@@ -307,7 +360,10 @@ def analyze_source(
     digest = ""
     raw: dict[str, object] = {}
     try:
-        text = Path(path).read_text(encoding="utf-8")
+        text = safe_doctor_path(Path(path)).read_text(encoding="utf-8")
+    except ValueError as exc:
+        return DoctorReport(str(path), kind, "", (
+            _finding("unsafe_path", "$", str(exc)),))
     except OSError as exc:
         code = "config_missing" if kind == "config" else "schema"
         return DoctorReport(str(path), kind, "", (
@@ -323,6 +379,7 @@ def analyze_source(
         return DoctorReport(str(path), kind, "", (
             _finding(code, "$", "top level must be a mapping"),))
     raw = parsed
+    findings += scan_secrets(raw)
 
     if kind == "policy":
         if raw.get("schema_version") != 1:
@@ -348,7 +405,8 @@ def analyze_source(
 
     if against is not None:
         try:
-            before_raw = yaml.safe_load(Path(against).read_text(encoding="utf-8")) or {}
+            against_text = safe_doctor_path(Path(against)).read_text(encoding="utf-8")
+            before_raw = yaml.safe_load(against_text) or {}
         except (OSError, yaml.YAMLError) as exc:
             findings.append(_finding("schema", "$against", f"cannot diff against: {exc}"))
         else:
@@ -770,6 +828,8 @@ __all__ = [
     "severity_for",
     "alias_diff",
     "analyze_source",
+    "safe_doctor_path",
+    "scan_secrets",
     "ClientTemplate",
     "MESSAGES_FLAG",
     "RESPONSES_FLAG",
