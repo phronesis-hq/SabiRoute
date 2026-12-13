@@ -593,6 +593,58 @@ def _digest_body(request: Request, payload: dict[str, Any], rows: dict[str, Any]
     }
 
 
+@plugins_router.get("/approvals")
+def approvals_panel(request: Request, response: Response) -> dict[str, Any]:
+    """SC-T6-04 (UI remainder): the approval intervention centre.
+
+    Read model over the same ``pending_approvals`` queue the gate
+    consumes: live pendings oldest-first (longest waiting first),
+    expired pendings shown as expired (never answerable), and
+    recently decided rows newest-first. The panel sweeps stale
+    pendings to ``expired`` in the stored queue before shaping
+    (its one recorded mutation besides answers, via the existing
+    POST answer route). Unreadable state renders the honest
+    unknown board — never a false "all clear".
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    from datetime import datetime as _dt
+
+    from ..harness.approval_panel import panel_view, sweep_expired
+
+    state_dir, payload, _rows, error = _digest_inputs(request)
+    if payload is None:
+        return {
+            "state": "unknown",
+            "error": error or "state unreadable",
+            "pending": [], "expired": [], "recent": [],
+            "counts": {"pending": 0, "expired": 0, "total": 0},
+        }
+    now = _dt.now(UTC)
+    raw = payload.get("pending_approvals")
+    queue: list[dict[str, Any]] = [
+        dict(r) for r in raw if isinstance(r, dict)] if isinstance(raw, list) else []
+    if raw is not None and not isinstance(raw, list):
+        return {
+            "state": "unknown",
+            "error": "pending_approvals malformed (not a list)",
+            "pending": [], "expired": [], "recent": [],
+            "counts": {"pending": 0, "expired": 0, "total": 0},
+        }
+    swept_queue, swept_ids = sweep_expired([dict(r) for r in queue], now=now)
+    if swept_ids:
+        from ..harness.render import atomic_write
+
+        updated = dict(payload)
+        updated["pending_approvals"] = swept_queue
+        state_path = state_dir / "supervisor" / "supervisor.json"
+        atomic_write(
+            state_path,
+            json.dumps(updated, indent=2, sort_keys=True).encode("utf-8"),
+            "0600",
+        )
+    return panel_view(swept_queue, now=now)
+
+
 @plugins_router.get("/for-you")
 def for_you(request: Request, response: Response) -> dict[str, Any]:
     """SC-T1-05: the For You attention digest over this host.
