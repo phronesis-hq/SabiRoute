@@ -954,6 +954,103 @@ def owner_reset_gate(
         "stage_statuses": verdict["stage_statuses"],
     }
 
+
+def tick_all_runs(
+    payload_store: Any,
+    runs: list[dict[str, Any]],
+    *,
+    clock: Any,
+    stub_results: dict[str, str] | None = None,
+    max_ticks: int = 1,
+) -> dict[str, Any]:
+    """Fairness tick across many runs (bounded, deterministic).
+
+    One scheduling pass over every declared run: runs are
+    ordered least-recently-ticked first (by latest ledger
+    event ``at``; never-ticked runs first, ties broken by
+    ``run_id``), so no run starves while another monopolises
+    ticks — given a bounded ``max_ticks`` budget the pass
+    stops after that many executions and reports the rest
+    ``deferred`` (named, with the cap) rather than silently
+    dropping them. Runs whose judge verdict is terminal or
+    ``needs_owner`` are ``skipped`` with the verdict reason
+    named — fairness never advances a halted run. Each
+    execution is a plain :func:`execute_next` tick (stub
+    results by stage id); judge and replay keep agreeing
+    because everything ledgers into the same mission ledger.
+    """
+    if max_ticks < 0:
+        raise WorkflowRefused(
+            "usage", "max_ticks must be >= 0 to tick runs fairly")
+    with payload_store.transaction() as payload:
+        ledger_all = payload.get("mission_events")
+        ledger_all = ledger_all if isinstance(ledger_all, list) else []
+    by_run: dict[str, list[dict[str, Any]]] = {}
+    for event in ledger_all:
+        if not isinstance(event, dict):
+            continue
+        by_run.setdefault(str(event.get("mission_id") or ""), []).append(event)
+
+    def activity_key(run: dict[str, Any]) -> tuple[str, str]:
+        events = by_run.get(str(run.get("run_id") or ""), [])
+        latest = max((str(e.get("at") or "") for e in events), default="")
+        return (latest, str(run.get("run_id") or ""))
+
+    ordered = sorted(runs or [], key=activity_key)
+    ticked: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
+    deferred: list[dict[str, Any]] = []
+    for run in ordered:
+        run_id = str(run.get("run_id") or "")
+        if len(ticked) >= max_ticks:
+            deferred.append({"run_id": run_id, "reason": "fairness cap"})
+            continue
+        events = by_run.get(run_id, [])
+        with payload_store.transaction() as payload:
+            missions_now = payload.get("missions")
+            missions_now = missions_now if isinstance(missions_now, dict) else {}
+        if run_id not in missions_now:
+            skipped.append({
+                "run_id": run_id, "status": "not_started",
+                "reason": "run has no mission; start it with "
+                          "execute_run before fair ticking"})
+            continue
+        verdict = advance_run(run, events)
+        if verdict["status"] != "running":
+            skipped.append({
+                "run_id": run_id, "status": verdict["status"],
+                "reason": verdict["reason"]})
+            continue
+        schedule = plan_next_stages(run, events)
+        if not schedule["eligible"]:
+            skipped.append({
+                "run_id": run_id, "status": verdict["status"],
+                "reason": "no eligible stages"})
+            continue
+        result = execute_next(
+            payload_store, run, clock=clock,
+            stub_results=stub_results or {})
+        ticked.append({**result, "eligible": schedule["eligible"]})
+        # Re-read the ledger so the next run'''s activity key
+        # reflects this tick'''s events.
+        with payload_store.transaction() as payload:
+            ledger_all = payload.get("mission_events")
+            ledger_all = ledger_all if isinstance(ledger_all, list) else []
+        by_run.clear()
+        for event in ledger_all:
+            if isinstance(event, dict):
+                by_run.setdefault(
+                    str(event.get("mission_id") or ""), []).append(event)
+    return {
+        "ticked": ticked,
+        "skipped": skipped,
+        "deferred": deferred,
+        "counts": {
+            "runs": len(ordered), "ticked": len(ticked),
+            "skipped": len(skipped), "deferred": len(deferred),
+        },
+    }
+
 __all__ = [
     "WorkflowRefused",
     "advance_run",
@@ -961,6 +1058,7 @@ __all__ = [
     "execute_next_transport",
     "execute_run",
     "execute_run_transport",
+    "tick_all_runs",
     "owner_reset_gate",
     "plan_next_stages",
     "plan_run",
