@@ -645,6 +645,45 @@ def approvals_panel(request: Request, response: Response) -> dict[str, Any]:
     return panel_view(swept_queue, now=now)
 
 
+@plugins_router.get("/recovery")
+def recovery_plan(request: Request, response: Response) -> dict[str, Any]:
+    """SC-T3-05 (first slice): continuity plans for interrupted seats.
+
+    Joins watchdog verdicts + mission task states + leases +
+    journal presence into one resume/needs-owner/blocked/skip
+    plan per seat with live work. Read-only; unreadable state or
+    journals render ``blocked``/unknown honestly — nothing
+    resumes from absent evidence. Actual restart stays with the
+    supervisor; apply via ``seat recover``.
+    """
+    declare_freshness(response, HEALTH_MAX_AGE_SECONDS)
+    from datetime import datetime as _dt
+
+    from ..harness.recovery import plan_recovery
+
+    state_dir, payload, rows, error = _digest_inputs(request)
+    if rows is None:
+        return {"state": "unknown", "error": error or "state unreadable",
+                "plans": [], "counts": {"resume": 0, "needs_owner": 0,
+                                         "blocked": 0, "skip": 0}}
+    row_list = [r for r in rows.values() if isinstance(r, dict)]
+    journals: dict[str, list[dict[str, Any]] | None] = {}
+    journal_errors: dict[str, str] = {}
+    for row in row_list:
+        seat_id = str(row.get("seat_id") or "")
+        name = str(row.get("name") or "")
+        if not seat_id or not name:
+            continue
+        records, journal_error = _read_journal(state_dir, seat_id)
+        if journal_error:
+            journal_errors[name] = journal_error
+        else:
+            journals[name] = records
+    return plan_recovery(
+        payload, row_list, journals=journals,
+        journal_errors=journal_errors, now=_dt.now(UTC))
+
+
 @plugins_router.get("/for-you")
 def for_you(request: Request, response: Response) -> dict[str, Any]:
     """SC-T1-05: the For You attention digest over this host.

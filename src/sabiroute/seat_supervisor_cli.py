@@ -23,6 +23,7 @@ import os
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -56,6 +57,7 @@ SUPERVISOR_VERBS = frozenset(
         "progress",
         "mission",
         "lease",
+        "recover",
         "refocus",
         "team",
         "watchdog",
@@ -432,6 +434,8 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             code = _worktree(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "lease":
             code = _lease(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "recover":
+            code = _recover(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "mission":
             code = _mission(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "progress":
@@ -2040,6 +2044,73 @@ def _lease(
             raise SupervisorRefused("usage", f"unknown lease subcommand {sub!r}")
     except MissionRefused as exc:
         raise SupervisorRefused(exc.code, exc.reason) from exc
+    return EXIT_OK
+
+
+def _recover(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T3-05 (first slice): ``seat recover [plan|<seat>] [--apply]``.
+
+    Continuity decisions over watchdog verdicts + mission tasks +
+    leases + journals (``harness/recovery.py``). Default prints
+    the plan; ``--apply <seat>`` performs a ``resume`` plan's
+    transitions through the mission store (ledgered
+    ``task.recovered``) and refuses everything else typed and
+    fail-closed. Process restart stays with the supervisor.
+    """
+    from datetime import datetime
+
+    from .harness.missions import MissionRefused
+    from .harness.recovery import apply_resume, plan_recovery
+    from .harness.seat_dashboard_view import _read_journal
+
+    sub = positional[0] if positional else ""
+    seat_filter = positional[1] if len(positional) > 1 else (sub or None)
+    apply_flag = "--apply" in rest
+    now = datetime.now(UTC)
+    with daemon.store.transaction() as payload:
+        rows = [
+            r for r in (payload.get("rows") or {}).values()
+            if isinstance(r, dict)
+        ] if isinstance(payload.get("rows"), dict) else []
+        journals: dict[str, list[dict[str, Any]] | None] = {}
+        journal_errors: dict[str, str] = {}
+        for row in rows:
+            seat_id = str(row.get("seat_id") or "")
+            name = str(row.get("name") or "")
+            if not seat_id or not name:
+                continue
+            records, journal_error = _read_journal(daemon.options.state_dir, seat_id)
+            if journal_error:
+                journal_errors[name] = journal_error
+            else:
+                journals[name] = records
+        plan = plan_recovery(
+            payload, rows, journals=journals,
+            journal_errors=journal_errors, now=now)
+    entries = plan["plans"]
+    if seat_filter and seat_filter != "plan":
+        entries = [p for p in entries if p["seat"] == seat_filter]
+    if apply_flag:
+        target_name = seat_filter if seat_filter and seat_filter != "plan" else ""
+        entry = next((p for p in entries if p["seat"] == target_name), None)
+        if entry is None:
+            raise SupervisorRefused(
+                "seat_not_found",
+                f"no recovery plan for seat {target_name!r}")
+        try:
+            result = apply_resume(daemon.store, entry, clock=daemon.options.clock)
+        except MissionRefused as exc:
+            raise SupervisorRefused(exc.code, exc.reason) from exc
+        _emit(cli.stdout, result, as_json=as_json)
+        return EXIT_OK
+    _emit(cli.stdout, {**plan, "plans": entries}, as_json=as_json)
     return EXIT_OK
 
 
