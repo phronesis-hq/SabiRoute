@@ -55,6 +55,7 @@ SUPERVISOR_VERBS = frozenset(
         "preflight",
         "progress",
         "mission",
+        "lease",
         "receipt",
         "discover",
         "adopt",
@@ -393,6 +394,8 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             if not positional:
                 raise SupervisorRefused("usage", "seat receipt requires a seat name")
             code = _issue_receipt(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "lease":
+            code = _lease(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "mission":
             code = _mission(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "progress":
@@ -626,6 +629,63 @@ def _answer(
         },
         as_json=as_json,
     )
+    return EXIT_OK
+
+
+def _lease(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T4-05: ``seat lease <sub> ...`` — time-boxed task ownership.
+
+    Subcommands: acquire <mission> <task> --seat <name> [--ttl <s>] |
+    renew <lease_id> --seat <name> [--ttl <s>] |
+    release <lease_id> --seat <name> | list.
+    A live lease refuses other holders naming the current holder;
+    an expired lease is reclaimable (lease.reclaimed ledger event).
+    """
+    from .harness.leases import LeaseStore
+    from .harness.missions import MissionRefused
+
+    store = LeaseStore(daemon.store)
+    clock = daemon.options.clock
+    if not positional and not rest:
+        raise SupervisorRefused(
+            "usage", "seat lease requires a subcommand (acquire/renew/release/list)")
+    sub = positional[0] if positional else rest[0]
+    args = positional[1:] if positional else rest[1:]
+    ttl_raw = _option(rest, "--ttl")
+    ttl_s = float(ttl_raw) if ttl_raw else 3600.0
+    seat = _option(rest, "--seat") or ""
+    try:
+        if sub == "acquire":
+            if len(args) < 2 or not seat:
+                raise SupervisorRefused(
+                    "usage", "seat lease acquire requires <mission> <task> --seat <name>")
+            lease = store.acquire(args[0], args[1], seat, ttl_s=ttl_s, clock=clock)
+            _emit(cli.stdout, lease.as_dict(), as_json=as_json)
+        elif sub == "renew":
+            if len(args) < 1 or not seat:
+                raise SupervisorRefused(
+                    "usage", "seat lease renew requires <lease_id> --seat <name>")
+            lease = store.renew(args[0], seat, ttl_s=ttl_s, clock=clock)
+            _emit(cli.stdout, lease.as_dict(), as_json=as_json)
+        elif sub == "release":
+            if len(args) < 1 or not seat:
+                raise SupervisorRefused(
+                    "usage", "seat lease release requires <lease_id> --seat <name>")
+            lease = store.release(args[0], seat, clock=clock)
+            _emit(cli.stdout, lease.as_dict(), as_json=as_json)
+        elif sub == "list":
+            _emit(cli.stdout, {"leases": store.list_leases(clock=clock)}, as_json=as_json)
+        else:
+            raise SupervisorRefused("usage", f"unknown lease subcommand {sub!r}")
+    except MissionRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
     return EXIT_OK
 
 
