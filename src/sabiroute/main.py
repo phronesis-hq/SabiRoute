@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import logging
 import os
@@ -265,7 +266,6 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
             start = getattr(dispatcher, "start", None)
             if callable(start):
                 start()
-            import asyncio
             import os
 
             from fastapi import Request
@@ -348,6 +348,26 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
                 await stop()
             await _purge_expired_sessions_once()
             gateway = getattr(app.state, "gateway", None)
+            sabichat = getattr(app.state, "sabichat", None)
+            aclose = getattr(sabichat, "aclose", None)
+            if callable(aclose):
+                try:
+                    await aclose()
+                except Exception as exc:  # noqa: BLE001 — shutdown must not fail
+                    logger.warning("SabiChat shutdown failed: %s", type(exc).__name__)
+            if state is None:
+                for executor_name in ("store_executor", "password_executor"):
+                    executor = getattr(gateway, executor_name, None)
+                    shutdown = getattr(executor, "shutdown", None)
+                    if callable(shutdown):
+                        try:
+                            await asyncio.to_thread(shutdown, wait=True)
+                        except Exception as exc:  # noqa: BLE001 — continue resource cleanup
+                            logger.warning(
+                                "%s shutdown failed: %s",
+                                executor_name,
+                                type(exc).__name__,
+                            )
             for resource_name in ("key_store", "rate_limiter", "chat_store"):
                 resource = getattr(gateway, resource_name, None)
                 close = getattr(resource, "close", None)
@@ -585,6 +605,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "sabiroute.main:app",
         host=resolve_bind_host(),
         port=int(os.environ.get("SABIROUTE_API_PORT", "8000")),
+        proxy_headers=False,
     )
 
 
