@@ -57,6 +57,7 @@ SUPERVISOR_VERBS = frozenset(
         "mission",
         "lease",
         "refocus",
+        "worktree",
         "receipt",
         "discover",
         "adopt",
@@ -397,6 +398,8 @@ def run_supervisor_verb(argv: Sequence[str], cli: SupervisorCliDependencies) -> 
             code = _issue_receipt(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "refocus":
             code = _refocus(daemon, rest, positional, cli, as_json=as_json)
+        elif verb == "worktree":
+            code = _worktree(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "lease":
             code = _lease(daemon, rest, positional, cli, as_json=as_json)
         elif verb == "mission":
@@ -734,6 +737,91 @@ def _refocus(
             "redeliver the handoff packet manually") from exc
     _emit(cli.stdout, {**result.as_dict(), "receipt": receipt.as_dict()},
           as_json=as_json)
+    return EXIT_OK
+
+
+def _worktree(
+    daemon: SupervisorDaemon,
+    rest: Sequence[str],
+    positional: list[str],
+    cli: SupervisorCliDependencies,
+    *,
+    as_json: bool,
+) -> int:
+    """SC-T3-07: ``seat worktree <sub> <seat>`` — per-seat Git worktrees.
+
+    Subcommands: create <seat> | merge <seat> [--into <branch>] |
+    teardown <seat> | list. Each seat works on branch
+    ``sabiroute/<project>/<seat>`` under the SC-T6-05 workspace
+    grant, so concurrent seats never collide in one checkout.
+    Merges and teardowns are ledgered (worktree.merged events in
+    the mission store beside the seat events); dirty/unmerged
+    teardown refuses naming every file/branch. Mutating: not
+    degraded-safe.
+    """
+    from .harness.worktrees import (
+        WorktreeRefused,
+        create_worktree,
+        merge_back,
+        seat_worktree_path,
+        teardown_worktree,
+    )
+
+    root = daemon.options.project_dir
+    project = daemon.options.project
+    clock = daemon.options.clock
+    if not positional and not rest:
+        raise SupervisorRefused(
+            "usage", "seat worktree requires a subcommand (create/merge/teardown/list)")
+    sub = positional[0] if positional else rest[0]
+    args = positional[1:] if positional else rest[1:]
+    runner = getattr(daemon.options, "git_runner", None) or getattr(
+        daemon.options, "tmux_runner", None)
+
+    def _ledger(kind: str, seat: str, detail: str) -> None:
+        try:
+            with daemon.store.transaction() as payload:
+                payload.setdefault("mission_events", []).append({
+                    "mission_id": project, "kind": kind, "task_id": None,
+                    "at": clock().isoformat(), "detail": detail})
+        except Exception:  # noqa: BLE001 - ledger is best-effort evidence
+            pass
+
+    try:
+        if sub == "create":
+            if len(args) < 1:
+                raise SupervisorRefused("usage", "seat worktree create requires <seat>")
+            created = create_worktree(root, args[0], project=project, runner=runner)
+            _ledger("worktree.created", args[0],
+                    f"seat={args[0]} branch={created['branch']}")
+            _emit(cli.stdout, created, as_json=as_json)
+        elif sub == "merge":
+            if len(args) < 1:
+                raise SupervisorRefused("usage", "seat worktree merge requires <seat>")
+            merged = merge_back(root, args[0], project=project,
+                                target=_option(rest, "--into"), runner=runner)
+            _ledger("worktree.merged", args[0],
+                    f"seat={args[0]} branch={merged['branch']} sha={merged['merge_sha']}")
+            _emit(cli.stdout, merged, as_json=as_json)
+        elif sub == "teardown":
+            if len(args) < 1:
+                raise SupervisorRefused("usage", "seat worktree teardown requires <seat>")
+            removed = teardown_worktree(root, args[0], project=project, runner=runner)
+            _ledger("worktree.removed", args[0],
+                    f"seat={args[0]} branch={removed['branch']}")
+            _emit(cli.stdout, removed, as_json=as_json)
+        elif sub == "list":
+            rows = []
+            for row in daemon.store.list_rows(project):
+                path = seat_worktree_path(root, row.name)
+                rows.append({"seat": row.name, "path": str(path),
+                             "branch": f"sabiroute/{project}/{row.name}",
+                             "exists": (path / ".git").exists()})
+            _emit(cli.stdout, {"worktrees": rows}, as_json=as_json)
+        else:
+            raise SupervisorRefused("usage", f"unknown worktree subcommand {sub!r}")
+    except WorktreeRefused as exc:
+        raise SupervisorRefused(exc.code, exc.reason) from exc
     return EXIT_OK
 
 
