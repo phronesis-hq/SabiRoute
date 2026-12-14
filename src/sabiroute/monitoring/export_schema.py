@@ -44,8 +44,14 @@ SPAN_ATTRIBUTE_NAMES: Final[frozenset[str]] = frozenset(
         "sabiroute.completion_tokens",
         "sabiroute.total_tokens",
         "sabiroute.actual_cost_usd",
+        "sabiroute.cost_status",
     }
 )
+
+#: Cost is exported only when it is measured. ``not_calculable`` is the
+#: honest value for an absent cost; it never becomes ``0``.
+COST_STATUS_MEASURED: Final = "measured"
+COST_STATUS_NOT_CALCULABLE: Final = "not_calculable"
 
 #: Field names that must never be exported by default. Exact names, so the
 #: allowed ``prompt_tokens`` count is not caught by a ``prompt`` prefix rule.

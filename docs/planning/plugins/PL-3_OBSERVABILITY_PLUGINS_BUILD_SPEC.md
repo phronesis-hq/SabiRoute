@@ -132,13 +132,18 @@ must not be rendered as measured truth.
 
 Frozen in `src/sabiroute/monitoring/export_schema.py`:
 `EXPORT_SCHEMA_VERSION = 1`, `METRIC_EVENT_FIELDS` (the eight fields above, in
-contract order), `SPAN_ATTRIBUTE_NAMES` (the 13 FS-001 M5b span attributes),
+contract order), `SPAN_ATTRIBUTE_NAMES` (the FS-001 M5b span attributes),
 and `FORBIDDEN_FIELD_NAMES` (prompt/completion text, messages, content, body,
 API key, authorization, credential, secret, caller address, client IP).
 `otel.py` now imports the span set from the schema module, so the exporter and
 the contract cannot drift. Pinned by `tests/test_pl3_t0_export_schema.py`
 (5 tests): exact field tuples, no forbidden name in either set, and
 `_attributes` dropping content and credential keys while keeping token counts.
+
+The span set was 13 names at the freeze. T1-01 added `sabiroute.success` (14)
+and T1-02 added `sabiroute.cost_status` (15). Additions are additive-only: a
+name may be added without a version bump, but removing or renaming one
+requires bumping `EXPORT_SCHEMA_VERSION` and recording the change here.
 
 ### T1-01 export of latency, success and tokens (2026-12-13)
 
@@ -149,6 +154,14 @@ the status in `_attributes` (below 400 is success, so 4xx and 5xx both export
 `success=True`, status 200, prompt/completion/total tokens 3/2/5 and a
 non-negative float latency; a synthetic 503 request exports `success=False`,
 `failed=True`, a failure category and a latency, with no content fields.
+
+### T1-02 calculable-only cost (2026-12-13)
+
+`sabiroute.cost_status` is derived in `_attributes`: `measured` when the
+caller supplied `actual_cost_usd`, `not_calculable` when it did not. An absent
+cost is omitted from the span rather than exported as `0`; a measured `0.0`
+(a free deployment) stays `0.0` with `measured`. Pinned by
+`tests/test_pl3_t1_cost.py` (3 tests): absent, measured, and measured zero.
 
 ## 15. Parameters and policies
 

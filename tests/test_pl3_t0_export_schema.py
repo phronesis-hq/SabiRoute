@@ -45,6 +45,7 @@ def test_span_attributes_match_fs001_contract() -> None:
             "sabiroute.completion_tokens",
             "sabiroute.total_tokens",
             "sabiroute.actual_cost_usd",
+            "sabiroute.cost_status",
         }
     )
     assert ATTRIBUTE_NAMES is SPAN_ATTRIBUTE_NAMES
@@ -73,6 +74,7 @@ def test_attributes_drops_content_and_secret_fields() -> None:
         "sabiroute.request_id": "req-1",
         "sabiroute.latency_ms": 12,
         "sabiroute.prompt_tokens": 3,
+        "sabiroute.cost_status": "not_calculable",
     }
 
 

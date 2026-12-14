@@ -31,7 +31,11 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Final, Protocol
 
-from .export_schema import SPAN_ATTRIBUTE_NAMES
+from .export_schema import (
+    COST_STATUS_MEASURED,
+    COST_STATUS_NOT_CALCULABLE,
+    SPAN_ATTRIBUTE_NAMES,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +98,10 @@ def _attributes(fields: dict[str, Any]) -> dict[str, Any]:
     ``sabiroute.success`` is derived from the status, not passed in: a request
     is successful when it finished below 400. A 4xx is the caller's error and
     a 5xx is a server failure, so both export ``success=False``.
+
+    ``sabiroute.cost_status`` is derived from the cost: ``measured`` when the
+    caller supplied a cost, ``not_calculable`` when it did not. An absent cost
+    is omitted rather than exported as ``0``; a measured zero stays ``0.0``.
     """
     attributes = {
         name: fields[bare]
@@ -117,6 +125,10 @@ def _attributes(fields: dict[str, Any]) -> dict[str, Any]:
     status = fields.get("status")
     if isinstance(status, int):
         attributes["sabiroute.success"] = status < 400
+    cost = fields.get("actual_cost_usd")
+    attributes["sabiroute.cost_status"] = (
+        COST_STATUS_MEASURED if cost is not None else COST_STATUS_NOT_CALCULABLE
+    )
     return attributes
 
 
