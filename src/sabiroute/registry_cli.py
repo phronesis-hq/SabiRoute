@@ -18,13 +18,20 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from .harness.errors import ManifestLoadError, ManifestValidationError
 from .harness.plugin_registry import (
+    DEFAULT_CACHE_MAX_AGE_SECONDS,
     RegistryError,
     RegistryFetchError,
     RegistryIndex,
+    apply_listing,
     is_stale,
+    load_listing,
+    load_revocations,
     read_index,
+    read_index_cached,
     registry_state,
+    render_listing_row,
     verify_artifact,
 )
 
@@ -36,8 +43,11 @@ EXIT_USAGE = 64
 USAGE = (
     "usage:\n"
     "  sabiroute registry list [--json] [--index PATH] [--category C] [--name N]\n"
+    "                        [--listing PATH] [--cache PATH] [--max-age SECONDS]\n"
     "  sabiroute registry get <plugin-id> [--json] [--index PATH]\n"
     "  sabiroute registry verify <plugin-id> --artifact-path PATH [--json] [--index PATH]\n"
+    " sabiroute registry verify-index [--json] [--index PATH]\n"
+    " sabiroute registry revocations [--json] [--revocations PATH]\n"
 )
 
 
@@ -89,8 +99,21 @@ def _entry_line(entry: dict[str, Any], *, today: Any = None) -> str:
 
 def _list(args: list[str]) -> int:
     as_json = "--json" in args
+    listing_path = _option(args, "--listing")
+    cache_path = _option(args, "--cache")
     try:
-        index = _load(args)
+        if cache_path is not None:
+            max_age = int(
+                _option(args, "--max-age") or DEFAULT_CACHE_MAX_AGE_SECONDS
+            )
+            cached = read_index_cached(
+                _option(args, "--index") or str(registry_root() / "index.json"),
+                cache_path=cache_path,
+                max_age_seconds=max_age,
+            )
+            index = cached.index
+        else:
+            index = _load(args)
     except RegistryFetchError as exc:
         print(f"registry list: {exc}", file=sys.stderr)
         return EXIT_REFUSED
@@ -101,22 +124,34 @@ def _list(args: list[str]) -> int:
         name=_option(args, "--name"), category=_option(args, "--category")
     )
     state = registry_state(index)
+    listing = None
+    if listing_path is not None:
+        try:
+            listing = load_listing(listing_path)
+        except (ManifestLoadError, ManifestValidationError) as exc:
+            print(f"registry list: {exc}", file=sys.stderr)
+            return EXIT_FAIL
     if as_json:
-        print(
-            json.dumps(
-                {
-                    "source": index.source,
-                    "entries": entries,
-                    "stale": state["stale"],
-                    "defects": state["defects"],
-                },
-                indent=2,
-                sort_keys=True,
-            )
-        )
+        payload: dict[str, Any] = {
+            "source": index.source,
+            "entries": entries,
+            "stale": state["stale"],
+            "defects": state["defects"],
+        }
+        if listing is not None:
+            payload["listing"] = {
+                "upstream_tag": listing.upstream_tag,
+                "verified_at": listing.verified_at,
+                "entries": list(listing.entries),
+            }
+        print(json.dumps(payload, indent=2, sort_keys=True))
     else:
-        for entry in entries:
-            print(_entry_line(entry))
+        if listing is not None:
+            for row in apply_listing(index, listing):
+                print(render_listing_row(listing, row))
+        else:
+            for entry in entries:
+                print(_entry_line(entry))
         if state["stale"]:
             print(f"stale: {', '.join(state['stale'])}")
         for defect in state["defects"]:
@@ -197,6 +232,63 @@ def _verify(args: list[str]) -> int:
     return EXIT_OK if result.ok else EXIT_FAIL
 
 
+def _verify_index(args: list[str]) -> int:
+    """PL11-T5-02: validate the published index; an invalid index exits 1."""
+    as_json = "--json" in args
+    source = _option(args, "--index") or str(registry_root() / "index.json")
+    try:
+        index = read_index(source)
+    except RegistryFetchError as exc:
+        print(f"registry verify-index: {exc}", file=sys.stderr)
+        return EXIT_REFUSED
+    except RegistryError as exc:
+        print(f"registry verify-index: {exc}", file=sys.stderr)
+        return EXIT_FAIL
+    state = registry_state(index)
+    if as_json:
+        print(json.dumps(state, indent=2, sort_keys=True))
+    elif state["ok"]:
+        print(f"ok: {state['count']} entries, index_sha256 verified")
+    else:
+        for defect in state["defects"]:
+            print(f"registry verify-index: {defect}", file=sys.stderr)
+    return EXIT_OK if state["ok"] else EXIT_FAIL
+
+
+def _revocations(args: list[str]) -> int:
+    """PL11-T5-03: list the explicit removal records; a bad record exits 1."""
+    as_json = "--json" in args
+    path = _option(args, "--revocations") or str(
+        registry_root() / "revocations.json"
+    )
+    try:
+        records = load_revocations(path)
+    except (ManifestLoadError, ManifestValidationError) as exc:
+        print(f"registry revocations: {exc}", file=sys.stderr)
+        return EXIT_FAIL
+    if as_json:
+        print(
+            json.dumps(
+                [
+                    {
+                        "id": record.id,
+                        "reason": record.reason,
+                        "revoked_at": record.revoked_at,
+                    }
+                    for record in records
+                ],
+                indent=2,
+                sort_keys=True,
+            )
+        )
+    elif records:
+        for record in records:
+            print(f"{record.id} revoked={record.revoked_at} reason={record.reason}")
+    else:
+        print("ok: no revocations recorded")
+    return EXIT_OK
+
+
 def run_registry_command(argv: Sequence[str] | None = None) -> int:
     """Dispatch ``sabiroute registry ...``. Read-only; never installs."""
     args = list(sys.argv[1:] if argv is None else argv)
@@ -210,5 +302,9 @@ def run_registry_command(argv: Sequence[str] | None = None) -> int:
         return _get(rest)
     if command == "verify":
         return _verify(rest)
+    if command == "verify-index":
+        return _verify_index(rest)
+    if command == "revocations":
+        return _revocations(rest)
     print(USAGE, file=sys.stderr)
     return EXIT_USAGE

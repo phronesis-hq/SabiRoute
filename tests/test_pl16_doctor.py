@@ -311,3 +311,29 @@ def test_symlinked_parent_under_tmp_symlink_root_refused() -> None:
         ok = run_doctor(target)
         assert "path_unsafe" not in _codes(ok)
         assert ok.status == "pass"
+
+
+# --- T4-02: setup CLI integration (no duplicate command ownership) -------
+
+
+def test_config_doctor_alias_matches_top_level(tmp_path: Path, capsys) -> None:
+    """PL16-T4-02: `config doctor` is the same implementation, not a copy."""
+    policy = _write(tmp_path, "policy.yaml", GOOD_POLICY)
+    top = dispatch(["doctor", str(policy), "--json"])
+    top_out = capsys.readouterr().out
+    alias = dispatch(["config", "doctor", str(policy), "--json"])
+    alias_out = capsys.readouterr().out
+    assert top == alias
+    assert json.loads(top_out) == json.loads(alias_out)
+
+
+# --- T4-03: CI migration check ------------------------------------------
+
+
+def test_ci_workflow_runs_doctor_on_shipped_config() -> None:
+    """PL16-T4-03: config drift fails CI through the shipped-policy gate."""
+    repo = Path(__file__).resolve().parents[1]
+    workflow = (repo / ".github" / "workflows" / "ci.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "sabiroute doctor config/policies.example.yaml" in workflow

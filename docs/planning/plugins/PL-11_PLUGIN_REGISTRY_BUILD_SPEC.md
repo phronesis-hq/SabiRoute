@@ -185,3 +185,23 @@ acceptance entry in `docs/planning/APPROVALS.md`.
 Built 2026-12-13 on the owner's in-session authorization ("Authorize T0"):
 `src/sabiroute/harness/plugin_registry.py`,
 `tests/test_pl11_t0_registry.py` — 61 passed, ruff/mypy clean.
+
+## 18. Close-out — Definition of Done
+
+Built 2026-12-14 under the owner's Wave 3 instruction ("handle wave 3 …
+don't stop until you can declare it COMPLETED"). Tiers 1–3 landed earlier
+(PR #259); this close-out records Tiers 4–5.
+
+| Item | Proof gate | Evidence |
+|---|---|---|
+| PL11-T4-01 | Pinned upstream tag and verified date render | `Listing`/`validate_listing`/`apply_listing`/`render_listing_row`; `registry/listing.json`; `test_pl11_t4_ecosystem.py::test_listing_renders_pinned_tag_and_verified_date`, `test_committed_listing_loads_and_cli_renders` |
+| PL11-T4-02 | Raw catalog is never published | `curate_catalog` projects to `ENTRY_FIELDS`; `test_raw_catalog_fields_are_never_published` |
+| PL11-T4-03 | Shared schema conventions are proven | `route-pack`/`capability-pack` in `KINDS`; `validate_pack_entry`; `test_pack_entries_share_the_registry_conventions` |
+| PL11-T5-01 | Stale cache never silently replaces verified index | `read_index_cached` raises `reason="stale_cache"`; `refresh_due`; `test_stale_cache_is_refused_not_served`, `test_bounded_refresh_respects_the_interval` |
+| PL11-T5-02 | Invalid index cannot merge | `sabiroute registry verify-index`; CI step "Validate plugin registry index (PL-11)"; `test_verify_index_rejects_a_tampered_index`, `test_ci_workflow_validates_the_index` |
+| PL11-T5-03 | Removal process is tested once | `Revocation`/`apply_revocations`/`load_revocations`; `registry/revocations.json`; `test_revocation_removes_the_entry`, `test_revocation_of_unknown_id_is_refused` |
+
+Definition of Done: schema validation, deterministic output, checksum/tamper
+tests, stale/revoke behavior, CI validation, documentation and a runtime
+list/get/verify proof are all present. No server, signing service or
+automatic install is implied.
