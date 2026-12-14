@@ -23,14 +23,22 @@ import time
 import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-REPO = "/Users/airm2/My ML Hub/SabiRoute"
+# Paths are derived from this file so the monitor runs from any checkout.
+# Each can be overridden for a packaged or side-by-side install.
+REPO = os.environ.get("SABIROUTE_REPO") or os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+)
 # Optional side checkout. Absent is fine -- _wt() falls back to REPO.
-WORKTREE = "/Users/airm2/.sabiroute-pr"
+WORKTREE = os.environ.get("SABIROUTE_MONITOR_WORKTREE") or os.path.join(
+    os.path.expanduser("~"), ".sabiroute-pr"
+)
 # The branch being tracked. This is the authoritative development branch; the
 # replay branch and its worktree were retired 2026-11-27.
 BRANCH = "feat/sabiroute-routing-foundation"
 RIG = "factory"
-LOG = "/Users/airm2/My ML Hub/SabiRoute/tools/monitor/pr-replay.log"
+LOG = os.environ.get("SABIROUTE_MONITOR_LOG") or os.path.join(
+    REPO, "tools", "monitor", "pr-replay.log"
+)
 QITEM = "qitem-chefp-replay-20261127"
 TOTAL = 43
 
@@ -270,14 +278,14 @@ PHASE_CHECKS = {
     ],
     "01": [
         ("completions endpoint", "lines", "src/sabiroute/api/completions.py", 40),
-        ("route wired", "count", "src/sabiroute/api/completions.py", "@router\.(post|get)", 1),
+        ("route wired", "count", "src/sabiroute/api/completions.py", r"@router\.(post|get)", 1),
         ("litellm client", "lines", "src/sabiroute/providers/litellm_client.py", 40),
         ("streaming supported", "grep", "src/sabiroute/api/completions.py", "stream"),
         ("completions tests", "glob", "tests/test_completions*.py", 2),
     ],
     "02": [
         ("provider registry", "lines", "src/sabiroute/providers/registry.py", 30),
-        ("deployment matrix documented", "count", "docs/capabilities.md", "\| `sabiroute-", 10),
+        ("deployment matrix documented", "count", "docs/capabilities.md", r"\| `sabiroute-", 10),
         ("registry tests", "glob", "tests/test_registry*.py", 1),
     ],
     "03": [
@@ -356,14 +364,14 @@ PHASE_CHECKS = {
     "14": [
         ("benchmark harness", "lines", "scripts/benchmark.py", 50),
         ("routing benchmark", "lines", "scripts/benchmark_routing.py", 50),
-        ("measured results table", "count", "docs/routing-scoring.md", "^\|", 3),
+        ("measured results table", "count", "docs/routing-scoring.md", r"^\|", 3),
     ],
     "15": [
         ("dashboard markup", "lines", "web/dashboard/index.html", 50),
         ("dashboard client", "lines", "web/dashboard/dashboard.js", 100),
         ("dashboard styles", "lines", "web/dashboard/styles.css", 50),
         ("analytics tests", "glob", "tests/test_admin_usage_analytics*.py", 1),
-        ("admin endpoints", "count", "src/sabiroute/api/admin.py", "@router\.", 3),
+        ("admin endpoints", "count", "src/sabiroute/api/admin.py", r"@router\.", 3),
     ],
     "17": [
         ("redaction module", "lines", "src/sabiroute/security/redaction.py", 30),

@@ -163,6 +163,22 @@ cost is omitted from the span rather than exported as `0`; a measured `0.0`
 (a free deployment) stays `0.0` with `measured`. Pinned by
 `tests/test_pl3_t1_cost.py` (3 tests): absent, measured, and measured zero.
 
+### T1-03 monitor packaging and decision replay (2026-12-13)
+
+Recon correction: `tools/monitor/replay.py` replays git commits onto a branch;
+it does not replay routing decisions, so acceptance test 3's premise was wrong.
+The decision replay now lives in `src/sabiroute/monitoring/decision_replay.py`:
+`replay_decision(record)` projects a recorded `REQUEST_LOG` entry onto a fixed
+field set and `render_decision(record)` renders it with sorted keys, so key
+order cannot change the bytes. No clock, no randomness, no process state.
+
+Packaging: `tools/monitor/server.py` no longer hardcodes one user's paths.
+`REPO` derives from the file's own location, and `SABIROUTE_REPO`,
+`SABIROUTE_MONITOR_WORKTREE` and `SABIROUTE_MONITOR_LOG` override it. Pinned by
+`tests/test_pl3_t1_replay.py` (8 tests): repeatability, key-order independence,
+ids/counts/status, absent cost, failed decision, no content fields, and both
+path-resolution cases.
+
 ## 15. Parameters and policies
 
 - OTLP signal set: owner decision.
