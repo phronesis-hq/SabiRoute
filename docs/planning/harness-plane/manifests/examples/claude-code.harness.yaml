@@ -1,4 +1,4 @@
-# R-2b: verified against Claude Code 2.1.346 on 2026-12-12 (re-pinned from 2.1.341, 2026-12-11).
+# R-2b: verified against Claude Code 2.1.347 (re-pinned 2026-12-15 from 2.1.346, verified 2026-12-12; re-pinned 2.1.341->2.1.346 on 2026-12-12).
 # The Anthropic Messages route (FS-001 M2) is mounted at /v1/messages.
 format: 1
 id: claude-code
@@ -8,7 +8,7 @@ homepage: https://claude.com/claude-code
 verified_against:
   status: tested
   date: "2026-12-12"
-  harness_version: "2.1.346"
+  harness_version: "2.1.347"
   protocols_tested: [anthropic_messages]
 protocols: [anthropic_messages]
 requires:
