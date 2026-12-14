@@ -403,6 +403,10 @@ def _export_otel(state: Any, fields: dict[str, Any]) -> None:
         state.otel.export_request(fields)
     except Exception:  # noqa: BLE001 - telemetry must never break a request
         logger.warning("OpenTelemetry export raised; ignored.", exc_info=True)
+        try:
+            state.metrics.record_exporter_drop()
+        except Exception:  # noqa: BLE001 - counting must never break a request
+            pass
 
 
 def _otel_fields(
@@ -444,6 +448,15 @@ def _otel_fields(
         "completion_tokens": tokens[1],
         "total_tokens": tokens[2],
         "actual_cost_usd": float(actual_cost_usd) if actual_cost_usd is not None else None,
+        "route_decision_id": request_id,
+        "selection_reason": next(
+            (
+                item.get("selection_reason")
+                for item in attempts
+                if isinstance(item, dict) and item.get("selection_reason")
+            ),
+            None,
+        ),
     }
 
 

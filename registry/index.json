@@ -1,6 +1,32 @@
 {
   "entries": [
     {
+      "artifact_uri": "https://github.com/yourfavCHEFP/chef-p-security-toolkit/archive/refs/tags/v3.1.0.tar.gz",
+      "category": "security",
+      "checksum_sha256": "ab74dc4b2500d62ec7eb511fa0c1d5e58f34ef609ff11b23e1d2b1ef65d8425a",
+      "id": "chef-p-security-toolkit",
+      "install_command": "/plugin marketplace add yourfavCHEFP/chef-p-security-toolkit",
+      "kind": "skill",
+      "license": "MIT",
+      "name": "chef-p-security-toolkit",
+      "signature": null,
+      "verified_at": "2026-12-14",
+      "version": "3.1.0"
+    },
+    {
+      "artifact_uri": "https://raw.githubusercontent.com/yourfavCHEFP/SabiRoute/main/registry/sabiroute-demo-routes.yaml",
+      "category": "demo-pack",
+      "checksum_sha256": "08576145b7135b912f3aab9e603ebd93e2db558c26b5b9040e735dd972632b4d",
+      "id": "sabiroute-demo-routes",
+      "install_command": "sabiroute registry get sabiroute-demo-routes",
+      "kind": "skill",
+      "license": "MIT",
+      "name": "sabiroute-demo-routes",
+      "signature": null,
+      "verified_at": "2026-12-14",
+      "version": "1.0.0"
+    },
+    {
       "artifact_uri": "https://example.invalid/sabiroute-mcp-1.0.0.txt",
       "category": "agent-client",
       "checksum_sha256": "8c6cfe48e0f78630e3ff0e12c61acb6f581f957f69fedc6772fd6ddb796d2afe",
@@ -15,5 +41,5 @@
     }
   ],
   "format": 1,
-  "index_sha256": "1bea629993186ca9b12a0014f577864d351c3038ab459543cd3afbb32f8496f4"
+  "index_sha256": "a18f3a15b587ae63cd8338c4ef67b347b69c777bacc8e49e56d576dad68264fc"
 }

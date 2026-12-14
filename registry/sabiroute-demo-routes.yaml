@@ -1,0 +1,14 @@
+entries:
+- endpoint: https://dog.ceo/api/breeds/list/all
+  live_verified_at: '2026-12-14'
+  purpose: QuickStart demo traffic (no auth, no key)
+  requires_auth: false
+  verification_result: '200'
+- endpoint: https://jsonplaceholder.typicode.com/posts/1
+  live_verified_at: '2026-12-14'
+  purpose: QuickStart demo traffic (no auth, no key)
+  requires_auth: false
+  verification_result: '200'
+kind: curated_demo_pack
+name: sabiroute-demo-routes
+schema_version: 1

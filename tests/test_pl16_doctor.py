@@ -313,6 +313,88 @@ def test_symlinked_parent_under_tmp_symlink_root_refused() -> None:
         assert ok.status == "pass"
 
 
+def test_parent_swap_between_resolve_and_read_is_refused(tmp_path: Path, monkeypatch) -> None:
+    """TOCTOU pin: a parent swapped for a symlink after resolution must not
+    redirect the read. The fd walk opens every component with O_NOFOLLOW."""
+    import sabiroute.setup_cli as setup_cli
+
+    real_dir = tmp_path / "realdir"
+    real_dir.mkdir()
+    target = real_dir / "p.yaml"
+    target.write_text("schema_version: 1\npolicy_name: original\nroutes: []\n")
+    attacker = tmp_path / "attacker"
+    attacker.mkdir()
+    (attacker / "p.yaml").write_text("schema_version: 1\npolicy_name: evil\nroutes: []\n")
+
+    original = setup_cli._doctor_path
+
+    def swapping(path: Path) -> Path | None:
+        resolved = original(path)
+        real_dir.rename(tmp_path / "moved")
+        real_dir.symlink_to(attacker, target_is_directory=True)
+        return resolved
+
+    monkeypatch.setattr(setup_cli, "_doctor_path", swapping)
+    report = run_doctor(target)
+    assert report.exit_code == 2
+    assert "limit_exceeded" in _codes(report)
+    assert "evil" not in report.render_text()
+
+
+def test_real_directory_swap_residual_is_documented(tmp_path: Path, monkeypatch) -> None:
+    """Documented residual: a component replaced by a *real* directory is
+    followed. The docstring must state that window."""
+    import sabiroute.setup_cli as setup_cli
+
+    real_dir = tmp_path / "realdir"
+    real_dir.mkdir()
+    target = real_dir / "p.yaml"
+    target.write_text("schema_version: 1\npolicy_name: original\nroutes: []\n")
+    replacement = "schema_version: 1\npolicy_name: replaced\nroutes: []\n"
+    expected = _write(tmp_path, "expected.yaml", yaml.safe_load(replacement))
+    expected_digest = run_doctor(expected).digest
+
+    original = setup_cli._doctor_path
+
+    def swapping(path: Path) -> Path | None:
+        resolved = original(path)
+        real_dir.rename(tmp_path / "moved")
+        real_dir.mkdir()
+        (real_dir / "p.yaml").write_text(replacement)
+        return resolved
+
+    monkeypatch.setattr(setup_cli, "_doctor_path", swapping)
+    report = run_doctor(target)
+    assert report.target_kind == "sabiroute-policy-yaml-v1"
+    assert report.digest == expected_digest
+    assert "residual" in (setup_cli._read_doctor_bytes.__doc__ or "").lower()
+
+
+def test_twin_verbs_are_byte_identical(tmp_path: Path, capsys) -> None:
+    """`sabiroute doctor X` and `sabiroute config doctor X` agree byte for byte."""
+    target = _write(tmp_path, "p.yaml", GOOD_POLICY)
+    rc_top = dispatch(["doctor", str(target), "--json"])
+    top = capsys.readouterr().out
+    rc_alias = dispatch(["config", "doctor", str(target), "--json"])
+    alias = capsys.readouterr().out
+    assert rc_top == rc_alias == 0
+    assert top == alias
+
+
+def test_json_shape_is_exact(tmp_path: Path) -> None:
+    target = _write(tmp_path, "p.yaml", GOOD_POLICY)
+    payload = run_doctor(target).as_dict()
+    assert set(payload) == {
+        "doctor_report_version",
+        "findings",
+        "pack_check",
+        "plan",
+        "summary",
+        "target",
+    }
+    assert set(payload["summary"]) == {"status", "errors", "warnings", "infos", "exit"}
+
+
 # --- T4-02: setup CLI integration (no duplicate command ownership) -------
 
 

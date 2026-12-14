@@ -46,6 +46,8 @@ SPAN_ATTRIBUTE_NAMES: Final[frozenset[str]] = frozenset(
         "sabiroute.total_tokens",
         "sabiroute.actual_cost_usd",
         "sabiroute.cost_status",
+        "sabiroute.route_decision_id",
+        "sabiroute.selection_reason",
     }
 )
 

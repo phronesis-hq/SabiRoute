@@ -9,8 +9,10 @@ key value, because the CLI has no way to know one and must not invent one.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import shutil
+import stat
 import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -117,6 +119,10 @@ def _doctor_path(path: Path) -> Path | None:
     tmp dir). OS-level ancestors such as macOS ``/var -> /private/var`` have
     no real ancestor above them and pass, so paths under them are not
     false-refused.
+
+    The returned path is read by ``_read_doctor_bytes``, which re-opens every
+    component with ``O_NOFOLLOW`` so a parent swapped for a symlink after this
+    resolution is refused instead of followed.
     """
     try:
         expanded = path.expanduser()
@@ -186,25 +192,70 @@ def _scan_mapping(node: Any, loc: str, findings: list[DoctorFinding], depth: int
             _scan_mapping(item, f"{loc}[{index}]", findings, depth + 1)
 
 
+_DIR_OPEN_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+_LEAF_OPEN_FLAGS = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+
+
+def _open_doctor_leaf(path: Path) -> int | None:
+    """Open the leaf of an already-resolved path without following symlinks.
+
+    Each directory component is opened relative to its parent with
+    ``O_NOFOLLOW``, so a component swapped for a symlink after
+    ``_doctor_path`` resolved the path fails the open instead of redirecting
+    the read. Returns None on any failure.
+    """
+    try:
+        dir_fd = os.open(path.anchor, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    except OSError:
+        return None
+    try:
+        for part in path.parts[1:-1]:
+            next_fd = os.open(part, _DIR_OPEN_FLAGS, dir_fd=dir_fd)
+            os.close(dir_fd)
+            dir_fd = next_fd
+        leaf_fd = os.open(path.name, _LEAF_OPEN_FLAGS, dir_fd=dir_fd)
+    except OSError:
+        os.close(dir_fd)
+        return None
+    os.close(dir_fd)
+    return leaf_fd
+
+
 def _read_doctor_bytes(path: Path) -> bytes | None:
-    """Bounded read (T5): refuse oversize before parse; None when unsafe."""
-    if path.is_symlink():
-        target = path.resolve(strict=False)
-        if target != _doctor_path(path):
+    """Bounded read (T5) of a path already resolved by ``_doctor_path``.
+
+    The read is anchored to the resolved path: every component is opened
+    with ``O_NOFOLLOW`` from the filesystem root, so a parent directory
+    swapped for a symlink between resolution and read is refused rather than
+    followed. Residual window: a component replaced by a *real* directory
+    (not a symlink) between resolution and open is not detected, and the read
+    follows the new real path. Closing that window needs a directory handle
+    held across resolution, which the caller does not provide; the exposure
+    requires write access to the target's ancestors and lasts only for the
+    open calls. Non-regular files and files over ``MAX_DOCTOR_BYTES`` are
+    refused.
+    """
+    fd = _open_doctor_leaf(path)
+    if fd is None:
+        return None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_DOCTOR_BYTES:
             return None
-    try:
-        size = path.stat().st_size
+        chunks: list[bytes] = []
+        remaining = MAX_DOCTOR_BYTES + 1
+        while remaining > 0:
+            chunk = os.read(fd, min(remaining, 65_536))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        data = b"".join(chunks)
     except OSError:
         return None
-    if size > MAX_DOCTOR_BYTES:
-        return None
-    try:
-        data = path.read_bytes()
-    except OSError:
-        return None
+    finally:
+        os.close(fd)
     return data if len(data) <= MAX_DOCTOR_BYTES else None
-
-
 def _digest_bytes(data: bytes) -> str:
     return "sha256:" + hashlib.sha256(data).hexdigest()
 

@@ -61,7 +61,13 @@ entry without regenerating the index is detected by `validate_registry_index`.
 | `revocations.json` | Explicit removal records (Tier 5) |
 
 `listing.json` carries `format`, `upstream_tag`, `verified_at` and the
-`entries` it covers. The tag must be pinned — `latest`, `main`, `master`,
+`entries` it covers.
+
+Single-tag limitation: `listing.json` pins ONE upstream tag for the
+entries it covers; it currently lists only `sabiroute-mcp`. The Wave 2
+entries (`chef-p-security-toolkit`, pinned v3.1.0, and
+`sabiroute-demo-routes`) are in `index.json`/`entries/` but are not
+covered by this single-tag listing until the format grows per-entry tags. The tag must be pinned — `latest`, `main`, `master`,
 `head`, `trunk`, `dev`, `nightly` and `stable` are refused because they
 float. `sabiroute registry list --listing registry/listing.json` renders
 each row as `<id> <version> upstream=<tag> verified=<date>`.

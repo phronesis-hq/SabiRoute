@@ -23,11 +23,11 @@ from .export_schema import FORBIDDEN_FIELD_NAMES
 
 #: Credential shapes the repo already treats as secrets elsewhere.
 SECRET_VALUE_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
-    re.compile(r"^sk-[A-Za-z0-9_-]{8,}"),
-    re.compile(r"^gh[pousr]_[A-Za-z0-9]{8,}"),
-    re.compile(r"^AKIA[0-9A-Z]{12,}"),
-    re.compile(r"^xox[baprs]-"),
-    re.compile(r"(?i)^bearer\s+\S+"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{8,}"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{8,}"),
+    re.compile(r"\bAKIA[0-9A-Z]{12,}"),
+    re.compile(r"\bxox[baprs]-"),
+    re.compile(r"(?i)\bbearer\s+\S+"),
 )
 
 

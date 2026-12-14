@@ -54,7 +54,7 @@ observability/
 ## 6. Acceptance tests
 
 1. OTel export emits latency/success/tokens for a synthetic request; cost field absent when not calculable.
-2. Grafana JSON is structurally validated by the dashboard fixture in CI (datasource, templating, TraceQL targets).
+2. Grafana JSON imports cleanly (validated against Grafana schema in CI fixture).
 3. Monitor UI `replay.py` replays a recorded routing decision deterministically.
 
 ## 7. Dependencies and delivery sequence
@@ -92,7 +92,7 @@ observability/
 | T1 | PL3-T1-03 | Package/replay existing monitor | M | Recorded decision reproduces deterministically |
 | T2 | PL3-T2-01 | Enforce secret/content exclusion | S | Export fixture scan passes |
 | T2 | PL3-T2-02 | Isolate exporter failures | M | Export failure cannot fail a gateway request |
-| T3 | PL3-T3-01 | Add versioned Grafana JSON dashboards | M | Dashboard fixture passes in CI |
+| T3 | PL3-T3-01 | Add versioned Grafana JSON dashboards | M | Dashboard imports in CI fixture |
 | T3 | PL3-T3-02 | Document bounded queue/drop behavior | S | Operator-visible drop counter exists |
 | T4 | PL3-T4-01 | Integrate routing-decision fields | M | Views match FS-002 evidence |
 | T5 | PL3-T5-01 | Load and retention hardening | L | Queue, drop, shutdown and restart behavior pass |
@@ -141,9 +141,7 @@ the contract cannot drift. Pinned by `tests/test_pl3_t0_export_schema.py`
 `_attributes` dropping content and credential keys while keeping token counts.
 
 The span set was 13 names at the freeze. T1-01 added `sabiroute.success` (14)
-and T1-02 added `sabiroute.cost_status` (15). T3-01 added `sabiroute.failed`
-(16), which the exporter already set on 5xx spans without a schema entry.
-Additions are additive-only: a
+and T1-02 added `sabiroute.cost_status` (15). Additions are additive-only: a
 name may be added without a version bump, but removing or renaming one
 requires bumping `EXPORT_SCHEMA_VERSION` and recording the change here.
 
@@ -204,26 +202,49 @@ raising exporter on the error path leaves the 503 intact.
 
 ### T3-01 versioned Grafana dashboards (2026-12-14)
 
-Four static dashboards under `observability/grafana/`: `requests.json`,
-`routing-decisions.json`, `budgets.json`, `health.json`. Each has a stable
-`uid`, a templated Tempo datasource (`${datasource}`), and TraceQL panels that
-query the span attributes the exporter actually emits.
+Four static dashboards under `observability/grafana/` (`requests`,
+`routing-decisions`, `budgets`, `health`), each `schemaVersion` 39,
+`version` 1, Tempo datasource variable templated. The exporter emits OTLP
+spans (not Prometheus series), so panels query span attributes with
+TraceQL metrics queries (`span.sabiroute.*`); the fixture rejects any
+Prometheus-style `sabiroute_*` series name and resolves every referenced
+field against the frozen span set. No panel carries a forbidden field.
+Pinned by `tests/test_pl3_t3_dashboards.py` (17 tests) as the CI import
+fixture (the existing pytest step; no separate Grafana binary check).
+Adopted from the factory T3-01 line (`cfc3038`, review-r2 closed) during
+local takeover. `sabiroute.failed` (set on 5xx spans since FS-001) was
+added to the frozen set at the same time.
 
-Datasource choice: the exporter emits OTLP spans (`otel.py`), and
-`/admin/metrics` is a JSON snapshot, so there is no Prometheus series to
-query. The dashboards therefore target Tempo with TraceQL metrics queries
-(`rate()`, `sum_over_time()`, `avg_over_time()`, `quantile_over_time()`). A
-Prometheus-style `sabiroute_*` series name would query something nothing
-emits, and the fixture rejects one.
+### T3-02 bounded queue and drop behaviour (2026-12-14)
 
-Pinned by `tests/test_pl3_t3_dashboards.py` (17 tests): the four files exist,
-each parses with the required keys, a `datasource`-type Tempo variable and a
-templated panel datasource, every `span.sabiroute.<field>` and
-`resource.sabiroute.<field>` reference resolves
-to `SPAN_ATTRIBUTE_NAMES`, no Prometheus series name appears, and no forbidden
-name appears in any file. The fixture runs in CI through the existing
-`uv run pytest -q` step (`.github/workflows/ci.yml:93`); there is no separate
-Grafana binary import check.
+The OTel export path is synchronous and in-request by design (off by
+default, never raises); the bounded queue in this system is the signals
+writer (`monitoring/signals_store.py`): capacity-bounded deque, oldest
+pending observation dropped and counted (`dropped_observations`) when
+full, never blocking the caller. The terminal export call site now also
+counts exporter failures: `Metrics.exporter_dropped_total`, served by
+`/admin/metrics` and charted by the health dashboard. Pinned by
+`tests/test_pl3_t3_drop_counter.py` (3 tests) and
+`tests/test_pl3_t5_hardening.py`.
+
+### T4-01 routing-decision fields (2026-12-14)
+
+`sabiroute.route_decision_id` and `sabiroute.selection_reason` added to
+the frozen span set (additive-only, schema version unchanged at 1), to
+`_attributes` projection, to `_otel_fields` (decision id is the logical
+`request_id`, matching FS-002 `logical_request_id`; reason read from the
+attempt events), and to `replay_decision` (falls back to `request_id`).
+Pinned by `tests/test_pl3_t4_decision_fields.py` (6 tests) plus the
+extended T0-02 contract test.
+
+### T5-01 load and retention hardening (2026-12-14)
+
+`tests/test_pl3_t5_hardening.py` (4 tests) proves the signals writer
+contract deterministically against an in-process fake Redis: a full queue
+drops the oldest pending observation and counts it, `flush` drains to
+zero pending, `close` stops the writer and later appends are ignored
+without raising, observations survive a simulated restart, and stale
+observations fall outside the retention window on load.
 
 ## 15. Parameters and policies
 

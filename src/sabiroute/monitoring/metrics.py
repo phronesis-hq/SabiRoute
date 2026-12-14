@@ -11,6 +11,7 @@ class Metrics:
     requests_rate_limited: int = 0
     decision_record_write_failures: int = 0
     cost_currency_mismatch: int = 0
+    exporter_dropped_total: int = 0
     _by_model: dict[str, int] = field(default_factory=dict)
 
     def record_request(self, model: str) -> None:
@@ -34,6 +35,10 @@ class Metrics:
         """
         self.cost_currency_mismatch += 1
 
+    def record_exporter_drop(self) -> None:
+        """PL3-T3-02: a span the exporter could not emit, counted."""
+        self.exporter_dropped_total += 1
+
     def record_success(self) -> None:
         self.requests_successful += 1
 
@@ -54,5 +59,6 @@ class Metrics:
             # fail-soft writer was rejected for. /admin/metrics serves this.
             "decision_record_write_failures": self.decision_record_write_failures,
             "cost_currency_mismatch": self.cost_currency_mismatch,
+            "exporter_dropped_total": self.exporter_dropped_total,
             "requests_by_model": dict(self._by_model),
         }

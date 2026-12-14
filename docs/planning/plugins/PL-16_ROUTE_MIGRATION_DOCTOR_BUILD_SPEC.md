@@ -1,7 +1,7 @@
 # PL-16 — Route Migration and Compatibility Doctor — Build Specification
 
 **Document type:** Architecture proposal and agent build instruction\
-**Status:** Accepted (2026-12-13, owner) — Tier 0; **Accepted (2026-12-14, owner) — Tiers 1–5 complete (Wave 1/Wave 3 tests)**\
+**Status:** Accepted (2026-12-13, owner) — Tier 0 only\
 **Canonical candidate source:** `ADDITIONAL_PLUGIN_CANDIDATES.md`\
 **Suggested phase:** Phase 23 capability evidence + Phase 27 config-as-code\
 **Kind:** Read-only CLI subcommand
@@ -164,4 +164,35 @@ Built 2026-12-13 on the owner's in-session authorization:
 DoctorFinding, DoctorReport), `tests/test_pl16_t0_doctor_contract.py` —
 10 new tests pass, ruff/mypy clean.
 
-Approved by: SabiRoute owner / Date: 2026-12-14 / Conditions: PL-16 route migration doctor accepted in full: Tiers 1–5 built and merged (PR #258; T4 tests in #260); read-only doctor retained; no destructive migration authorized by this acceptance.
+## Runtime evidence (2026-12-13, PL-16 fix pass)
+
+Counts are from pytest collection, not prose. At `41f19fa` the PL-16 suites
+collect **26** tests (`tests/test_pl16_doctor.py` 16 +
+`tests/test_pl16_t0_doctor_contract.py` 10), all passing. The fix commit adds
+4 tests (parent-swap refusal, documented real-directory residual, twin-verb
+parity, exact JSON shape), so the suites collect **30** and all pass.
+
+Exit codes, measured unpiped through `sabiroute.main.main([...])` with
+`PYTHONPATH=src`:
+
+| Input | Exit |
+| --- | --- |
+| clean policy YAML (`schema_version: 1`, no findings) | 0 |
+| repo `config/config.yaml` (3 warnings, 132 infos) | 1 |
+| malformed/unsupported source (`schema_version: 99`) | 2 |
+| no argument, or `--bogus` | 64 |
+
+The entry point is the installed `sabiroute` console script (or calling
+`main()`); `python -m sabiroute.main` has no `__main__` dispatch and always
+exits 0, so it is not a valid way to observe these codes.
+
+TOCTOU (T2-02 follow-up): `_doctor_path` resolves the target, then
+`_read_doctor_bytes` re-opens every component from the filesystem root with
+`O_NOFOLLOW` and reads the leaf through that descriptor, bounded by
+`MAX_DOCTOR_BYTES`. A parent swapped for a symlink between resolution and
+read is refused (`limit_exceeded`, exit 2) and pinned by
+`test_parent_swap_between_resolve_and_read_is_refused`. Residual: a component
+replaced by a *real* directory in that window is followed; the window covers
+only the open calls and requires write access to the target's ancestors. That
+residual is stated in the `_read_doctor_bytes` docstring and pinned by
+`test_real_directory_swap_residual_is_documented`.

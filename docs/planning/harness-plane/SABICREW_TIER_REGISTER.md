@@ -1,7 +1,7 @@
 # SabiCrew Tier Register — the Tier Factory
 
 - **Status:** ACCEPTED (2026-12-14, owner) — registered and built; see §5 quantification (67 shipped / 0 open) and §8.3
-- **Accepted by:** SabiRoute owner / Date: 2026-12-14 / Conditions: SabiCrew tiers REGISTERED and BUILT as the Tier Factory record; all 67 register items shipped on main (552 SabiCrew tests PASS); Wave 4 hardening/publication gated behind separate acceptance; no OpenRig code embedded (reference-only, re-implemented in SabiRoute stack).
+- **Accepted by:** SabiRoute owner / Date: 2026-12-14 / Conditions: SabiCrew tiers REGISTERED and BUILT as the Tier Factory record; all 67 register items shipped on main (557 SabiCrew tests PASS in the measured subset tests/test_sc_*.py + tests/test_sabicrew_plugin.py + tests/test_fs008_sabicrew.py, 2026-12-14); Wave 4 hardening/publication gated behind separate acceptance; no OpenRig code embedded (reference-only, re-implemented in SabiRoute stack).
 - **Source investigated:** `openrig-main.zip` — OpenRig 0.7.31 (6,416 files, ~84 MB unzipped, TypeScript monorepo)
 - **Rule carried over:** OpenRig is *reference-only*. No OpenRig code is embedded in SabiRoute/SabiCrew; we learn the *shape* and re-implement in our stack (Python/FastAPI) behind our own specs (FS-007…FS-015, ADR-002…006).
 - **Purpose:** one register to **design → plan → advise → build → review → quantify** every SabiCrew capability as a numbered Tier item, so "COMPLETE" always means a specific, provable slice — never a vibe.

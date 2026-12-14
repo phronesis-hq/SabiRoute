@@ -120,6 +120,8 @@ def _attributes(fields: dict[str, Any]) -> dict[str, Any]:
             ("sabiroute.completion_tokens", "completion_tokens"),
             ("sabiroute.total_tokens", "total_tokens"),
             ("sabiroute.actual_cost_usd", "actual_cost_usd"),
+            ("sabiroute.route_decision_id", "route_decision_id"),
+            ("sabiroute.selection_reason", "selection_reason"),
         )
         if fields.get(bare) is not None
     }

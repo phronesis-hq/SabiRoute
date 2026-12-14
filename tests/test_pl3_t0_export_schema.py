@@ -47,6 +47,8 @@ def test_span_attributes_match_fs001_contract() -> None:
             "sabiroute.total_tokens",
             "sabiroute.actual_cost_usd",
             "sabiroute.cost_status",
+            "sabiroute.route_decision_id",
+            "sabiroute.selection_reason",
         }
     )
     assert ATTRIBUTE_NAMES is SPAN_ATTRIBUTE_NAMES
