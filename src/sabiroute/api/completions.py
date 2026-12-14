@@ -391,6 +391,20 @@ class RecentRequests:
 RECENT_REQUESTS = RecentRequests()
 
 
+def _export_otel(state: Any, fields: dict[str, Any]) -> None:
+    """PL3-T2-02: an exporter failure must never fail the request.
+
+    The built-in exporter already catches its own errors, but the seam is a
+    protocol, and a third-party implementation that raises would otherwise
+    turn a successful completion into a 500. ``CancelledError`` is a
+    ``BaseException`` and still propagates, so cancellation is unaffected.
+    """
+    try:
+        state.otel.export_request(fields)
+    except Exception:  # noqa: BLE001 - telemetry must never break a request
+        logger.warning("OpenTelemetry export raised; ignored.", exc_info=True)
+
+
 def _otel_fields(
     *,
     request_id: str,
@@ -1522,7 +1536,8 @@ async def chat_completions(
             # FS-001 M5b: the same terminal point, ids and counts only. The
             # enabled exporter is off by default, and none of these fields is
             # content: no message, no completion, no key, no address.
-            state.otel.export_request(
+            _export_otel(
+                state,
                 _otel_fields(
                     request_id=request_id,
                     protocol="chat_completions",
@@ -1534,7 +1549,7 @@ async def chat_completions(
                     latency_ms=(time.perf_counter() - request_started) * 1000.0,
                     tokens=telemetry_tokens,
                     actual_cost_usd=actual_cost,
-                )
+                ),
             )
             # FS-002: `request.failed` fires from this same terminal point.
             # Server-side failures only: a 4xx is the caller's problem, not

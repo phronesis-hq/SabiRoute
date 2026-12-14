@@ -190,6 +190,16 @@ built, so the request path never raises. Pinned by
 a replayed decision is clean, a forbidden name is caught, a planted `sk-live`
 value is caught without being echoed, and ordinary values survive.
 
+### T2-02 exporter failure isolation (2026-12-13)
+
+The terminal call site now goes through `_export_otel` in
+`src/sabiroute/api/completions.py`, which catches `Exception` and logs, so a
+third-party exporter that breaks the protocol cannot turn a successful
+completion into a 500. `CancelledError` is a `BaseException` and still
+propagates. Pinned by `tests/test_pl3_t2_isolation.py` (3 tests): a raising
+exporter leaves a 200 intact, a missing exporter leaves a 200 intact, and a
+raising exporter on the error path leaves the 503 intact.
+
 ## 15. Parameters and policies
 
 - OTLP signal set: owner decision.
