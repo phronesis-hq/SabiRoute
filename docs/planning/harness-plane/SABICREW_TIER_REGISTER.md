@@ -292,6 +292,8 @@ Effort is the §4A/§4A.1 S/M/L proxy (S ≤1 slice, M 2–3 slices, L 4+ slices
   permission-queue slice gates any live `connect --exec` beyond stub seats; SC-T3-07
   worktree-per-seat lands before more than one seat edits one checkout; the SC-T8-06
   circuit-breaker half lands together with Cost Envelope accounting.
-- **Status of this whole section:** PROPOSED. Nothing here is authorised for design, planning,
-  build, review, or testing until the owner says SabiCrew is ready and explicitly authorizes a
-  later implementation phase.
+- **Status of this whole section:** ACCEPTED (2026-12-14, owner). The owner itemized the 32
+items and instructed: build each to DONE on evidence, then declare SabiCrew complete. All 32
+rows now carry DONE proof cells on `main`; the quantification table counts 67 shipped / 0
+open. Source spec: `SABICREW_CAPABILITY_EXPANSION_BUILD_SPEC.md` (committed). PL-5 recon
+baseline: `docs/planning/plugins/PL-5_SABICREW_BUILD_SPEC.md`.

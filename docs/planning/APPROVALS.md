@@ -1066,3 +1066,18 @@ within ADR-003 scope only; no phase number.
 instruction. The acceptance is the owner's; the agent recorded it. The
 parameters entry's "Tiers 1-5 are not authorized" remains accurate for
 that entry; this entry completes it within ADR-003's boundary.*
+
+## SabiCrew / PL-5 completion: **Complete (2026-12-14, owner)**
+
+Basis: the owner's instruction to itemize the 32 §8 register items,
+build each to DONE on evidence, and declare SabiCrew complete once
+provable. All 67 register items (35 §4 + 32 §8) carry DONE proof cells
+on `main`; the §5 quantification reads 67 shipped / 0 open.
+
+- [x] PL-5 recon baseline committed: `docs/planning/plugins/PL-5_SABICREW_BUILD_SPEC.md`.
+- [x] Source spec committed: `docs/planning/harness-plane/SABICREW_CAPABILITY_EXPANSION_BUILD_SPEC.md`.
+- [x] Register §8.3 status updated from PROPOSED to ACCEPTED.
+- [x] Wave 1 (PL-11/13/14/15/16) and Wave 3 (PL-11 T4/T5) merged via PRs #258–#260.
+
+Approved by: SabiRoute owner Date: 2026-12-14 Conditions: completion
+record only; no new build authorized by this entry.
