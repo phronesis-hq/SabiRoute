@@ -38,6 +38,7 @@ SPAN_ATTRIBUTE_NAMES: Final[frozenset[str]] = frozenset(
         "sabiroute.attempts",
         "sabiroute.status",
         "sabiroute.success",
+        "sabiroute.failed",
         "sabiroute.failure_category",
         "sabiroute.latency_ms",
         "sabiroute.prompt_tokens",

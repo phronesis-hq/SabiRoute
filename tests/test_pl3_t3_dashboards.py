@@ -15,7 +15,8 @@ DASHBOARDS = sorted(DASHBOARD_DIR.glob("*.json"))
 
 REQUIRED_KEYS = {"uid", "title", "schemaVersion", "panels", "templating"}
 #: The exporter emits OTLP spans, so dashboards query span attributes in Tempo.
-FIELD_TOKEN = re.compile(r"span\.sabiroute\.([a-z0-9_]+)")
+#: Resource attributes are queried the same way, so both prefixes are scanned.
+FIELD_TOKEN = re.compile(r"(?:span|resource)\.sabiroute\.([a-z0-9_]+)")
 #: A Prometheus-style series name would query something nothing emits.
 PROMETHEUS_TOKEN = re.compile(r"\bsabiroute_[a-z0-9_]+")
 

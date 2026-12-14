@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from sabiroute.gateway import build_gateway_state
 from sabiroute.main import create_app
+from sabiroute.monitoring.export_schema import SPAN_ATTRIBUTE_NAMES
 from sabiroute.monitoring.otel import ENABLED_ENV, OpenTelemetryExporter
 
 
@@ -98,4 +99,5 @@ def test_failed_request_exports_success_false(
     assert attrs["sabiroute.failed"] is True
     assert attrs["sabiroute.status"] >= 500
     assert attrs["sabiroute.failure_category"]
+    assert set(attrs) <= SPAN_ATTRIBUTE_NAMES, "a 5xx span stays inside the frozen set"
     assert isinstance(attrs["sabiroute.latency_ms"], float)

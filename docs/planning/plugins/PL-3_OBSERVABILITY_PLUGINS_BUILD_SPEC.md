@@ -54,7 +54,7 @@ observability/
 ## 6. Acceptance tests
 
 1. OTel export emits latency/success/tokens for a synthetic request; cost field absent when not calculable.
-2. Grafana JSON imports cleanly (validated against Grafana schema in CI fixture).
+2. Grafana JSON is structurally validated by the dashboard fixture in CI (datasource, templating, TraceQL targets).
 3. Monitor UI `replay.py` replays a recorded routing decision deterministically.
 
 ## 7. Dependencies and delivery sequence
@@ -92,7 +92,7 @@ observability/
 | T1 | PL3-T1-03 | Package/replay existing monitor | M | Recorded decision reproduces deterministically |
 | T2 | PL3-T2-01 | Enforce secret/content exclusion | S | Export fixture scan passes |
 | T2 | PL3-T2-02 | Isolate exporter failures | M | Export failure cannot fail a gateway request |
-| T3 | PL3-T3-01 | Add versioned Grafana JSON dashboards | M | Dashboard imports in CI fixture |
+| T3 | PL3-T3-01 | Add versioned Grafana JSON dashboards | M | Dashboard fixture passes in CI |
 | T3 | PL3-T3-02 | Document bounded queue/drop behavior | S | Operator-visible drop counter exists |
 | T4 | PL3-T4-01 | Integrate routing-decision fields | M | Views match FS-002 evidence |
 | T5 | PL3-T5-01 | Load and retention hardening | L | Queue, drop, shutdown and restart behavior pass |
@@ -141,7 +141,9 @@ the contract cannot drift. Pinned by `tests/test_pl3_t0_export_schema.py`
 `_attributes` dropping content and credential keys while keeping token counts.
 
 The span set was 13 names at the freeze. T1-01 added `sabiroute.success` (14)
-and T1-02 added `sabiroute.cost_status` (15). Additions are additive-only: a
+and T1-02 added `sabiroute.cost_status` (15). T3-01 added `sabiroute.failed`
+(16), which the exporter already set on 5xx spans without a schema entry.
+Additions are additive-only: a
 name may be added without a version bump, but removing or renaming one
 requires bumping `EXPORT_SCHEMA_VERSION` and recording the change here.
 
@@ -216,7 +218,8 @@ emits, and the fixture rejects one.
 
 Pinned by `tests/test_pl3_t3_dashboards.py` (17 tests): the four files exist,
 each parses with the required keys, a `datasource`-type Tempo variable and a
-templated panel datasource, every `span.sabiroute.<field>` reference resolves
+templated panel datasource, every `span.sabiroute.<field>` and
+`resource.sabiroute.<field>` reference resolves
 to `SPAN_ATTRIBUTE_NAMES`, no Prometheus series name appears, and no forbidden
 name appears in any file. The fixture runs in CI through the existing
 `uv run pytest -q` step (`.github/workflows/ci.yml:93`); there is no separate

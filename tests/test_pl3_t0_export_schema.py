@@ -39,6 +39,7 @@ def test_span_attributes_match_fs001_contract() -> None:
             "sabiroute.attempts",
             "sabiroute.status",
             "sabiroute.success",
+            "sabiroute.failed",
             "sabiroute.failure_category",
             "sabiroute.latency_ms",
             "sabiroute.prompt_tokens",
