@@ -1081,3 +1081,7 @@ on `main`; the §5 quantification reads 67 shipped / 0 open.
 
 Approved by: SabiRoute owner Date: 2026-12-14 Conditions: completion
 record only; no new build authorized by this entry.
+
+Approved by: SabiRoute owner / Date: 2026-12-14 / Conditions: SabiCrew/PL-5 complete as recorded; no new build authorized.
+
+Approved by: SabiRoute owner / Date: 2026-12-14 / Conditions: Wave 4 hardening/publication and Wave 2 specs remain gated behind separate acceptance.
