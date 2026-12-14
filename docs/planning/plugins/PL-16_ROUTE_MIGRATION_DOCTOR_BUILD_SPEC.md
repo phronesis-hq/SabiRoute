@@ -1,7 +1,7 @@
 # PL-16 — Route Migration and Compatibility Doctor — Build Specification
 
 **Document type:** Architecture proposal and agent build instruction\
-**Status:** Accepted (2026-12-13, owner) — Tier 0 only\
+**Status:** Accepted (2026-12-13, owner) — Tier 0; **Accepted (2026-12-14, owner) — Tiers 1–5 complete (Wave 1/Wave 3 tests)**\
 **Canonical candidate source:** `ADDITIONAL_PLUGIN_CANDIDATES.md`\
 **Suggested phase:** Phase 23 capability evidence + Phase 27 config-as-code\
 **Kind:** Read-only CLI subcommand
@@ -163,3 +163,5 @@ Built 2026-12-13 on the owner's in-session authorization:
 `src/sabiroute/setup_cli.py` (SOURCE_FORMAT_MATRIX, severity_for,
 DoctorFinding, DoctorReport), `tests/test_pl16_t0_doctor_contract.py` —
 10 new tests pass, ruff/mypy clean.
+
+Approved by: SabiRoute owner / Date: 2026-12-14 / Conditions: PL-16 route migration doctor accepted in full: Tiers 1–5 built and merged (PR #258; T4 tests in #260); read-only doctor retained; no destructive migration authorized by this acceptance.

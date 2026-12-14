@@ -1,7 +1,7 @@
 # PL-15 — Controlled MCP Tool Proxy — Build Specification
 
 **Document type:** Architecture proposal and agent build instruction\
-**Status:** Accepted parameters (2026-12-13, owner) — ADR-003 threat model adopted; Tier 0 only\
+**Status:** Accepted parameters (2026-12-13, owner) — ADR-003 threat model adopted; Tier 0; **Accepted (2026-12-14, owner) — all tiers complete (Wave 1)**\
 **Canonical candidate source:** `ADDITIONAL_PLUGIN_CANDIDATES.md`\
 **Suggested placement:** tool-call firewall or SabiCrew policy plane\
 **Kind:** Security proxy
@@ -181,3 +181,5 @@ Approved by: SabiRoute owner Date: 2026-12-13.
 - **Not authorized:** Tiers 1–5, any scope beyond ADR-003, new transports,
   approval UI, sandbox backend. Each needs its own acceptance entry in
   `docs/planning/APPROVALS.md`.
+
+Approved by: SabiRoute owner / Date: 2026-12-14 / Conditions: PL-15 controlled MCP tool proxy accepted in full under the ADR-003 threat model: deny-by-default, fail-closed, content-free audit; all tiers built and merged (Wave 1); any new transport remains gated behind separate acceptance.

@@ -1,7 +1,7 @@
 # PL-11 — Plugin Registry and Discovery — Build Specification
 
 **Document type:** Architecture proposal and agent build instruction\
-**Status:** Accepted (2026-12-13, owner) — Tier 0 only\
+**Status:** Accepted (2026-12-13, owner) — Tier 0; **Accepted (2026-12-14, owner) — Tiers 0–5 complete (Wave 1 T1–T3 + Wave 3 T4/T5 shipped)**\
 **Canonical candidate source:** `ADDITIONAL_PLUGIN_CANDIDATES.md`\
 **Suggested phase:** 50, after the registry phase is explicitly Accepted\
 **Kind:** Static discovery plus CLI
@@ -205,3 +205,5 @@ Definition of Done: schema validation, deterministic output, checksum/tamper
 tests, stale/revoke behavior, CI validation, documentation and a runtime
 list/get/verify proof are all present. No server, signing service or
 automatic install is implied.
+
+Approved by: SabiRoute owner / Date: 2026-12-14 / Conditions: PL-11 plugin registry accepted in full: Tiers 0–5 built and merged (PRs #259/#260); registry/listing.json + revocations.json + verify-index shipped; Wave 4 hardening of the registry gated behind separate acceptance.
