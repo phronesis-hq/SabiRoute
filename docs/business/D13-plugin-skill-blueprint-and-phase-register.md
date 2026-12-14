@@ -141,7 +141,8 @@ Status: **Proposed (owner acceptance required)**
 ### PL-11 — Plugin Registry and Discovery (candidate; accepted for register inclusion)
 
 **Status:** Owner-accepted for inclusion in D13 on 2026-12-13. No phase number or build slice is
-authorized by this entry.
+authorized by this entry. **Complete 2026-12-14** (spec §18): Tiers 1–5 built, including the
+Tier 4 ecosystem integration and Tier 5 hardening.
 
 | Field | Spec |
 |---|---|
@@ -278,7 +279,7 @@ The curator owns the verification evidence.
 
 | Plugin | Phase disposition | Build gate |
 |---|---|---|
-| PL-11 Registry | No new phase assigned | Reconcile with the completed Phase 49 MCP/skills registry and define the distinct static plugin index scope |
+| PL-11 Registry | No new phase assigned | Reconcile with the completed Phase 49 MCP/skills registry and define the distinct static plugin index scope — **Complete 2026-12-14** (spec §18) |
 | PL-12 Python SDK | No new phase assigned | Phase 26 wire freeze plus a separately Accepted SDK specification |
 | PL-13 Provider Adapter Packs | No new phase assigned | Phase 57 engine contract plus accepted adapter threat/conformance specification — **Complete 2026-12-13** (spec §18) |
 | PL-14 Routing Benchmark Packs | No new phase assigned | Reconcile Phase 14, Phase 23 and Phase 43; accepted benchmark protocol and data-integrity gate |
