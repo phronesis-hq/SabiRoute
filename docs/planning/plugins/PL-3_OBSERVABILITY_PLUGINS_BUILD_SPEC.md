@@ -200,6 +200,18 @@ propagates. Pinned by `tests/test_pl3_t2_isolation.py` (3 tests): a raising
 exporter leaves a 200 intact, a missing exporter leaves a 200 intact, and a
 raising exporter on the error path leaves the 503 intact.
 
+### T3-01 versioned Grafana dashboards (2026-12-14)
+
+Four static dashboards under `observability/grafana/`: `requests.json`,
+`routing-decisions.json`, `budgets.json`, `health.json`. Each has a stable
+`uid`, a templated datasource (`${datasource}`), and panels that query only
+exported fields. Metric names follow `sabiroute_<field>` plus a Prometheus
+suffix (`_total`, `_bucket`, `_count`, `_sum`), so a panel cannot name a field
+the exporter does not emit. Pinned by `tests/test_pl3_t3_dashboards.py`
+(13 tests): the four files exist, each parses with the required keys and a
+templated datasource, every referenced field resolves to the schema sets, and
+no forbidden name appears in any file.
+
 ## 15. Parameters and policies
 
 - OTLP signal set: owner decision.
