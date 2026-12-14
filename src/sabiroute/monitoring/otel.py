@@ -31,6 +31,13 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Final, Protocol
 
+from .export_guard import is_credential_shaped
+from .export_schema import (
+    COST_STATUS_MEASURED,
+    COST_STATUS_NOT_CALCULABLE,
+    SPAN_ATTRIBUTE_NAMES,
+)
+
 logger = logging.getLogger(__name__)
 
 ENABLED_ENV: Final = "SABIROUTE_OTEL_ENABLED"
@@ -40,24 +47,9 @@ _FALSY: Final = frozenset({"0", "false", "no", "off"})
 
 INSTRUMENTATION_SCOPE: Final = "sabiroute.gateway"
 
-#: Every attribute an exported span may carry. Pinned by a test.
-ATTRIBUTE_NAMES: Final = frozenset(
-    {
-        "sabiroute.request_id",
-        "sabiroute.protocol",
-        "sabiroute.requested_model",
-        "sabiroute.deployment",
-        "sabiroute.routing_policy",
-        "sabiroute.attempts",
-        "sabiroute.status",
-        "sabiroute.failure_category",
-        "sabiroute.latency_ms",
-        "sabiroute.prompt_tokens",
-        "sabiroute.completion_tokens",
-        "sabiroute.total_tokens",
-        "sabiroute.actual_cost_usd",
-    }
-)
+#: Every attribute an exported span may carry. Pinned by a test; the set
+#: itself lives in ``export_schema`` so the schema and exporter cannot drift.
+ATTRIBUTE_NAMES: Final = SPAN_ATTRIBUTE_NAMES
 
 
 class SpanExporter(Protocol):
@@ -103,8 +95,16 @@ def _attributes(fields: dict[str, Any]) -> dict[str, Any]:
     Anything not named in ``ATTRIBUTE_NAMES`` is dropped here as well as at the
     call site: the terminal point is the last place content exists, so this
     function is the second lock on the "ids and counts only" rule.
+
+    ``sabiroute.success`` is derived from the status, not passed in: a request
+    is successful when it finished below 400. A 4xx is the caller's error and
+    a 5xx is a server failure, so both export ``success=False``.
+
+    ``sabiroute.cost_status`` is derived from the cost: ``measured`` when the
+    caller supplied a cost, ``not_calculable`` when it did not. An absent cost
+    is omitted rather than exported as ``0``; a measured zero stays ``0.0``.
     """
-    return {
+    attributes = {
         name: fields[bare]
         for name, bare in (
             ("sabiroute.request_id", "request_id"),
@@ -122,6 +122,20 @@ def _attributes(fields: dict[str, Any]) -> dict[str, Any]:
             ("sabiroute.actual_cost_usd", "actual_cost_usd"),
         )
         if fields.get(bare) is not None
+    }
+    status = fields.get("status")
+    if isinstance(status, int):
+        attributes["sabiroute.success"] = status < 400
+    cost = fields.get("actual_cost_usd")
+    attributes["sabiroute.cost_status"] = (
+        COST_STATUS_MEASURED if cost is not None else COST_STATUS_NOT_CALCULABLE
+    )
+    # PL3-T2-01: an allowed field can still carry a credential-shaped value.
+    # Drop it here rather than export it; the request path never raises.
+    return {
+        name: value
+        for name, value in attributes.items()
+        if not is_credential_shaped(value)
     }
 
 

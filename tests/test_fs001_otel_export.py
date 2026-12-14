@@ -228,7 +228,6 @@ def test_the_exporter_records_only_known_attribute_names(
     _post(client, key)
 
     attrs = set(exporter.memory.get_finished_spans()[0].attributes or {})
-    # ``sabiroute.failed`` is set only on 5xx, so it is not a blanket name.
     assert attrs <= ATTRIBUTE_NAMES
 
 

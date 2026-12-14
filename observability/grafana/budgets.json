@@ -1,0 +1,134 @@
+{
+  "uid": "sabiroute-budgets",
+  "title": "SabiRoute — Budgets and cost",
+  "schemaVersion": 39,
+  "version": 1,
+  "tags": [
+    "sabiroute",
+    "pl3"
+  ],
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "label": "Datasource",
+        "type": "datasource",
+        "query": "tempo",
+        "current": {}
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Measured cost per second",
+      "type": "timeseries",
+      "datasource": {
+        "type": "tempo",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "{ span.sabiroute.cost_status = \"measured\" } | sum_over_time(span.sabiroute.actual_cost_usd) by (span.sabiroute.deployment)",
+          "queryType": "traceql",
+          "legendFormat": "{{span.sabiroute.deployment}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Cost status",
+      "type": "timeseries",
+      "datasource": {
+        "type": "tempo",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "{ } | rate() by (span.sabiroute.cost_status)",
+          "queryType": "traceql",
+          "legendFormat": "{{span.sabiroute.cost_status}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Tokens by requested model",
+      "type": "timeseries",
+      "datasource": {
+        "type": "tempo",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "{ } | sum_over_time(span.sabiroute.total_tokens) by (span.sabiroute.requested_model)",
+          "queryType": "traceql",
+          "legendFormat": "{{span.sabiroute.requested_model}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    }
+  ]
+}
