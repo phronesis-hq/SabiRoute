@@ -179,6 +179,17 @@ Packaging: `tools/monitor/server.py` no longer hardcodes one user's paths.
 ids/counts/status, absent cost, failed decision, no content fields, and both
 path-resolution cases.
 
+### T2-01 secret and content exclusion (2026-12-13)
+
+`src/sabiroute/monitoring/export_guard.py` guards values, not just names: a
+forbidden field name is a violation, and a credential-shaped string value is a
+violation in any field. Violation text names the field only and never repeats
+the value. `_attributes` drops a credential-shaped value before the span is
+built, so the request path never raises. Pinned by
+`tests/test_pl3_t2_export_guard.py` (5 tests): the fixture scan over a span and
+a replayed decision is clean, a forbidden name is caught, a planted `sk-live`
+value is caught without being echoed, and ordinary values survive.
+
 ## 15. Parameters and policies
 
 - OTLP signal set: owner decision.

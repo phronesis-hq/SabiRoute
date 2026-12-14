@@ -31,6 +31,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Final, Protocol
 
+from .export_guard import is_credential_shaped
 from .export_schema import (
     COST_STATUS_MEASURED,
     COST_STATUS_NOT_CALCULABLE,
@@ -129,7 +130,13 @@ def _attributes(fields: dict[str, Any]) -> dict[str, Any]:
     attributes["sabiroute.cost_status"] = (
         COST_STATUS_MEASURED if cost is not None else COST_STATUS_NOT_CALCULABLE
     )
-    return attributes
+    # PL3-T2-01: an allowed field can still carry a credential-shaped value.
+    # Drop it here rather than export it; the request path never raises.
+    return {
+        name: value
+        for name, value in attributes.items()
+        if not is_credential_shaped(value)
+    }
 
 
 @dataclass
