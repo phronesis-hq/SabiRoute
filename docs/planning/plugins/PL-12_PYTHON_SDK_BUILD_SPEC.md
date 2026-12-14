@@ -152,4 +152,4 @@ stop after proof. Never alter routing or provider behavior.
 
 ## Approval block (Wave 4)
 
-Approved by: owner Date: 2026-12-14 Conditions: Wave 4 only: PL12-T3 publication preparation and PL12-T5 hardening, including the gateway success-path `Idempotency-Key` dedupe the SDK retry rule depends on. PyPI upload is a separate owner action; no upload is performed by this build.
+Approved by: owner Date: 2026-12-14 Conditions: Wave 4 only: PL12-T3 publication preparation and PL12-T5 hardening, including the gateway success-path `Idempotency-Key` dedupe the SDK retry rule depends on (NOT implemented / future work, PL12-T5: the SDK sends the header, the gateway accepts and ignores it — no dedupe, so duplicate-execution risk is caller-visible). PyPI upload is a separate owner action; no upload is performed by this build.

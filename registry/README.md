@@ -5,6 +5,17 @@ distribution truth for names, versions, checksums, licenses, verification
 dates and install commands. It is **not** a hosted service, a marketplace,
 or a certificate system.
 
+Suite entry `chef-p-security-toolkit` (PL-9) is listed free of charge
+under MIT from its own repository/marketplace; this registry charges
+nothing and hosts nothing — it lists the entry only.
+
+Entries carry `verified_at`; `plugin_registry.DEFAULT_STALE_AFTER_DAYS`
+is 180. The registry CLI flags entries past that cadence as stale;
+re-verifying an entry means refreshing `verified_at` (and the entry
+checksum if its artifact changed), after which the regenerated
+`index_sha256` is recomputed by the build tool. Removing an entry is
+recorded in `revocations.json` (see below).
+
 ## What is here
 
 | Path | Purpose |

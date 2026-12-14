@@ -1,7 +1,7 @@
 # PL-7 — Console / Phase 15 Dashboard — Build Specification
 
 Status: **Accepted (2026-12-14, owner) — Phase 15; Wave 4 hardening (PL7-T5-01 boundary)**; see the Wave 4 entry in `docs/planning/APPROVALS.md`. This spec records the contract and adds no backend scope.
-build begins only when the owner signs the relevant phase spec in `docs/planning/APPROVALS.md`.
+this contract shipped as the Phase 15 console; residual Wave 4 hardening is gated per the APPROVALS entry above.
 Source of record: `docs/business/D13-plugin-skill-blueprint-and-phase-register.md` §2 (this file
 expands that register entry into an agent-buildable spec; D13 remains canonical if they differ).
 
