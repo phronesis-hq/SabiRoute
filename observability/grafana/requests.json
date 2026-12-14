@@ -19,7 +19,7 @@
         "name": "datasource",
         "label": "Datasource",
         "type": "datasource",
-        "query": "prometheus",
+        "query": "tempo",
         "current": {}
       }
     ]
@@ -30,7 +30,7 @@
       "title": "Requests by status",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus",
+        "type": "tempo",
         "uid": "${datasource}"
       },
       "gridPos": {
@@ -42,8 +42,9 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (sabiroute_status) (rate(sabiroute_status_total[5m]))",
-          "legendFormat": "__auto"
+          "query": "{ } | rate() by (span.sabiroute.status)",
+          "queryType": "traceql",
+          "legendFormat": "status {{span.sabiroute.status}}"
         }
       ],
       "fieldConfig": {
@@ -64,7 +65,7 @@
       "title": "Latency p95",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus",
+        "type": "tempo",
         "uid": "${datasource}"
       },
       "gridPos": {
@@ -76,8 +77,9 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(sabiroute_latency_ms_bucket[5m])))",
-          "legendFormat": "__auto"
+          "query": "{ } | quantile_over_time(span.sabiroute.latency_ms, 0.95)",
+          "queryType": "traceql",
+          "legendFormat": "p95"
         }
       ],
       "fieldConfig": {
@@ -98,7 +100,7 @@
       "title": "Tokens per second",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus",
+        "type": "tempo",
         "uid": "${datasource}"
       },
       "gridPos": {
@@ -110,8 +112,15 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(sabiroute_prompt_tokens_total[5m])) + sum(rate(sabiroute_completion_tokens_total[5m]))",
-          "legendFormat": "__auto"
+          "query": "{ } | sum_over_time(span.sabiroute.prompt_tokens)",
+          "queryType": "traceql",
+          "legendFormat": "prompt"
+        },
+        {
+          "refId": "B",
+          "query": "{ } | sum_over_time(span.sabiroute.completion_tokens)",
+          "queryType": "traceql",
+          "legendFormat": "completion"
         }
       ],
       "fieldConfig": {
@@ -132,7 +141,7 @@
       "title": "Success ratio",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus",
+        "type": "tempo",
         "uid": "${datasource}"
       },
       "gridPos": {
@@ -144,8 +153,15 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(sabiroute_success_total[5m])) / sum(rate(sabiroute_status_total[5m]))",
-          "legendFormat": "__auto"
+          "query": "{ span.sabiroute.success = true } | rate()",
+          "queryType": "traceql",
+          "legendFormat": "success"
+        },
+        {
+          "refId": "B",
+          "query": "{ } | rate()",
+          "queryType": "traceql",
+          "legendFormat": "all"
         }
       ],
       "fieldConfig": {

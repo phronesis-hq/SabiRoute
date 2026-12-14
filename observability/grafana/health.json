@@ -19,7 +19,7 @@
         "name": "datasource",
         "label": "Datasource",
         "type": "datasource",
-        "query": "prometheus",
+        "query": "tempo",
         "current": {}
       }
     ]
@@ -30,7 +30,7 @@
       "title": "Success ratio",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus",
+        "type": "tempo",
         "uid": "${datasource}"
       },
       "gridPos": {
@@ -42,8 +42,15 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(sabiroute_success_total[5m])) / sum(rate(sabiroute_status_total[5m]))",
-          "legendFormat": "__auto"
+          "query": "{ span.sabiroute.success = true } | rate()",
+          "queryType": "traceql",
+          "legendFormat": "success"
+        },
+        {
+          "refId": "B",
+          "query": "{ } | rate()",
+          "queryType": "traceql",
+          "legendFormat": "all"
         }
       ],
       "fieldConfig": {
@@ -64,7 +71,7 @@
       "title": "Latency p99",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus",
+        "type": "tempo",
         "uid": "${datasource}"
       },
       "gridPos": {
@@ -76,8 +83,9 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(sabiroute_latency_ms_bucket[5m])))",
-          "legendFormat": "__auto"
+          "query": "{ } | quantile_over_time(span.sabiroute.latency_ms, 0.99)",
+          "queryType": "traceql",
+          "legendFormat": "p99"
         }
       ],
       "fieldConfig": {
@@ -98,7 +106,7 @@
       "title": "Failure categories",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus",
+        "type": "tempo",
         "uid": "${datasource}"
       },
       "gridPos": {
@@ -110,8 +118,9 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (sabiroute_failure_category) (rate(sabiroute_failure_category_total[5m]))",
-          "legendFormat": "__auto"
+          "query": "{ span.sabiroute.failure_category != nil } | rate() by (span.sabiroute.failure_category)",
+          "queryType": "traceql",
+          "legendFormat": "{{span.sabiroute.failure_category}}"
         }
       ],
       "fieldConfig": {
@@ -132,7 +141,7 @@
       "title": "Attempts",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus",
+        "type": "tempo",
         "uid": "${datasource}"
       },
       "gridPos": {
@@ -144,8 +153,9 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(sabiroute_attempts_total[5m]))",
-          "legendFormat": "__auto"
+          "query": "{ } | avg_over_time(span.sabiroute.attempts)",
+          "queryType": "traceql",
+          "legendFormat": "attempts"
         }
       ],
       "fieldConfig": {

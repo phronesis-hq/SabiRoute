@@ -204,13 +204,23 @@ raising exporter on the error path leaves the 503 intact.
 
 Four static dashboards under `observability/grafana/`: `requests.json`,
 `routing-decisions.json`, `budgets.json`, `health.json`. Each has a stable
-`uid`, a templated datasource (`${datasource}`), and panels that query only
-exported fields. Metric names follow `sabiroute_<field>` plus a Prometheus
-suffix (`_total`, `_bucket`, `_count`, `_sum`), so a panel cannot name a field
-the exporter does not emit. Pinned by `tests/test_pl3_t3_dashboards.py`
-(13 tests): the four files exist, each parses with the required keys and a
-templated datasource, every referenced field resolves to the schema sets, and
-no forbidden name appears in any file.
+`uid`, a templated Tempo datasource (`${datasource}`), and TraceQL panels that
+query the span attributes the exporter actually emits.
+
+Datasource choice: the exporter emits OTLP spans (`otel.py`), and
+`/admin/metrics` is a JSON snapshot, so there is no Prometheus series to
+query. The dashboards therefore target Tempo with TraceQL metrics queries
+(`rate()`, `sum_over_time()`, `avg_over_time()`, `quantile_over_time()`). A
+Prometheus-style `sabiroute_*` series name would query something nothing
+emits, and the fixture rejects one.
+
+Pinned by `tests/test_pl3_t3_dashboards.py` (17 tests): the four files exist,
+each parses with the required keys, a `datasource`-type Tempo variable and a
+templated panel datasource, every `span.sabiroute.<field>` reference resolves
+to `SPAN_ATTRIBUTE_NAMES`, no Prometheus series name appears, and no forbidden
+name appears in any file. The fixture runs in CI through the existing
+`uv run pytest -q` step (`.github/workflows/ci.yml:93`); there is no separate
+Grafana binary import check.
 
 ## 15. Parameters and policies
 

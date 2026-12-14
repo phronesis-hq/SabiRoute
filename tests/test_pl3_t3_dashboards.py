@@ -8,31 +8,20 @@ from pathlib import Path
 
 import pytest
 
-from sabiroute.monitoring.export_schema import (
-    FORBIDDEN_FIELD_NAMES,
-    METRIC_EVENT_FIELDS,
-    SPAN_ATTRIBUTE_NAMES,
-)
+from sabiroute.monitoring.export_schema import FORBIDDEN_FIELD_NAMES, SPAN_ATTRIBUTE_NAMES
 
 DASHBOARD_DIR = Path(__file__).resolve().parents[1] / "observability" / "grafana"
 DASHBOARDS = sorted(DASHBOARD_DIR.glob("*.json"))
 
 REQUIRED_KEYS = {"uid", "title", "schemaVersion", "panels", "templating"}
-FIELD_TOKEN = re.compile(r"sabiroute_([a-z0-9_]+)")
-#: Prometheus suffixes that decorate a metric name without naming a new field.
-METRIC_SUFFIXES = ("_total", "_bucket", "_count", "_sum")
+#: The exporter emits OTLP spans, so dashboards query span attributes in Tempo.
+FIELD_TOKEN = re.compile(r"span\.sabiroute\.([a-z0-9_]+)")
+#: A Prometheus-style series name would query something nothing emits.
+PROMETHEUS_TOKEN = re.compile(r"\bsabiroute_[a-z0-9_]+")
 
 
 def _allowed_fields() -> set[str]:
-    bare = {name.removeprefix("sabiroute.") for name in SPAN_ATTRIBUTE_NAMES}
-    return bare | set(METRIC_EVENT_FIELDS)
-
-
-def _field_of(token: str) -> str:
-    for suffix in METRIC_SUFFIXES:
-        if token.endswith(suffix):
-            return token[: -len(suffix)]
-    return token
+    return {name.removeprefix("sabiroute.") for name in SPAN_ATTRIBUTE_NAMES}
 
 
 def test_dashboards_exist() -> None:
@@ -54,15 +43,29 @@ def test_dashboard_parses_and_has_required_keys(path: Path) -> None:
     for panel in payload["panels"]:
         assert panel["targets"], f"panel {panel.get('title')!r} has no query"
         assert panel["datasource"]["uid"] == "${datasource}", "datasource must be templated"
+        assert panel["datasource"]["type"] == "tempo"
+    variable = payload["templating"]["list"][0]
+    assert variable["type"] == "datasource"
+    assert variable["query"] == "tempo"
 
 
 @pytest.mark.parametrize("path", DASHBOARDS, ids=lambda p: p.stem)
 def test_dashboard_names_only_exported_fields(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
-    referenced = {_field_of(match.group(1)) for match in FIELD_TOKEN.finditer(text)}
+    referenced = {match.group(1) for match in FIELD_TOKEN.finditer(text)}
     unknown = referenced - _allowed_fields()
     assert not unknown, (
         f"{path.name} references fields the exporter does not emit: {sorted(unknown)}"
+    )
+    assert referenced, f"{path.name} references no span attribute at all"
+
+
+@pytest.mark.parametrize("path", DASHBOARDS, ids=lambda p: p.stem)
+def test_dashboard_does_not_query_prometheus_series(path: Path) -> None:
+    """The exporter emits spans, not Prometheus series; a series name is a lie."""
+    text = path.read_text(encoding="utf-8")
+    assert not PROMETHEUS_TOKEN.search(text), (
+        f"{path.name} queries a Prometheus series nothing emits"
     )
 
 

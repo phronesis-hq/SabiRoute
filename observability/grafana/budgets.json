@@ -19,7 +19,7 @@
         "name": "datasource",
         "label": "Datasource",
         "type": "datasource",
-        "query": "prometheus",
+        "query": "tempo",
         "current": {}
       }
     ]
@@ -30,7 +30,7 @@
       "title": "Measured cost per second",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus",
+        "type": "tempo",
         "uid": "${datasource}"
       },
       "gridPos": {
@@ -42,8 +42,9 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (sabiroute_deployment) (rate(sabiroute_actual_cost_usd_total[5m]))",
-          "legendFormat": "__auto"
+          "query": "{ span.sabiroute.cost_status = \"measured\" } | sum_over_time(span.sabiroute.actual_cost_usd) by (span.sabiroute.deployment)",
+          "queryType": "traceql",
+          "legendFormat": "{{span.sabiroute.deployment}}"
         }
       ],
       "fieldConfig": {
@@ -64,7 +65,7 @@
       "title": "Cost status",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus",
+        "type": "tempo",
         "uid": "${datasource}"
       },
       "gridPos": {
@@ -76,8 +77,9 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (sabiroute_cost_status) (rate(sabiroute_cost_status_total[5m]))",
-          "legendFormat": "__auto"
+          "query": "{ } | rate() by (span.sabiroute.cost_status)",
+          "queryType": "traceql",
+          "legendFormat": "{{span.sabiroute.cost_status}}"
         }
       ],
       "fieldConfig": {
@@ -98,7 +100,7 @@
       "title": "Tokens by requested model",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus",
+        "type": "tempo",
         "uid": "${datasource}"
       },
       "gridPos": {
@@ -110,8 +112,9 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (sabiroute_requested_model) (rate(sabiroute_total_tokens_total[5m]))",
-          "legendFormat": "__auto"
+          "query": "{ } | sum_over_time(span.sabiroute.total_tokens) by (span.sabiroute.requested_model)",
+          "queryType": "traceql",
+          "legendFormat": "{{span.sabiroute.requested_model}}"
         }
       ],
       "fieldConfig": {
