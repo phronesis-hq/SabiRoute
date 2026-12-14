@@ -1119,3 +1119,40 @@ Open attribution findings (no code or test impact, not acceptance changes):
 
 Recorded by the agent from the factory's returned verdict; no acceptance
 status line was changed by the validator or by this record.
+
+## Owner acceptance: SabiCrew + Waves 1–4 (2026-12-14)
+
+The owner directed (2026-12-14) that SabiCrew and the full Wave 1–Wave 4
+program be moved from PROPOSED to ACCEPTED, signed by the owner, with
+per-file conditions. This entry records that instruction; the flips are
+made in the files named below. No acceptance status is granted by the
+agent; the agent transcribes the owner's instruction.
+
+Approved by: SabiRoute owner / Date: 2026-12-14 / Conditions: SabiCrew complete as recorded; register and capability-expansion specs ACCEPTED and built (67/67 shipped); Wave 4 hardening/publication gated behind separate acceptance; reference-only OpenRig boundary retained.
+
+Approved by: SabiRoute owner / Date: 2026-12-14 / Conditions: Wave 1 ACCEPTED in full (PL-11/13/14/15/16 built and merged, PRs #252/#258/#259); Wave 2 specs remain gated behind separate acceptance per owner instruction to ignore Wave 2 for now; Wave 3 ACCEPTED in full (PL-11 T4/T5, PR #260); Wave 4 ACCEPTED as the hardening/publication program, gated to its own hardening slices; training_authorized stays false.
+
+Files flipped by this acceptance:
+- `docs/planning/harness-plane/SABICREW_TIER_REGISTER.md` — header DRAFT→ACCEPTED; §8/§8.1/§8.2 PROPOSED→ACCEPTED (built).
+- `docs/planning/harness-plane/SABICREW_CAPABILITY_EXPANSION_BUILD_SPEC.md` — Status Proposed→ACCEPTED; signature appended.
+- `docs/planning/plugins/PL-11_PLUGIN_REGISTRY_BUILD_SPEC.md` — Tier 0 only→Tiers 0–5 complete; signature appended.
+- `docs/planning/plugins/PL-14_ROUTING_BENCHMARK_PACKS_BUILD_SPEC.md` — Tier 0 only→all tiers complete; signature appended.
+- `docs/planning/plugins/PL-15_CONTROLLED_MCP_TOOL_PROXY_BUILD_SPEC.md` — Tier 0 only→all tiers complete; signature appended.
+- `docs/planning/plugins/PL-16_ROUTE_MIGRATION_DOCTOR_BUILD_SPEC.md` — Tier 0 only→Tiers 1–5 complete; signature appended.
+- PL-5 spec and PL-13 spec already read Complete (2026-12-14 / 2026-12-13); no flip needed.
+- `SABICREW_TIER_REGISTER.md` §8.3 was already ACCEPTED (2026-12-14).
+
+Wave 2 note: per the owner's standing instruction, Wave 2 remains ignored
+for build purposes; PL-12 and other Wave 2 specs are NOT accepted by this
+entry and stay behind separate acceptance. The factory's Wave 1 remainder
+(#259) + Wave 3 (#260) build note is unchanged; advisory Wave 2 recon was
+stopped per instruction and remains stopped.
+
+Screenshot note (factory branch): a factory worktree reported "Full suite:
+4236 passed, 2 failed (SabiCrew/approval-panel — unrelated surfaces,
+checking if pre-existing)" plus a parallel factory-built PL-3 T3-01 line.
+Checked against `main` (`e13bbaf`): full suite re-run locally is
+4260 passed / 17 skipped / 0 failed (552 SabiCrew subset passed), so the
+2 failures are specific to the factory's PL-3 branch (`feat/pl3-t0-schema`
+@ `f40cfc3`, qitems `pl-3` validation reruns), not present on main. PL-3 is
+not declared done pending comparison with the factory line.

@@ -3,7 +3,7 @@
 **Document type:** Architecture proposal and build instruction\
 **Project:** SabiRoute / SabiCrew\
 **Owner:** CHEF_P\
-**Status:** Proposed --- not approved for implementation\
+**Status:** ACCEPTED (2026-12-14, owner) --- approved and built; §8 register items shipped on main\
 **Register policy:** Do not modify `SABICREW_TIER_REGISTER.md` until the
 owner explicitly approves the proposed entries.\
 **Primary objective:** Expand SabiCrew into a reliable, secure,
@@ -2436,3 +2436,5 @@ The owner will decide:
 > An agent is not valuable because it exists. It is valuable because it
 > can be trusted with a responsibility, execute that responsibility,
 > prove its outcome and account for its resources.
+
+Accepted by: SabiRoute owner / Date: 2026-12-14 / Conditions: Capability-expansion spec ACCEPTED as the source of the 32 §8 register items; all 32 built and DONE on main; register updated accordingly; no separate build authorized beyond what shipped.

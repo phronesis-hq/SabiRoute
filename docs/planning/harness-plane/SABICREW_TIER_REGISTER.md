@@ -1,6 +1,7 @@
 # SabiCrew Tier Register — the Tier Factory
 
-- **Status:** DRAFT for owner review (2026-12-12) — nothing here is built by this document
+- **Status:** ACCEPTED (2026-12-14, owner) — registered and built; see §5 quantification (67 shipped / 0 open) and §8.3
+- **Accepted by:** SabiRoute owner / Date: 2026-12-14 / Conditions: SabiCrew tiers REGISTERED and BUILT as the Tier Factory record; all 67 register items shipped on main (552 SabiCrew tests PASS); Wave 4 hardening/publication gated behind separate acceptance; no OpenRig code embedded (reference-only, re-implemented in SabiRoute stack).
 - **Source investigated:** `openrig-main.zip` — OpenRig 0.7.31 (6,416 files, ~84 MB unzipped, TypeScript monorepo)
 - **Rule carried over:** OpenRig is *reference-only*. No OpenRig code is embedded in SabiRoute/SabiCrew; we learn the *shape* and re-implement in our stack (Python/FastAPI) behind our own specs (FS-007…FS-015, ADR-002…006).
 - **Purpose:** one register to **design → plan → advise → build → review → quantify** every SabiCrew capability as a numbered Tier item, so "COMPLETE" always means a specific, provable slice — never a vibe.
@@ -217,7 +218,7 @@ already does). Remaining work is the Open column only: 0 items — SC-T4-10, SC-
 3. Plugins folder home: repo-root `plugins/` (as registered here) — confirm.
 4. Release cadence: per-merge (working-tree habit, OpenRig-style, many small releases) vs batched?
 5. T7-01 packaging timing: now, or after T1+T2 so the packaged plugin ships with the folder/releases shape from day one? *(Recommendation: after T2.)*
-## 8. Proposed additions from the capability-expansion build spec (PROPOSED — registered 2026-12-12)
+## 8. Accepted additions from the capability-expansion build spec (ACCEPTED — registered 2026-12-12, accepted 2026-12-14)
 
 ### 8.0 Status and freeze note
 
@@ -235,7 +236,7 @@ already does). Remaining work is the Open column only: 0 items — SC-T4-10, SC-
 - **No new items were created for merged pitches:** the four merged pitches are recorded as slices
   of the items below, per the §4A.1 overlap verdicts.
 
-### 8.1 Baseline items from the build spec (§3–§4) — PROPOSED
+### 8.1 Baseline items from the build spec (§3–§4) — ACCEPTED (built)
 
 | ID | Item | Purpose | Size (build spec) | Merged slices / relationships (§4A scheme A) | Status |
 |---|---|---|---|---|---|
@@ -255,7 +256,7 @@ already does). Remaining work is the Open column only: 0 items — SC-T4-10, SC-
 | SC-T8-07 ✅ | Evidence-Driven Routing Feedback | Provide verified task outcomes to SabiRoute so routing policies can be evaluated | n/e | Verified receipts feed outcomes; unverified/divergent runs excluded with reasons | Consumes SC-T6-08 receipts + SC-T8-11 divergence (both shipped); producer half of the T8-11 exclusion contract | ✅ DONE: plugin-owned `harness/feedback.py` — `feedback_from_receipt` gates in order (verified receipt → non-divergent matching model → outcome-plane validation) then writes ONE outcome row through the existing `outcomes.record()` path (closed schema never widened; receipt_id returned on the result for evidence→outcome join); refusals typed (not_verified/divergent_model/divergence_unknown + OutcomeError kinds); idempotent per (logical_request_id, source); 6 tests against a real outcomes engine (record, idempotency, unverified, divergent, unknown, missing decision) |
 | SC-T8-08 ✅ | Cross-Seat Collaboration | Different seats and harnesses exchange verified work products | n/e | Its artifact/handoff contracts are reused by SC-T8-10 (A2A is team↔external, this is seat↔seat) | ✅ DONE (core slice): plugin-owned `harness/handoff.py` pure core — `HandoffEnvelope` binds from/to seat, mission/task, artifact SHA-256, producer proof receipt (SC-T6-08), and evidence summary under one checksum; `plan_handoff` refuses missing parties/artifact/receipt (`usage`), self-handoff, and unknown roster seats; `verify_envelope` names every mismatch (`checksum_tampered`/`artifact_drift`/`receipt_mismatch`) and the receiver never auto-accepts an unverified envelope — plus `seat handoff deliver|accept|list` in `seat_supervisor_cli.py`: deliver defaults the receipt to the task's stored verified receipt (unproven work refuses), seals and stores the envelope in the mission store payload (no new tables) with a `handoff.delivered` ledger event; accept re-verifies against current artifact bytes + task receipt before recording `accepted` (drift ledgered `handoff.refused`, exit refused; re-accept refused `already_accepted`); flag-off enumeration updated for the new verb; 7 tests (seal/verify round-trip, typed refusals, mismatch naming, CLI deliver→accept, drift refusal, unproven/unknown refusal, list) |
 
-### 8.2 Standalone items from the §4A pitch merger — final IDs — PROPOSED
+### 8.2 Standalone items from the §4A pitch merger — final IDs — ACCEPTED (built)
 
 Effort is the §4A/§4A.1 S/M/L proxy (S ≤1 slice, M 2–3 slices, L 4+ slices, per §3 of this register).
 

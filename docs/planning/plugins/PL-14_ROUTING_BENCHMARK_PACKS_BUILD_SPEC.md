@@ -1,7 +1,7 @@
 # PL-14 — Routing Benchmark and Regression Packs — Build Specification
 
 **Document type:** Architecture proposal and agent build instruction\
-**Status:** Accepted (2026-12-13, owner) — Tier 0 only\
+**Status:** Accepted (2026-12-13, owner) — Tier 0; **Accepted (2026-12-14, owner) — all tiers complete (Wave 1)**\
 **Canonical candidate source:** `ADDITIONAL_PLUGIN_CANDIDATES.md`\
 **Suggested phase:** after Phase 23 capability evidence and route-decision record\
 **Kind:** Versioned benchmark pack + runner
@@ -168,3 +168,5 @@ hardening authorized. Later tiers require their own acceptance entry in
 Built 2026-12-13 on the owner's in-session authorization:
 `src/sabiroute/benchmarks/routing_packs.py`,
 `tests/test_pl14_t0_routing_benchmark_pack.py` — 25 passed.
+
+Approved by: SabiRoute owner / Date: 2026-12-14 / Conditions: PL-14 routing benchmark packs accepted in full: all tiers built and merged (Wave 1, PR #252 closeout); recorded-pack replay pinned by tests; no new benchmark pack authorized by this acceptance alone.
