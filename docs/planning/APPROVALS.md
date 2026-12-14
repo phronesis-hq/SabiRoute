@@ -1085,3 +1085,37 @@ record only; no new build authorized by this entry.
 Approved by: SabiRoute owner / Date: 2026-12-14 / Conditions: SabiCrew/PL-5 complete as recorded; no new build authorized.
 
 Approved by: SabiRoute owner / Date: 2026-12-14 / Conditions: Wave 4 hardening/publication and Wave 2 specs remain gated behind separate acceptance.
+
+## Factory validation record: SabiCrew/PL-5, Wave 1, Wave 3 (2026-12-14)
+
+Independent factory validation of the COMPLETED declarations, requested by
+the owner and returned by `orch-lead@factory` as
+`qitem-20261214082849-81bf4a0ff7544c63` (state: done).
+
+Verdicts: SabiCrew/PL-5 PASS-WITH-FINDINGS; Wave 1 PASS-WITH-FINDINGS
+(attribution wording only); Wave 3 PASS.
+
+Evidence independently re-checked at `febea4a`: chain `febea4a` <- `3cdc421`
+<- `f6c09fb` <- `46bb360`/`14b738d`; PR #258/#259/#260/#261 MERGED with CI
+2/2 SUCCESS; detached-worktree rerun at `febea4a` — SabiCrew subset 552
+passed, PL-11 T4/T5 22 passed, `ruff check src tests` clean, `mypy src`
+Success 253 files; register §5 67 shipped / 0 open; §8.3 ACCEPTED; PL-5 spec
+header Complete; `training_authorized` unchanged (false).
+
+Correction to the evidence pack: the full suite at `febea4a` is **4261
+passed / 16 skipped** (CI logs for PR #260 and #261), not the 4260/17 stated
+in the pack. Direction is favourable and the finding is non-blocking.
+
+Open attribution findings (no code or test impact, not acceptance changes):
+1. Count drift 4260/17 (pack) vs 4261/16 (CI logs) — corrected above.
+2. Stale headers: `SABICREW_TIER_REGISTER.md` line 3 still reads "DRAFT for
+   owner review ... nothing here is built", and §8.0/8.1/8.2 still headed
+   PROPOSED, contradicting §8.3 ACCEPTED and §5 67/0;
+   `SABICREW_CAPABILITY_EXPANSION_BUILD_SPEC.md` header still reads
+   "Status: Proposed --- not approved".
+3. Wave 1 attribution: the completion line cites "PRs #258–#260"; PR #259
+   covers PL-11/13/15, PL-16 landed via #258, and PL-14 evidence is the
+   separate 2026-12-13 approvals entries.
+
+Recorded by the agent from the factory's returned verdict; no acceptance
+status line was changed by the validator or by this record.
