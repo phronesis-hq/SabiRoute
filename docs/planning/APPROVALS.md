@@ -986,6 +986,16 @@ instruction. The acceptance is the owner's; the agent recorded it. The
 Tier 0 entry's "Tiers 1-5 are not authorized by this entry" remains
 accurate for that entry; this entry completes it.*
 
+*Built 2026-12-14 under the owner's Wave 3 instruction ("handle wave 3 …
+don't stop until you can declare it COMPLETED"). Tiers 1–3 landed in PR
+#259; Tiers 4–5 (PL11-T4-01..03, T5-01..03) landed in the Wave 3 PR:
+`plugin_registry.py` listing/curation/pack/cache/revocation functions,
+`registry_cli.py` `verify-index`/`revocations`/`--listing`/`--cache`,
+`registry/listing.json`, `registry/revocations.json`, the CI
+`verify-index` step, and `tests/test_pl11_t4_ecosystem.py` +
+`tests/test_pl11_t5_hardening.py`. Evidence is recorded in the spec's
+§18 close-out. This is a build record, not a status change.*
+
 ## PL-13 Tiers 1–5 (provider adapter packs): **Accepted (2026-12-13, owner)**
 
 Basis: the owner's in-session instruction above, completing the Tier 0

@@ -29,7 +29,13 @@
       "description": "Stable plugin id; unique across the index."
     },
     "kind": {
-      "enum": ["plugin", "mcp-server", "skill"],
+      "enum": [
+        "plugin",
+        "mcp-server",
+        "skill",
+        "route-pack",
+        "capability-pack"
+      ],
       "description": "Entry kind; plugin is the PL-11 default."
     },
     "version": {

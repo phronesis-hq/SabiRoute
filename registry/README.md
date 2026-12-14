@@ -52,3 +52,58 @@ registry.
 The index is deterministic: entries are sorted by `id`, and `index_sha256`
 is the SHA-256 of the canonical entry list. A hand edit that changes an
 entry without regenerating the index is detected by `validate_registry_index`.
+
+## Ecosystem integration (Tier 4)
+
+| Path | Purpose |
+|---|---|
+| `listing.json` | PL-9 external listing: one pinned upstream tag + verified date |
+| `revocations.json` | Explicit removal records (Tier 5) |
+
+`listing.json` carries `format`, `upstream_tag`, `verified_at` and the
+`entries` it covers. The tag must be pinned — `latest`, `main`, `master`,
+`head`, `trunk`, `dev`, `nightly` and `stable` are refused because they
+float. `sabiroute registry list --listing registry/listing.json` renders
+each row as `<id> <version> upstream=<tag> verified=<date>`.
+
+The PL-10 curated pack is imported with `curate_catalog(raw, allowlist=...)`:
+only allowlisted ids are emitted, and each row is projected to exactly the
+entry fields, so raw-catalog-only fields (notes, credentials, internal
+URLs) are never published.
+
+PL-2 route packs and PL-4 capability packs use the same entry schema with
+`kind` set to `route-pack` or `capability-pack`; `validate_pack_entry`
+applies the identical id, semver, checksum, verified-date, null-signature
+and secret-scan rules.
+
+## Offline cache and bounded refresh (Tier 5)
+
+`sabiroute registry list --cache PATH [--max-age SECONDS]` fetches the
+index and writes a cache. When the fetch fails it serves the cache only if
+it is younger than `--max-age` (default one day); a stale cache is refused
+with `reason="stale_cache"` rather than silently replacing a verified
+index. `refresh_due(cache, min_interval_seconds=...)` bounds how often a
+refresh may run.
+
+## CI validation (Tier 5)
+
+```text
+sabiroute registry verify-index [--json] [--index PATH]
+```
+
+CI runs this against `registry/index.json`; an invalid or tampered index
+exits 1 and blocks the merge.
+
+## Revocation and removal (Tier 5)
+
+`revocations.json` holds explicit removal records:
+
+```json
+{"format": 1, "revocations": [{"id": "plugin-id", "reason": "why", "revoked_at": "2026-12-14"}]}
+```
+
+`apply_revocations(index, records)` removes the named ids and returns the
+removed list; a record naming an id the index does not carry is a refusal,
+so a typo cannot leave a plugin published. `sabiroute registry revocations`
+lists the active records. Removal is tested once in
+`tests/test_pl11_t5_hardening.py`.

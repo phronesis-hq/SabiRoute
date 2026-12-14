@@ -103,6 +103,11 @@ jobs:
       - name: Doctor shipped config (PL-16)
         run: uv run sabiroute doctor config/policies.example.yaml --json > /dev/null
 
+      # PL11-T5-02: the published index must validate; an invalid index
+      # cannot merge.
+      - name: Validate plugin registry index (PL-11)
+        run: uv run sabiroute registry verify-index --index registry/index.json
+
       - name: Ruff check
         run: uv run ruff check src tests scripts config
 

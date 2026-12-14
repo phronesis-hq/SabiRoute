@@ -59,7 +59,14 @@ ENTRY_FIELDS: tuple[str, ...] = (
 
 #: Kinds a registry entry may declare. ``plugin`` is the PL-11 default;
 #: the two FS-015 catalog kinds are accepted so one schema serves both.
-KINDS: frozenset[str] = frozenset({"plugin", "mcp-server", "skill"})
+#: ``route-pack`` (PL-2) and ``capability-pack`` (PL-4) join under the
+#: same conventions at PL11-T4-03.
+KINDS: frozenset[str] = frozenset(
+    {"plugin", "mcp-server", "skill", "route-pack", "capability-pack"}
+)
+
+#: The PL-2/PL-4 pack kinds, validated by :func:`validate_pack_entry`.
+PACK_KINDS: frozenset[str] = frozenset({"route-pack", "capability-pack"})
 
 #: Default verification cadence in days (PL-11 §11 leaves the cadence to
 #: the owner; this is the documented default until the owner sets one).
@@ -523,5 +530,387 @@ def write_index(entries_dir: str | Path, out_path: str | Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(render_registry_index(document), encoding="utf-8")
     return path
+
+
+# --- PL11-T4: ecosystem integration -------------------------------------
+
+LISTING_FORMAT = 1
+REVOCATION_FORMAT = 1
+CACHE_FORMAT = 1
+
+#: Tags that float and therefore cannot pin an upstream artifact (T4-01).
+_FLOATING_TAGS: frozenset[str] = frozenset(
+    {"latest", "main", "master", "head", "trunk", "dev", "nightly", "stable"}
+)
+
+
+@dataclass(frozen=True)
+class Listing:
+    """A PL-9 external listing: one pinned upstream tag plus its date (T4-01)."""
+
+    upstream_tag: str
+    verified_at: str
+    entries: tuple[str, ...]
+
+
+def validate_listing(document: object) -> list[str]:
+    """Return every defect in a listing document; empty means valid (T4-01)."""
+    if not isinstance(document, Mapping):
+        return ["listing must be a mapping"]
+    errors: list[str] = []
+    allowed = {"format", "upstream_tag", "verified_at", "entries"}
+    for key in document:
+        if key not in allowed:
+            errors.append(f"unknown listing field '{key}'")
+    if document.get("format") != LISTING_FORMAT:
+        errors.append(f"listing format must be {LISTING_FORMAT}")
+    tag = document.get("upstream_tag")
+    if not isinstance(tag, str) or not tag.strip():
+        errors.append("upstream_tag must be a non-empty pinned tag")
+    elif tag.strip().lower() in _FLOATING_TAGS:
+        errors.append(
+            f"upstream_tag '{tag}' floats; pin an exact tag or commit sha"
+        )
+    if _parse_verified_at(document.get("verified_at")) is None:
+        errors.append(
+            "verified_at must be an ISO 8601 date or timezone-aware timestamp"
+        )
+    entries = document.get("entries")
+    if not isinstance(entries, list) or not entries:
+        errors.append("entries must be a non-empty list of plugin ids")
+    else:
+        seen: set[str] = set()
+        for i, ident in enumerate(entries):
+            if not isinstance(ident, str) or not MANIFEST_ID.match(ident):
+                errors.append(f"entries[{i}] must be a plugin id")
+            elif ident in seen:
+                errors.append(f"duplicate listing id '{ident}'")
+            else:
+                seen.add(ident)
+    return errors
+
+
+def load_listing(path: str | Path) -> Listing:
+    """Read and validate a listing document. Raises on any defect."""
+    listing_path = Path(path)
+    try:
+        data = listing_path.read_bytes()
+    except OSError as exc:
+        raise ManifestLoadError(f"{path}: cannot read listing: {exc}") from exc
+    try:
+        document = json.loads(data)
+    except ValueError as exc:
+        raise ManifestLoadError(f"{path}: cannot parse listing JSON: {exc}") from exc
+    errors = validate_listing(document)
+    if errors:
+        raise ManifestValidationError(errors, path=str(listing_path))
+    assert isinstance(document, Mapping)
+    return Listing(
+        upstream_tag=str(document["upstream_tag"]),
+        verified_at=str(document["verified_at"]),
+        entries=tuple(str(e) for e in document["entries"]),
+    )
+
+
+def render_listing_row(listing: Listing, entry: Mapping[str, Any]) -> str:
+    """One listing row: the pinned upstream tag and verified date render (T4-01)."""
+    return (
+        f"{entry.get('id')} {entry.get('version')} "
+        f"upstream={listing.upstream_tag} verified={listing.verified_at}"
+    )
+
+
+def apply_listing(index: RegistryIndex, listing: Listing) -> list[dict[str, Any]]:
+    """Attach the pinned tag and verified date to each listed entry (T4-01).
+
+    An id the index does not carry is an explicit refusal, never a
+    silently dropped row.
+    """
+    rows: list[dict[str, Any]] = []
+    for ident in listing.entries:
+        row = dict(index.get(ident))
+        row["upstream_tag"] = listing.upstream_tag
+        row["listing_verified_at"] = listing.verified_at
+        rows.append(row)
+    return rows
+
+
+def curate_catalog(
+    raw_catalog: object, *, allowlist: Sequence[str]
+) -> list[dict[str, Any]]:
+    """PL-10 curated pack: publish only allowlisted entries (T4-02).
+
+    The raw catalog is untrusted input. Only ids named in ``allowlist``
+    are emitted, and each emitted row is projected to exactly
+    :data:`ENTRY_FIELDS` — every raw-only field (notes, credentials,
+    internal URLs) is dropped, so the raw catalog is never published.
+    An allowlisted id missing from the catalog is a refusal.
+    """
+    if not isinstance(raw_catalog, Mapping):
+        raise RegistryError("raw catalog must be a mapping")
+    catalog = raw_catalog.get("catalog")
+    if not isinstance(catalog, list):
+        raise RegistryError("raw catalog must contain a 'catalog' list")
+    allowed = set(allowlist)
+    curated: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for position, candidate in enumerate(catalog):
+        if not isinstance(candidate, Mapping):
+            raise RegistryError(f"catalog[{position}] is not a mapping")
+        ident = candidate.get("id")
+        if not isinstance(ident, str):
+            raise RegistryError(f"catalog[{position}] has no id")
+        if ident not in allowed:
+            continue
+        if ident in seen:
+            raise RegistryError(f"duplicate curated id '{ident}'")
+        seen.add(ident)
+        row = {key: candidate[key] for key in ENTRY_FIELDS if key in candidate}
+        defects = validate_registry_entry(row)
+        if defects:
+            raise RegistryError(
+                f"curated entry '{ident}' is invalid: " + "; ".join(defects)
+            )
+        curated.append(row)
+    missing = allowed - seen
+    if missing:
+        raise RegistryError(
+            f"allowlisted ids missing from catalog: {', '.join(sorted(missing))}"
+        )
+    return sorted(curated, key=lambda e: str(e["id"]))
+
+
+def validate_pack_entry(document: object) -> list[str]:
+    """PL-2/PL-4 pack entries under the shared registry conventions (T4-03).
+
+    A pack entry is a registry entry whose ``kind`` is one of
+    :data:`PACK_KINDS`; every other rule (id pattern, semver, sha256,
+    verified date, null signature, no secret-like install arguments) is
+    the same validator, which is the proof that the conventions are
+    shared rather than duplicated.
+    """
+    errors = validate_registry_entry(document)
+    if isinstance(document, Mapping):
+        kind = document.get("kind")
+        if kind not in PACK_KINDS:
+            errors.append(
+                f"kind must be one of {', '.join(sorted(PACK_KINDS))}"
+            )
+    return errors
+
+
+# --- PL11-T5: production hardening --------------------------------------
+
+#: Default cache lifetime in seconds (one day) until the owner sets one.
+DEFAULT_CACHE_MAX_AGE_SECONDS = 86_400
+
+
+@dataclass(frozen=True)
+class CachedIndex:
+    """A validated index plus whether it came from the offline cache (T5-01)."""
+
+    index: RegistryIndex
+    from_cache: bool
+    fetched_at: datetime
+    stale: bool
+
+
+def write_cache(
+    index: RegistryIndex, cache_path: str | Path, *, now: datetime | None = None
+) -> Path:
+    """Persist a verified index with its fetch time (T5-01)."""
+    moment = now if now is not None else datetime.now(UTC)
+    path = Path(cache_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    document = {
+        "format": CACHE_FORMAT,
+        "fetched_at": moment.astimezone(UTC).isoformat(),
+        "index": index.document,
+    }
+    path.write_text(
+        json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    return path
+
+
+def read_cache(
+    cache_path: str | Path,
+) -> tuple[RegistryIndex, datetime] | None:
+    """Read a cache file; ``None`` for missing, malformed or invalid caches."""
+    path = Path(cache_path)
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    try:
+        document = json.loads(data)
+    except ValueError:
+        return None
+    if not isinstance(document, Mapping) or document.get("format") != CACHE_FORMAT:
+        return None
+    fetched = document.get("fetched_at")
+    if not isinstance(fetched, str):
+        return None
+    try:
+        moment = datetime.fromisoformat(fetched.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        return None
+    try:
+        index = _index_from_document(document.get("index"), source=str(path))
+    except RegistryError:
+        return None
+    return index, moment.astimezone(UTC)
+
+
+def read_index_cached(
+    source: str | Path,
+    *,
+    cache_path: str | Path,
+    max_age_seconds: int = DEFAULT_CACHE_MAX_AGE_SECONDS,
+    now: datetime | None = None,
+    timeout: float = 10.0,
+) -> CachedIndex:
+    """Fetch, else fall back to a *fresh* cache; a stale cache is refused (T5-01).
+
+    A stale cache never silently replaces a verified index: when the
+    fetch fails and the cache is older than ``max_age_seconds``, this
+    raises :class:`RegistryFetchError` with ``reason="stale_cache"``
+    instead of returning it.
+    """
+    moment = now if now is not None else datetime.now(UTC)
+    try:
+        index = read_index(source, timeout=timeout)
+    except RegistryFetchError as exc:
+        cached = read_cache(cache_path)
+        if cached is None:
+            raise
+        cached_index, fetched_at = cached
+        age = (moment - fetched_at).total_seconds()
+        if age > max_age_seconds:
+            raise RegistryFetchError(
+                f"{source}: fetch failed ({exc.reason}) and the cached index "
+                f"is stale ({int(age)}s > {max_age_seconds}s); refusing to "
+                "serve it",
+                reason="stale_cache",
+            ) from exc
+        return CachedIndex(
+            index=cached_index, from_cache=True, fetched_at=fetched_at, stale=False
+        )
+    write_cache(index, cache_path, now=moment)
+    return CachedIndex(
+        index=index, from_cache=False, fetched_at=moment, stale=False
+    )
+
+
+def refresh_due(
+    cache_path: str | Path,
+    *,
+    min_interval_seconds: int,
+    now: datetime | None = None,
+) -> bool:
+    """Bounded refresh: True only when the cache is older than the interval (T5-01)."""
+    cached = read_cache(cache_path)
+    if cached is None:
+        return True
+    _, fetched_at = cached
+    moment = now if now is not None else datetime.now(UTC)
+    return (moment - fetched_at).total_seconds() >= min_interval_seconds
+
+
+@dataclass(frozen=True)
+class Revocation:
+    """One explicit removal record (T5-03)."""
+
+    id: str
+    reason: str
+    revoked_at: str
+
+
+def validate_revocation(document: object) -> list[str]:
+    """Return every defect in a revocation document; empty means valid (T5-03)."""
+    if not isinstance(document, Mapping):
+        return ["revocation document must be a mapping"]
+    errors: list[str] = []
+    for key in document:
+        if key not in {"format", "revocations"}:
+            errors.append(f"unknown revocation field '{key}'")
+    if document.get("format") != REVOCATION_FORMAT:
+        errors.append(f"revocation format must be {REVOCATION_FORMAT}")
+    rows = document.get("revocations")
+    if not isinstance(rows, list):
+        errors.append("revocations must be a list")
+        return errors
+    seen: set[str] = set()
+    for i, row in enumerate(rows):
+        if not isinstance(row, Mapping):
+            errors.append(f"revocations[{i}] is not a mapping")
+            continue
+        for key in row:
+            if key not in {"id", "reason", "revoked_at"}:
+                errors.append(f"revocations[{i}]: unknown field '{key}'")
+        ident = row.get("id")
+        if not isinstance(ident, str) or not MANIFEST_ID.match(ident):
+            errors.append(f"revocations[{i}]: id must be a plugin id")
+        elif ident in seen:
+            errors.append(f"revocations[{i}]: duplicate id '{ident}'")
+        else:
+            seen.add(ident)
+        reason = row.get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            errors.append(f"revocations[{i}]: reason must be a non-empty string")
+        if _parse_verified_at(row.get("revoked_at")) is None:
+            errors.append(
+                f"revocations[{i}]: revoked_at must be an ISO 8601 date"
+            )
+    return errors
+
+
+def load_revocations(path: str | Path) -> tuple[Revocation, ...]:
+    """Read and validate a revocation document. Raises on any defect."""
+    revocation_path = Path(path)
+    try:
+        data = revocation_path.read_bytes()
+    except OSError as exc:
+        raise ManifestLoadError(f"{path}: cannot read revocations: {exc}") from exc
+    try:
+        document = json.loads(data)
+    except ValueError as exc:
+        raise ManifestLoadError(
+            f"{path}: cannot parse revocations JSON: {exc}"
+        ) from exc
+    errors = validate_revocation(document)
+    if errors:
+        raise ManifestValidationError(errors, path=str(revocation_path))
+    assert isinstance(document, Mapping)
+    return tuple(
+        Revocation(
+            id=str(row["id"]),
+            reason=str(row["reason"]),
+            revoked_at=str(row["revoked_at"]),
+        )
+        for row in document["revocations"]
+    )
+
+
+def apply_revocations(
+    index: RegistryIndex, revocations: Sequence[Revocation]
+) -> tuple[RegistryIndex, tuple[str, ...]]:
+    """Remove revoked ids and return the removed ids (T5-03).
+
+    A revocation naming an id the index does not carry is a refusal,
+    never a silent no-op, so a typo cannot leave a plugin published.
+    """
+    revoked = {r.id for r in revocations}
+    present = {str(e.get("id")) for e in index.entries}
+    unknown = revoked - present
+    if unknown:
+        raise RegistryError(
+            f"revocation names unknown ids: {', '.join(sorted(unknown))}"
+        )
+    kept = [dict(e) for e in index.entries if e.get("id") not in revoked]
+    document = build_registry_index(kept)
+    return RegistryIndex(document=document, source=index.source), tuple(sorted(revoked))
 
 
