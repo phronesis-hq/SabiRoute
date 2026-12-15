@@ -87,7 +87,26 @@ web/console/ (TS) — views: requests list/detail, routing-decision record, budg
 | T2 | PL7-T2-02 | Secret/redaction UI rules | S | No unmasked keys or forbidden response bodies |
 | T3 | PL7-T3-01 | Package dashboard frontend | M | Frontend-only build is reproducible |
 | T4 | PL7-T4-01 | Grafana/monitor interoperability | M | Dashboards share evidence semantics |
-| T5 | PL7-T5-01 | Responsive/failure/loading hardening | M | Unknown API state is honest |
+| T5 | PL7-T5-01 | Responsive/failure/loading hardening | M | Unknown API state is honest — **shipped (Wave 4):** `tests/test_pl7_t5_honesty.py` |
+
+## 11a. PL7-T5-01 shipped state (Wave 4)
+
+The honesty behaviour was already implemented in `web/dashboard/dashboard.js`
+(cold-start/unobserved renders `label: "unknown"`, never `"up"`; failed reads
+render the unreachable panel, never a stale healthy value; not-yet-loaded is
+copy-distinct from loaded-empty; responsive breakpoints at 900px/640px).
+PL7-T5-01 ships as **pins, not a rebuild**: `tests/test_pl7_t5_honesty.py`
+(`test_pl7_t5_01_*`) asserts the six source facts in A15 style —
+cold-start guard order and fallthrough in `stateOf`, `mapCounts` null
+serving/attention with no health answer, the `buildUnreachable` copy and
+stale-live wiring, drawer loading-vs-empty copy, and the 900px/640px/
+reduced-motion CSS rules. Each fact was break-and-restored during authoring
+(test red, then byte-identical restore).
+
+Honest limit: these are source-fact guards, **not browser-executed tests**
+(no browser runs in the authoring sandbox — Chrome SIGABRTs; same limitation
+`tests/test_console_v41_acceptance_a15.py` documents, with a manual checklist
+in `test_pl7_t5_01_manual_checklist_is_documented`).
 
 ## 12. Verdict and implementation sequence
 
