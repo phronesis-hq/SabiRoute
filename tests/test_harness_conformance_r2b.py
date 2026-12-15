@@ -35,7 +35,7 @@ from sabiroute.harness.loader import BUILTIN_REGISTRY_DIR, load_manifest
 CLAUDE_BINARY = Path("/opt/homebrew/bin/claude")
 CLAUDE_VERSION = "2.1.347"
 CODEX_BINARY = Path("/opt/homebrew/bin/codex")
-CODEX_VERSION = "0.173.0"
+CODEX_VERSION = "0.177.4"
 SECRET = "sr_live_r2b_must_not_leak"
 
 CLAUDE_MANIFEST = BUILTIN_REGISTRY_DIR / "claude-code.harness.yaml"

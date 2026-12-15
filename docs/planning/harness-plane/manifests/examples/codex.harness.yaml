@@ -1,4 +1,4 @@
-# R-2b: verified against codex-cli 0.173.0 on 2026-12-11.
+# R-2b: verified against codex-cli 0.177.4 on 2026-12-15.
 # The OpenAI Responses route (FS-001 M3) is mounted at /v1/responses.
 format: 1
 id: codex
@@ -8,7 +8,7 @@ homepage: https://github.com/openai/codex
 verified_against:
   status: tested
   date: "2026-12-11"
-  harness_version: "0.173.0"
+  harness_version: "0.177.4"
   protocols_tested: [openai_responses]
 protocols: [openai_responses]
 requires:
