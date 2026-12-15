@@ -1,7 +1,11 @@
 {
   "entries": [
-    "sabiroute-mcp"
+    "sabiroute-mcp",
+    "chef-p-security-toolkit"
   ],
+  "entry_tags": {
+    "chef-p-security-toolkit": "v3.1.0"
+  },
   "format": 1,
   "upstream_tag": "v1.0.0",
   "verified_at": "2026-12-13"

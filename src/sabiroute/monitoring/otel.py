@@ -158,6 +158,9 @@ class OpenTelemetryExporter:
     _provider: Any = None
     _tracer: Any = None
     failed: bool = False
+    #: Spans swallowed instead of emitted (PL3-T2-02 internal-failure path);
+    #: the request path syncs this delta into Metrics.exporter_dropped_total.
+    dropped_total: int = 0
     emitted: list[dict[str, Any]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -182,6 +185,7 @@ class OpenTelemetryExporter:
             self._emit(fields)
         except Exception:  # noqa: BLE001 - telemetry must never break a request
             self.failed = True
+            self.dropped_total += 1
             logger.warning(
                 "OpenTelemetry export failed; export disabled for this process.",
                 exc_info=True,

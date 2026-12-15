@@ -98,3 +98,33 @@ def test_registry_entry_files_match_index():
             on_disk = json.loads(path.read_text())
             assert on_disk["id"] == entry["id"]
             assert on_disk["checksum_sha256"] == entry["checksum_sha256"]
+
+
+def test_listing_covers_wave2_toolkit_with_its_own_pinned_tag():
+    from sabiroute.harness.plugin_registry import load_listing, render_listing_row
+
+    listing = load_listing(REGISTRY / "listing.json")
+    assert "chef-p-security-toolkit" in listing.entries
+    assert listing.tag_for("chef-p-security-toolkit") == "v3.1.0"
+    assert listing.tag_for("sabiroute-mcp") == listing.upstream_tag
+    index = _index()
+    entry = _entry(index, "chef-p-security-toolkit")
+    row = render_listing_row(listing, entry)
+    assert "upstream=v3.1.0" in row
+
+
+def test_listing_entry_tags_reject_floating_and_unknown_ids():
+    from sabiroute.harness.plugin_registry import validate_listing
+
+    base = {
+        "format": 1,
+        "upstream_tag": "v1.0.0",
+        "verified_at": "2026-12-14",
+        "entries": ["sabiroute-mcp"],
+    }
+    floating = {**base, "entry_tags": {"sabiroute-mcp": "main"}}
+    assert any("floats" in e for e in validate_listing(floating))
+    unknown = {**base, "entry_tags": {"nope": "v1.0.0"}}
+    assert any("not in entries" in e for e in validate_listing(unknown))
+    pinned = {**base, "entry_tags": {"sabiroute-mcp": "v1.2.3"}}
+    assert validate_listing(pinned) == []

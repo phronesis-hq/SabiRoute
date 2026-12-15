@@ -32,7 +32,7 @@ import hashlib
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -551,6 +551,11 @@ class Listing:
     upstream_tag: str
     verified_at: str
     entries: tuple[str, ...]
+    entry_tags: Mapping[str, str] = field(default_factory=dict)
+
+    def tag_for(self, entry_id: str) -> str:
+        """Pinned upstream tag for one entry (per-entry tag wins)."""
+        return self.entry_tags.get(entry_id, self.upstream_tag)
 
 
 def validate_listing(document: object) -> list[str]:
@@ -558,7 +563,7 @@ def validate_listing(document: object) -> list[str]:
     if not isinstance(document, Mapping):
         return ["listing must be a mapping"]
     errors: list[str] = []
-    allowed = {"format", "upstream_tag", "verified_at", "entries"}
+    allowed = {"format", "upstream_tag", "verified_at", "entries", "entry_tags"}
     for key in document:
         if key not in allowed:
             errors.append(f"unknown listing field '{key}'")
@@ -587,6 +592,25 @@ def validate_listing(document: object) -> list[str]:
                 errors.append(f"duplicate listing id '{ident}'")
             else:
                 seen.add(ident)
+    entry_tags = document.get("entry_tags")
+    if entry_tags is not None:
+        if not isinstance(entry_tags, Mapping):
+            errors.append("entry_tags must be a mapping of entry id to pinned tag")
+        else:
+            known = (
+                {e for e in entries if isinstance(e, str)}
+                if isinstance(entries, list)
+                else set()
+            )
+            for ident, tag in entry_tags.items():
+                if ident not in known:
+                    errors.append(f"entry_tags id '{ident}' is not in entries")
+                elif not isinstance(tag, str) or not tag.strip():
+                    errors.append(f"entry_tags['{ident}'] must be a non-empty pinned tag")
+                elif tag.strip().lower() in _FLOATING_TAGS:
+                    errors.append(
+                        f"entry_tags['{ident}'] '{tag}' floats; pin an exact tag or commit sha"
+                    )
     return errors
 
 
@@ -609,6 +633,7 @@ def load_listing(path: str | Path) -> Listing:
         upstream_tag=str(document["upstream_tag"]),
         verified_at=str(document["verified_at"]),
         entries=tuple(str(e) for e in document["entries"]),
+        entry_tags=dict(document.get("entry_tags") or {}),
     )
 
 
@@ -616,7 +641,7 @@ def render_listing_row(listing: Listing, entry: Mapping[str, Any]) -> str:
     """One listing row: the pinned upstream tag and verified date render (T4-01)."""
     return (
         f"{entry.get('id')} {entry.get('version')} "
-        f"upstream={listing.upstream_tag} verified={listing.verified_at}"
+        f"upstream={listing.tag_for(str(entry.get('id')))} verified={listing.verified_at}"
     )
 
 
@@ -629,7 +654,7 @@ def apply_listing(index: RegistryIndex, listing: Listing) -> list[dict[str, Any]
     rows: list[dict[str, Any]] = []
     for ident in listing.entries:
         row = dict(index.get(ident))
-        row["upstream_tag"] = listing.upstream_tag
+        row["upstream_tag"] = listing.tag_for(ident)
         row["listing_verified_at"] = listing.verified_at
         rows.append(row)
     return rows

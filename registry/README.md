@@ -74,11 +74,70 @@ entry without regenerating the index is detected by `validate_registry_index`.
 `listing.json` carries `format`, `upstream_tag`, `verified_at` and the
 `entries` it covers.
 
-Single-tag limitation: `listing.json` pins ONE upstream tag for the
-entries it covers; it currently lists only `sabiroute-mcp`. The Wave 2
-entries (`chef-p-security-toolkit`, pinned v3.1.0, and
-`sabiroute-demo-routes`) are in `index.json`/`entries/` but are not
-covered by this single-tag listing until the format grows per-entry tags. The tag must be pinned — `latest`, `main`, `master`,
+
+## What is here
+
+| Path | Purpose |
+|---|---|
+| `schema/plugin-entry.schema.json` | JSON Schema for one entry (format 1) |
+| `entries/*.json` | One file per plugin entry |
+| `index.json` | Generated index: entries sorted by `id`, `index_sha256` over them |
+| `fixtures/` | Synthetic artifacts used to prove verification end to end |
+
+## Entry fields
+
+`name`, `id`, `kind`, `version`, `artifact_uri`, `checksum_sha256`,
+`license`, `install_command`, `verified_at`, `category`, `signature`.
+
+- `id` is stable and unique across the index.
+- `version` is semantic `MAJOR.MINOR.PATCH`.
+- `checksum_sha256` is the SHA-256 of the artifact bytes.
+- `verified_at` is an ISO 8601 date or timezone-aware timestamp.
+- `signature` is reserved and must be `null`; signing is deferred.
+
+## CLI
+
+```text
+sabiroute registry list [--json] [--index PATH] [--category C] [--name N]
+sabiroute registry get <plugin-id> [--json] [--index PATH]
+sabiroute registry verify <plugin-id> --artifact-path PATH [--json] [--index PATH]
+```
+
+`list` and `get` are read-only. `verify` recomputes the artifact's SHA-256
+and refuses a mismatch; it never downloads or installs anything.
+
+## Install is metadata only
+
+`install_command` is documentation. SabiRoute never executes it, never
+fetches `artifact_uri` during discovery, and never stores credentials in an
+entry. Installing a plugin is an explicit operator action outside this
+registry.
+
+## Regenerating the index
+
+```bash
+./.venv/bin/python -c "from sabiroute.harness.plugin_registry import write_index; write_index('registry/entries', 'registry/index.json')"
+```
+
+The index is deterministic: entries are sorted by `id`, and `index_sha256`
+is the SHA-256 of the canonical entry list. A hand edit that changes an
+entry without regenerating the index is detected by `validate_registry_index`.
+
+## Ecosystem integration (Tier 4)
+
+| Path | Purpose |
+|---|---|
+| `listing.json` | PL-9 external listing: one pinned upstream tag + verified date |
+| `revocations.json` | Explicit removal records (Tier 5) |
+
+`listing.json` carries `format`, `upstream_tag`, `verified_at` and the
+`entries` it covers.
+
+Per-entry tags: `entry_tags` optionally pins a distinct tag per entry
+(e.g. `chef-p-security-toolkit` at `v3.1.0`); entries without one fall
+back to the top-level `upstream_tag`. Floating tags are refused per
+entry exactly as at top level. `sabiroute-demo-routes` joins the
+listing once its pinned artifact exists on `main`. The tag must be pinned — `latest`, `main`, `master`,
 `head`, `trunk`, `dev`, `nightly` and `stable` are refused because they
 float. `sabiroute registry list --listing registry/listing.json` renders
 each row as `<id> <version> upstream=<tag> verified=<date>`.

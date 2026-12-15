@@ -53,6 +53,7 @@ from ..freepool.eligibility import (
     shared_inference_denial,
 )
 from ..gateway import GatewayState
+from ..idempotency import payload_fingerprint
 from ..intelligence.dataset import FEATURE_SCHEMA_VERSION, make_pre_routing_snapshot
 from ..memory.injection import INJECTION_HEADER
 from ..memory.lifecycle import get_settings as get_memory_settings
@@ -399,14 +400,21 @@ def _export_otel(state: Any, fields: dict[str, Any]) -> None:
     turn a successful completion into a 500. ``CancelledError`` is a
     ``BaseException`` and still propagates, so cancellation is unaffected.
     """
+    dropped_before = getattr(state.otel, "dropped_total", 0)
     try:
         state.otel.export_request(fields)
-    except Exception:  # noqa: BLE001 - telemetry must never break a request
+    except Exception: # noqa: BLE001 - telemetry must never break a request
         logger.warning("OpenTelemetry export raised; ignored.", exc_info=True)
-        try:
+    else:
+        # PL3-T2-02: an exporter that swallows its own failure internally
+        # never raises here; sync its self-counted drops into Metrics.
+        for _ in range(max(0, getattr(state.otel, "dropped_total", 0) - dropped_before)):
             state.metrics.record_exporter_drop()
-        except Exception:  # noqa: BLE001 - counting must never break a request
-            pass
+        return
+    try:
+        state.metrics.record_exporter_drop()
+    except Exception: # noqa: BLE001 - counting must never break a request
+        pass
 
 
 def _otel_fields(
@@ -1315,6 +1323,8 @@ async def chat_completions(
         _untrack(name, done)
         return result
 
+    idem_claim: dict[str, str] = {}
+
     async def finish(
         response: JSONResponse,
         *,
@@ -1325,6 +1335,11 @@ async def chat_completions(
         cost_fields: dict[str, Any] | None = None,
         release_budget: bool = False,
     ) -> JSONResponse:
+        if idem_claim and response.status_code != 200:
+            state.idempotency.release(
+                idem_claim["project_id"], idem_claim["key_id"], idem_claim["key"]
+            )
+            idem_claim.clear()
         # A cost with no labels cannot be stored: that is the defect this
         # feature exists to remove. Reachable only by a programming error.
         if actual_cost is not None and cost_fields is None:
@@ -2291,8 +2306,60 @@ async def chat_completions(
     # reservation) and before any provider call, so a hit is metered exactly
     # like a miss and can never bypass a governor. ``cache_key_value`` is bound
     # here so the success path can store without an unbound-variable risk.
+    # PL12-T5: Idempotency-Key dedupe. Consulted only when the header is
+    # present and the request is non-streaming; headerless requests never
+    # touch the store and follow the byte-identical pre-existing path.
+    idem_key = request.headers.get("idempotency-key")
+    idem_replay = None
+    if idem_key and not stream_requested:
+        idem_fingerprint = payload_fingerprint(payload.model_dump(mode="json"))
+        outcome, entry = state.idempotency.claim(
+            identity.project_id, identity.key_id, idem_key, idem_fingerprint
+        )
+        if outcome == "conflict":
+            return await finish(
+                _error_response(
+                    409,
+                    "Idempotency-Key was already used with a different payload.",
+                    "idempotency_key_conflict",
+                ),
+                failure_category="idempotency_key_conflict",
+            )
+        if outcome == "claimed":
+            idem_claim.update(
+                project_id=identity.project_id, key_id=identity.key_id, key=idem_key
+            )
+        elif outcome == "in_flight":
+            # Another request owns this key: wait briefly for its record,
+            # then fall through to ordinary execution without claiming
+            # (documented residual: a >5s owner still allows a second
+            # execution; the common lost-response retry lands in-window).
+            done_entry = None
+            for _ in range(100):
+                await asyncio.sleep(0.05)
+                done_entry = state.idempotency.get(
+                    identity.project_id, identity.key_id, idem_key
+                )
+                if done_entry is not None:
+                    break
+            if done_entry is not None and done_entry.body is not None:
+                from ..cache.response_cache import CacheEntry as _CacheEntry
+
+                idem_replay = _CacheEntry(
+                    body=done_entry.body,
+                    deployment=done_entry.deployment or "",
+                    stored_at=done_entry.stored_at,
+                )
+        elif outcome == "replay" and entry is not None and entry.body is not None:
+            from ..cache.response_cache import CacheEntry as _CacheEntry
+
+            idem_replay = _CacheEntry(
+                body=entry.body,
+                deployment=entry.deployment or "",
+                stored_at=entry.stored_at,
+            )
     cache_key_value: str | None = None
-    if state.response_cache is not None:
+    if state.response_cache is not None or idem_replay is not None:
         cache_key_value = _cache_key_for(
             state,
             identity=identity,
@@ -2304,9 +2371,11 @@ async def chat_completions(
         )
         semantic_hit = None
         semantic_vector: tuple[float, ...] | None = None
-        if cache_key_value is not None:
-            cached = state.response_cache.get(cache_key_value)
-            state.response_cache.metrics.record_lookup(EXACT_LAYER)
+        cached = idem_replay
+        if cache_key_value is not None or idem_replay is not None:
+            if cache_key_value is not None and cached is None and state.response_cache is not None:
+                cached = state.response_cache.get(cache_key_value)
+                state.response_cache.metrics.record_lookup(EXACT_LAYER)
             if cached is None:
                 # P-2 slice 2: only after an exact miss, and only for a
                 # request the exact layer would have cached. A semantic hit
@@ -2479,6 +2548,8 @@ async def chat_completions(
                     CACHE_HEADER: "hit",
                     "X-SabiRoute-Cache-Original-Request": cached.request_id or "",
                 }
+                if idem_replay is not None:
+                    hit_headers["X-SabiRoute-Idempotency"] = "replayed"
                 if semantic_hit is not None:
                     hit_headers[CACHE_HEADER] = SEMANTIC_HIT
                     hit_headers[SIMILARITY_HEADER] = f"{semantic_hit.similarity:.6f}"
@@ -3326,6 +3397,14 @@ async def chat_completions(
             success_headers[INJECTION_HEADER] = ",".join(memory_outcome.included_ids)
         # TBR-12: store only a successful, cacheable response. A failure never
         # reaches this point, so a failed upstream response is never stored.
+        if idem_claim and isinstance(body, dict):
+            state.idempotency.complete(
+                idem_claim["project_id"],
+                idem_claim["key_id"],
+                idem_claim["key"],
+                body=body,
+                deployment=route_decision.deployment,
+            )
         if state.response_cache is not None:
             if cache_key_value is not None and isinstance(body, dict):
                 state.response_cache.put(

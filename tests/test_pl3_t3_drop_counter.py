@@ -78,3 +78,48 @@ def test_healthy_exporter_leaves_the_counter_at_zero(monkeypatch: pytest.MonkeyP
 
     assert response.status_code == 200
     assert state.metrics.snapshot()["exporter_dropped_total"] == 0
+
+
+class _SwallowingExporter:
+    """Mimics OpenTelemetryExporter: catches its own failure internally."""
+
+    dropped_total = 0
+
+    @property
+    def enabled(self) -> bool:
+        return True
+
+    def export_request(self, fields) -> None:
+        self.dropped_total += 1  # swallowed failure, never raises
+
+    def snapshot(self):
+        return []
+
+
+def test_swallowing_exporter_drop_is_counted(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(ENABLED_ENV, raising=False)
+    state = build_gateway_state(
+        config=make_config(), client=StubLiteLLMClient(), key_store=InMemoryApiKeyStore()
+    )
+    state.otel = _SwallowingExporter()
+    key = provision_test_key(state)
+    client = TestClient(create_app(state=state))
+
+    response = _post(client, key)
+
+    assert response.status_code == 200
+    assert state.metrics.snapshot()["exporter_dropped_total"] == 1
+
+
+def test_builtin_exporter_internal_failure_counts_a_drop() -> None:
+    from sabiroute.monitoring.otel import OpenTelemetryExporter
+
+    exporter = OpenTelemetryExporter()
+
+    def _boom(fields):
+        raise RuntimeError("collector unreachable")
+
+    exporter._emit = _boom  # type: ignore[method-assign]
+    exporter.export_request({})
+    assert exporter.failed is True
+    assert exporter.dropped_total == 1

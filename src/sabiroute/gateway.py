@@ -21,6 +21,7 @@ from .config.validation import OptimizationSettings, load_optimization_settings
 from .conversations.store import ConversationPolicy, ConversationStore
 from .evidence import build_evidence_from_config
 from .freepool.eligibility import FreePoolPolicy
+from .idempotency import IdempotencyStore
 from .monitoring.errors import ErrorTracker
 from .monitoring.latency import LatencyTracker
 from .monitoring.metrics import Metrics
@@ -196,6 +197,10 @@ class GatewayState:
     acp_client: AcpClient | None = None
     # TBR-15: A2A settings, kept so the app can decide whether to mount routes.
     a2a_settings: Any = None
+    # PL12-T5: Idempotency-Key dedupe store. Always present but consulted
+    # only when a request carries the header, so headerless requests are
+    # byte-for-byte the pre-PL12-T5 path.
+    idempotency: IdempotencyStore = field(default_factory=IdempotencyStore)
 
 
 class AllowlistStartupError(RuntimeError):
