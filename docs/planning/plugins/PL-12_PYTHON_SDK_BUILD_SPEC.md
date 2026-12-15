@@ -97,6 +97,34 @@ async for chunk in await client.chat.completions.stream(...):
 - Sync/async parity scope.
 - Minimum supported Python remains repository-standard.
 
+## 10a. PL12-T3 publication decision record (Wave 4)
+
+- **PL12-T3-01 (package metadata):** the SDK ships **inside the `sabiroute`
+  wheel** as `sabiroute.sdk` — no separate distribution. The package version
+  is the single source of truth for the SDK version (no independent SDK
+  versioning). Proof: `pip`-level build/import of `sabiroute` exposes
+  `from sabiroute.sdk import SabiRouteClient` (exercised by
+  `tests/test_pl12_sdk_client.py`).
+- **PL12-T3-02 (PyPI publication):** target is PyPI under the `sabiroute`
+  project name; publication uses **trusted publishing (OIDC)** from CI — no
+  long-lived API tokens. This decision record is the policy; the actual
+  upload is a separate owner action and is **not** performed by this build.
+- **PL12-T3-03 (README and examples):** `src/sabiroute/sdk/README.md` carries
+  the quick-start; the recorded-fixture proof is
+  `tests/test_pl12_sdk_client.py` (no live gateway, no network).
+
+## 8a. PL12-T5-03 packaging audit (Wave 4)
+
+- Dependency scan: SDK modules (`client.py`, `errors.py`, `models.py`,
+  `__init__.py`) import only the standard library plus `httpx`, already a
+  runtime dependency declared in `pyproject.toml`. No new dependency is
+  introduced by the SDK.
+- Secret scan: no literal credentials, tokens, or `sk-` patterns in
+  `src/sabiroute/sdk/`; the API key is sourced from the constructor or
+  `SABIROUTE_API_KEY` only, is redacted from error text (`redact()` in
+  `errors.py`), and never appears in `repr()` (pinned by
+  `test_pl12_sdk_client.py`).
+
 ## 11. Functional state and error contract
 
 ```yaml

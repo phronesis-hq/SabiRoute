@@ -43,6 +43,7 @@ REASON_AUDIT_UNAVAILABLE = "audit_unavailable"
 REASON_FIREWALL_DISABLED = "firewall_disabled"
 #: PL-15 closure (ADR-003 test 4): the policy itself could not be read.
 REASON_POLICY_UNAVAILABLE = "policy_unavailable"
+REASON_EMERGENCY_STOP = "emergency_stop"
 
 #: The gate warning a seat carries when its config names a server directly.
 WARNING_MCP_UNPROXIED = "mcp_unproxied"
@@ -256,6 +257,19 @@ class ToolCallProxy:
         self.seat_id = seat_id
         self._now = now or (lambda: datetime.now(UTC))
         self._forward = forward
+        self._stopped = False
+
+    def emergency_stop(self) -> None:
+        """PL15-T5-03: permanently refuse every future call.
+
+        Irreversible by design: restarting the proxy (or process) is the
+        only way back, which is the point of an emergency stop.
+        """
+        self._stopped = True
+
+    @property
+    def stopped(self) -> bool:
+        return self._stopped
 
     def call(
         self, server: str, tool: str, arguments: Mapping[str, Any] | None = None
@@ -287,6 +301,8 @@ class ToolCallProxy:
         return decision, self._forward(server, tool, arguments or {})
 
     def _decide(self, server: str, tool: str) -> ProxyDecision:
+        if self._stopped:
+            return ProxyDecision(server, tool, False, REASON_EMERGENCY_STOP)
         if not self.enabled:
             return ProxyDecision(server, tool, False, REASON_FIREWALL_DISABLED)
         if not isinstance(server, str) or not server:

@@ -85,6 +85,12 @@ sabiroute doctor --json
 
 ## 9. Tier 5 — Hardening
 
+Shipped state (Wave 4): T5-01 bounded by `MAX_DOCTOR_BYTES` in
+`_read_doctor_bytes` (oversize → `limit_exceeded`); T5-02 invalid
+UTF-8/YAML → `encoding_error` finding, never a traceback (pinned by
+`test_pl16_t5_02_invalid_utf8_is_limit_exceeded_not_crash`); T5-03
+repeated runs byte-identical (`test_pl16_t5_03_repeated_runs_are_byte_identical`).
+
 | ID | Item | Size | Proof gate |
 |---|---|---:|---|
 | PL16-T5-01 | Large-file limits | S | Resource bounds prevent hangs |

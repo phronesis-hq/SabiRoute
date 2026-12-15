@@ -128,3 +128,21 @@ def test_listing_entry_tags_reject_floating_and_unknown_ids():
     assert any("not in entries" in e for e in validate_listing(unknown))
     pinned = {**base, "entry_tags": {"sabiroute-mcp": "v1.2.3"}}
     assert validate_listing(pinned) == []
+
+
+def test_pl10_t5_01_invalid_entry_cannot_survive_revalidation():
+    """PL10-T5-01: an invalid pack entry fails revalidation of the whole index."""
+    index = _index()
+    pack = _entry(index, "sabiroute-demo-routes")
+    assert validate_registry_index(index) == []
+
+    broken = json.loads(INDEX.read_text())
+    for entry in broken["entries"]:
+        if entry["id"] == "sabiroute-demo-routes":
+            entry["checksum_sha256"] = "not-hex"
+    defects = validate_registry_index(broken)
+    assert defects, "invalid entry must not survive revalidation"
+
+    # And the shipped pack entry itself is valid (dated, checksummed).
+    assert pack["verified_at"]
+    assert len(pack["checksum_sha256"]) == 64

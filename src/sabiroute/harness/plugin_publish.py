@@ -92,6 +92,34 @@ def _draft_or_existing_note(
         note = folder / "releases" / f"v{version}.md"
         return note, version, note.read_text(encoding="utf-8")
 
+def _conformance_intake_gate(folder: Path) -> None:
+    """PL5-T5-03: a non-conforming plugin cannot enter the listing.
+
+    Applies only when the plugin carries a ``conformance-records/``
+    directory: every record must parse problem-free and be completed.
+    Plugins without records are unaffected (the pre-existing publish
+    gates still apply to them).
+    """
+    records_dir = folder / "conformance-records"
+    if not records_dir.is_dir():
+        return
+    from .badges import load_records
+
+    by_manifest, problems = load_records(records_dir)
+    if problems:
+        detail = "; ".join(f"{p.path}: {p.reason}" for p in problems)
+        raise PublishRefused(f"conformance intake gate: {detail}")
+    records = [r for group in by_manifest.values() for r in group]
+    if not records:
+        raise PublishRefused("conformance intake gate: records directory is empty")
+    incomplete = [r.path for r in records if not r.completed]
+    if incomplete:
+        raise PublishRefused(
+            "conformance intake gate: incomplete record(s): "
+            + ", ".join(sorted(incomplete))
+        )
+
+
 def build_publish_plan(name: str, *, root: Path | None = None) -> dict[str, Any]:
     """Deterministic publish plan for one plugin (no writes).
 
@@ -104,6 +132,7 @@ def build_publish_plan(name: str, *, root: Path | None = None) -> dict[str, Any]
     folder = base / name
     if not folder.is_dir():
         raise PublishRefused(f"plugin folder not found: {folder}")
+    _conformance_intake_gate(folder)
     try:
         _target, version, note_text = _draft_or_existing_note(name, base)
     except ValueError as exc:

@@ -192,3 +192,68 @@ async def test_no_direct_provider_fallback_base_url_only():
     await client.chat.completions.create(model="m1", messages=[])
     assert seen["host"] == "gateway.test"
     assert "api.openai.com" not in repr(client)
+
+
+@pytest.mark.asyncio
+async def test_connect_failure_is_typed_connection_error():
+    from sabiroute.sdk import SabiRouteConnectionError
+
+    def handler(request):
+        raise httpx.ConnectError("refused", request=request)
+
+    with pytest.raises(SabiRouteConnectionError):
+        await _client(handler, max_retries=0).chat.completions.create(model="m1", messages=[])
+
+
+@pytest.mark.asyncio
+async def test_timeout_is_typed_timeout_error():
+    from sabiroute.sdk import SabiRouteTimeoutError
+
+    def handler(request):
+        raise httpx.ReadTimeout("slow", request=request)
+
+    with pytest.raises(SabiRouteTimeoutError):
+        await _client(handler, max_retries=0).chat.completions.create(model="m1", messages=[])
+
+
+@pytest.mark.asyncio
+async def test_stream_cancellation_closes_response_cleanly():
+    body = (
+        'data: {"choices":[{"delta":{"content":"he"},"finish_reason":null}]}\n\n'
+        'data: {"choices":[{"delta":{"content":"llo"},"finish_reason":"stop"}]}\n\n'
+        "data: [DONE]\n\n"
+    )
+    closed = {"v": False}
+
+    class _Stream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            for line in body.split("\n\n"):
+                if line:
+                    yield (line + "\n\n").encode()
+
+        async def aclose(self) -> None:
+            closed["v"] = True
+
+    def handler(request):
+        return httpx.Response(200, stream=_Stream())
+
+    import asyncio as _asyncio
+
+    client = _client(handler)
+    chunks = []
+
+    async def _consume_first() -> None:
+        async for chunk in client.chat.completions.stream(model="m1", messages=[]):
+            chunks.append(chunk)
+            return  # caller stops consuming mid-stream (task cancelled below)
+
+    task = _asyncio.create_task(_consume_first())
+    await task
+    task2 = _asyncio.create_task(_consume_first())
+    task2.cancel()
+    try:
+        await task2
+    except _asyncio.CancelledError:
+        pass
+    assert len(chunks) == 1
+    assert closed["v"] is True  # response closed, no leaked connection

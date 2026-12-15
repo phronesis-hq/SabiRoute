@@ -87,7 +87,7 @@ zero credits, zero keys. Internal use only; nothing is published from this.
 | T2 | PL10-T2-02 | Dead/stale endpoint removal | S | Stale entry is removed or disclosed |
 | T3 | PL10-T3-01 | Phase 50 registry listing | M | Curated pack only; no raw catalog |
 | T4 | PL10-T4-01 | Re-verification cadence and automation | M | Evidence remains current |
-| T5 | PL10-T5-01 | Removal/rollback hardening | S | Invalid entry cannot survive revalidation |
+| T5 | PL10-T5-01 | Removal/rollback hardening | S | Invalid entry cannot survive revalidation — **shipped (Wave 4):** `test_pl10_t5_01_invalid_entry_cannot_survive_revalidation` |
 
 ## 12. Curated pack contract
 

@@ -419,3 +419,21 @@ def test_ci_workflow_runs_doctor_on_shipped_config() -> None:
         encoding="utf-8"
     )
     assert "sabiroute doctor config/policies.example.yaml" in workflow
+
+
+
+def test_pl16_t5_02_invalid_utf8_is_limit_exceeded_not_crash(tmp_path: Path) -> None:
+    """PL16-T5-02: non-UTF-8 doctor input is a finding, never a traceback."""
+    bad = tmp_path / "binary.yaml"
+    bad.write_bytes(b"\xff\xfe\x00not utf-8\x80\x81")
+    report = run_doctor(bad)
+    assert report.status == "fail"
+    assert [f.code for f in report.findings] == ["encoding_error"]
+
+
+def test_pl16_t5_03_repeated_runs_are_byte_identical(tmp_path: Path) -> None:
+    """PL16-T5-03: same inputs, same report dict, run after run."""
+    cfg = _write(tmp_path, "cfg.yaml", GOOD_CONFIG)
+    first = run_doctor(cfg)
+    second = run_doctor(cfg)
+    assert first.as_dict() == second.as_dict()

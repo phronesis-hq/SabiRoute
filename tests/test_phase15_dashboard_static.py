@@ -1621,3 +1621,31 @@ def test_the_recent_requests_footer_states_the_bound_that_is_actually_hiding_row
     assert 'recent: "/admin/requests/recent?limit=10"' in script, (
         "Region 3 does not request the 10 rows §3 specifies"
     )
+
+
+def test_pl7_t5_01_poll_failure_renders_stale_not_fabricated():
+    """PL7-T5-01: a failed poll flips the live indicator to stale and says so."""
+    js = read("dashboard.js")
+    assert '"Poll failing"' in js
+    assert "is-stale" in js
+
+
+def test_pl7_t5_01_failure_count_unknown_never_zero():
+    """PL7-T5-01: when the errors endpoint never answered, count is unknown."""
+    js = read("dashboard.js")
+    assert '"failure count unknown"' in js
+
+
+def test_pl7_t5_01_responsive_viewport_and_breakpoints():
+    """PL7-T5-01: viewport meta plus width breakpoints for small screens."""
+    html = read("index.html")
+    assert 'name="viewport"' in html
+    assert "width=device-width" in html
+    css = read("dashboard.css")
+    assert "@media (max-width:" in css
+
+
+def test_pl7_t5_01_loading_state_is_explicit_not_blank():
+    """PL7-T5-01: pending panels announce loading instead of rendering blank."""
+    js = read("dashboard.js")
+    assert "Loading this route" in js

@@ -112,10 +112,18 @@ class _Completions:
             "stream": True,
             **extra,
         }
-        async for chunk in self._client._stream_chunks(
+        chunks = self._client._stream_chunks(
             "/v1/chat/completions", payload, idempotency_key=idempotency_key
-        ):
-            yield chunk
+        )
+        try:
+            async for chunk in chunks:
+                yield chunk
+        finally:
+            # PL12-T5-02: an abandoned/cancelled stream must close the
+            # underlying response deterministically, not on GC.
+            _aclose = getattr(chunks, "aclose", None)
+            if _aclose is not None:
+                await _aclose()
 
 
 class _ChatNamespace:

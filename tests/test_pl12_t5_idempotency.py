@@ -88,3 +88,25 @@ def test_failed_execution_releases_claim_for_retry():
     retry = _post(client)
     assert retry.status_code == 200
     assert len(state.idempotency) == 1  # now stored complete
+
+
+def test_expired_key_executes_again():
+    stub = StubLiteLLMClient()
+    client, state = make_client(stub)
+    state.idempotency.ttl_seconds = -1.0  # everything already expired
+
+    assert _post(client).status_code == 200
+    second = _post(client)
+    assert second.status_code == 200
+    assert second.headers.get("X-SabiRoute-Idempotency") is None
+    assert stub.calls == ["primary", "primary"]
+
+
+def test_empty_key_is_treated_as_no_key():
+    stub = StubLiteLLMClient()
+    client, _state = make_client(stub)
+
+    headers = {"Idempotency-Key": ""}
+    assert _post(client, headers=headers).status_code == 200
+    assert _post(client, headers=headers).status_code == 200
+    assert stub.calls == ["primary", "primary"]

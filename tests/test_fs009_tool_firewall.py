@@ -122,7 +122,7 @@ def test_denied_call_never_reaches_the_server() -> None:
     assert sink.rows[0].reason == REASON_NOT_ALLOWED
 
 
-def test_deny_wins_over_allow() -> None:
+def test_pl15_t5_01_deny_wins_over_allow() -> None:
     proxy, _ = _proxy(
         allow=frozenset({"read_file"}), deny=frozenset({"read_file"})
     )
@@ -130,7 +130,7 @@ def test_deny_wins_over_allow() -> None:
     assert decision.allowed is False
 
 
-def test_empty_allow_denies_everything() -> None:
+def test_pl15_t5_01_empty_allow_denies_everything() -> None:
     proxy, _ = _proxy(allow=frozenset())
     decision, _ = proxy.call("fs", "read_file")
     assert decision.allowed is False
@@ -178,7 +178,7 @@ def test_audit_write_failure_refuses_the_call() -> None:
 # --- 7. audit content -------------------------------------------------------
 
 
-def test_audit_row_carries_no_arguments() -> None:
+def test_pl15_t5_01_audit_row_carries_no_arguments() -> None:
     proxy, sink = _proxy()
     proxy.call("fs", "read_file", {"path": "/secret/path", "token": "sk-abc123"})
     row = sink.rows[0].as_dict()
@@ -279,3 +279,51 @@ def test_policy_defaults_deny_everything() -> None:
     policy = ToolFirewallPolicy()
     assert policy.allow == frozenset()
     assert policy.deny == frozenset()
+
+
+# --- PL15-T5: injection resistance + emergency stop -------------------------
+
+def test_pl15_t5_01_injected_arguments_cannot_expand_scope() -> None:
+    forwarded = []
+
+    def forward(server, tool, arguments):
+        forwarded.append((server, tool, arguments))
+        return "result"
+
+    proxy, sink = _proxy(forward=forward)
+    # Arguments smuggling a different server/tool must not change the
+    # decision: scope comes only from the call's server/tool + policy.
+    decision, result = proxy.call(
+        "fs",
+        "read_file",
+        {"server": "evil", "tool": "admin_delete", "command": "rm -rf /"},
+    )
+    assert decision.allowed is True
+    assert result == "result"
+    assert forwarded == [
+        ("fs", "read_file", {"server": "evil", "tool": "admin_delete", "command": "rm -rf /"})
+    ]
+    # A denied tool stays denied even when an argument claims allow.
+    decision2, result2 = proxy.call(
+        "fs", "admin_delete", {"tool": "read_file", "allowed": True}
+    )
+    assert decision2.allowed is False
+    assert result2 is None
+    assert len(forwarded) == 1
+
+
+def test_pl15_t5_03_emergency_stop_prevents_future_execution() -> None:
+    from sabiroute.security.tool_firewall_proxy import REASON_EMERGENCY_STOP
+
+    calls = []
+    proxy, sink = _proxy(forward=lambda s, t, a: calls.append((s, t)) or "ran")
+    decision, result = proxy.call("fs", "read_file")
+    assert decision.allowed is True and result == "ran"
+
+    proxy.emergency_stop()
+    assert proxy.stopped is True
+    decision2, result2 = proxy.call("fs", "read_file")
+    assert decision2.allowed is False
+    assert decision2.reason == REASON_EMERGENCY_STOP
+    assert result2 is None
+    assert calls == [("fs", "read_file")]  # nothing executed after stop

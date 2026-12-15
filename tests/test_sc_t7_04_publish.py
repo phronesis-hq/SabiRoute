@@ -17,6 +17,7 @@ after publish.
 from __future__ import annotations
 
 import hashlib
+import json
 import shutil
 from pathlib import Path
 
@@ -138,3 +139,40 @@ def test_workflow_file_guards() -> None:
     assert " --clobber" not in yml.replace("never --clobber", "")
     # Plan artifact is uploaded for review.
     assert "upload-artifact" in yml
+
+
+def _add_record(root: Path, completed: bool, *, malformed: bool = False) -> None:
+    records = root / "sabicrew" / "conformance-records" / "demo"
+    records.mkdir(parents=True)
+    doc = {"bogus": True} if malformed else {
+        "format": 1,
+        "manifest_id": "demo",
+        "manifest_sha256": "a" * 64,
+        "harness": "claude-code",
+        "harness_version": "2.1.347",
+        "protocols_tested": ["anthropic_messages"],
+        "completed": completed,
+        "ran_at": "2026-12-15T00:00:00Z",
+        "runner": "sabiroute-conformance/1",
+        "evidence_sha256": "b" * 64,
+    }
+    (records / ("c" * 64 + ".json")).write_text(json.dumps(doc), encoding="utf-8")
+
+
+def test_pl5_t5_03_nonconforming_plugin_refused_at_intake(test_plugin: Path) -> None:
+    """PL5-T5-03: incomplete conformance record cannot enter the listing."""
+    _add_record(test_plugin, completed=False)
+    with pytest.raises(PublishRefused, match="conformance intake gate"):
+        build_publish_plan("sabicrew", root=test_plugin)
+
+
+def test_pl5_t5_03_conforming_plugin_passes_intake(test_plugin: Path) -> None:
+    _add_record(test_plugin, completed=True)
+    plan = build_publish_plan("sabicrew", root=test_plugin)
+    assert plan["tag"] == "sabicrew-v0.1.0"
+
+
+def test_pl5_t5_03_malformed_record_refused_at_intake(test_plugin: Path) -> None:
+    _add_record(test_plugin, completed=True, malformed=True)
+    with pytest.raises(PublishRefused, match="conformance intake gate"):
+        build_publish_plan("sabicrew", root=test_plugin)
