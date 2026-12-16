@@ -59,7 +59,8 @@ SabiRoute is in active alpha development (package version `0.1.0`). The determin
     - [🔐 Governance on the request path](#-governance-on-the-request-path)
     - [💬 SabiChat](#-sabichat)
     - [📊 Observability](#-observability)
-    - [🤖 Future ML-assisted routing](#-future-ml-assisted-routing)
+     - [💰 Token-saving strategies](#-token-saving-strategies)
+ - [🤖 Future ML-assisted routing](#-future-ml-assisted-routing)
   - [🏗️ Architecture](#️-architecture)
     - [Responsibility boundary](#responsibility-boundary)
     - [Request flow](#request-flow)
@@ -181,6 +182,19 @@ The gateway records latency, success/failure, provider/deployment, token usage, 
 ![Request lifecycle (reference illustration): ingress, identity and policy, routing, execution, and response.](media-library/sabiroute-media-library-v2.4-readme-supplement-20261019-091911/03-diagrams/request-lifecycle-reference.svg)
 
 *Reference illustration — exact ordering and guarantees are defined by `src/sabiroute/api/completions.py` and the request-path section below.*
+
+### 💰 Token-saving strategies
+
+SabiRoute saves tokens in four places, each with a different guarantee:
+
+| Strategy | Where | State | What it saves |
+|---|---|---|---|
+| **Request-transform compression** | `src/sabiroute/request_transform/` | Built, ships **dark** (`OptimizationPolicy.enabled = False`) | Whole-message removal under a protected set (system, last user, last assistant, every message up to the last `cache_control` breakpoint) and atomic tool-exchange spans. Content is never rewritten, so JSON and tool calls stay intact. |
+| **Prompt-cache passthrough** | Phase 28 | Implemented | Preserves `cache_control` breakpoints so provider prompt caching works. The compression pass protects cached prefixes because rewriting one turns a cache *read* into a cache *write*. |
+| **Idempotency-Key dedupe** | `src/sabiroute/idempotency.py` | Implemented | A duplicate request with the same key and payload replays the stored response instead of executing again. |
+| **SabiChat history cap** | `src/sabiroute/api/chat.py` | Implemented | Fixed 20-message window; no summarisation. |
+
+The compression pass is the R6.4 reimplementation of two ideas from `litellm.compress()` — protected indices and atomic tool spans — not a copy of it. It is **not** the "RTK" or "Caveman" strategies named in the R6 design documents: those names describe design intent, and the R6 scorecard still marks R6.2–R6.5 **NOT AUTHORISED**. The pipeline is wired into `completions.py` but returns the original request untouched until the owner flips `OptimizationPolicy.enabled`.
 
 ### 🤖 Future ML-assisted routing
 
