@@ -1166,3 +1166,18 @@ not declared done pending comparison with the factory line.
 - **Basis:** PL3-T0-01 recon — export surface already exists (`src/sabiroute/monitoring/otel.py` 13 attributes, off by default, never raises); gaps are versioned Grafana dashboard JSON, packaged monitor, drop-counter documentation (T1-03/T3 work).
 - **Sequencing:** PL-3 starts on a successor branch off the integrated PL-16 line (`a3c5376`, `fix/pl16-integrated`). No advance to PL-7 until PL-3 is declared COMPLETED and owner-accepted. PL-5 excluded; PL-1/2/4/8 owner-parallel skip.
 - **Integration:** PL-16 integrated commit `a3c5376` accepted as the Wave 2 base (owner-verified: 30 PL-16 tests pass on the integrated tree). Not pushed/merged without explicit owner authorization.
+
+## SCIE — SabiRoute Context Intelligence Engine, phases 64–77 (SCIE Waves A–E): **Accepted (2026-12-16, owner)**
+
+Basis: the owner's in-session instruction 2026-12-16: "So make this the SabiRoute_SCIE_Architecture_and_Build_Specification into new phases in README.md and make them into a new waves that is not part of the current wave 0-9 . So let's plan and we will dispatch the SCIE full build to factory and make sure we build all in the coming 24 hours".
+
+- [x] Accept spec `docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md` (merged with D15 token-economics content, 2026-12-16) for the full build of SCIE-01..SCIE-14.
+- [x] Phase numbers 64–77 assigned append-only; phases 00–63 unchanged.
+- [x] SCIE Waves A–E defined as separate from remediation waves 0–9.
+- [x] The §17 "SCIE-01 only, wait for owner approval" gate is superseded for this build: the owner authorises the full build in 24 hours.
+- [x] Hard rules stand: no stacked lossy compressors; no compression inside a cached prefix; no model-assisted rewriting on the hot path; no inferred cache hits; no silent tool-result rewriting in core; no mixed "tokens saved" number.
+- [x] `training_authorized` stays false; no secrets in reports; main is source of truth.
+
+Approved by: SabiRoute owner Date: 2026-12-16 Conditions: full SCIE build phases 64–77; D15 defaults in spec §1.3.7 apply until the owner says otherwise.
+
+*Recording note 2026-12-16: transcribed from the owner's in-session instruction quoted above. The acceptance is the owner's; the agent recorded it and did not author it.*
