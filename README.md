@@ -60,6 +60,7 @@ SabiRoute is in active alpha development (package version `0.1.0`). The determin
     - [💬 SabiChat](#-sabichat)
     - [📊 Observability](#-observability)
      - [💰 Token-saving strategies](#-token-saving-strategies)
+    - [🧠 SabiRoute Context Intelligence Engine (SCIE)](#-sabiroute-context-intelligence-engine-scie)
  - [🤖 Future ML-assisted routing](#-future-ml-assisted-routing)
   - [🏗️ Architecture](#️-architecture)
     - [Responsibility boundary](#responsibility-boundary)
@@ -68,6 +69,8 @@ SabiRoute is in active alpha development (package version `0.1.0`). The determin
   - [🌐 Provider strategy](#-provider-strategy)
   - [🛣️ Engineering roadmap](#️-engineering-roadmap)
     - [Phases 21–63 (built; 57–63 D13 accepted 2026-12-13)](#phases-2163-built-5763-d13-accepted-2026-12-13)
+    - [Phases 64–77 — SabiRoute Context Intelligence Engine (SCIE)](#phases-6477--sabiroute-context-intelligence-engine-scie)
+    - [SCIE waves A–E (separate from remediation waves 0–9)](#scie-waves-ae-separate-from-remediation-waves-09)
   - [📊 ML readiness status (Phase 13)](#-ml-readiness-status-phase-13)
   - [🚀 Getting started](#-getting-started)
     - [API usage](#api-usage)
@@ -185,7 +188,7 @@ The gateway records latency, success/failure, provider/deployment, token usage, 
 
 ### 💰 Token-saving strategies
 
-SabiRoute saves tokens in four places, each with a different guarantee:
+SabiRoute saves tokens in four places today, each with a different guarantee. The planned **SabiRoute Context Intelligence Engine (SCIE)** — phases 64–77, below — adds cache-hit accounting, cache alignment, a three-bucket savings ledger and deterministic compression on top of these:
 
 | Strategy | Where | State | What it saves |
 |---|---|---|---|
@@ -195,6 +198,16 @@ SabiRoute saves tokens in four places, each with a different guarantee:
 | **SabiChat history cap** | `src/sabiroute/api/chat.py` | Implemented | Fixed 20-message window; no summarisation. |
 
 The compression pass is the R6.4 reimplementation of two ideas from `litellm.compress()` — protected indices and atomic tool spans — not a copy of it. It is **not** the "RTK" or "Caveman" strategies named in the R6 design documents: those names describe design intent, and the R6 scorecard still marks R6.2–R6.5 **NOT AUTHORISED**. The pipeline is wired into `completions.py` but returns the original request untouched until the owner flips `OptimizationPolicy.enabled`.
+
+### 🧠 SabiRoute Context Intelligence Engine (SCIE)
+
+SCIE is the planned context-optimization subsystem: it inspects incoming context, classifies it, decides whether optimization is worthwhile, applies at most one deterministic or reversible transformation, preserves the original where information is removed, and measures the real economic and quality impact. It is additive to the existing gateway — **SabiRoute decides. LiteLLM executes. Evidence guides the path.**
+
+- **Spec:** [docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md](docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md) (merged with the D15 token-economics strategy, 2026-12-16).
+- **Phases:** 64–77 (see the roadmap table below).
+- **Waves:** SCIE Waves A–E, separate from the remediation waves 0–9.
+- **Hard rules:** no stacked lossy compressors; no compression inside a cached prefix; no model-assisted rewriting on the hot path; no inferred cache hits; no silent tool-result rewriting in core; no "tokens saved" number that mixes buckets.
+- **What it adds to token saving:** cache-hit accounting (`cached_tokens`, `cache_write_tokens`, `cache_source`), cache alignment (stable prefix ordering, breakpoint placement, prefix immutability, drift detection), a three-bucket savings ledger (`routing_savings`, `cache_savings`, `compression_savings`), per-route R6.4 enablement, deterministic JSON/log/terminal/diff compaction, CCR recovery, MCP/tool-output pruning, query-aware retrieval, codebase intelligence, conversation context management, optional LLMLingua-2, and the Cloud optimization control plane.
 
 ### 🤖 Future ML-assisted routing
 
@@ -431,6 +444,41 @@ Every phase below is built and merged. The status column records the evidence le
 > 57-61 built in #203, 62-63 owner-parallel. D13's original 49-55 numbers
 > are superseded — do not read them as this table. See
 > `docs/planning/APPROVALS.md` + `PHASE_MAP.md`.
+
+### Phases 64–77 — SabiRoute Context Intelligence Engine (SCIE)
+
+Owner-authorised for full build 2026-12-16. Additive: phases 00–63 are unchanged. Spec: [docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md](docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md).
+
+| Phase | Focus | Status | Evidence / notes |
+|---:|---|---|---|
+| 64 | SCIE-01 Contracts, interfaces and policy skeleton | Planned (proposed) | Typed contracts, optimizer registry, config schema, feature flags, observe-only mode |
+| 65 | SCIE-02 Token accounting and baseline benchmark harness | Planned (proposed) | Token estimator, provider usage parser, pricing profiles, benchmark dataset; includes D15 TE-1 cache-hit accounting (`cached_tokens`, `cache_write_tokens`, `cache_source`) |
+| 66 | SCIE-03 Prompt-cache intelligence | Planned (proposed) | Stable prefix ordering, breakpoint placement, prefix immutability guard, drift detection; includes D15 TE-2 cache alignment |
+| 67 | SCIE-04 Deterministic compression engine | Planned (proposed) | JSON lossless, log, terminal, diff compactors; content-type detection; transformation explanations |
+| 68 | SCIE-05 CCR and recovery infrastructure | Planned (proposed) | Recovery store, local/production backends, content hashes, opaque refs, TTL, tenant isolation, encryption |
+| 69 | SCIE-06 Developer Output Optimizer | Planned (proposed) | RTK-style CLI/agent output integration; includes D15 TE-6 seat filter |
+| 70 | SCIE-07 MCP Context Optimizer | Planned (proposed) | Progressive tool discovery, schema handling, response projection; includes D15 TE-5 MCP pruning |
+| 71 | SCIE-08 Query-aware context retrieval | Planned (proposed) | Query extraction, lexical retrieval baseline, source-span provenance |
+| 72 | SCIE-09 Codebase intelligence | Planned (proposed) | AST parser adapter, symbol index, repository map, dependency edges, incremental updates |
+| 73 | SCIE-10 Conversation context management | Planned (proposed) | Duplicate detection, session summary format, important-fact preservation, original-turn retrieval |
+| 74 | SCIE-11 Semantic compression backend | Planned (proposed) | Optional LLMLingua-2 adapter, quality gate, latency/resource budget, allowlist |
+| 75 | SCIE-12 Cloud optimization control plane | Planned (proposed) | Tenant policy, tenant-isolated recovery, verified savings reports, analytics, quotas |
+| 76 | SCIE-13 Savings ledger (D15 TE-3) | Planned (proposed) | Three non-overlapping buckets: `routing_savings`, `cache_savings`, `compression_savings`; unknown price = `null`; `/admin/usage/savings` |
+| 77 | SCIE-14 Per-route R6.4 enablement (D15 TE-4) | Planned (proposed) | Global default off; per-route owner-approved; never on tool-call routes until D8; preview matches actual |
+
+### SCIE waves A–E (separate from remediation waves 0–9)
+
+These are the SCIE build waves. They are **not** part of the remediation waves 0–9 (truth in labels, console trust, plugin discovery, security close-out, evidence integrity, functional gaps, production drills, breadth/ML, docs/identity).
+
+| SCIE wave | Phases | Work packages | Goal |
+|---|---|---|---|
+| **A — Observe** | 64–66 | SCIE-01, SCIE-02, SCIE-03 | Inspect and classify context, record token distribution and provider cache usage, establish the baseline; never modify requests |
+| **B — Safe deterministic optimization** | 67, 68, 76, 77 | SCIE-04, SCIE-05, SCIE-13, SCIE-14 | JSON lossless, log, terminal and diff compaction; CCR recovery; savings ledger; per-route R6.4 enablement; safe mode default |
+| **C — Agent and MCP integrations** | 69, 70 | SCIE-06, SCIE-07 | Developer Output Optimizer, MCP Context Optimizer, portable agent skills; benchmark against RTK and MCP alternatives |
+| **D — Retrieval intelligence** | 71–73 | SCIE-08, SCIE-09, SCIE-10 | Query-aware evidence extraction, AST symbol retrieval, repository maps, conversation context management |
+| **E — Advanced and Cloud** | 74, 75 | SCIE-11, SCIE-12 | Optional LLMLingua-2, adaptive policy, tenant-level controls, verified savings reports, organization analytics |
+
+Wave order: A → B → C → D → E. SCIE-13/SCIE-14 depend on SCIE-03 (TE-1/TE-2) and SCIE-13 respectively.
 
 The ordering above follows decision **D-07** (accepted 2026-12-09; SabiCrew Harness Connect before memory). The seven former parking-lot candidates were approved by the owner on 2026-12-11 ("Approve all") and numbered 50-56 above; the MCP/skills registry was numbered phase 49 and built. A parked item gets a number only after an owner decision, a written spec, and a threat review.
 
