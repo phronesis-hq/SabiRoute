@@ -99,6 +99,11 @@ D13 items remain Proposed/unbuilt strategy; each needs its own acceptance
 entry in `APPROVALS.md` before any slice may start, under a NEW phase number
 so it cannot collide with 49-56 above.
 
+*Status vocabulary (QA-08, 2026-12-16):* the `COMPLETE` marks in the
+canonical 49-56 column above record that the register entry is built and its
+tests pass. They do not mean the feature is on by default or has live
+evidence. Read them as `Implemented`, matching the README phase table.
+
 ## Integration into the main architecture (additive only)
 Before any build step, add phases 21 to 48 to the project's roadmap documents. Only append; never edit or renumber phases 00 to 20 or change any existing status.
 1. **Root `README.md` phase table:** append rows 21 to 48 with status `Planned (proposed)`.
@@ -121,13 +126,32 @@ recorded it and did not author it.*
 
 | Phase | Focus | Status | Notes |
 |---|---|---|---|
-| 57 | Engine contract (D13 §49) | COMPLETE (#203) | `providers/protocol.py`; LiteLLMClient default engine |
-| 58 | Cloud account plane (D13 §50) | COMPLETE (#203) | `cloud_account` off by default; digest-only keys |
-| 59 | Billing & checkout (D13 §51) | COMPLETE (#203) | `billing` off by default; USD-only, Paystack injected |
-| 60 | Free Pool abuse controls (D13 §52) | COMPLETE (#203) | `free_pool` off by default; kill switch |
-| 61 | Production-readiness gate (D13 §53) | COMPLETE (#203) | Load drill + backup/restore drill |
+| 57 | Engine contract (D13 §49) | Implemented (#203) | `providers/protocol.py`; LiteLLMClient default engine |
+| 58 | Cloud account plane (D13 §50) | Implemented (#203) | `cloud_account` off by default; digest-only keys |
+| 59 | Billing & checkout (D13 §51) | Implemented (#203) | `billing` off by default; USD-only, Paystack injected |
+| 60 | Free Pool abuse controls (D13 §52) | Implemented (#203) | `free_pool` off by default; kill switch |
+| 61 | Production-readiness gate (D13 §53) | Implemented (#203) | Load drill + backup/restore drill |
 | 62 | MCP packs PL-1/PL-4 (D13 §54) | Accepted 2026-12-13 — OWNER PARALLEL | Agent skips; validate together |
 | 63 | Route packs/TS PL-2/PL-8 (D13 §55) | Accepted 2026-12-13 — OWNER PARALLEL | Agent skips; validate together |
+
+### Owner-held plugin work (R2-P06, 2026-12-16)
+
+The tier register lists PL-1 through PL-16 uniformly, which reads as if every
+plugin tier is agent work in the same queue. It is not. Four tiers are
+owner-held and NOT STARTED by the agent:
+
+| Tier | Phase | State | Who builds it |
+|---|---|---|---|
+| PL-1 | 62 | NOT STARTED (owner-held) | Owner |
+| PL-2 | 63 | NOT STARTED (owner-held) | Owner |
+| PL-4 | 62 | NOT STARTED (owner-held) | Owner |
+| PL-8 | 63 | NOT STARTED (owner-held) | Owner |
+
+`APPROVALS.md` records these as owner-parallel skips (D13 §54/§55, and the
+PL-5 exclusion note). The agent does not build them and does not count them as
+delivered. They are validated together with the owner once the owner's plugin
+work lands. The remaining PL tiers are ordinary agent work and are tracked on
+their own rows.
 
 ## SCIE phases 64–77 (accepted 2026-12-16, owner; append-only)
 
