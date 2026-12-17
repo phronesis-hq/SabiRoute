@@ -756,8 +756,10 @@ class HarnessRunner(Protocol):
 class OpenCodeRunner:
     """The real pinned binary, launched with no interactive session."""
 
-    def __init__(self, binary: str = "/opt/homebrew/bin/opencode") -> None:
-        self._binary = binary
+    def __init__(self, binary: str | None = None) -> None:
+        self._binary = binary or os.environ.get(
+            "SABIROUTE_PINNED_OPENCODE", "/opt/homebrew/bin/opencode"
+        )
 
     @property
     def name(self) -> str:

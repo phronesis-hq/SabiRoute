@@ -16,6 +16,7 @@ Proof gate: stub + real harness runs produce badge records.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -40,7 +41,9 @@ from sabiroute.harness.conformance_records import (
 )
 from sabiroute.harness.loader import load_registry
 
-PINNED_BINARY = Path("/opt/homebrew/bin/opencode")
+PINNED_BINARY = Path(
+    os.environ.get("SABIROUTE_PINNED_OPENCODE", "/opt/homebrew/bin/opencode")
+)
 
 
 def _entry(harness_id: str = "opencode"):
