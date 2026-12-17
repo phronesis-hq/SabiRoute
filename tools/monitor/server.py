@@ -354,9 +354,13 @@ PHASE_CHECKS = {
     ],
     "13": [
         ("dataset core", "lines", "src/sabiroute/intelligence/dataset.py", 200),
-        ("classifier (13.2)", "file", "src/sabiroute/intelligence/classifier.py"),
-        ("scorer (13.2)", "file", "src/sabiroute/intelligence/scorer.py"),
-        ("selector (13.2)", "file", "src/sabiroute/intelligence/selector.py"),
+        # R-DB-01. These three used to be counted by file existence, so a
+        # zero-byte placeholder read as phase progress. They are deliberate
+        # placeholders (CLAUDE.md section 12) that now refuse imports
+        # loudly; the probe counts the guard, not the file.
+        ("classifier (13.2)", "count", "src/sabiroute/intelligence/classifier.py", r"^PHASE = ", 1),
+        ("scorer (13.2)", "count", "src/sabiroute/intelligence/scorer.py", r"^PHASE = ", 1),
+        ("selector (13.2)", "count", "src/sabiroute/intelligence/selector.py", r"^PHASE = ", 1),
         ("data-foundation doc", "doc", "docs/phase13-data-foundation.md", 1000),
         ("observation spec", "doc", "docs/phase13-natural-observation-v0.1.md", 1000),
         ("dataset tests", "glob", "tests/test_dataset*.py", 3),

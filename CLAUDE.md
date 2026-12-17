@@ -337,10 +337,12 @@ These files are currently **zero bytes** and are deliberately unimplemented — 
 until their phase opens:
 
 - `src/sabiroute/security/permissions.py`
-- `src/sabiroute/intelligence/classifier.py`
-- `src/sabiroute/intelligence/scorer.py`
-- `src/sabiroute/intelligence/selector.py`
-- `src/sabiroute/routing/intelligent.py`
+
+The four phase-13 placeholders (`intelligence/classifier.py`, `scorer.py`,
+`selector.py`, `routing/intelligent.py`) are no longer zero bytes: each now
+carries its phase and purpose and raises `NotImplementedError` naming the
+phase when a name is imported from it, so an unbuilt phase reads as unbuilt
+rather than as a typo. They are still placeholders — do not fill them.
 - `docs/architecture.md`, `docs/troubleshooting.md`
 - root `CHANGELOG.md`, `Makefile`, `requirements.txt`
 
