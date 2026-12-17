@@ -108,7 +108,10 @@ def test_committed_index_matches_its_published_digest() -> None:
         REPO / "registry" / "index.json",
         digest_source=REPO / "registry" / "index.json.sha256",
     )
-    assert len(index.entries) == 3
+    # Wave 2 moved the sabiroute-mcp placeholder to registry/fixtures/entries,
+    # so the published index carries the two real entries.
+    assert len(index.entries) == 2
+    assert all(entry.get("signature") for entry in index.entries)
 
 
 def test_http_index_url_is_refused() -> None:

@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from ..providers.litellm_client import LiteLLMStream
 from ..providers.protocol import EngineClient
 from .local_fallback import FallbackPlan
 from .router import RouteDecision
@@ -85,6 +86,38 @@ def fallback_headers(plan: FallbackPlan) -> dict[str, str]:
     if plan.degraded:
         headers[FALLBACK_DEGRADED_HEADER] = "true"
     return headers
+
+
+async def execute_fallback_stream(
+    client: EngineClient,
+    plan: FallbackPlan,
+    messages: Sequence[Mapping[str, Any]],
+    *,
+    temperature: float | None = None,
+    max_tokens: int | None = None,
+    extras: Mapping[str, Any] | None = None,
+) -> LiteLLMStream:
+    """Open the local call as a stream (R-DB-03 / QA-05).
+
+    The non-streaming path has always been able to fall back; the streaming
+    path refused, so a client that asked for ``stream: true`` got the cloud
+    error even when a healthy local model was configured to serve it. This
+    is the same call as :func:`execute_fallback`, opened as SSE.
+
+    The client raises before returning on an HTTP error, so a local model
+    that is down fails here rather than mid-stream. The caller still owns
+    the failure policy (spec §6): a local failure returns the **original**
+    cloud error.
+    """
+    if plan.deployment is None:
+        raise ValueError("a fallback plan with no deployment cannot be executed")
+    return await client.start_chat_completion_stream(
+        build_local_decision(plan),
+        messages,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        **(dict(extras) if extras else {}),
+    )
 
 
 def fallback_body_field(plan: FallbackPlan) -> dict[str, Any]:

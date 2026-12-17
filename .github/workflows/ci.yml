@@ -89,6 +89,21 @@ jobs:
           echo "PHASE15_CHROME=$chrome" >> "$GITHUB_ENV"
           "$chrome" --version
 
+      # FS-007 H4: the conformance suite drives the pinned OpenCode 2.4.5
+      # binary through a loopback stub. Without the binary those tests skip,
+      # so a green run proved nothing about them. The version is pinned here
+      # and asserted by the tests themselves (a mismatch fails closed).
+      - name: Install pinned OpenCode 2.4.5
+        run: |
+          npm install --global @opencode/cli@2.4.5
+          pinned="$(command -v opencode || true)"
+          if [ -z "$pinned" ]; then
+            echo "::error::opencode 2.4.5 did not install; the conformance tests would skip"
+            exit 1
+          fi
+          echo "SABIROUTE_PINNED_OPENCODE=$pinned" >> "$GITHUB_ENV"
+          "$pinned" --version
+
       - name: Run test suite
         run: uv run pytest -q
 

@@ -179,10 +179,10 @@ Five source files are **zero bytes by design** and absent from the module invent
 (INSPECTION — they do not appear in a scan of populated modules):
 
 - `src/sabiroute/security/permissions.py`
-- `src/sabiroute/intelligence/classifier.py`
-- `src/sabiroute/intelligence/scorer.py`
-- `src/sabiroute/intelligence/selector.py`
-- `src/sabiroute/routing/intelligent.py`
+- `src/sabiroute/intelligence/classifier.py` (placeholder: raises on import of a name)
+- `src/sabiroute/intelligence/scorer.py` (placeholder: raises on import of a name)
+- `src/sabiroute/intelligence/selector.py` (placeholder: raises on import of a name)
+- `src/sabiroute/routing/intelligent.py` (placeholder: raises on import of a name)
 
 Root placeholders awaiting their phases: `CHANGELOG.md`, `Makefile`, `requirements.txt`,
 `docs/architecture.md`, `docs/troubleshooting.md`.

@@ -63,13 +63,17 @@ USAGE = (
 )
 
 
-def registry_root() -> Path:
-    """Repo ``registry/`` folder, walked up from this file (like plugins_root)."""
-    here = Path(__file__).resolve()
-    for parent in here.parents:
-        if (parent / "pyproject.toml").is_file():
-            return parent / "registry"
-    return here.parents[2] / "registry" if len(here.parents) > 2 else Path("registry")
+def registry_root(explicit: str | Path | None = None) -> Path:
+    """Repo ``registry/`` folder, pinned and verified (R2-P02).
+
+    The pyproject.toml walk alone could resolve to another checkout's
+    registry and read the wrong catalogue. Resolution honours an explicit
+    path and ``SABIROUTE_REGISTRY_ROOT``, and raises when the result is not
+    a registry root.
+    """
+    from .harness.repo_roots import registry_root as _pinned
+
+    return _pinned(explicit)
 
 
 def _option(args: list[str], name: str) -> str | None:
