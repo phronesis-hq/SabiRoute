@@ -22,7 +22,7 @@ from sabiroute.api.chat import LoginRequest
 
 
 class _Limited:
-    async def check(self, _key: str) -> float:
+    def check(self, _key: str) -> float:
         return 7.0
 
 

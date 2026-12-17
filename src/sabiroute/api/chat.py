@@ -116,12 +116,8 @@ class FixedWindowLimiter:
         self._window_seconds = window_seconds
         self._hits: dict[str, list[float]] = {}
 
-    async def check(self, key: str) -> float | None:
-        """Return None when admitted, else retry-after seconds.
-
-        Async so the Redis-backed limiter and this one are interchangeable at
-        the call site; this implementation does no I/O and never yields.
-        """
+    def check(self, key: str) -> float | None:
+        """Return None when admitted, else retry-after seconds."""
         now = time.monotonic()
         cutoff = now - self._window_seconds
         hits = [moment for moment in self._hits.get(key, []) if moment > cutoff]
