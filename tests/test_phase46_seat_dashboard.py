@@ -253,16 +253,21 @@ def test_plugins_page_matches_catalogue_with_seat_counts(
     assert body["state"] == "known"
     assert "as_of" in body and "stale" in body
 
-    from sabiroute.harness.plugin import plugin_catalogue
+    from sabiroute.harness.plugin import merged_catalogue
 
-    catalogue = plugin_catalogue()
+    # R2-P03: the page shows one merged catalogue over both discovery
+    # systems, not just the plugins/ half.
+    catalogue = merged_catalogue()
     cards = body["plugins"]
-    # Page data == `sabiroute plugins --json` (same catalogue rows).
     assert [c["name"] for c in cards] == [row["name"] for row in catalogue]
     for card, row in zip(cards, catalogue, strict=True):
-        for key in ("name", "version", "api_version", "description", "registered", "readme"):
+        for key in ("name", "version", "description", "registered", "source"):
             assert card[key] == row[key], key
         assert isinstance(card["seats_using"], int)
+    # Both systems are represented, and each row says which one it came from.
+    sources = {c["source"] for c in cards}
+    assert "plugin" in sources, "the plugins/ catalogue is missing from the page"
+    assert "registry" in sources, "the registry catalogue is missing from the page"
     # The seeded seat uses manifest opencode -> sabicrew card counts it.
     sabicrew_card = next((c for c in cards if c["name"] == "sabicrew"), None)
     assert sabicrew_card is None or sabicrew_card["seats_using"] == 1

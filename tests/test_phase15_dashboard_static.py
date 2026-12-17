@@ -677,10 +677,12 @@ def test_stale_keeps_the_reading_it_marks_stale():
     # each may be carried across a failed poll and marked stale.
     # TBR-17 adds radar and the tool catalog: both carry their own as-of head
     # through tierHead, so both may be carried across a failed poll.
+    # R2-P01 adds the merged plugin catalogue, which also carries its own
+    # as-of head through tierHead.
     assert retained == {
         "health", "latency", "errors", "usage", "recent",
         "chains", "traces", "pricing", "costs", "cooldowns", "translate",
-        "transform", "keys", "radar", "tools", "flags", "seats",
+        "transform", "keys", "radar", "tools", "flags", "seats", "plugins",
     }, f"retention moved: {sorted(retained)!r}"
     for refused in ("metrics", "daily", "caps"):
         assert refused not in retained, (
