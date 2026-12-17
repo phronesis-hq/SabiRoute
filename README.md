@@ -48,307 +48,28 @@ SabiRoute is in active alpha development (package version `0.1.0`). The determin
 
 ## Contents
 
-- [SabiRoute](#sabiroute)
-    - [The context-aware, health-aware AI gateway for developers](#the-context-aware-health-aware-ai-gateway-for-developers)
-  - [Contents](#contents)
-  - [🎯 Why SabiRoute?](#-why-sabiroute)
-  - [✨ Core capabilities and direction](#-core-capabilities-and-direction)
-    - [🧠 Context-aware routing](#-context-aware-routing)
-    - [🛡️ Health-aware fallback](#️-health-aware-fallback)
-    - [🧩 Virtual model policies](#-virtual-model-policies)
-    - [🔐 Governance on the request path](#-governance-on-the-request-path)
-    - [💬 SabiChat](#-sabichat)
-    - [📊 Observability](#-observability)
-     - [💰 Token-saving strategies](#-token-saving-strategies)
-    - [🧠 SabiRoute Context Intelligence Engine (SCIE)](#-sabiroute-context-intelligence-engine-scie)
- - [🤖 Future ML-assisted routing](#-future-ml-assisted-routing)
-  - [🏗️ Architecture](#️-architecture)
-    - [Responsibility boundary](#responsibility-boundary)
-    - [Request flow](#request-flow)
-  - [🧠 Routing intelligence](#-routing-intelligence)
-  - [🌐 Provider strategy](#-provider-strategy)
-  - [🛣️ Engineering roadmap](#️-engineering-roadmap)
-    - [Phases 21–63 (built; 57–63 D13 accepted 2026-12-13)](#phases-2163-built-5763-d13-accepted-2026-12-13)
-    - [Phases 64–77 — SabiRoute Context Intelligence Engine (SCIE)](#phases-6477--sabiroute-context-intelligence-engine-scie)
-    - [SCIE waves A–E (separate from remediation waves 0–9)](#scie-waves-ae-separate-from-remediation-waves-09)
-  - [📊 ML readiness status (Phase 13)](#-ml-readiness-status-phase-13)
-  - [🚀 Getting started](#-getting-started)
-    - [API usage](#api-usage)
-  - [🧪 Testing and validation](#-testing-and-validation)
-  - [🔬 What makes this an ML systems project?](#-what-makes-this-an-ml-systems-project)
-  - [⚠️ Known limitations](#️-known-limitations)
-  - [Code of Conduct](#code-of-conduct)
-  - [🤝 Contributing](#-contributing)
-  - [Security](#security)
-  - [🆓 Free Pool](#-free-pool)
-    - [What is Free Pool?](#what-is-free-pool)
-    - [One platform, three experiences, one routing foundation](#one-platform-three-experiences-one-routing-foundation)
-    - [Catalogue, registry, router: three distinct concepts](#catalogue-registry-router-three-distinct-concepts)
-    - [Free access, stated accurately](#free-access-stated-accurately)
-    - [Current versus future](#current-versus-future)
-    - [Runtime enforcement status](#runtime-enforcement-status)
-    - [Fit with the existing roadmap](#fit-with-the-existing-roadmap)
-  - [🌍 Long-term direction](#-long-term-direction)
-  - [📄 License](#-license)
-  - [Author](#author)
-
----
-
-> **Source of truth (stamped 2026-12-13): `main` is the single source of
-> truth for all future work.** `feat/sabiroute-routing-foundation` and all
-> other branches are stale/superseded (verified: foundation 0 patches
-> unique vs `main`; branch inventory classified merged/superseded). New
-> work branches from current `main`, merges via PR to `main`. Foundation
-> checkout `/Users/airm2/My ML Hub/SabiRoute` is read-only legacy — do not
-> build on it.
-
-## 🎯 Why SabiRoute?
-
-Modern AI applications depend on multiple model providers. One model is faster, another cheaper, another better at reasoning or coding or long context — and any of them can simply be unavailable.
-
-The problem is not only:
-
-> "How do I call an LLM?"
-
-The more interesting systems problem is:
-
-> **"How do I decide which available deployment should handle this particular request, while remaining reliable when providers fail?"**
-
-SabiRoute is being built around that question. The goal is a system where applications talk to one stable endpoint while measured, explainable routing decisions happen underneath — based on real constraints and evidence, not provider marketing claims.
-
----
-
-## ✨ Core capabilities and direction
-
-### 🧠 Context-aware routing
-
-Workload classes narrow the candidate pool before selection:
-
-| Request type | Primary bias |
-|---|---|
-| `inline_completion` | Latency |
-| `chat` | Quality and context |
-| `coding_agent` | Reasoning and tool capability |
-
-Classes come from explicit request metadata (`sabi_route_request_type`) and route requirements — prompt wording is never treated as evidence of a coding or reasoning task. Deployment-specific capability metadata drives filtering; see [docs/capabilities.md](docs/capabilities.md) for the classification rules and the current evidence matrix.
-
-### 🛡️ Health-aware fallback
-
-A provider failure becomes a controlled routing event, not an application outage. Unhealthy deployments are excluded from the eligible pool, deterministic fallback tries the next eligible candidate, and cooldown lets failed deployments recover. Retryable failures (eligible 429/5xx responses, timeouts, connection failures) are distinguished from errors that must not be blindly retried. Fallback and cooldown are implemented and unit-tested (Phases 05–06). Both were live-verified against real providers on 2026-11-23: a real OpenAI 429 drove a deterministic fallback, and cooldown recovery was exercised across five real requests (see the Phase 05 and 06 rows below). Budget exhaustion and rate-limit rejection have not been exercised on the live path. The former active `ProviderHealthChecker` was removed after verification that nothing referenced it — it was never wired into the request path. Per-deployment `num_retries: 1` in `config/config.yaml` is a LiteLLM proxy-level knob; SabiRoute's own bounded fallback loop lives in `src/sabiroute/api/completions.py` and routes every attempt through `Router.choose_deployment` (see `docs/proxy-retry-visibility.md`).
-
-![Fallback flow (reference illustration): validate the request, attempt an eligible target, and only step to the next eligible target when the failure is recoverable and policy permits.](media-library/sabiroute-media-library-v2.4-readme-supplement-20261019-091911/03-diagrams/fallback-flow-reference.svg)
-
-*Reference illustration — retry counts and exact fallback semantics are defined by code and `docs/proxy-retry-visibility.md`, not by this diagram.*
-
-![Bounded fallback (illustrative animation loop): the gateway attempts eligible deployments in turn, excluding each failed candidate, until success or exhaustion.](media-library/SabiRoute-Media-Library-v2.3/13-production-assets/08-motion-and-gifs/sabiroute-bounded-fallback-loop.gif)
-
-*Illustrative animation loop — a conceptual visualization, not a recording of live traffic. Static frame: `08-motion-and-gifs/frames/bounded-fallback/bounded-fallback-frame-01.png`.*
-
-### 🧩 Virtual model policies
-
-Clients request a virtual route instead of hard-coding provider/model pairs — `ultimate`, `coding`, `research`, `reasoning`, `fast`, or `cheap`. (`SabiRoute_Research`-style names resolve to the same policies, case-insensitively.) The underlying deployments can change without touching every client configuration. Route files are validated at startup; unknown aliases or invalid candidates fail loudly instead of silently routing everywhere. See [docs/routing.md](docs/routing.md).
-
-### 🔐 Governance on the request path
-
-Authentication, budgets, and rate limits run on the real request path, not in side configuration (Phase 09 exercised on the documented live run; Phase 10 unit- and API-tested):
-
-- client API keys with create / rotate / revoke lifecycle, stored as SHA-256 digests only;
-- per-key model allowlists enforced at eligibility, before any upstream call, with `GET /v1/models` reporting exactly what a key may call (FS-003);
-- a separate admin bootstrap credential for `/admin/*`;
-- per-key token-bucket rate limits (atomic in Redis, fail-closed when Redis is unsafe);
-- per-key daily and monthly token/cost budgets with transactional reservation.
-
-Details: [docs/security.md](docs/security.md), [docs/limits-and-usage.md](docs/limits-and-usage.md).
-
-### 💬 SabiChat
-
-User-facing chat over the same gateway — not a second router. Backend implemented and API-tested (stub execution, file-backed database; no live providers yet), with a zero-build browser UI (`web/`, served at `/app/`) covered by automated serving and contract tests (`tests/test_sabichat_web.py`); interactive browser behavior is exercised through the optional Playwright smoke procedure referenced there, not by assertions in that file:
-
-- `POST /v1/auth/register|login|logout`, `GET /v1/auth/me`, `GET /v1/chat/quota-summary` (session-authenticated; quota owner comes only from the validated session) — PBKDF2-hashed passwords (never plaintext), opaque bearer sessions (digest-only storage, 7-day expiry, logout revocation), generic failures that do not reveal whether an account exists, per-IP sign-in rate limits on register/login (generic `Too many attempts` responses);
-- `POST|GET /v1/conversations`, `GET|POST /v1/conversations/{id}[/messages]` — every read and write is owner-scoped (another user's ID looks identical to a nonexistent one), bounded pagination (default page of 20, max 50), message size caps (8,000 chars per message, 120-char titles);
-- chat invokes the gateway's own `POST /v1/chat/completions` in process with a server-held service key, forcing Free Chat mode itself — policy, budgets, Free Pool eligibility, and usage accounting apply unchanged, and gateway errors map to fixed public messages. A client-supplied Free Chat marker is ignored; only the server-held marker takes effect.
-
-![SabiChat interface (concept mockup): conversation list beside a chat thread served from the shared gateway.](media-library/sabiroute-media-library-v2.4-readme-supplement-20261019-091911/04-sabichat/sabichat-interface-concept.svg)
-
-*Concept mockup — an illustration of the intended experience, not a screenshot of the running application (the file itself carries this label).*
-
-The UI keeps the session token in memory only (reload signs out), renders model output as text, guards double submits, and maps expiry/rate-limit/eligibility failures to clear states. Interim limits: one service key held only in memory (a restart re-mints it; old rows are retained), rate limits shared through Redis when `REDIS_URL`/`REDIS_HOST` is set and per-process otherwise (the limit is then per worker, and `SabiChatService.limiter_scope` reports which), history window of 20 messages with a fixed response cap (`GATEWAY_MAX_TOKENS = 1024`). No BYOK, no billing — those are later phases.
-
-### 📊 Observability
-
-The gateway records latency, success/failure, provider/deployment, token usage, error category, and routing decisions with score breakdowns. Estimated and provider-reported tokens are kept separate; cost is recorded only when calculable from configured pricing — missing cost data is never presented as observed cost.
-
-![Observability pulse (illustrative animation loop): attempts, outcomes, and usage evidence accumulate as requests flow through the gateway.](media-library/SabiRoute-Media-Library-v2.3/13-production-assets/08-motion-and-gifs/sabiroute-observability-pulse-loop.gif)
-
-*Illustrative animation loop — a conceptual visualization, not a live telemetry dashboard. Static frame: `08-motion-and-gifs/frames/observability-pulse/observability-pulse-frame-01.png`.*
-
-![Request lifecycle (reference illustration): ingress, identity and policy, routing, execution, and response.](media-library/sabiroute-media-library-v2.4-readme-supplement-20261019-091911/03-diagrams/request-lifecycle-reference.svg)
-
-*Reference illustration — exact ordering and guarantees are defined by `src/sabiroute/api/completions.py` and the request-path section below.*
-
-### 💰 Token-saving strategies
-
-SabiRoute saves tokens in four places today, each with a different guarantee. The planned **SabiRoute Context Intelligence Engine (SCIE)** — phases 64–77, below — adds cache-hit accounting, cache alignment, a three-bucket savings ledger and deterministic compression on top of these:
-
-| Strategy | Where | State | What it saves |
-|---|---|---|---|
-| **Request-transform compression** | `src/sabiroute/request_transform/` | Built, ships **dark** (`OptimizationPolicy.enabled = False`) | Whole-message removal under a protected set (system, last user, last assistant, every message up to the last `cache_control` breakpoint) and atomic tool-exchange spans. Content is never rewritten, so JSON and tool calls stay intact. |
-| **Prompt-cache passthrough** | Phase 28 | Implemented | Preserves `cache_control` breakpoints so provider prompt caching works. The compression pass protects cached prefixes because rewriting one turns a cache *read* into a cache *write*. |
-| **Idempotency-Key dedupe** | `src/sabiroute/idempotency.py` | Implemented | A duplicate request with the same key and payload replays the stored response instead of executing again. |
-| **SabiChat history cap** | `src/sabiroute/api/chat.py` | Implemented | Fixed 20-message window; no summarisation. |
-
-The compression pass is the R6.4 reimplementation of two ideas from `litellm.compress()` — protected indices and atomic tool spans — not a copy of it. It is **not** the "RTK" or "Caveman" strategies named in the R6 design documents: those names describe design intent, and the R6 scorecard still marks R6.2–R6.5 **NOT AUTHORISED**. The pipeline is wired into `completions.py` but returns the original request untouched until the owner flips `OptimizationPolicy.enabled`.
-
-### 🧠 SabiRoute Context Intelligence Engine (SCIE)
-
-SCIE is the planned context-optimization subsystem: it inspects incoming context, classifies it, decides whether optimization is worthwhile, applies at most one deterministic or reversible transformation, preserves the original where information is removed, and measures the real economic and quality impact. It is additive to the existing gateway — **SabiRoute decides. LiteLLM executes. Evidence guides the path.**
-
-- **Spec:** [docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md](docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md).
-- **Phases:** 64–77 (see the roadmap table below).
-- **Waves:** SCIE Waves A–E, separate from the remediation waves 0–9.
-- **Hard rules:** no stacked lossy compressors; no compression inside a cached prefix; no model-assisted rewriting on the hot path; no inferred cache hits; no silent tool-result rewriting in core; no "tokens saved" number that mixes buckets.
-- **What it adds to token saving:** cache-hit accounting (`cached_tokens`, `cache_write_tokens`, `cache_source`), cache alignment (stable prefix ordering, breakpoint placement, prefix immutability, drift detection), a three-bucket savings ledger (`routing_savings`, `cache_savings`, `compression_savings`), per-route R6.4 enablement, deterministic JSON/log/terminal/diff compaction, CCR recovery, MCP/tool-output pruning, query-aware retrieval, codebase intelligence, conversation context management, optional LLMLingua-2, and the Cloud optimization control plane.
-
-### 🤖 Future ML-assisted routing
-
-Machine learning is a later, gated stage — never a substitute for safe deterministic routing:
-
-```text
-Explicit eligibility and deterministic routing
-                    ↓
-          Measured routing signals
-                    ↓
-     Trustworthy, time-aware telemetry
-                    ↓
-       Dataset and evaluation checks
-                    ↓
-       Training only when justified
-                    ↓
-     Guarded inference and integration
-                    ↓
-       Benchmark against the baseline
-```
-
-An ML selector may only choose among deployments already deemed eligible. It must never bypass authentication, budgets, capabilities, health exclusions, or policy constraints — and if it fails, the deterministic path remains.
-
----
-
-## 🏗️ Architecture
-
-### Responsibility boundary
-
-```text
-                    Clients
-        (Chatbox · IDEs · CLIs · apps · agents)
-                       │
-                       ▼
-              ┌─────────────────┐
-              │   SabiRoute API │◄──────────── PostgreSQL: keys, usage,
-              ├─────────────────┤◄────────────   budgets, routing decisions
-              │ Authentication  │
-              │ Budgets & rate  │◄──────────── Redis: rate-limit buckets,
-              │ Classification  │◄────────────   fast state
-              │ Capability and  │
-              │   health filters│
-              │ Routing score   │
-              │ Fallback        │
-              └────────┬────────┘
-                       ▼
-             LiteLLM execution layer
-                       │
-        ┌──────────────┼──────────────┐
-        ▼              ▼              ▼
-     Gemini         Groq        OpenRouter · …
-```
-
-The boundary is intentional:
-
-- **SabiRoute** owns eligibility, policy, routing, health constraints, governance, and routing telemetry.
-- **LiteLLM** owns provider execution, provider adapters, and streaming mechanics.
-
-SabiRoute decides which deployment should be attempted; LiteLLM executes the provider request.
-
-### Request flow
-
-![Request flow: client request, access checks, candidate eligibility, route selection, LiteLLM execution, and observed outcome. Retryable failures return to bounded route selection.](docs/diagrams/readme-request-flow.svg)
-
-![Request routing (illustrative animation loop): a request passes admission, eligibility, selection, execution, and telemetry.](media-library/SabiRoute-Media-Library-v2.3/13-production-assets/08-motion-and-gifs/sabiroute-routing-flow-loop.gif)
-
-*Illustrative animation loop — a conceptual visualization of the stages above, not a recording of live traffic. Static frame: `08-motion-and-gifs/frames/route-flow-frame-01.png`.*
-
-The request path implemented today:
-
-1. Receive the client request.
-2. Authenticate and authorize it (client key / admin key boundary).
-3. Apply rate-limit and budget admission checks.
-4. Classify the request and establish required capabilities.
-5. Discover candidate deployments from the route policy.
-6. Exclude candidates that fail capability, health, or policy requirements.
-7. Select among eligible candidates (configured priority or measured scoring).
-8. Execute through LiteLLM.
-9. On retryable failure, fall back per the retry and eligibility rules.
-10. Normalize the response and persist operational telemetry.
-
-Free Chat requests (the SabiChat mode) pass an additional explicit-allowlist gate between steps 6 and 7: only mapped deployments stay eligible, fallback cannot leave the allowlist, and denials happen before execution with stable reasons. The SabiChat backend traverses this same numbered path in process — it is a client of the gateway, not a parallel router.
-
-The stages above are represented in code and automated tests. The documented live-path evidence covers successful requests plus the 2026-11-23 provider-failure, cooldown and live-telemetry verifications; budget exhaustion and rate-limit rejection have not been live-verified against real services. See the [roadmap](#️-engineering-roadmap) and [known limitations](#️-known-limitations). ML scoring is deliberately absent from this flow — it is a future, gated addition. The authoritative architecture record, roadmap milestones, and production gates live in [docs/architecture-decision-record.md](docs/architecture-decision-record.md).
-
----
-
-## 🧠 Routing intelligence
-
-Routing intelligence is built in layers, each resting on a trustworthy one below it.
-
-**Layer 1 — Deterministic routing.** Configured policy and priority, healthy candidates, bounded fallback. Verified and the operational baseline.
-
-**Layer 2 — Capability-aware routing.** Required capabilities are explicit and filter candidates before selection. Unknown capability values never count as confirmed support, and capabilities are never inferred from provider or model names. Implemented with tests; deployment-specific evidence remains incomplete for most deployments (Phase 11).
-
-**Layer 3 — Measured deterministic scoring.** For the current measured-routing baseline, the established formula is:
-
-```text
-score = 0.7 * success_rate + 0.3 * latency_normalized
-```
-
-The scoring version is `deterministic-v1` (weights and thresholds live in `config/config.yaml`). This formula is a preserved baseline; changing it requires a separately reviewed design and benchmark. Signals are process-local (operational success rate and mean observed latency); on cold start, missing, or stale signals the scorer falls back to configured route order rather than inventing evidence. Full semantics: [docs/routing-scoring.md](docs/routing-scoring.md).
-
-**Layer 4 — ML-assisted routing (future, gated).** The first target is attempt-level operational success. Every executed provider attempt must have its own observed outcome — a logical request that fell back contains several attempts, and they are not all labeled by the final result. Hard constraints on the data:
-
-- HTTP success is an operational outcome, not answer quality.
-- An unselected deployment has no observed outcome; no counterfactual labels are invented.
-- API-level failures before provider execution are not fabricated into provider-attempt failures.
-- Timeout labels are not inferred from generic transport errors.
-- Cost values, quality labels, and counterfactual outcomes are never invented.
-- Observational data is selection-biased; training requires trustworthy pairing, temporal provenance, outcome variation, coverage, and a defensible chronological evaluation design.
-
-The model must never override capability, health, security, budget, or policy constraints.
-
----
-
-## 🌐 Provider strategy
-
-`config/config.yaml` is the runtime deployment catalog for both SabiRoute and LiteLLM. Fourteen aliases are configured across providers such as OpenAI, Google Gemini, Groq, Together AI, DeepInfra, Moonshot/Kimi, MiniMax, Cloudflare Workers AI, OpenRouter, Hugging Face, Cerebras, NVIDIA NIM, Cohere, and Pollinations AI. The full alias → model → credential table lives in [docs/providers.md](docs/providers.md).
-
-Runtime evidence is deployment-specific and deliberately narrow:
-
-| Deployment | Verified capabilities | Evidence |
-|---|---|---|
-| `sabiroute-gemini` | `chat` | Non-empty text completion through SabiRoute → LiteLLM |
-| `sabiroute-groq` | `chat`, `streaming` | Non-empty completion and incremental SSE chunks end to end |
-| `sabiroute-openrouter` | `chat` | Non-empty text completion through the configured OpenRouter deployment |
-
-All other configured deployments remain **configured but unverified** (`sabiroute-openai` has a prior request that returned no credits). Capability matrix: [docs/capabilities.md](docs/capabilities.md).
-
-![Provider network (illustrative animation loop): the gateway fans out across configured provider deployments and selects among the eligible ones.](media-library/SabiRoute-Media-Library-v2.3/13-production-assets/08-motion-and-gifs/sabiroute-provider-network-loop.gif)
-
-*Illustrative animation loop — deployment layout is conceptual, not a live provider-status view. Static frame: `08-motion-and-gifs/frames/provider-network/provider-network-frame-01.png`.*
-
-> **Configured ≠ operational.** A provider appearing in configuration proves only that the alias and credential reference exist. A deployment becomes operational after: configuration → credentials → provider access → health test → real request → streaming test → fallback test.
-
-Planned expansion may include DeepSeek, Mistral, xAI, and Ollama. Note that the fragments under `config/models/` are **not** loaded by the current runtime — `config/config.yaml` is the single catalog. Never put credential values in YAML, reports, or terminal output.
-
----
-
-## 🛣️ Engineering roadmap
+- [Why SabiRoute?](#why-sabiroute)
+- [Status at a glance](#engineering-roadmap)
+- [Proof, not promises](#proof-not-promises)
+- [What this is not](#what-this-is-not)
+- [Core capabilities and direction](#core-capabilities-and-direction)
+- [Architecture](#architecture)
+- [Routing intelligence](#routing-intelligence)
+- [Provider strategy](#provider-strategy)
+- [ML readiness](#ml-readiness)
+- [Getting started](#getting-started)
+- [Testing](#testing)
+- [Benchmark and comparison](#benchmark-and-comparison)
+- [Known limitations](#known-limitations)
+- [Code of Conduct](#code-of-conduct)
+- [Contributing](#contributing)
+- [Security](#security)
+- [Free Pool](#free-pool)
+- [Long-term direction](#long-term-direction)
+- [License](#license)
+- [Author](#author)
+
+## Status at a glance
 
 > **Code exists ≠ feature works.** A phase is complete only with implementation + tests + integration + real execution + failure validation. A unit-test pass is evidence — but it does not prove live provider behavior or production readiness.
 
@@ -493,9 +214,271 @@ The ordering above follows decision **D-07** (accepted 2026-12-09; SabiCrew Harn
 
 Phase 13's gates are unaffected by any of this: no phase authorises training.
 
----
 
-## 📊 ML readiness status (Phase 13)
+## Proof, not promises
+
+Every claim below is exercised on a documented real request path or by a recorded probe.
+Statuses use the vocabulary in [CLAUDE.md](CLAUDE.md); nothing here is upgraded without evidence.
+
+| Claim | Proof |
+|---|---|
+| A real provider 429 drove a real deterministic fallback | `docs/routing.md` (Phase 05, 2026-11-23) |
+| 6 of 14 provider aliases verified by probe | `docs/providers.md` (`scripts/probe_provider_aliases.py`, 2026-11-23) |
+| Scoring signals persist to Redis, hydrate on restart, degrade to in-memory | `docs/routing-scoring.md` (Phase 12, live-verified 2026-11-23) |
+| Console is browser-verified and accessibility-tree verified | `docs/admin-dashboard.md` (Phase 15, 2026-11-23 / 2026-12-03) |
+| Hosted CI is green on `main`, including the container build | `.github/workflows/ci.yml` (Phase 19) |
+| Security scans and remediations are recorded | `docs/security.md` (Phase 17) |
+
+## What this is not
+
+- **Not a LiteLLM fork or proxy.** LiteLLM is the execution engine; SabiRoute is the control plane above it.
+- **Not a provider.** It holds no model weights and serves no inference.
+- **Not an ML router yet.** Deterministic routing first; ML routing is gated on data (Phase 13 blocked).
+- **Not production-ready.** Alpha, local-first, single-operator.
+- **Not an assistant product.** The gateway promises routing, not a chat surface.
+
+## Why SabiRoute?
+
+Modern AI applications depend on multiple model providers. One model is faster, another cheaper, another better at reasoning or coding or long context — and any of them can simply be unavailable.
+
+The problem is not only:
+
+> "How do I call an LLM?"
+
+The more interesting systems problem is:
+
+> **"How do I decide which available deployment should handle this particular request, while remaining reliable when providers fail?"**
+
+SabiRoute is being built around that question. The goal is a system where applications talk to one stable endpoint while measured, explainable routing decisions happen underneath — based on real constraints and evidence, not provider marketing claims.
+
+
+## Architecture
+
+### Responsibility boundary
+
+```text
+                    Clients
+        (Chatbox · IDEs · CLIs · apps · agents)
+                       │
+                       ▼
+              ┌─────────────────┐
+              │   SabiRoute API │◄──────────── PostgreSQL: keys, usage,
+              ├─────────────────┤◄────────────   budgets, routing decisions
+              │ Authentication  │
+              │ Budgets & rate  │◄──────────── Redis: rate-limit buckets,
+              │ Classification  │◄────────────   fast state
+              │ Capability and  │
+              │   health filters│
+              │ Routing score   │
+              │ Fallback        │
+              └────────┬────────┘
+                       ▼
+             LiteLLM execution layer
+                       │
+        ┌──────────────┼──────────────┐
+        ▼              ▼              ▼
+     Gemini         Groq        OpenRouter · …
+```
+
+The boundary is intentional:
+
+- **SabiRoute** owns eligibility, policy, routing, health constraints, governance, and routing telemetry.
+- **LiteLLM** owns provider execution, provider adapters, and streaming mechanics.
+
+SabiRoute decides which deployment should be attempted; LiteLLM executes the provider request.
+
+### Request flow
+
+![Request flow: client request, access checks, candidate eligibility, route selection, LiteLLM execution, and observed outcome. Retryable failures return to bounded route selection.](docs/diagrams/readme-request-flow.svg)
+
+![Request routing (illustrative animation loop): a request passes admission, eligibility, selection, execution, and telemetry.](media-library/SabiRoute-Media-Library-v2.3/13-production-assets/08-motion-and-gifs/sabiroute-routing-flow-loop.gif)
+
+*Illustrative animation loop — a conceptual visualization of the stages above, not a recording of live traffic. Static frame: `08-motion-and-gifs/frames/route-flow-frame-01.png`.*
+
+The request path implemented today:
+
+1. Receive the client request.
+2. Authenticate and authorize it (client key / admin key boundary).
+3. Apply rate-limit and budget admission checks.
+4. Classify the request and establish required capabilities.
+5. Discover candidate deployments from the route policy.
+6. Exclude candidates that fail capability, health, or policy requirements.
+7. Select among eligible candidates (configured priority or measured scoring).
+8. Execute through LiteLLM.
+9. On retryable failure, fall back per the retry and eligibility rules.
+10. Normalize the response and persist operational telemetry.
+
+Free Chat requests (the SabiChat mode) pass an additional explicit-allowlist gate between steps 6 and 7: only mapped deployments stay eligible, fallback cannot leave the allowlist, and denials happen before execution with stable reasons. The SabiChat backend traverses this same numbered path in process — it is a client of the gateway, not a parallel router.
+
+The stages above are represented in code and automated tests. The documented live-path evidence covers successful requests plus the 2026-11-23 provider-failure, cooldown and live-telemetry verifications; budget exhaustion and rate-limit rejection have not been live-verified against real services. See the [roadmap](#️-engineering-roadmap) and [known limitations](#️-known-limitations). ML scoring is deliberately absent from this flow — it is a future, gated addition. The authoritative architecture record, roadmap milestones, and production gates live in [docs/architecture-decision-record.md](docs/architecture-decision-record.md).
+
+
+## Core capabilities and direction
+
+### Context-aware routing
+
+Workload classes narrow the candidate pool before selection:
+
+| Request type | Primary bias |
+|---|---|
+| `inline_completion` | Latency |
+| `chat` | Quality and context |
+| `coding_agent` | Reasoning and tool capability |
+
+Classes come from explicit request metadata (`sabi_route_request_type`) and route requirements — prompt wording is never treated as evidence of a coding or reasoning task. Deployment-specific capability metadata drives filtering; see [docs/capabilities.md](docs/capabilities.md) for the classification rules and the current evidence matrix.
+
+### Health-aware fallback
+
+A provider failure becomes a controlled routing event, not an application outage. Unhealthy deployments are excluded from the eligible pool, deterministic fallback tries the next eligible candidate, and cooldown lets failed deployments recover. Retryable failures (eligible 429/5xx responses, timeouts, connection failures) are distinguished from errors that must not be blindly retried. Fallback and cooldown are implemented and unit-tested (Phases 05–06). Both were live-verified against real providers on 2026-11-23: a real OpenAI 429 drove a deterministic fallback, and cooldown recovery was exercised across five real requests (see the Phase 05 and 06 rows below). Budget exhaustion and rate-limit rejection have not been exercised on the live path. The former active `ProviderHealthChecker` was removed after verification that nothing referenced it — it was never wired into the request path. Per-deployment `num_retries: 1` in `config/config.yaml` is a LiteLLM proxy-level knob; SabiRoute's own bounded fallback loop lives in `src/sabiroute/api/completions.py` and routes every attempt through `Router.choose_deployment` (see `docs/proxy-retry-visibility.md`).
+
+![Fallback flow (reference illustration): validate the request, attempt an eligible target, and only step to the next eligible target when the failure is recoverable and policy permits.](media-library/sabiroute-media-library-v2.4-readme-supplement-20261019-091911/03-diagrams/fallback-flow-reference.svg)
+
+*Reference illustration — retry counts and exact fallback semantics are defined by code and `docs/proxy-retry-visibility.md`, not by this diagram.*
+
+![Bounded fallback (illustrative animation loop): the gateway attempts eligible deployments in turn, excluding each failed candidate, until success or exhaustion.](media-library/SabiRoute-Media-Library-v2.3/13-production-assets/08-motion-and-gifs/sabiroute-bounded-fallback-loop.gif)
+
+*Illustrative animation loop — a conceptual visualization, not a recording of live traffic. Static frame: `08-motion-and-gifs/frames/bounded-fallback/bounded-fallback-frame-01.png`.*
+
+### Virtual model policies
+
+Clients request a virtual route instead of hard-coding provider/model pairs — `ultimate`, `coding`, `research`, `reasoning`, `fast`, or `cheap`. (`SabiRoute_Research`-style names resolve to the same policies, case-insensitively.) The underlying deployments can change without touching every client configuration. Route files are validated at startup; unknown aliases or invalid candidates fail loudly instead of silently routing everywhere. See [docs/routing.md](docs/routing.md).
+
+### Governance on the request path
+
+Authentication, budgets, and rate limits run on the real request path, not in side configuration (Phase 09 exercised on the documented live run; Phase 10 unit- and API-tested):
+
+- client API keys with create / rotate / revoke lifecycle, stored as SHA-256 digests only;
+- per-key model allowlists enforced at eligibility, before any upstream call, with `GET /v1/models` reporting exactly what a key may call (FS-003);
+- a separate admin bootstrap credential for `/admin/*`;
+- per-key token-bucket rate limits (atomic in Redis, fail-closed when Redis is unsafe);
+- per-key daily and monthly token/cost budgets with transactional reservation.
+
+Details: [docs/security.md](docs/security.md), [docs/limits-and-usage.md](docs/limits-and-usage.md).
+
+### SabiChat
+
+User-facing chat over the same gateway — not a second router. Backend implemented and API-tested (stub execution, file-backed database; no live providers yet), with a zero-build browser UI (`web/`, served at `/app/`) covered by automated serving and contract tests (`tests/test_sabichat_web.py`); interactive browser behavior is exercised through the optional Playwright smoke procedure referenced there, not by assertions in that file:
+
+- `POST /v1/auth/register|login|logout`, `GET /v1/auth/me`, `GET /v1/chat/quota-summary` (session-authenticated; quota owner comes only from the validated session) — PBKDF2-hashed passwords (never plaintext), opaque bearer sessions (digest-only storage, 7-day expiry, logout revocation), generic failures that do not reveal whether an account exists, per-IP sign-in rate limits on register/login (generic `Too many attempts` responses);
+- `POST|GET /v1/conversations`, `GET|POST /v1/conversations/{id}[/messages]` — every read and write is owner-scoped (another user's ID looks identical to a nonexistent one), bounded pagination (default page of 20, max 50), message size caps (8,000 chars per message, 120-char titles);
+- chat invokes the gateway's own `POST /v1/chat/completions` in process with a server-held service key, forcing Free Chat mode itself — policy, budgets, Free Pool eligibility, and usage accounting apply unchanged, and gateway errors map to fixed public messages. A client-supplied Free Chat marker is ignored; only the server-held marker takes effect.
+
+![SabiChat interface (concept mockup): conversation list beside a chat thread served from the shared gateway.](media-library/sabiroute-media-library-v2.4-readme-supplement-20261019-091911/04-sabichat/sabichat-interface-concept.svg)
+
+*Concept mockup — an illustration of the intended experience, not a screenshot of the running application (the file itself carries this label).*
+
+The UI keeps the session token in memory only (reload signs out), renders model output as text, guards double submits, and maps expiry/rate-limit/eligibility failures to clear states. Interim limits: one service key held only in memory (a restart re-mints it; old rows are retained), rate limits shared through Redis when `REDIS_URL`/`REDIS_HOST` is set and per-process otherwise (the limit is then per worker, and `SabiChatService.limiter_scope` reports which), history window of 20 messages with a fixed response cap (`GATEWAY_MAX_TOKENS = 1024`). No BYOK, no billing — those are later phases.
+
+### Observability
+
+The gateway records latency, success/failure, provider/deployment, token usage, error category, and routing decisions with score breakdowns. Estimated and provider-reported tokens are kept separate; cost is recorded only when calculable from configured pricing — missing cost data is never presented as observed cost.
+
+![Observability pulse (illustrative animation loop): attempts, outcomes, and usage evidence accumulate as requests flow through the gateway.](media-library/SabiRoute-Media-Library-v2.3/13-production-assets/08-motion-and-gifs/sabiroute-observability-pulse-loop.gif)
+
+*Illustrative animation loop — a conceptual visualization, not a live telemetry dashboard. Static frame: `08-motion-and-gifs/frames/observability-pulse/observability-pulse-frame-01.png`.*
+
+![Request lifecycle (reference illustration): ingress, identity and policy, routing, execution, and response.](media-library/sabiroute-media-library-v2.4-readme-supplement-20261019-091911/03-diagrams/request-lifecycle-reference.svg)
+
+*Reference illustration — exact ordering and guarantees are defined by `src/sabiroute/api/completions.py` and the request-path section below.*
+
+### Token-saving strategies
+
+SabiRoute saves tokens in four places today, each with a different guarantee. The planned **SabiRoute Context Intelligence Engine (SCIE)** — phases 64–77, below — adds cache-hit accounting, cache alignment, a three-bucket savings ledger and deterministic compression on top of these:
+
+| Strategy | Where | State | What it saves |
+|---|---|---|---|
+| **Request-transform compression** | `src/sabiroute/request_transform/` | Built, ships **dark** (`OptimizationPolicy.enabled = False`) | Whole-message removal under a protected set (system, last user, last assistant, every message up to the last `cache_control` breakpoint) and atomic tool-exchange spans. Content is never rewritten, so JSON and tool calls stay intact. |
+| **Prompt-cache passthrough** | Phase 28 | Implemented | Preserves `cache_control` breakpoints so provider prompt caching works. The compression pass protects cached prefixes because rewriting one turns a cache *read* into a cache *write*. |
+| **Idempotency-Key dedupe** | `src/sabiroute/idempotency.py` | Implemented | A duplicate request with the same key and payload replays the stored response instead of executing again. |
+| **SabiChat history cap** | `src/sabiroute/api/chat.py` | Implemented | Fixed 20-message window; no summarisation. |
+
+The compression pass is the R6.4 reimplementation of two ideas from `litellm.compress()` — protected indices and atomic tool spans — not a copy of it. It is **not** the "RTK" or "Caveman" strategies named in the R6 design documents: those names describe design intent, and the R6 scorecard still marks R6.2–R6.5 **NOT AUTHORISED**. The pipeline is wired into `completions.py` but returns the original request untouched until the owner flips `OptimizationPolicy.enabled`.
+
+### SabiRoute Context Intelligence Engine (SCIE)
+
+SCIE is the planned context-optimization subsystem: it inspects incoming context, classifies it, decides whether optimization is worthwhile, applies at most one deterministic or reversible transformation, preserves the original where information is removed, and measures the real economic and quality impact. It is additive to the existing gateway — **SabiRoute decides. LiteLLM executes. Evidence guides the path.**
+
+- **Spec:** [docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md](docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md).
+- **Phases:** 64–77 (see the roadmap table below).
+- **Waves:** SCIE Waves A–E, separate from the remediation waves 0–9.
+- **Hard rules:** no stacked lossy compressors; no compression inside a cached prefix; no model-assisted rewriting on the hot path; no inferred cache hits; no silent tool-result rewriting in core; no "tokens saved" number that mixes buckets.
+- **What it adds to token saving:** cache-hit accounting (`cached_tokens`, `cache_write_tokens`, `cache_source`), cache alignment (stable prefix ordering, breakpoint placement, prefix immutability, drift detection), a three-bucket savings ledger (`routing_savings`, `cache_savings`, `compression_savings`), per-route R6.4 enablement, deterministic JSON/log/terminal/diff compaction, CCR recovery, MCP/tool-output pruning, query-aware retrieval, codebase intelligence, conversation context management, optional LLMLingua-2, and the Cloud optimization control plane.
+
+### Future ML-assisted routing
+
+Machine learning is a later, gated stage — never a substitute for safe deterministic routing:
+
+```text
+Explicit eligibility and deterministic routing
+                    ↓
+          Measured routing signals
+                    ↓
+     Trustworthy, time-aware telemetry
+                    ↓
+       Dataset and evaluation checks
+                    ↓
+       Training only when justified
+                    ↓
+     Guarded inference and integration
+                    ↓
+       Benchmark against the baseline
+```
+
+An ML selector may only choose among deployments already deemed eligible. It must never bypass authentication, budgets, capabilities, health exclusions, or policy constraints — and if it fails, the deterministic path remains.
+
+
+## Routing intelligence
+
+Routing intelligence is built in layers, each resting on a trustworthy one below it.
+
+**Layer 1 — Deterministic routing.** Configured policy and priority, healthy candidates, bounded fallback. Verified and the operational baseline.
+
+**Layer 2 — Capability-aware routing.** Required capabilities are explicit and filter candidates before selection. Unknown capability values never count as confirmed support, and capabilities are never inferred from provider or model names. Implemented with tests; deployment-specific evidence remains incomplete for most deployments (Phase 11).
+
+**Layer 3 — Measured deterministic scoring.** For the current measured-routing baseline, the established formula is:
+
+```text
+score = 0.7 * success_rate + 0.3 * latency_normalized
+```
+
+The scoring version is `deterministic-v1` (weights and thresholds live in `config/config.yaml`). This formula is a preserved baseline; changing it requires a separately reviewed design and benchmark. Signals are process-local (operational success rate and mean observed latency); on cold start, missing, or stale signals the scorer falls back to configured route order rather than inventing evidence. Full semantics: [docs/routing-scoring.md](docs/routing-scoring.md).
+
+**Layer 4 — ML-assisted routing (future, gated).** The first target is attempt-level operational success. Every executed provider attempt must have its own observed outcome — a logical request that fell back contains several attempts, and they are not all labeled by the final result. Hard constraints on the data:
+
+- HTTP success is an operational outcome, not answer quality.
+- An unselected deployment has no observed outcome; no counterfactual labels are invented.
+- API-level failures before provider execution are not fabricated into provider-attempt failures.
+- Timeout labels are not inferred from generic transport errors.
+- Cost values, quality labels, and counterfactual outcomes are never invented.
+- Observational data is selection-biased; training requires trustworthy pairing, temporal provenance, outcome variation, coverage, and a defensible chronological evaluation design.
+
+The model must never override capability, health, security, budget, or policy constraints.
+
+
+## Provider strategy
+
+`config/config.yaml` is the runtime deployment catalog for both SabiRoute and LiteLLM. Fourteen aliases are configured across providers such as OpenAI, Google Gemini, Groq, Together AI, DeepInfra, Moonshot/Kimi, MiniMax, Cloudflare Workers AI, OpenRouter, Hugging Face, Cerebras, NVIDIA NIM, Cohere, and Pollinations AI. The full alias → model → credential table lives in [docs/providers.md](docs/providers.md).
+
+Runtime evidence is deployment-specific and deliberately narrow:
+
+| Deployment | Verified capabilities | Evidence |
+|---|---|---|
+| `sabiroute-gemini` | `chat` | Non-empty text completion through SabiRoute → LiteLLM |
+| `sabiroute-groq` | `chat`, `streaming` | Non-empty completion and incremental SSE chunks end to end |
+| `sabiroute-openrouter` | `chat` | Non-empty text completion through the configured OpenRouter deployment |
+
+All other configured deployments remain **configured but unverified** (`sabiroute-openai` has a prior request that returned no credits). Capability matrix: [docs/capabilities.md](docs/capabilities.md).
+
+![Provider network (illustrative animation loop): the gateway fans out across configured provider deployments and selects among the eligible ones.](media-library/SabiRoute-Media-Library-v2.3/13-production-assets/08-motion-and-gifs/sabiroute-provider-network-loop.gif)
+
+*Illustrative animation loop — deployment layout is conceptual, not a live provider-status view. Static frame: `08-motion-and-gifs/frames/provider-network/provider-network-frame-01.png`.*
+
+> **Configured ≠ operational.** A provider appearing in configuration proves only that the alias and credential reference exist. A deployment becomes operational after: configuration → credentials → provider access → health test → real request → streaming test → fallback test.
+
+Planned expansion may include DeepSeek, Mistral, xAI, and Ollama. Note that the fragments under `config/models/` are **not** loaded by the current runtime — `config/config.yaml` is the single catalog. Never put credential values in YAML, reports, or terminal output.
+
+
+## ML readiness status (Phase 13)
 
 Five status dimensions, kept deliberately separate:
 
@@ -521,9 +504,8 @@ Phase status: **13.1** data foundation — implemented · **13.2** target/labels
 
 Training stays locked until a fresh audit establishes sound feature/outcome pairing and temporal provenance, meaningful outcome variation, adequate coverage, and a leakage-safe chronological evaluation design — and even then, automated checks lead to human review, not automatic authorization to train. Observations should come from normal authorized traffic; never manufacture failures or randomize selection to grow the dataset. Details: [docs/phase13-data-foundation.md](docs/phase13-data-foundation.md).
 
----
 
-## 🚀 Getting started
+## Getting started
 
 > **Local development setup.** Use `.env.example` as the environment template and keep `.env` local — never commit API keys, provider credentials, or database secrets.
 
@@ -589,9 +571,8 @@ curl -s http://127.0.0.1:8000/v1/chat/completions \
 
 `model` accepts a deployment alias (for example `sabiroute-gemini`) or a virtual route name (`ultimate`, `coding`, `research`, `reasoning`, `fast`, `cheap`). Add `"stream": true` for SSE streaming — streaming requires a deployment with verified `streaming` support.
 
----
 
-## 🧪 Testing and validation
+## Testing and validation
 
 ```bash
 # Unit and API tests (local development)
@@ -627,9 +608,8 @@ An HTTP 200 is not acceptance. Validation covers the layers that actually fail:
 
 Exercise failure cases with isolated fixtures or controlled test doubles — never deliberately break production providers to manufacture training labels.
 
----
 
-## 🔬 What makes this an ML systems project?
+## What makes this an ML systems project?
 
 SabiRoute is built so the machine-learning component has a real systems problem to solve. The eventual dataset observes request shape (type, prompt/context size, required capabilities), execution (provider, deployment, latency, TTFT, tokens, cost when calculable), and outcome (success, failure type, retries):
 
@@ -651,9 +631,16 @@ SabiRoute is built so the machine-learning component has a real systems problem 
 
 That progression — and the honesty about selection bias, missing outcomes, and provenance along the way — is what makes this a genuine ML systems project rather than an API wrapper. The benchmarking objective follows the same spirit: not *"Model X is always best,"* but **"which eligible deployment is best for this request, under these constraints?"** ML-assisted routing must beat the unchanged deterministic baseline on evidence before it earns a place in the request path.
 
----
 
-## ⚠️ Known limitations
+## Benchmark and comparison
+
+SabiRoute's benchmark harness runs deterministic synthetic packs and records measured
+observations (`docs/benchmarking.md`). Its current comparison is degenerate — groq is both
+first-healthy and highest-scoring — so no ranking is claimed. The comparison against
+OmniRoute states method and limits and makes **no** performance claim:
+[docs/comparison-omniroute.md](docs/comparison-omniroute.md).
+
+## Known limitations
 
 - **Aggregate dataset integrity is invalid:** one historical feature/outcome count mismatch and one outcome without a feature snapshot remain, deliberately unrepaired.
 - **Training is blocked:** no outcome variation (all attempts successful), incomplete temporal provenance, and no usable chronological split.
@@ -669,13 +656,13 @@ That progression — and the honesty about selection bias, missing outcomes, and
 - **Phase 13 live evidence is documentary and success-only:** the isolated run in [docs/phase13-data-foundation.md](docs/phase13-data-foundation.md) is the stored dataset evidence; it did not exercise provider failure, fallback, budget exhaustion, or rate-limit rejection against real services. The gateway does now have live failure evidence from 2026-11-23 (Phase 05 fallback, Phase 06 cooldown), but those runs are not Phase 13 dataset evidence.
 - Some root files (`Makefile`, `CHANGELOG.md`) are placeholders awaiting their phases; `Dockerfile` is implemented (Sprint 5).
 
----
 
 ## Code of Conduct
 
 SabiRoute welcomes respectful, constructive participation. Everyone taking part in project spaces is expected to follow the project's [Code of Conduct](CODE_OF_CONDUCT.md). To report harmful behavior, contact the maintainer privately through the [project owner’s GitHub profile](https://github.com/yourfavCHEFP); do not post personal or sensitive details in a public issue.
 
-## 🤝 Contributing
+
+## Contributing
 
 Read the project’s [contribution guidelines](CONTRIBUTING.md) before proposing a change. They explain the development setup, review expectations, and the evidence required for routing or security changes.
 
@@ -694,96 +681,36 @@ Engineering work progresses phase by phase:
 
 Do not commit secrets or local artifacts, mark a phase complete because it compiles, or push without explicit authorization.
 
+
 ## Security
 
 SabiRoute is alpha software. Review the [Security Policy](SECURITY.md) for supported reporting channels and safe disclosure guidance. Do not report vulnerabilities in a public issue.
 
----
 
-## 🆓 Free Pool
+## Free Pool
 
-**Status: runtime enforcement implemented behind a disabled-by-default flag; catalogue, quotas, and shared inference still ahead.** The design below stands; the enforcement subsection after it describes what actually runs today.
+Free Pool is the catalogue-and-quotas workstream that discovers free provider capacity and
+records it as evidence, without changing routing behaviour. It is a read-only research
+workstream; shared hosted inference stays gated behind Phase 20.
 
-### What is Free Pool?
+Runtime enforcement is implemented behind a disabled-by-default flag; catalogue, quotas and
+shared inference are still ahead.
 
-Two goals, in order:
+Full design, enforcement status and roadmap fit: [docs/free-pool.md](docs/free-pool.md).
 
-A. **Free Model Discovery** — a trustworthy catalogue where developers discover models, free-tier conditions, capabilities, access requirements, and restrictions, each claim source-linked and verification-stamped.
-B. **Shared Free Inference** — a possible future SabiRoute service through which users obtain inference without supplying their own provider API keys.
-
-Discovery comes first; shared inference is a later, separately gated direction. Both remain subordinate to SabiRoute's original purpose: Free Pool expands the gateway's value without becoming a separate platform with its own routing engine.
-
-### One platform, three experiences, one routing foundation
-
-The long-term product is one platform with three top-level experiences over a single shared routing foundation:
-
-1. **SabiRoute Gateway** — the core local-first gateway, policy engine, and routing system (this repository's focus today).
-2. **SabiRoute Free Pool** — the evidence-backed model discovery and access-information layer.
-3. **SabiRoute Web Platform** — the public website, documentation, catalogue interface, developer onboarding, and eventual playground/chat experiences.
-
-The dashboard, playground, and chat are capabilities *of the Web Platform*, not separate routing backends. All request execution — local or hosted, BYOK or platform-managed — stays governed by the same SabiRoute routing, eligibility, security, and telemetry rules.
-
-### Catalogue, registry, router: three distinct concepts
-
-- **Free Pool catalogue** — discovered models, provider information, published allowances, access arrangements, restrictions, evidence, and verification status. Informational.
-- **Runtime deployment registry** — the deployments actually configured for a SabiRoute instance to attempt (`config/config.yaml` today).
-- **Routing and policy engine** — decides which configured deployments are eligible for a request and selects among them.
-
-These may share validated data contracts, but they are not one undifferentiated source of truth. **A model listed in Free Pool is not thereby configured, accessible, healthy, or usable** through any particular SabiRoute instance.
-
-### Free access, stated accurately
-
-Free-tier claims differ by access arrangement:
-
-- **BYOK** — the user supplies their own provider credentials; that provider's terms apply to that user.
-- **Platform-managed access** — SabiRoute uses credentials it controls (future; requires explicit provider-terms acceptance, server-side credential handling, and quota/budget enforcement).
-- **Local inference** — execution depends on the user's own runtime and hardware.
-- Anything else only when explicitly identified and supported.
-
-Quotas, restrictions, account eligibility, geography, and terms vary by arrangement — and a provider's free tier must never be assumed to permit shared platform usage. One-time promotional credits are not recurring capacity; request-rate limits do not imply monthly token allowances; identifiers sharing a quota pool are counted once. Only five distinct things may be claimed, each on its own evidence: the **published allowance**, the **access actually configured** under a specific arrangement, the **estimated aggregate capacity** (assumptions explicit), the **observed consumption**, and the **current runtime health**. Provider credentials are never exposed to the browser.
-
-### Current versus future
-
-**Now (discovery track):** source-linked provider/model information, published free-tier conditions, explicit capability evidence, access-mode distinctions, quota/restriction metadata, verification status, and mapping between catalogue entries and configured deployments — all without requiring ML.
-
-**Later (shared inference track, gated):** a hosted inference service with explicit acceptance criteria covering provider terms and permissions, server-side credential handling, authentication, quota and budget enforcement, abuse controls, privacy and data retention, cost exposure, observability, incident handling, and operational capacity. Shared hosted inference is ambition, not an implemented feature.
-
-### Runtime enforcement status
-
-Implemented, unit- and API-tested (stub execution, file-backed database — no live providers yet):
-
-- `src/sabiroute/freepool/` — an explicit allowlist policy (`SABIROUTE_FREEPOOL_ENABLED`, `SABIROUTE_FREEPOOL_DEPLOYMENTS`), **disabled by default**; a disabled gateway fails closed on Free Chat requests rather than pretending to serve them.
-- a pre-execution gate in `api/completions.py` that narrows candidates to mapped deployments through the existing `Router` — no parallel ranking, no execution duplication; denial happens before any LiteLLM call with stable reasons (`free_pool_unmapped_deployment`, `free_pool_no_capable_deployment`, `free_pool_no_healthy_deployment`, …).
-- durable usage-source attribution (`unknown` / `free_pool` / `byok` / `paid`): admission starts `unknown` and becomes `free_pool` only when the gate allows; denied or spoofed requests stay `unknown`; legacy rows are never backfilled. Only `free_pool` is assigned today.
-
-For this track, runtime quota enforcement is implemented and unit-/API-tested (`tests/test_user_quotas.py`) for the opt-in pilot cohort: 50,000 tokens per UTC calendar day, fail-closed when quota state is unavailable. This is stub-execution evidence, not live-provider evidence. Still unimplemented: catalogue-to-registry mapping data, provider-terms validation, shared inference itself, and provider-side quota discovery.
-
-### Fit with the existing roadmap
-
-Free Pool is a cross-cutting workstream, not a roadmap replacement — phases keep their numbers, names, and gates:
-
-- Phases 09–10 governance (auth, rate limits, budgets) underpins any future shared access.
-- Phase 11 capability filtering constrains which catalogue-mapped deployments are ever eligible.
-- Phase 12 `deterministic-v1` stays the measured baseline; Phase 14 benchmarks against it unchanged.
-- Phase 13 gates stand: discovery needs no training data, and any future ML ranks only already-eligible candidates.
-- Phase 15 dashboard work may surface verified catalogue, health, routing, and usage information.
-- Phase 20 production architecture carries the operational, financial, and security controls shared inference would require.
-
----
-
-## 🌍 Long-term direction
+## Long-term direction
 
 The longer-term product may grow toward local-first developer tooling, IDE and coding-agent integrations, automatic client configuration (for example, a future `sabiroute setup --all`), private remote access, team governance, usage analytics, centralized budgets, and a cloud control plane. A self-contained Go core remains a possible future direction, not a current plan of record.
 
 These are roadmap objectives, not claims about the current release. The order matters: a reliable routing foundation first, trustworthy telemetry second, defensible ML only after the data earns it.
 
----
 
-## 📄 License
+## License
 
 SabiRoute is released under the [MIT License](./LICENSE).
 
 Use it, fork it, improve it, route through it.
+
 
 ## Author
 
@@ -795,6 +722,7 @@ SabiRoute is a practical systems project at the intersection of machine learning
 - [SabiRoute repository](https://github.com/yourfavCHEFP/SabiRoute)
 
 Social profiles live on the GitHub profile, not in the README.
+
 
 ---
 
