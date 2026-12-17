@@ -133,6 +133,11 @@ class GatewayState:
     startup_error: str | None = None
     key_store: ApiKeyStore | None = None
     rate_limiter: RedisTokenBucket | None = None
+    #: SEC-05: the same Redis client the API-key limiter uses, exposed so
+    #: SabiChat's auth/chat windows are shared across processes instead of
+    #: being per-process counters. ``None`` means no Redis is configured and
+    #: SabiChat falls back to its documented single-process limit.
+    redis_client: Any = None
     free_pool: FreePoolPolicy = field(default_factory=FreePoolPolicy)
     chat_store: SabiChatStore | None = None
     # Key ID of the server-held SabiChat service credential, set by the chat
@@ -481,6 +486,7 @@ def build_gateway_state(
         database_url = os.environ.get("DATABASE_URL")
         key_store = PostgresApiKeyStore(database_url) if database_url else None
 
+    redis_client: Any = None
     if rate_limiter is None:
         redis_url = os.environ.get("REDIS_URL")
         redis_host = os.environ.get("REDIS_HOST")
@@ -654,6 +660,7 @@ def build_gateway_state(
         client=client,
         key_store=key_store,
         rate_limiter=rate_limiter,
+        redis_client=redis_client,
         free_pool=free_pool,
         chat_store=chat_store,
         quota_policy=quota_policy,

@@ -32,6 +32,10 @@ SCHEMA = REGISTRY / "schema" / "plugin-entry.schema.json"
 INDEX = REGISTRY / "index.json"
 ENTRIES = REGISTRY / "entries"
 FIXTURE = REGISTRY / "fixtures" / "sabiroute-mcp-1.0.0.txt"
+#: R2-P04: the placeholder entry is a fixture, not a published entry. It
+#: lives under fixtures/ so it can never be presented as a real v1.0.0.
+FIXTURE_ENTRY = REGISTRY / "fixtures" / "entries" / "sabiroute-mcp.json"
+FIXTURE_INDEX = REGISTRY / "fixtures" / "entries" / "index.json"
 
 
 # --- PL11-T3-01: published schema and index ----------------------------
@@ -44,12 +48,14 @@ def test_schema_file_is_valid_json() -> None:
     assert tuple(schema["required"]) == ENTRY_FIELDS
 
 
-def test_schema_signature_is_null_only() -> None:
+def test_schema_signature_allows_ed25519_or_null() -> None:
+    """SEC-01: the schema admits a real signature, and still admits null."""
     schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
-    assert schema["properties"]["signature"] == {
-        "type": "null",
-        "description": "Reserved; signing is deferred, so this must be null.",
-    }
+    signature = schema["properties"]["signature"]
+    assert signature["oneOf"][0] == {"type": "null"}
+    signed = signature["oneOf"][1]
+    assert signed["required"] == ["alg", "key_id", "sig"]
+    assert signed["properties"]["alg"] == {"const": "ed25519"}
 
 
 def test_published_index_validates() -> None:
@@ -80,22 +86,50 @@ def test_fresh_checkout_copy_validates(tmp_path: Path) -> None:
 # --- PL11-T3-02: one plugin discoverable and verifiable ----------------
 
 
-def test_cli_list_finds_published_plugin(capsys: pytest.CaptureFixture[str]) -> None:
+def test_cli_list_finds_published_plugins(capsys: pytest.CaptureFixture[str]) -> None:
     assert run_registry_command(["list"]) == EXIT_OK
-    assert "sabiroute-mcp 1.0.0 plugin agent-client" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "chef-p-security-toolkit" in out
+    assert "sabiroute-demo-routes" in out
 
 
-def test_cli_get_returns_published_entry(capsys: pytest.CaptureFixture[str]) -> None:
-    assert run_registry_command(["get", "sabiroute-mcp", "--json"]) == EXIT_OK
+def test_the_placeholder_is_not_a_published_entry(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """R2-P04: a fixture must never be presented as a real v1.0.0 entry."""
+
+    assert run_registry_command(["list"]) == EXIT_OK
+    assert "sabiroute-mcp" not in capsys.readouterr().out
+    published = {entry["id"] for entry in load_entries_dir(ENTRIES)}
+    assert "sabiroute-mcp" not in published
+    assert FIXTURE_ENTRY.is_file(), "the fixture entry must still exist, as a fixture"
+
+
+def test_cli_get_returns_fixture_entry(capsys: pytest.CaptureFixture[str]) -> None:
+    assert (
+        run_registry_command(
+            ["get", "sabiroute-mcp", "--json", "--index", str(FIXTURE_INDEX)]
+        )
+        == EXIT_OK
+    )
     entry = json.loads(capsys.readouterr().out)
     assert entry["id"] == "sabiroute-mcp"
+    # The fixture entry is deliberately unsigned; the published entries are
+    # signed (see tests/test_rem_wave3_security.py).
     assert entry["signature"] is None
 
 
-def test_cli_verify_published_fixture() -> None:
+def test_cli_verify_fixture() -> None:
     assert (
         run_registry_command(
-            ["verify", "sabiroute-mcp", "--artifact-path", str(FIXTURE)]
+            [
+                "verify",
+                "sabiroute-mcp",
+                "--artifact-path",
+                str(FIXTURE),
+                "--index",
+                str(FIXTURE_INDEX),
+            ]
         )
         == EXIT_OK
     )
@@ -106,7 +140,14 @@ def test_cli_verify_tampered_copy_fails(tmp_path: Path) -> None:
     tampered.write_bytes(FIXTURE.read_bytes() + b"tampered")
     assert (
         run_registry_command(
-            ["verify", "sabiroute-mcp", "--artifact-path", str(tampered)]
+            [
+                "verify",
+                "sabiroute-mcp",
+                "--artifact-path",
+                str(tampered),
+                "--index",
+                str(FIXTURE_INDEX),
+            ]
         )
         == EXIT_FAIL
     )
@@ -115,7 +156,7 @@ def test_cli_verify_tampered_copy_fails(tmp_path: Path) -> None:
 def test_entry_checksum_matches_fixture() -> None:
     import hashlib
 
-    entry = load_registry_entry(ENTRIES / "sabiroute-mcp.json")
+    entry = load_registry_entry(FIXTURE_ENTRY)
     assert entry["checksum_sha256"] == hashlib.sha256(FIXTURE.read_bytes()).hexdigest()
 
 
@@ -123,12 +164,12 @@ def test_entry_checksum_matches_fixture() -> None:
 
 
 def test_install_command_has_no_shell_metacharacters() -> None:
-    entry = load_registry_entry(ENTRIES / "sabiroute-mcp.json")
+    entry = load_registry_entry(FIXTURE_ENTRY)
     assert not re.search(r"[;|&$`><]", entry["install_command"])
 
 
 def test_install_command_has_no_credentials() -> None:
-    entry = load_registry_entry(ENTRIES / "sabiroute-mcp.json")
+    entry = load_registry_entry(FIXTURE_ENTRY)
     assert not re.search(
         r"(?i)(api[_-]?key|secret|token|password|passwd|bearer)\s*[=:]",
         entry["install_command"],
@@ -138,4 +179,4 @@ def test_install_command_has_no_credentials() -> None:
 def test_readme_documents_metadata_only_install() -> None:
     text = (REGISTRY / "README.md").read_text(encoding="utf-8")
     assert "never executes" in text
-    assert "signing is deferred" in text
+    assert "Ed25519 signature" in text

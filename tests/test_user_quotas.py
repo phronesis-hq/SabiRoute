@@ -606,6 +606,47 @@ def test_pg_concurrent_last_allowance_single_winner():
         store.close()
 
 
+def test_pg_concurrent_settle_and_release_race_keeps_ledger_consistent():
+    """QA-09: settle and release racing on one reservation settle it once.
+
+    Eight threads settle the same reservation with different actuals while
+    eight more release it. Exactly one transition may win: either the
+    reservation is settled (consumed grows by one actual, reserved drops by
+    the estimate) or released (reserved drops, consumed unchanged). The
+    window must never double-count or go negative.
+    """
+    import os
+    import threading
+
+    url = os.environ.get(PG_URL_ENV)
+    if not url:
+        pytest.skip(f"{PG_URL_ENV} is not set; PostgreSQL integration tests skipped")
+    store = PostgresApiKeyStore(url)
+    try:
+        window = quota_window_start(datetime.now(UTC))
+        tag = f"pgrace-settle-{os.getpid()}"
+        request_id = f"{tag}-r0"
+        assert store.check_and_reserve_quota(tag, request_id, 10000, window, 50000)
+
+        def settle(index):
+            store.settle_quota(tag, request_id, 1000 + index)
+
+        def release(_index):
+            store.release_quota(tag, request_id)
+
+        threads = [threading.Thread(target=settle, args=(i,)) for i in range(8)]
+        threads += [threading.Thread(target=release, args=(i,)) for i in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        usage = store.get_quota_usage(tag, window)
+        assert usage["reserved_tokens"] == 0
+        assert usage["consumed_tokens"] in {0, *range(1000, 1008)}
+    finally:
+        store.close()
+
 def test_pg_migration_records_0004():
     import os
 

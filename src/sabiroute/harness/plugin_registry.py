@@ -75,6 +75,22 @@ DEFAULT_STALE_AFTER_DAYS = 180
 _SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _URL = re.compile(r"^https?://", re.IGNORECASE)
+
+#: SEC-01: the index is fetched over https only. A plaintext fetch lets a
+#: network attacker rewrite both the entries and the ``index_sha256`` that
+#: is supposed to protect them, so http is refused before any socket opens.
+_HTTPS_URL = re.compile(r"^https://", re.IGNORECASE)
+
+#: SEC-01: hard cap on the index body. The committed index is a few KiB;
+#: an unbounded ``read()`` lets a hostile or broken origin stream until the
+#: process runs out of memory.
+MAX_INDEX_BYTES = 1_048_576
+
+#: SEC-01: out-of-band digest file published beside the index. The digest
+#: inside the index cannot authenticate itself; this one is fetched from a
+#: separate location and compared against the recomputed entries digest.
+INDEX_DIGEST_SUFFIX = ".sha256"
+
 #: Secret-shaped install arguments (PL11-T2-01 pattern set, applied at
 #: the schema layer so a secret-bearing entry can never validate).
 _SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -171,9 +187,135 @@ def validate_registry_entry(document: object) -> list[str]:
     if not isinstance(category, str) or not category.strip():
         errors.append("category must be a non-empty string")
 
-    if document.get("signature") is not None:
-        errors.append("signature must be null (signing is deferred, PL-11 §2)")
+    errors.extend(validate_signature(document.get("signature")))
     return errors
+
+
+#: SEC-01: the only signature algorithm the registry accepts. Ed25519 over
+#: the canonical entry (every field except ``signature``) is what
+#: :func:`sign_entry` produces and :func:`verify_entry_signature` checks.
+SIGNATURE_ALGORITHM = "ed25519"
+
+#: SEC-01: the key id the committed entries are signed with. The public key
+#: is published out of band (``registry/keys/<key_id>.pub``); the private
+#: key never enters the repository.
+DEFAULT_SIGNING_KEY_ID = "sabiroute-registry-2026"
+
+_SIGNATURE_FIELDS: frozenset[str] = frozenset({"alg", "key_id", "sig"})
+
+
+def validate_signature(signature: object) -> list[str]:
+    """Return every defect in an entry ``signature``; empty means valid.
+
+    ``None`` is still accepted: an unsigned entry is a disclosed state, not
+    a silent one — :func:`verify_entry_signature` refuses it when a key is
+    supplied. A present signature must be exactly ``{alg, key_id, sig}``
+    with ``alg == "ed25519"`` and a 128-hex-character (64-byte) signature.
+    """
+    if signature is None:
+        return []
+    if not isinstance(signature, Mapping):
+        return ["signature must be null or an object {alg, key_id, sig}"]
+    errors: list[str] = []
+    extra = set(signature) - _SIGNATURE_FIELDS
+    if extra:
+        errors.append(
+            "signature has unknown fields: " + ", ".join(sorted(map(str, extra)))
+        )
+    if signature.get("alg") != SIGNATURE_ALGORITHM:
+        errors.append(f"signature.alg must be '{SIGNATURE_ALGORITHM}'")
+    key_id = signature.get("key_id")
+    if not isinstance(key_id, str) or not key_id.strip():
+        errors.append("signature.key_id must be a non-empty string")
+    sig = signature.get("sig")
+    if not isinstance(sig, str) or not re.fullmatch(r"[0-9a-f]{128}", sig):
+        errors.append("signature.sig must be 128 lowercase hex characters")
+    return errors
+
+
+def signing_payload(entry: Mapping[str, Any]) -> bytes:
+    """Canonical bytes a signature covers: the entry minus ``signature``."""
+    body = {key: value for key, value in entry.items() if key != "signature"}
+    return _canonical(body).encode("utf-8")
+
+
+def sign_entry(
+    entry: Mapping[str, Any], *, private_key: Any, key_id: str = DEFAULT_SIGNING_KEY_ID
+) -> dict[str, Any]:
+    """Return a copy of ``entry`` carrying an Ed25519 signature (SEC-01).
+
+    ``private_key`` is an ``ed25519.Ed25519PrivateKey``. The signature is
+    over :func:`signing_payload`, so it covers every other field including
+    ``checksum_sha256`` and ``artifact_uri``.
+    """
+    signature = private_key.sign(signing_payload(entry))
+    signed = dict(entry)
+    signed["signature"] = {
+        "alg": SIGNATURE_ALGORITHM,
+        "key_id": key_id,
+        "sig": signature.hex(),
+    }
+    return signed
+
+
+def verify_entry_signature(
+    entry: Mapping[str, Any], *, public_key: Any
+) -> PinResult:
+    """Check one entry's signature against ``public_key`` (SEC-01).
+
+    A missing or malformed signature is a refusal, never a pass: an entry
+    that claims to be signed but is not must not be treated as trusted.
+    """
+    signature = entry.get("signature")
+    defects = validate_signature(signature)
+    if defects:
+        return PinResult(ok=False, reasons=tuple(defects))
+    if signature is None:
+        return PinResult(ok=False, reasons=("entry is unsigned",))
+    assert isinstance(signature, Mapping)
+    from cryptography.exceptions import InvalidSignature
+
+    try:
+        public_key.verify(
+            bytes.fromhex(str(signature["sig"])), signing_payload(entry)
+        )
+    except InvalidSignature:
+        return PinResult(ok=False, reasons=("signature does not verify",))
+    return PinResult(ok=True, reasons=())
+
+
+def verify_index_signatures(
+    index: RegistryIndex, *, public_key: Any, require_signed: bool = True
+) -> PinResult:
+    """Check every entry's signature; any unsigned or bad entry refuses (SEC-01)."""
+    reasons: list[str] = []
+    for entry in index.entries:
+        if not isinstance(entry, Mapping):
+            continue
+        ident = str(entry.get("id"))
+        if entry.get("signature") is None and not require_signed:
+            continue
+        result = verify_entry_signature(entry, public_key=public_key)
+        if not result.ok:
+            reasons.extend(f"{ident}: {reason}" for reason in result.reasons)
+    return PinResult(ok=not reasons, reasons=tuple(reasons))
+
+
+def load_public_key(path: str | Path) -> Any:
+    """Load an Ed25519 public key from a PEM file (SEC-01)."""
+    from cryptography.hazmat.primitives.serialization import load_pem_public_key
+
+    key = load_pem_public_key(Path(path).read_bytes())
+    if not hasattr(key, "verify"):
+        raise RegistryError(f"{path}: not a public key")
+    return key
+
+
+def load_private_key(path: str | Path) -> Any:
+    """Load an Ed25519 private key from a PEM file (SEC-01, signing only)."""
+    from cryptography.hazmat.primitives.serialization import load_pem_private_key
+
+    return load_pem_private_key(Path(path).read_bytes(), password=None)
 
 
 def load_registry_entry(path: str | Path) -> dict[str, Any]:
@@ -333,9 +475,10 @@ def stale_entries(
 class RegistryFetchError(RuntimeError):
     """The static index could not be fetched. Classified; never cached.
 
-    ``reason`` is one of ``network``, ``http``, ``timeout`` or ``parse``
-    so a caller can distinguish a provider outage from a bad index. No
-    fallback to a stale copy: T5 (cache) is not authorized.
+    ``reason`` is one of ``network``, ``http``, ``timeout``, ``parse``,
+    ``insecure`` (SEC-01: not https) or ``too_large`` (SEC-01: over the
+    body cap), so a caller can distinguish a provider outage from a bad
+    index. No fallback to a stale copy: T5 (cache) is not authorized.
     """
 
     def __init__(self, message: str, *, reason: str) -> None:
@@ -419,14 +562,45 @@ def load_index(path: str | Path) -> RegistryIndex:
     return _index_from_document(document, source=str(index_path))
 
 
+def _read_capped(response: Any, url: str, *, limit: int = MAX_INDEX_BYTES) -> bytes:
+    """Read at most ``limit`` bytes; a longer body is a refusal (SEC-01)."""
+    headers = getattr(response, "headers", None)
+    declared = headers.get("Content-Length") if headers is not None else None
+    if declared is not None:
+        try:
+            too_big = int(declared) > limit
+        except ValueError:
+            too_big = False
+        if too_big:
+            raise RegistryFetchError(
+                f"{url}: index body declares {declared} bytes, over the "
+                f"{limit}-byte cap",
+                reason="too_large",
+            )
+    data: bytes = response.read(limit + 1)
+    if len(data) > limit:
+        raise RegistryFetchError(
+            f"{url}: index body exceeds the {limit}-byte cap", reason="too_large"
+        )
+    return data
+
+
 def fetch_index(url: str, *, timeout: float = 10.0) -> RegistryIndex:
-    """Fetch a static index over http(s). No cache, no retry, no execution."""
+    """Fetch a static index over https. No cache, no retry, no execution.
+
+    SEC-01: https only — a plaintext index can be rewritten in flight,
+    digest included — and the body is capped at :data:`MAX_INDEX_BYTES`.
+    """
     import urllib.error
     import urllib.request
 
+    if not _HTTPS_URL.match(url):
+        raise RegistryFetchError(
+            f"{url}: registry index must be fetched over https", reason="insecure"
+        )
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as response:  # noqa: S310
-            data = response.read()
+        with urllib.request.urlopen(url, timeout=timeout) as response: # noqa: S310
+            data = _read_capped(response, url)
     except urllib.error.HTTPError as exc:
         raise RegistryFetchError(
             f"{url}: HTTP {exc.code} fetching registry index", reason="http"
@@ -453,12 +627,104 @@ def fetch_index(url: str, *, timeout: float = 10.0) -> RegistryIndex:
     return _index_from_document(document, source=url)
 
 
-def read_index(source: str | Path, *, timeout: float = 10.0) -> RegistryIndex:
-    """Read a static index from a local path or an http(s) URL (T1-01)."""
+def fetch_index_digest(url: str, *, timeout: float = 10.0) -> str:
+    """Fetch the out-of-band index digest published beside the index (SEC-01).
+
+    The digest inside the index cannot authenticate itself: whoever rewrites
+    the entries rewrites ``index_sha256`` with them. This one is fetched from
+    a separate location (``<index-url>.sha256``) and compared against the
+    recomputed entries digest by :func:`verify_index_digest`.
+    """
+    import urllib.error
+    import urllib.request
+
+    if not _HTTPS_URL.match(url):
+        raise RegistryFetchError(
+            f"{url}: index digest must be fetched over https", reason="insecure"
+        )
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as response: # noqa: S310
+            data = _read_capped(response, url, limit=4096)
+    except urllib.error.HTTPError as exc:
+        raise RegistryFetchError(
+            f"{url}: HTTP {exc.code} fetching index digest", reason="http"
+        ) from exc
+    except (TimeoutError, urllib.error.URLError, OSError) as exc:
+        raise RegistryFetchError(
+            f"{url}: network failure fetching index digest: {exc}", reason="network"
+        ) from exc
+    text = data.decode("utf-8", errors="replace").strip()
+    token = text.split()[0] if text else ""
+    if not _SHA256.match(token):
+        raise RegistryFetchError(
+            f"{url}: index digest file does not start with a sha256", reason="parse"
+        )
+    return token
+
+
+def verify_index_digest(index: RegistryIndex, expected: str) -> PinResult:
+    """Compare the recomputed entries digest with the out-of-band one (SEC-01)."""
+    actual = _sha256_text(
+        _canonical([e for e in index.entries if isinstance(e, Mapping)])
+    )
+    if actual != expected:
+        return PinResult(
+            ok=False,
+            reasons=(
+                "index digest mismatch: entries digest "
+                f"{actual} != published digest {expected}",
+            ),
+        )
+    return PinResult(ok=True, reasons=())
+
+
+def render_index_digest(index: RegistryIndex) -> str:
+    """The ``.sha256`` file body for one index (``<digest>  index.json``)."""
+    digest = _sha256_text(
+        _canonical([e for e in index.entries if isinstance(e, Mapping)])
+    )
+    return f"{digest}  index.json\n"
+
+
+def read_index(
+    source: str | Path,
+    *,
+    timeout: float = 10.0,
+    digest_source: str | Path | None = None,
+) -> RegistryIndex:
+    """Read a static index from a local path or an https URL (T1-01).
+
+    SEC-01: an http URL is refused by :func:`fetch_index`. When
+    ``digest_source`` is given, the index is also checked against the
+    out-of-band digest published there, and a mismatch is a refusal.
+    """
     text = str(source)
     if text.startswith(("http://", "https://")):
-        return fetch_index(text, timeout=timeout)
-    return load_index(text)
+        index = fetch_index(text, timeout=timeout)
+    else:
+        index = load_index(text)
+    if digest_source is not None:
+        digest_text = str(digest_source)
+        if digest_text.startswith(("http://", "https://")):
+            expected = fetch_index_digest(digest_text, timeout=timeout)
+        else:
+            try:
+                raw = Path(digest_text).read_text(encoding="utf-8").strip()
+            except OSError as exc:
+                raise RegistryFetchError(
+                    f"{digest_text}: cannot read index digest: {exc}",
+                    reason="network",
+                ) from exc
+            expected = raw.split()[0] if raw else ""
+            if not _SHA256.match(expected):
+                raise RegistryFetchError(
+                    f"{digest_text}: index digest file does not start with a sha256",
+                    reason="parse",
+                )
+        result = verify_index_digest(index, expected)
+        if not result.ok:
+            raise RegistryError(f"{text}: " + "; ".join(result.reasons))
+    return index
 
 
 def verify_artifact(
@@ -524,11 +790,19 @@ def load_entries_dir(directory: str | Path) -> list[dict[str, Any]]:
 
 
 def write_index(entries_dir: str | Path, out_path: str | Path) -> Path:
-    """Build the index from an entries directory and write canonical JSON."""
+    """Build the index from an entries directory and write canonical JSON.
+
+    SEC-01: the out-of-band digest (``<out_path>.sha256``) is written beside
+    the index in the same call, so the two can never drift apart.
+    """
     document = build_registry_index(load_entries_dir(entries_dir))
     path = Path(out_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(render_registry_index(document), encoding="utf-8")
+    index = RegistryIndex(document=document, source=str(path))
+    Path(str(path) + INDEX_DIGEST_SUFFIX).write_text(
+        render_index_digest(index), encoding="utf-8"
+    )
     return path
 
 

@@ -39,7 +39,6 @@ from ..cost import (
     COST_SOURCE_LOCAL,
     COST_SOURCE_UNKNOWN,
     CostProvenance,
-    resolve_actual_cost,
 )
 from ..freepool.eligibility import (
     FREE_CHAT_MARKER,
@@ -86,6 +85,7 @@ from ..routing.local_fallback import RequestRequirements, plan_fallback
 from ..routing.local_fallback_exec import (
     apply_fallback_to_body,
     execute_fallback,
+    execute_fallback_stream,
     fallback_headers,
     strip_unsupported_features,
 )
@@ -109,6 +109,31 @@ from ..security.tool_policy import (
     decision_headers,
     filter_stream_frames,
 )
+
+# R-DB-09: the pure helpers now live in ``completion_helpers``. They are
+# re-exported here so every existing import path keeps working; the
+# ``__all__``-style re-export is deliberate, not an unused import.
+from .completion_helpers import (
+    _actual_cost,
+    _actual_tokens,
+    _cost_fields,
+    _cost_provenance,
+    _error_category,
+    _error_response,
+    _estimate_prompt_tokens,
+    _has_image_content,
+    _record_usage,
+    _safe_token_count,
+    _sse_data,
+    _sse_usage,
+    _sum_actual_tokens,
+    _usage_object,
+)
+
+# R-DB-09: ``_safe_token_count`` and ``_usage_object`` are re-exported for
+# the accounting tests, which import them from here; nothing in this module
+# calls them directly any more.
+_ = (_safe_token_count, _usage_object)
 
 router = APIRouter(tags=["completions"], dependencies=[Depends(require_client_key)])
 
@@ -720,143 +745,6 @@ def _surface_of(request: Request) -> str | None:
         return None
     value = raw.strip().lower()
     return value if value in _KNOWN_SURFACES else None
-
-
-def _has_image_content(messages: Any) -> bool:
-    """True when any message carries an image content part (FS-010 §3.1)."""
-    if not isinstance(messages, list):
-        return False
-    for message in messages:
-        if not isinstance(message, dict):
-            continue
-        content = message.get("content")
-        if not isinstance(content, list):
-            continue
-        for part in content:
-            if isinstance(part, dict) and part.get("type") == "image_url":
-                return True
-    return False
-
-
-def _estimate_prompt_tokens(messages: Any) -> int:
-    """Conservative prompt-token estimate for the FS-010 context gate.
-
-    Reuses the byte-based estimator the budget layer already trusts. A
-    multimodal request cannot be estimated by it, and returns 0: the vision
-    capability gate is what decides those, and guessing a size here would
-    refuse a request the gate had already approved.
-    """
-    if not isinstance(messages, list):
-        return 0
-    try:
-        return estimate_input_tokens(messages)
-    except UnsupportedBudgetRequest:
-        return 0
-
-
-def _error_category(exc: EngineError) -> str:
-    if exc.status_code is None:
-        return "timeout" if exc.timed_out else "transport"
-    if exc.status_code in {401, 403}:
-        return "auth"
-    if exc.status_code == 429:
-        return "rate_limit"
-    if exc.status_code >= 500:
-        return "server"
-    return "client"
-
-
-def _record_usage(state: GatewayState, deployment: str, body: dict[str, Any]) -> None:
-    usage = _usage_object(body)
-    if not isinstance(usage, dict):
-        return
-
-    prompt_tokens = _safe_token_count(usage.get("prompt_tokens"))
-    completion_tokens = _safe_token_count(usage.get("completion_tokens"))
-    if prompt_tokens is None and completion_tokens is None:
-        return
-    state.usage.record(
-        model=deployment,
-        prompt_tokens=prompt_tokens or 0,
-        completion_tokens=completion_tokens or 0,
-    )
-
-
-def _usage_object(body: Any) -> dict[str, Any] | None:
-    if not isinstance(body, dict):
-        return None
-    usage = body.get("usage")
-    if not isinstance(usage, dict) and isinstance(body.get("error"), dict):
-        usage = body["error"].get("usage")
-    return usage if isinstance(usage, dict) else None
-
-
-def _safe_token_count(value: Any) -> int | None:
-    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
-        return value
-    return None
-
-
-def _actual_tokens(body: Any) -> tuple[int | None, int | None, int | None] | None:
-    usage = _usage_object(body)
-    if usage is None:
-        return None
-    prompt = _safe_token_count(usage.get("prompt_tokens"))
-    completion = _safe_token_count(usage.get("completion_tokens"))
-    total = _safe_token_count(usage.get("total_tokens"))
-    if total is None and prompt is not None and completion is not None:
-        total = prompt + completion
-    if prompt is None and completion is None and total is None:
-        return None
-    return prompt, completion, total
-
-
-def _sum_actual_tokens(
-    parts: list[tuple[int | None, int | None, int | None]],
-) -> tuple[int | None, int | None, int | None]:
-    prompt_values = [part[0] for part in parts if part[0] is not None]
-    completion_values = [part[1] for part in parts if part[1] is not None]
-    total_values = [part[2] for part in parts if part[2] is not None]
-    prompt = sum(prompt_values) if prompt_values else None
-    completion = sum(completion_values) if completion_values else None
-    total = sum(total_values) if total_values else None
-    if total is None and prompt is not None and completion is not None:
-        total = prompt + completion
-    return prompt, completion, total
-
-
-def _error_response(
-    status_code: int,
-    message: str,
-    error_type: str,
-    **extra: Any,
-) -> JSONResponse:
-    return JSONResponse(
-        status_code=status_code,
-        content={"error": {"message": message, "type": error_type, **extra}},
-    )
-
-
-def _sse_data(frame: bytes) -> list[str]:
-    return [
-        line[5:].strip()
-        for line in frame.decode("utf-8", errors="replace").splitlines()
-        if line.startswith("data:")
-    ]
-
-
-def _sse_usage(frame: bytes) -> dict[str, Any] | None:
-    for data in _sse_data(frame):
-        if data == "[DONE]":
-            continue
-        try:
-            event = json.loads(data)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(event, dict) and isinstance(event.get("usage"), dict):
-            return event
-    return None
-
 
 
 def _hedge_second_price(state: GatewayState, deployment: str) -> Decimal | None:
@@ -1904,9 +1792,14 @@ async def chat_completions(
             )
         try:
             estimated_input = estimate_input_tokens(payload.messages)
-        except UnsupportedBudgetRequest as exc:
+        except UnsupportedBudgetRequest:
+            # SEC-02: typed code only; the exception text never reaches the client.
             return await finish(
-                _error_response(400, str(exc), "budget_request_unsupported"),
+                _error_response(
+                    400,
+                    "This request shape cannot be budgeted.",
+                    "budget_request_unsupported",
+                ),
                 failure_category="budget_request_unsupported",
             )
         unsupported_parameters = set(extras) - {
@@ -2072,9 +1965,14 @@ async def chat_completions(
                 )
             try:
                 quota_input = estimate_input_tokens(payload.messages)
-            except UnsupportedBudgetRequest as exc:
+            except UnsupportedBudgetRequest:
+                # SEC-02: typed code only; the exception text never reaches the client.
                 return await finish(
-                    _error_response(400, str(exc), QUOTA_MAX_TOKENS_REQUIRED),
+                    _error_response(
+                        400,
+                        "This request shape cannot be quota-metered.",
+                        QUOTA_MAX_TOKENS_REQUIRED,
+                    ),
                     failure_category=QUOTA_MAX_TOKENS_REQUIRED,
                 )
             quota_window = quota_window_start(event.created_at)
@@ -3503,13 +3401,50 @@ async def chat_completions(
         else None
     )
     if fallback_plan is not None and fallback_plan.attempted and stream_requested:
-        # Streaming fallback is not wired yet. Refusing is the safe direction:
-        # the caller gets the original cloud error rather than a half-streamed
-        # local answer. Recorded so the gap is visible, not silent.
-        logger.warning(
-            "local_fallback_streaming_unsupported provider=%s",
-            fallback_plan.provider,
-        )
+        # R-DB-03 / QA-05. The streaming path used to refuse here, so a
+        # client that asked for ``stream: true`` got the cloud error even
+        # when a healthy local model was configured to serve it. The local
+        # call is opened as SSE below; the client raises before returning on
+        # an HTTP error, so a local model that is down still yields the
+        # original cloud error rather than a half-streamed answer.
+        fallback_messages = provider_messages
+        fallback_extras = dict(extras)
+        if fallback_plan.degraded:
+            fallback_messages, fallback_extras = strip_unsupported_features(
+                provider_messages, extras, fallback_plan.stripped
+            )
+        try:
+            fallback_stream = await execute_fallback_stream(
+                state.client,
+                fallback_plan,
+                fallback_messages,
+                temperature=temperature,
+                max_tokens=attempt_max_tokens,
+                extras=fallback_extras,
+            )
+        except EngineError as exc:
+            # Spec §6: the original cloud error wins. The local error is
+            # diagnostic detail, recorded but never the headline.
+            state.errors.record(
+                "local_fallback_failed",
+                fallback_plan.provider or "local",
+                f"Local fallback stream failed: {exc}",
+            )
+            logger.warning(
+                "local_fallback_stream_failed provider=%s error=%s",
+                fallback_plan.provider,
+                exc,
+            )
+        else:
+            return await _serve_fallback_stream(
+                state=state,
+                request=request,
+                fallback_plan=fallback_plan,
+                fallback_stream=fallback_stream,
+                request_id=request_id,
+                attempted=attempted,
+                finish=finish,
+            )
     elif fallback_plan is not None and fallback_plan.attempted:
         fallback_messages = provider_messages
         fallback_extras = dict(extras)
@@ -3637,62 +3572,6 @@ async def chat_completions(
     )
 
 
-def _cost_provenance(
-    state: GatewayState,
-    parts: list[tuple[str, tuple[int | None, int | None, int | None]]],
-    has_unknown_usage: bool,
-) -> CostProvenance:
-    """Labelled actual cost for one logical request.
-
-    The parts are joined to config prices, currency and price_version here, then
-    handed to :func:`sabiroute.cost.resolve_actual_cost`. That function owns the
-    cost/provenance invariant, so returning a priced figure under an ``unknown``
-    label — or summing two units — is impossible by construction rather than by
-    the caller remembering to check.
-    """
-    # Prices are authoritative on the registered deployment; currency and the
-    # price label come from the matching config entry, which is where an owner
-    # sets them.
-    config = getattr(state, "config", None)
-    entries = {
-        getattr(entry, "model_name", None): entry
-        for entry in getattr(config, "model_list", ()) or ()
-    }
-    joined = []
-    for deployment, (prompt, completion, _total) in parts:
-        entry = entries.get(deployment)
-        registered = None
-        try:
-            registered = state.registry.get(deployment)
-        except Exception:
-            registered = None
-        joined.append(
-            (
-                deployment,
-                getattr(registered, "input_cost_per_million_tokens", None),
-                getattr(registered, "output_cost_per_million_tokens", None),
-                prompt,
-                completion,
-                getattr(entry, "currency", None),
-                getattr(entry, "price_version", None),
-            )
-        )
-    return resolve_actual_cost(
-        joined,
-        has_unknown_usage=has_unknown_usage,
-        config_currency=getattr(config, "currency", None),
-    )
-
-
-def _actual_cost(
-    state: GatewayState,
-    parts: list[tuple[str, tuple[int | None, int | None, int | None]]],
-    has_unknown_usage: bool,
-) -> Decimal | None:
-    """Backwards-compatible view of the labelled cost."""
-    return _cost_provenance(state, parts, has_unknown_usage).cost_usd
-
-
 def _persist_decision_record(
     store: Any,
     request_id: str,
@@ -3754,18 +3633,46 @@ _NO_COST_FIELDS: dict[str, Any] = {
 }
 
 
-def _cost_fields(state: GatewayState, provenance: CostProvenance) -> dict[str, Any]:
-    """FS-003 provenance columns, taken verbatim from the resolved record."""
-    if provenance.currency_mismatch:
+async def _serve_fallback_stream(
+    *,
+    state: Any,
+    request: Any,
+    fallback_plan: Any,
+    fallback_stream: Any,
+    request_id: str,
+    attempted: list[str],
+    finish: Any,
+) -> Response:
+    """Stream a served local fallback (R-DB-03 / QA-05).
+
+    The non-streaming fallback path returns a JSON body through ``finish``.
+    A stream cannot: the client asked for SSE, so the local answer is
+    relayed frame by frame and the fallback headers say which provider
+    served it. The stream is closed on every exit path, including a client
+    disconnect, so a cancelled request does not leak the upstream socket.
+    """
+
+    async def relay() -> AsyncIterator[bytes]:
         try:
-            state.metrics.record_cost_currency_mismatch()
-        except Exception:  # pragma: no cover - a metric must never fail a request
-            pass
-    return {
-        "cost_source": provenance.cost_source,
-        "currency": provenance.currency,
-        "price_version": provenance.price_version,
+            async for frame in fallback_stream.events():
+                yield frame
+        finally:
+            try:
+                await fallback_stream.aclose()
+            except Exception:  # pragma: no cover - cleanup must not mask the stream
+                pass
+
+    headers = {
+        "X-Request-ID": request_id,
+        **fallback_headers(fallback_plan),
     }
+    state.metrics.record_request(fallback_plan.provider or "local")
+    response: Response = StreamingResponse(
+        relay(),
+        media_type="text/event-stream",
+        headers=headers,
+    )
+    return response
 
 
 def _routing_attempt_event(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -38,6 +39,118 @@ def _is_loopback_url(url: str) -> bool:
         return False
     return host.lower() in _LOOPBACK_HOSTS
 
+#: SEC-04: hosts that are never a legitimate provider endpoint. Link-local
+#: (169.254.0.0/16, fe80::/10) carries the cloud metadata services
+#: (169.254.169.254, fd00:ec2::254); ``metadata.google.internal`` is the
+#: GCP name for the same thing. A provider ``api_base`` pointing there is
+#: an SSRF surface, not a provider.
+_METADATA_HOSTS: frozenset[str] = frozenset(
+    {
+        "metadata.google.internal",
+        "metadata.goog",
+        "instance-data",
+        "metadata",
+    }
+)
+
+#: SEC-04: address ranges that are never a legitimate provider endpoint.
+#: Link-local carries the cloud metadata services; the two /32 and /128
+#: entries are the Alibaba Cloud and AWS IPv6 metadata addresses, which sit
+#: outside link-local and would otherwise pass.
+_BLOCKED_NETWORKS: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = (
+    ipaddress.ip_network("169.254.0.0/16"),
+    ipaddress.ip_network("100.100.100.200/32"),
+    ipaddress.ip_network("fd00:ec2::254/128"),
+    ipaddress.ip_network("fe80::/10"),
+)
+
+
+def _is_link_local_or_metadata(host: str) -> bool:
+    """True for link-local, metadata and unspecified addresses/names."""
+    import ipaddress
+
+    bare = host.strip("[]").lower()
+    if bare in _METADATA_HOSTS:
+        return True
+    try:
+        address = ipaddress.ip_address(bare)
+    except ValueError:
+        return False
+    if address.is_link_local or address.is_unspecified:
+        return True
+    for network in _BLOCKED_NETWORKS:
+        if address.version == network.version and address in network:
+            return True
+    # IPv4-mapped IPv6 (::ffff:169.254.169.254) is the same address.
+    mapped = getattr(address, "ipv4_mapped", None)
+    if mapped is not None:
+        return bool(mapped.is_link_local or mapped.is_unspecified)
+    return False
+
+
+def _is_internal_host(host: str) -> bool:
+    """True for a host that is this machine or a private network.
+
+    A single-label name (``litellm``, ``upstream``) is a Compose service
+    name or a hosts-file entry, not a public endpoint. RFC1918 and ULA
+    addresses are the operator's own network. Cleartext to any of these is
+    a deployment choice; cleartext to the public internet is not.
+    """
+    import ipaddress
+
+    bare = host.strip("[]").lower()
+    if "." not in bare and ":" not in bare:
+        return True
+    try:
+        address = ipaddress.ip_address(bare)
+    except ValueError:
+        return False
+    mapped = getattr(address, "ipv4_mapped", None)
+    if mapped is not None:
+        address = mapped
+    return bool(address.is_loopback or address.is_private)
+
+
+def validate_provider_base_url(url: str) -> str:
+    """SEC-04: refuse a provider ``api_base`` that is not a safe endpoint.
+
+    Rules, all deterministic (no DNS resolution, so validation cannot be
+    steered by a name that resolves differently later):
+
+    * scheme must be ``http`` or ``https`` — ``file:``, ``ftp:``, ``gopher:``
+      and bare host:port strings are refused;
+    * a host is required;
+    * link-local, unspecified and cloud-metadata hosts are refused
+      (``169.254.169.254``, ``fe80::/10``, ``::ffff:169.254.169.254``,
+      ``metadata.google.internal``, ``0.0.0.0``, ``::``);
+    * plain ``http`` is allowed only to this machine or a private network
+      (loopback, RFC1918, ULA, or a single-label service name) — a public
+      provider over cleartext would send the API key in the clear.
+    """
+    from urllib.parse import urlsplit
+
+    try:
+        parts = urlsplit(url)
+    except ValueError as exc:
+        raise ValueError(f"api_base is not a valid URL: {exc}") from exc
+    scheme = (parts.scheme or "").lower()
+    if scheme not in {"http", "https"}:
+        raise ValueError(
+            f"api_base must use http or https, got {parts.scheme or 'no scheme'!r}"
+        )
+    host = parts.hostname
+    if not host:
+        raise ValueError("api_base must name a host")
+    if _is_link_local_or_metadata(host):
+        raise ValueError(
+            f"api_base host {host!r} is link-local or a metadata endpoint; refused"
+        )
+    if scheme == "http" and not _is_internal_host(host):
+        raise ValueError(
+            f"api_base {url!r} uses plain http to a public host; use https"
+        )
+    return url
+
 
 class LiteLLMParams(BaseModel):
     """Parameters for one LiteLLM model deployment."""
@@ -47,6 +160,23 @@ class LiteLLMParams(BaseModel):
     api_base: str | None = None
     account_id: str | None = None
     model_config = ConfigDict(extra="allow", frozen=True)
+
+    @field_validator("api_base")
+    @classmethod
+    def validate_api_base(cls, value: str | None) -> str | None:
+        """SEC-04: refuse a base URL that is not a plain http(s) provider.
+
+        ``api_base`` is operator-supplied and the gateway dials it on every
+        request, so an unvalidated value is a server-side request forgery
+        surface: a config that names a link-local or cloud-metadata address
+        turns the gateway into a proxy for the host's credentials. The check
+        is literal and does no DNS resolution, so validation stays
+        deterministic and a name that resolves somewhere else later is not
+        silently trusted.
+        """
+        if value is None:
+            return None
+        return validate_provider_base_url(value)
 
 
 class DeploymentConfig(BaseModel):

@@ -19,7 +19,7 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
-from .export_guard import is_credential_shaped
+from .export_guard import violations
 from .export_schema import COST_STATUS_MEASURED, COST_STATUS_NOT_CALCULABLE
 
 DECISION_REPLAY_VERSION: Final = 1
@@ -55,9 +55,15 @@ def _attempt_count(record: Mapping[str, Any]) -> int | None:
     return None
 
 
-def _safe_text(value: Any) -> Any:
-    """Drop credential-shaped strings at the replay seam (PL3-T2-01)."""
-    return None if is_credential_shaped(value) else value
+def _safe_text(value: Any, field: str = "") -> Any:
+    """Drop a value the export guard refuses at the replay seam (PL3-T2-01).
+
+    SEC-03: the full guard runs, not only the credential-shape check, so a
+    forbidden field name is refused as well as a credential-shaped value.
+    """
+    if violations({field or "value": value}):
+        return None
+    return value
 
 
 def replay_decision(record: Mapping[str, Any]) -> dict[str, Any]:
@@ -67,13 +73,13 @@ def replay_decision(record: Mapping[str, Any]) -> dict[str, Any]:
     cost = record.get("actual_cost_usd")
     return {
         "replay_version": DECISION_REPLAY_VERSION,
-        "request_id": _safe_text(record.get("request_id")),
-        "protocol": _safe_text(record.get("protocol")),
-        "requested_model": _safe_text(record.get("requested_model")),
-        "deployment": _safe_text(record.get("deployment")),
+        "request_id": _safe_text(record.get("request_id"), "request_id"),
+        "protocol": _safe_text(record.get("protocol"), "protocol"),
+        "requested_model": _safe_text(record.get("requested_model"), "requested_model"),
+        "deployment": _safe_text(record.get("deployment"), "deployment"),
         "status": status,
         "success": status < 400 if isinstance(status, int) else None,
-        "failure_category": _safe_text(record.get("failure_category")),
+        "failure_category": _safe_text(record.get("failure_category"), "failure_category"),
         "latency_ms": record.get("latency_ms"),
         "prompt_tokens": prompt,
         "completion_tokens": completion,
@@ -81,11 +87,12 @@ def replay_decision(record: Mapping[str, Any]) -> dict[str, Any]:
         "actual_cost_usd": cost,
         "cost_status": COST_STATUS_MEASURED if cost is not None else COST_STATUS_NOT_CALCULABLE,
         "route_decision_id": _safe_text(
-            record.get("route_decision_id") or record.get("request_id")
+            record.get("route_decision_id") or record.get("request_id"),
+            "route_decision_id",
         ),
-        "selection_reason": _safe_text(record.get("selection_reason")),
+        "selection_reason": _safe_text(record.get("selection_reason"), "selection_reason"),
         "attempts": _attempt_count(record),
-        "surface": _safe_text(record.get("surface")),
+        "surface": _safe_text(record.get("surface"), "surface"),
     }
 
 

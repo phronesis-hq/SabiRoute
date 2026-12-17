@@ -51,14 +51,17 @@ _PLUGIN_MANIFEST_IDS: dict[str, tuple[str, ...]] = {
 
 
 def _plugins_view(request: Request) -> dict[str, Any]:
-    """SC-T2-05 Plugins page data: catalogue + per-plugin seat counts.
+    """SC-T2-05 Plugins page data: one merged catalogue + seat counts.
 
-    ``plugins`` is exactly ``plugin_catalogue()`` (what
-    ``sabiroute plugins --json`` prints); each card adds
-    ``seats_using`` counted from supervisor state rows by manifest id.
-    A catalogue failure is an honest unknown panel, never a fake empty.
+    R2-P03: ``plugins`` is ``merged_catalogue()`` -- the ``plugins/``
+    discovery system and the ``registry/`` static index in one list, each
+    row carrying ``source`` (``plugin``, ``registry`` or ``both``). Each
+    card adds ``seats_using`` counted from supervisor state rows by
+    manifest id. A catalogue failure is an honest unknown panel, never a
+    fake empty.
     """
-    from ..harness.plugin import HarnessPluginError, plugin_catalogue
+    from ..harness.plugin import HarnessPluginError, merged_catalogue
+    from ..harness.plugin_registry import RegistryError
 
     state_dir = dashboard_state_dir(request)
     rows, error = _read_state_file(state_dir)
@@ -68,9 +71,12 @@ def _plugins_view(request: Request) -> dict[str, Any]:
             if isinstance(row, dict):
                 mid = str(row.get("manifest_id") or "")
                 seat_counts[mid] = seat_counts.get(mid, 0) + 1
+    # R2-P03: one catalogue over both discovery systems. The page used to
+    # show only plugins/ (sabicrew) while the registry held three more
+    # entries, so "what can I install" had two half answers.
     try:
-        catalogue = plugin_catalogue()
-    except HarnessPluginError as exc:
+        catalogue = merged_catalogue()
+    except (HarnessPluginError, RegistryError) as exc:
         return {
             "state": "unknown",
             "error": str(exc),

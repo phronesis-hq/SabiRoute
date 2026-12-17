@@ -169,7 +169,7 @@ These carry no phase number and **must not** be renumbered into the roadmap.
 |---|---|---|---|
 | Free Pool runtime enforcement | Implemented, API-tested (stub execution, file-backed DB) | `freepool/eligibility.py`, gate in `api/completions.py` | Disabled by default (`SABIROUTE_FREEPOOL_ENABLED`); fails closed. Catalogue mapping, quotas, shared inference **not built** |
 | Usage-source attribution | Implemented | settlement in `security/store.py` | Only `free_pool` is assigned today; legacy rows never backfilled |
-| SabiChat backend | Implemented, API-tested | `chat/`, `api/chat.py` | Interim-grade: memory-held service key, single-process limits, in-memory session token |
+| SabiChat backend | Implemented, API-tested | `chat/`, `api/chat.py` | Interim-grade: memory-held service key, Redis-shared limits when configured (per-process otherwise), in-memory session token |
 | SabiChat frontend | Implemented | `web/`, served at `/app/` | Minimal; **no automated browser test suite** |
 | R6 governance corpus | **Untracked — evidence not durable** | `docs/r6-*` (42 files on disk) | See II.0 |
 
@@ -179,10 +179,10 @@ Five source files are **zero bytes by design** and absent from the module invent
 (INSPECTION — they do not appear in a scan of populated modules):
 
 - `src/sabiroute/security/permissions.py`
-- `src/sabiroute/intelligence/classifier.py`
-- `src/sabiroute/intelligence/scorer.py`
-- `src/sabiroute/intelligence/selector.py`
-- `src/sabiroute/routing/intelligent.py`
+- `src/sabiroute/intelligence/classifier.py` (placeholder: raises on import of a name)
+- `src/sabiroute/intelligence/scorer.py` (placeholder: raises on import of a name)
+- `src/sabiroute/intelligence/selector.py` (placeholder: raises on import of a name)
+- `src/sabiroute/routing/intelligent.py` (placeholder: raises on import of a name)
 
 Root placeholders awaiting their phases: `CHANGELOG.md`, `Makefile`, `requirements.txt`,
 `docs/architecture.md`, `docs/troubleshooting.md`.
