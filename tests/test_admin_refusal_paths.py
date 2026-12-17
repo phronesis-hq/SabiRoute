@@ -174,8 +174,9 @@ def test_reconcile_refuses_a_key_without_a_lineage() -> None:
     with pytest.raises(HTTPException) as excinfo:
         asyncio.run(admin_module.reconcile_client_lineage("key-1", _request(state)))
 
-    assert excinfo.value.status_code >= 400
-    assert "lineage" in str(excinfo.value.detail)
+    assert excinfo.value.status_code == 409
+    # SEC-02: the refusal is a typed code, not exception text.
+    assert excinfo.value.detail["error"]["type"] == "lineage_missing"
 
 
 def test_reconcile_refuses_when_the_store_exposes_no_engine() -> None:
@@ -185,5 +186,6 @@ def test_reconcile_refuses_when_the_store_exposes_no_engine() -> None:
     with pytest.raises(HTTPException) as excinfo:
         asyncio.run(admin_module.reconcile_client_lineage("key-1", _request(state)))
 
-    assert excinfo.value.status_code >= 400
-    assert "unavailable" in str(excinfo.value.detail)
+    assert excinfo.value.status_code == 503
+    # SEC-02: the refusal is a typed code, not exception text.
+    assert excinfo.value.detail["error"]["type"] == "store_engine_unavailable"

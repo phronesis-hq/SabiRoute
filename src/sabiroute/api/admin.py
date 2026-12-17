@@ -561,9 +561,16 @@ async def usage_daily(
             start=from_date, end=to_date, timezone_name=timezone_name
         )
     except UnknownTimezoneError as exc:
+        # SEC-02: typed code only; the exception text never reaches the client.
         raise HTTPException(
             status_code=422,
-            detail={"error": {"message": str(exc), "type": "unknown_timezone"}},
+            detail={
+                "error": {
+                    "message": "Unknown timezone.",
+                    "type": "unknown_timezone",
+                    "code": "unknown_timezone",
+                }
+            },
         ) from exc
 
     store = _key_store(request)
@@ -730,9 +737,16 @@ async def translate_body(payload: TranslateRequest, response: Response) -> dict[
     try:
         result = translate(payload.protocol, payload.body)
     except UnknownProtocol as exc:
+        # SEC-02: typed code only; the exception text never reaches the client.
         raise HTTPException(
             status_code=422,
-            detail={"error": {"message": str(exc), "type": "unknown_protocol"}},
+            detail={
+                "error": {
+                    "message": "Unsupported protocol.",
+                    "type": "unknown_protocol",
+                    "code": "unknown_protocol",
+                }
+            },
         ) from exc
     except ProtocolError as exc:
         raise HTTPException(
@@ -817,9 +831,16 @@ async def transform_preview(
             else base
         )
     except ValueError as exc:
+        # SEC-02: typed code only; the exception text never reaches the client.
         raise HTTPException(
             status_code=422,
-            detail={"error": {"message": str(exc), "type": "invalid_policy_override"}},
+            detail={
+                "error": {
+                    "message": "Invalid policy override.",
+                    "type": "invalid_policy_override",
+                    "code": "invalid_policy_override",
+                }
+            },
         ) from exc
 
     declare_freshness(response, CAPABILITIES_MAX_AGE_SECONDS)
@@ -1401,6 +1422,19 @@ async def rotate_client_api_key(key_id: str, request: Request) -> dict[str, Any]
     return _issued_response(record, plaintext)
 
 
+#: SEC-02: reconcile control token -> (status, typed code, fixed message).
+#: The token is internal; the client sees only the code.
+_RECONCILE_REFUSALS: dict[str, tuple[int, str, str]] = {
+    "key_not_found": (404, "key_not_found", "API key not found."),
+    "lineage_missing": (409, "lineage_missing", "API key has no lineage."),
+    "store_engine_unavailable": (
+        503,
+        "store_engine_unavailable",
+        "Key store is unavailable.",
+    ),
+}
+
+
 @router.post("/api-keys/{key_id}/reconcile-lineage")
 async def reconcile_client_lineage(
     key_id: str, request: Request
@@ -1443,15 +1477,16 @@ async def reconcile_client_lineage(
     try:
         await _reconcile()
     except ValueError as exc:
-        detail = str(exc)
-        if detail == "key_not_found":
-            raise HTTPException(
-                status_code=404,
-                detail={"error": {"message": "API key not found.", "type": "key_not_found"}},
-            ) from exc
+        # SEC-02: the exception text is a control token, never a message.
+        # Each token maps to its own typed code and status, so the client
+        # can still tell the three refusals apart without reading text.
+        refusal = _RECONCILE_REFUSALS.get(str(exc))
+        if refusal is None:
+            refusal = (409, "reconciliation_conflict", "Reconciliation conflict.")
+        status_code, code, message = refusal
         raise HTTPException(
-            status_code=409,
-            detail={"error": {"message": detail, "type": "reconciliation_conflict"}},
+            status_code=status_code,
+            detail={"error": {"message": message, "type": code, "code": code}},
         ) from exc
     except Exception as exc:
         raise _key_store_unavailable() from exc
@@ -1614,7 +1649,17 @@ async def set_client_budget(
     try:
         budget = ApiKeyBudget(**payload.model_dump())
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        # SEC-02: typed code only; the exception text never reaches the client.
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": {
+                    "message": "Invalid budget.",
+                    "type": "invalid_budget",
+                    "code": "invalid_budget",
+                }
+            },
+        ) from exc
     if not await _run_store(
         _state(request), _key_store(request).set_budget, key_id, budget
     ):

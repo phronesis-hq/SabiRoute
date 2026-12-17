@@ -152,7 +152,7 @@ def _entry(
     api_key: Any = "os.environ/OPENAI_API_KEY",
     capabilities: dict[str, Any] | None = None,
 ) -> Any:
-    params = {"model": model, "api_key": api_key, "api_base": "http://x", "seed": 1}
+    params = {"model": model, "api_key": api_key, "api_base": "https://x.invalid", "seed": 1}
 
     class _Params:
         def model_dump(self, exclude_none: bool = False) -> dict[str, Any]:

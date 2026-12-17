@@ -152,6 +152,13 @@ def registry_from_config(config: SabiRouteConfig) -> ProviderRegistry:
         api_key_env = _environment_reference_name(api_key)
         api_key_literal = api_key if api_key_env is None else None
         api_base = raw_params.get("api_base")
+        if api_base is not None:
+            # SEC-04: the registry accepts any mapping-compatible entry, so
+            # the scheme/host rule is enforced here too, not only in the
+            # pydantic model.
+            from ..config.models import validate_provider_base_url
+
+            validate_provider_base_url(str(api_base))
 
         metadata = {
             key: value

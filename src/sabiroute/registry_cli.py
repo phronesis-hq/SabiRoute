@@ -21,18 +21,27 @@ from typing import Any
 from .harness.errors import ManifestLoadError, ManifestValidationError
 from .harness.plugin_registry import (
     DEFAULT_CACHE_MAX_AGE_SECONDS,
+    DEFAULT_SIGNING_KEY_ID,
+    INDEX_DIGEST_SUFFIX,
     RegistryError,
     RegistryFetchError,
     RegistryIndex,
     apply_listing,
     is_stale,
+    load_entries_dir,
     load_listing,
+    load_private_key,
+    load_public_key,
     load_revocations,
     read_index,
     read_index_cached,
     registry_state,
+    render_index_digest,
     render_listing_row,
+    sign_entry,
     verify_artifact,
+    verify_index_signatures,
+    write_index,
 )
 
 EXIT_OK = 0
@@ -46,7 +55,10 @@ USAGE = (
     "                        [--listing PATH] [--cache PATH] [--max-age SECONDS]\n"
     "  sabiroute registry get <plugin-id> [--json] [--index PATH]\n"
     "  sabiroute registry verify <plugin-id> --artifact-path PATH [--json] [--index PATH]\n"
-    " sabiroute registry verify-index [--json] [--index PATH]\n"
+    " sabiroute registry verify-index [--json] [--index PATH] [--digest PATH]\n"
+    " [--public-key PATH]\n"
+    " sabiroute registry sign [--entries DIR] [--out PATH] [--key PATH] [--key-id ID]\n"
+    " sabiroute registry publish-digest [--index PATH] [--out PATH]\n"
     " sabiroute registry revocations [--json] [--revocations PATH]\n"
 )
 
@@ -233,11 +245,17 @@ def _verify(args: list[str]) -> int:
 
 
 def _verify_index(args: list[str]) -> int:
-    """PL11-T5-02: validate the published index; an invalid index exits 1."""
+    """PL11-T5-02: validate the published index; an invalid index exits 1.
+
+    SEC-01: ``--digest PATH`` also checks the out-of-band digest, and
+    ``--public-key PATH`` requires every entry to carry a valid signature.
+    """
     as_json = "--json" in args
     source = _option(args, "--index") or str(registry_root() / "index.json")
+    digest = _option(args, "--digest")
+    public_key_path = _option(args, "--public-key")
     try:
-        index = read_index(source)
+        index = read_index(source, digest_source=digest)
     except RegistryFetchError as exc:
         print(f"registry verify-index: {exc}", file=sys.stderr)
         return EXIT_REFUSED
@@ -245,6 +263,19 @@ def _verify_index(args: list[str]) -> int:
         print(f"registry verify-index: {exc}", file=sys.stderr)
         return EXIT_FAIL
     state = registry_state(index)
+    if public_key_path is not None:
+        try:
+            key = load_public_key(public_key_path)
+        except (OSError, ValueError, RegistryError) as exc:
+            print(
+                f"registry verify-index: cannot load public key: {exc}",
+                file=sys.stderr,
+            )
+            return EXIT_REFUSED
+        signatures = verify_index_signatures(index, public_key=key)
+        state["signatures_ok"] = signatures.ok
+        state["signature_defects"] = list(signatures.reasons)
+        state["ok"] = bool(state["ok"] and signatures.ok)
     if as_json:
         print(json.dumps(state, indent=2, sort_keys=True))
     elif state["ok"]:
@@ -252,7 +283,73 @@ def _verify_index(args: list[str]) -> int:
     else:
         for defect in state["defects"]:
             print(f"registry verify-index: {defect}", file=sys.stderr)
+        for defect in state.get("signature_defects", []):
+            print(f"registry verify-index: {defect}", file=sys.stderr)
     return EXIT_OK if state["ok"] else EXIT_FAIL
+
+
+def _sign(args: list[str]) -> int:
+    """SEC-01: sign every entry in a directory and rebuild the index.
+
+    The private key is read from ``--key`` (or ``SABIROUTE_REGISTRY_SIGNING_KEY``)
+    and never written anywhere. Each entry is signed over its canonical
+    body minus ``signature``; the index and its out-of-band digest are then
+    rebuilt from the signed entries.
+    """
+    import os
+
+    entries_dir = _option(args, "--entries") or str(registry_root() / "entries")
+    out = _option(args, "--out") or str(registry_root() / "index.json")
+    key_path = _option(args, "--key") or os.environ.get(
+        "SABIROUTE_REGISTRY_SIGNING_KEY"
+    )
+    key_id = _option(args, "--key-id") or DEFAULT_SIGNING_KEY_ID
+    if not key_path:
+        print(
+            "registry sign: --key PATH or SABIROUTE_REGISTRY_SIGNING_KEY is "
+            "required (the private key is never stored in the repo)",
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
+    try:
+        private_key = load_private_key(key_path)
+    except (OSError, ValueError, TypeError) as exc:
+        print(f"registry sign: cannot use signing key: {exc}", file=sys.stderr)
+        return EXIT_REFUSED
+    try:
+        entries = load_entries_dir(entries_dir)
+        signed = [
+            sign_entry(entry, private_key=private_key, key_id=key_id)
+            for entry in entries
+        ]
+        for entry in signed:
+            path = Path(entries_dir) / f"{entry['id']}.json"
+            path.write_text(
+                json.dumps(entry, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            )
+        write_index(entries_dir, out)
+    except (RegistryError, ManifestLoadError, ManifestValidationError) as exc:
+        print(f"registry sign: {exc}", file=sys.stderr)
+        return EXIT_FAIL
+    print(f"ok: signed {len(signed)} entries with key {key_id}; wrote {out}")
+    return EXIT_OK
+
+
+def _publish_digest(args: list[str]) -> int:
+    """SEC-01: write the out-of-band index digest (``<index>.sha256``)."""
+    source = _option(args, "--index") or str(registry_root() / "index.json")
+    out = _option(args, "--out") or source + INDEX_DIGEST_SUFFIX
+    try:
+        index = read_index(source)
+    except RegistryFetchError as exc:
+        print(f"registry publish-digest: {exc}", file=sys.stderr)
+        return EXIT_REFUSED
+    except RegistryError as exc:
+        print(f"registry publish-digest: {exc}", file=sys.stderr)
+        return EXIT_FAIL
+    Path(out).write_text(render_index_digest(index), encoding="utf-8")
+    print(f"ok: wrote {out}")
+    return EXIT_OK
 
 
 def _revocations(args: list[str]) -> int:
@@ -304,6 +401,10 @@ def run_registry_command(argv: Sequence[str] | None = None) -> int:
         return _verify(rest)
     if command == "verify-index":
         return _verify_index(rest)
+    if command == "sign":
+        return _sign(rest)
+    if command == "publish-digest":
+        return _publish_digest(rest)
     if command == "revocations":
         return _revocations(rest)
     print(USAGE, file=sys.stderr)

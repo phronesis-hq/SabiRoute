@@ -44,12 +44,14 @@ def test_schema_file_is_valid_json() -> None:
     assert tuple(schema["required"]) == ENTRY_FIELDS
 
 
-def test_schema_signature_is_null_only() -> None:
+def test_schema_signature_allows_ed25519_or_null() -> None:
+    """SEC-01: the schema admits a real signature, and still admits null."""
     schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
-    assert schema["properties"]["signature"] == {
-        "type": "null",
-        "description": "Reserved; signing is deferred, so this must be null.",
-    }
+    signature = schema["properties"]["signature"]
+    assert signature["oneOf"][0] == {"type": "null"}
+    signed = signature["oneOf"][1]
+    assert signed["required"] == ["alg", "key_id", "sig"]
+    assert signed["properties"]["alg"] == {"const": "ed25519"}
 
 
 def test_published_index_validates() -> None:
@@ -89,7 +91,8 @@ def test_cli_get_returns_published_entry(capsys: pytest.CaptureFixture[str]) -> 
     assert run_registry_command(["get", "sabiroute-mcp", "--json"]) == EXIT_OK
     entry = json.loads(capsys.readouterr().out)
     assert entry["id"] == "sabiroute-mcp"
-    assert entry["signature"] is None
+    assert entry["signature"]["alg"] == "ed25519"
+    assert entry["signature"]["key_id"] == "sabiroute-registry-2026"
 
 
 def test_cli_verify_published_fixture() -> None:
@@ -138,4 +141,4 @@ def test_install_command_has_no_credentials() -> None:
 def test_readme_documents_metadata_only_install() -> None:
     text = (REGISTRY / "README.md").read_text(encoding="utf-8")
     assert "never executes" in text
-    assert "signing is deferred" in text
+    assert "Ed25519 signature" in text

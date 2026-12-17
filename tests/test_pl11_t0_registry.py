@@ -120,9 +120,23 @@ def test_field_rules(field: str, value: object, fragment: str) -> None:
     assert any(fragment in e for e in errors), errors
 
 
-def test_signature_must_be_null() -> None:
+def test_signature_must_be_well_formed() -> None:
+    """SEC-01: signing is implemented, so a malformed signature is refused."""
     errors = validate_registry_entry(_entry(signature={"alg": "ed25519", "sig": "x"}))
-    assert any("signature must be null" in e for e in errors)
+    assert any("signature.key_id" in e for e in errors), errors
+    assert any("signature.sig" in e for e in errors), errors
+
+
+def test_signature_algorithm_is_pinned() -> None:
+    errors = validate_registry_entry(
+        _entry(signature={"alg": "rsa", "key_id": "k", "sig": "a" * 128})
+    )
+    assert any("signature.alg" in e for e in errors), errors
+
+
+def test_null_signature_is_still_accepted() -> None:
+    """An unsigned entry validates; it is refused at verification, not here."""
+    assert validate_registry_entry(_entry(signature=None)) == []
 
 
 @pytest.mark.parametrize(

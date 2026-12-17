@@ -9,7 +9,11 @@
       "kind": "skill",
       "license": "MIT",
       "name": "chef-p-security-toolkit",
-      "signature": null,
+      "signature": {
+        "alg": "ed25519",
+        "key_id": "sabiroute-registry-2026",
+        "sig": "9ac7da2a506b5bfaf3f81b1b6dec725afdc348441649940d8c89e93d852a9348e28657da3cedd8b11cec2a5d00da547edcb98ee5dddfbf04e4245b645411b803"
+      },
       "verified_at": "2026-12-14",
       "version": "3.1.0"
     },
@@ -22,7 +26,11 @@
       "kind": "skill",
       "license": "MIT",
       "name": "sabiroute-demo-routes",
-      "signature": null,
+      "signature": {
+        "alg": "ed25519",
+        "key_id": "sabiroute-registry-2026",
+        "sig": "b6ab794aa3a814de0af2f617c2f80aca292b32c7986994775c6f157a80be26ef4fd21fa84f1ed09f1aaa896c0ae03f97bae01c71643f0d4d1e0d3b02b23f3c0c"
+      },
       "verified_at": "2026-12-14",
       "version": "1.0.0"
     },
@@ -35,11 +43,15 @@
       "kind": "plugin",
       "license": "MIT",
       "name": "sabiroute-mcp",
-      "signature": null,
+      "signature": {
+        "alg": "ed25519",
+        "key_id": "sabiroute-registry-2026",
+        "sig": "cb026c59911845045ac664bffb516cef93370b3bc50f3d400e1e94a1707c58ccc7f25ca460d428981938c1b8569c412c1282f3c2b062cedb5be17580a2a79104"
+      },
       "verified_at": "2026-12-13",
       "version": "1.0.0"
     }
   ],
   "format": 1,
-  "index_sha256": "a18f3a15b587ae63cd8338c4ef67b347b69c777bacc8e49e56d576dad68264fc"
+  "index_sha256": "895637a600a81d3d2ccd86f0cf21ca1eb33ed5cc1f5e9aa92a0aa8a3dad9571c"
 }

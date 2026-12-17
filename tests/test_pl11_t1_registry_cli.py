@@ -88,7 +88,7 @@ def test_read_index_dispatches_http(monkeypatch: pytest.MonkeyPatch) -> None:
         def __exit__(self, *exc: object) -> None:
             return None
 
-        def read(self) -> bytes:
+        def read(self, size: int = -1) -> bytes:
             return payload
 
     monkeypatch.setattr("urllib.request.urlopen", lambda url, timeout: _Response())
@@ -135,7 +135,7 @@ def test_bad_json_is_classified(monkeypatch: pytest.MonkeyPatch) -> None:
         def __exit__(self, *exc: object) -> None:
             return None
 
-        def read(self) -> bytes:
+        def read(self, size: int = -1) -> bytes:
             return b"{not json"
 
     monkeypatch.setattr("urllib.request.urlopen", lambda url, timeout: _Response())

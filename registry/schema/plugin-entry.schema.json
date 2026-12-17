@@ -73,8 +73,34 @@
       "description": "Discovery category."
     },
     "signature": {
-      "type": "null",
-      "description": "Reserved; signing is deferred, so this must be null."
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "alg",
+            "key_id",
+            "sig"
+          ],
+          "properties": {
+            "alg": {
+              "const": "ed25519"
+            },
+            "key_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sig": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{128}$"
+            }
+          }
+        }
+      ],
+      "description": "Ed25519 signature over the canonical entry minus this field. Null means unsigned (disclosed, and refused by verify-index --public-key)."
     }
   }
 }

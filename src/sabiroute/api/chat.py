@@ -21,13 +21,18 @@ Design notes (read before extending):
   A restart mints a fresh key; superseded rows are retained, not deleted.
   Per-user gateway keys and quotas are an explicit future gap, not smuggled
   in here: every chat request is Free-Chat-gated, so no unlimited access.
-- Auth/chat rate limits are in-process fixed windows (single-process
-  semantics, documented). Redis-backed global limiting is a Sprint 5 concern.
+- Auth/chat rate limits are fixed windows. SEC-05: when Redis is configured
+  (``REDIS_URL``/``REDIS_HOST``, the same client the API-key limiter uses)
+  the window is a Redis counter shared by every process, so N workers do
+  not multiply the limit by N. Without Redis the limiter is in-process and
+  the effective limit is per process — a documented limit, not a silent one:
+  ``SabiChatService.limiter_scope`` reports which one is in force.
 """
 
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 import re
 import secrets
@@ -99,7 +104,9 @@ class FixedWindowLimiter:
     """In-process fixed-window rate limiter (single-process semantics).
 
     Adequate for sign-in/chat abuse brakes on one host. It is not shared
-    across processes or restarts; global limiting belongs in Sprint 5.
+    across processes or restarts, so with N workers the effective limit is
+    N x ``max_requests``. SEC-05: use :class:`RedisFixedWindowLimiter` when
+    Redis is configured; this class is the documented fallback.
     """
 
     def __init__(self, max_requests: int, window_seconds: float) -> None:
@@ -121,6 +128,67 @@ class FixedWindowLimiter:
         return None
 
 
+#: SEC-05: one Redis counter per (window, key). ``INCR`` plus ``PEXPIRE``
+#: on first hit is atomic enough for a fixed window: the counter is created
+#: and given its TTL in one script, so a crash between the two cannot leave
+#: a key that never expires.
+_REDIS_FIXED_WINDOW_SCRIPT = r"""
+local key = KEYS[1]
+local window_ms = tonumber(ARGV[1])
+local count = redis.call('INCR', key)
+if count == 1 then
+    redis.call('PEXPIRE', key, window_ms)
+end
+local ttl_ms = redis.call('PTTL', key)
+if ttl_ms < 0 then
+    redis.call('PEXPIRE', key, window_ms)
+    ttl_ms = window_ms
+end
+return {count, ttl_ms}
+"""
+
+
+class RedisFixedWindowLimiter:
+    """Fixed-window limiter whose counter lives in Redis (SEC-05).
+
+    Every process sharing the Redis instance sees the same counter, so the
+    limit is a deployment-wide limit rather than a per-worker one. A Redis
+    failure is not swallowed: the caller turns it into a 503, because
+    silently admitting traffic when the brake is broken is the failure mode
+    this class exists to remove.
+    """
+
+    def __init__(
+        self,
+        client: Any,
+        max_requests: int,
+        window_seconds: float,
+        *,
+        key_prefix: str = "sabiroute:chat:window:v1",
+    ) -> None:
+        self._client = client
+        self._max_requests = max_requests
+        self._window_seconds = window_seconds
+        self._key_prefix = key_prefix
+
+    async def check(self, key: str) -> float | None:
+        """Return None when admitted, else retry-after seconds."""
+        window_ms = int(self._window_seconds * 1000)
+        result = await self._client.eval(
+            _REDIS_FIXED_WINDOW_SCRIPT,
+            1,
+            f"{self._key_prefix}:{key}",
+            window_ms,
+        )
+        if not isinstance(result, (list, tuple)) or len(result) != 2:
+            raise RuntimeError("Redis returned an invalid rate-limit result.")
+        count = int(result[0])
+        ttl_ms = int(result[1])
+        if count <= self._max_requests:
+            return None
+        return max(0.0, ttl_ms / 1000.0)
+
+
 @dataclass
 class ChatSessionContext:
     """Authenticated request identity: user plus the session that proved it."""
@@ -137,8 +205,21 @@ class SabiChatService:
         self._key_lock = asyncio.Lock()
         self._service_key_id: str | None = None
         self._service_plaintext: str | None = None
-        self.auth_limiter = FixedWindowLimiter(AUTH_LIMIT_PER_MINUTE, 60.0)
-        self.chat_limiter = FixedWindowLimiter(CHAT_LIMIT_PER_MINUTE, 60.0)
+        # SEC-05: a shared Redis counter when Redis is configured, else the
+        # documented per-process window. ``limiter_scope`` says which.
+        redis_client = getattr(state, "redis_client", None)
+        if redis_client is not None:
+            self.auth_limiter: Any = RedisFixedWindowLimiter(
+                redis_client, AUTH_LIMIT_PER_MINUTE, 60.0
+            )
+            self.chat_limiter: Any = RedisFixedWindowLimiter(
+                redis_client, CHAT_LIMIT_PER_MINUTE, 60.0
+            )
+            self.limiter_scope = "redis"
+        else:
+            self.auth_limiter = FixedWindowLimiter(AUTH_LIMIT_PER_MINUTE, 60.0)
+            self.chat_limiter = FixedWindowLimiter(CHAT_LIMIT_PER_MINUTE, 60.0)
+            self.limiter_scope = "process"
 
     async def service_headers(self) -> dict[str, str]:
         """Bearer headers for the server-held gateway service key.
@@ -271,6 +352,30 @@ def _normalize_email(raw: str) -> str:
             detail={"error": {"message": "Invalid email address.", "type": "invalid_email"}},
         )
     return email
+
+
+async def _check_limit(limiter: Any, key: str) -> float | None:
+    """Run one limiter check, sync or Redis-backed (SEC-05).
+
+    A Redis failure is a 503, never an admit: the brake being unreachable
+    must not silently remove the brake.
+    """
+    try:
+        result: Any = limiter.check(key)
+        if inspect.isawaitable(result):
+            result = await result
+        return None if result is None else float(result)
+    except Exception as exc:  # noqa: BLE001 - any limiter fault is a 503
+        logger.warning("chat rate limiter unavailable: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": {
+                    "message": "Rate limiting is temporarily unavailable.",
+                    "type": "rate_limit_unavailable",
+                }
+            },
+        ) from None
 
 
 def _rate_limited_response(retry_after: float) -> HTTPException:
@@ -413,7 +518,9 @@ def _client_ip(request: Request) -> str:
 async def register(payload: RegisterRequest, request: Request) -> dict[str, Any]:
     service = _service(request)
     store = _chat_store(request)
-    retry_after = service.auth_limiter.check(f"auth:{_client_ip(request)}")
+    retry_after = await _check_limit(
+        service.auth_limiter, f"auth:{_client_ip(request)}"
+    )
     if retry_after is not None:
         raise _rate_limited_response(retry_after)
     email = _normalize_email(payload.email)
@@ -446,7 +553,9 @@ async def register(payload: RegisterRequest, request: Request) -> dict[str, Any]
 async def login(payload: LoginRequest, request: Request) -> dict[str, Any]:
     service = _service(request)
     store = _chat_store(request)
-    retry_after = service.auth_limiter.check(f"auth:{_client_ip(request)}")
+    retry_after = await _check_limit(
+        service.auth_limiter, f"auth:{_client_ip(request)}"
+    )
     if retry_after is not None:
         raise _rate_limited_response(retry_after)
     email = _normalize_email(payload.email)
@@ -707,7 +816,9 @@ async def post_message(
 ) -> Any:
     service = _service(request)
     store = _chat_store(request)
-    retry_after = service.chat_limiter.check(f"chat:{context.session.session_id}")
+    retry_after = await _check_limit(
+        service.chat_limiter, f"chat:{context.session.session_id}"
+    )
     if retry_after is not None:
         raise _rate_limited_response(retry_after)
     content = payload.content.strip()

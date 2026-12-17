@@ -125,6 +125,9 @@ def test_ci_workflow_validates_the_index() -> None:
         encoding="utf-8"
     )
     assert "registry verify-index" in workflow
+    # SEC-01: CI also checks the out-of-band digest and the signatures.
+    assert "--digest registry/index.json.sha256" in workflow
+    assert "--public-key registry/keys/sabiroute-registry-2026.pub" in workflow
 
 
 # --- T5-03: revocation and removal --------------------------------------

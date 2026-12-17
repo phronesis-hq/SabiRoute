@@ -1,1 +1,17 @@
-{"artifact_uri":"https://raw.githubusercontent.com/yourfavCHEFP/SabiRoute/main/registry/sabiroute-demo-routes.yaml","category":"demo-pack","checksum_sha256":"08576145b7135b912f3aab9e603ebd93e2db558c26b5b9040e735dd972632b4d","id":"sabiroute-demo-routes","install_command":"sabiroute registry get sabiroute-demo-routes","kind":"skill","license":"MIT","name":"sabiroute-demo-routes","signature":null,"verified_at":"2026-12-14","version":"1.0.0"}
+{
+  "artifact_uri": "https://raw.githubusercontent.com/yourfavCHEFP/SabiRoute/main/registry/sabiroute-demo-routes.yaml",
+  "category": "demo-pack",
+  "checksum_sha256": "08576145b7135b912f3aab9e603ebd93e2db558c26b5b9040e735dd972632b4d",
+  "id": "sabiroute-demo-routes",
+  "install_command": "sabiroute registry get sabiroute-demo-routes",
+  "kind": "skill",
+  "license": "MIT",
+  "name": "sabiroute-demo-routes",
+  "signature": {
+    "alg": "ed25519",
+    "key_id": "sabiroute-registry-2026",
+    "sig": "b6ab794aa3a814de0af2f617c2f80aca292b32c7986994775c6f157a80be26ef4fd21fa84f1ed09f1aaa896c0ae03f97bae01c71643f0d4d1e0d3b02b23f3c0c"
+  },
+  "verified_at": "2026-12-14",
+  "version": "1.0.0"
+}

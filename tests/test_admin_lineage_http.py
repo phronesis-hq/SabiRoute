@@ -144,7 +144,8 @@ def test_reconcile_lineage_missing_row_returns_409(monkeypatch):
         assert response.status_code == 409
         error = response.json()["detail"]["error"]
         assert error["type"] == "reconciliation_conflict"
-        assert "not found" in error["message"]
+        # SEC-02: the refusal is a typed code, not exception text.
+        assert error["code"] == "reconciliation_conflict"
         assert ADMIN_KEY not in response.text
         assert plaintext not in response.text
     # The missing row must not be resurrected by reconciliation.
