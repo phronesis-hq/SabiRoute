@@ -95,7 +95,7 @@ jobs:
       # and asserted by the tests themselves (a mismatch fails closed).
       - name: Install pinned OpenCode 2.4.5
         run: |
-          npm install --global opencode-ai@2.4.5
+          npm install --global @opencode/cli@2.4.5
           pinned="$(command -v opencode || true)"
           if [ -z "$pinned" ]; then
             echo "::error::opencode 2.4.5 did not install; the conformance tests would skip"
