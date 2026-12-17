@@ -1,3 +1,8 @@
+> **QUARANTINED (D3, 2026-12-17).** Historical research record produced during the Copilot-assisted
+> planning period. Retained for provenance, not as a current product claim. The Copilot mentions in
+> this file describe a competitor's integrations, not SabiRoute's. Superseded by
+> `docs/comparison-omniroute.md`.
+>
 > **Reference only. Do not load into agent context.** Note: OmniRoute canonical repository is `cheaper-inference/OmniRoute` (the `diegosouzapw/OmniRoute` URL returns a 301 redirect to it; verified 2026-11-22). Counts and prices are time-sensitive.
 
 # 02 — Competitor matrix: OpenRouter, OmniRoute, and SabiRoute

@@ -7,7 +7,10 @@ specification\
 **Product:** SabiRoute / SabiRoute Cloud\
 **Proposed subsystem:** SabiRoute Context Intelligence Engine (SCIE)\
 **Status:** Owner-authorised for full build (2026-12-16) --- phases 64–77,
-SCIE Waves A–E; merged with D15 token-economics content (2026-12-16)\
+SCIE Waves A–E. Owner-approved D15 additions TE-1..TE-4 folded in
+2026-12-17 (see §1.3).\
+**Release name:** **Operation PRAXIS** (OP PRAXIS) --- the full SCIE build
+and its first version release.\
 **Guiding principle:** Reduce the cost and volume of inference context
 without sacrificing correctness, recoverability, security, or provider
 prompt-cache reuse.
@@ -74,135 +77,24 @@ SCIE is not:
     instructions or legal text.
 -   A mandatory cloud-only feature.
 
-## 1.3 Token economics and gateway-shaped levers (merged from D15, 2026-12-16)
+## 1.3 Approved D15 additions (owner-approved 2026-12-17)
 
-This section merges the gateway-relevant content of
-`D15-token-economics-and-compression-strategy.md` (2026-12-16) into this
-specification. D15's phase numbering (a proposed "Phase 56") is
-superseded: the repository already uses phases 00–63, so SCIE occupies
-**phases 64–77** (see §19).
+`D15-token-economics-and-compression-strategy.md` is an **idea source**, not
+part of this specification. Four of its items were absent from this spec and
+were approved by the owner on 2026-12-17. They are specified in full inside
+the work packages below, and nowhere else:
 
-### 1.3.1 The strategic constraint that sets the order
+| D15 item | Approved as | Phase | Why it was missing |
+|---|---|---:|---|
+| TE-1 cache-hit accounting | **SCIE-02** (added deliverable) | 65 | SCIE-02 counted tokens but never recorded what the provider charged for cache |
+| TE-2 cache alignment | **SCIE-03** (added deliverable) | 66 | §5 required cache-aware policy but gave no mechanism to make a cache actually hit |
+| TE-3 savings ledger | **SCIE-13** (new work package) | 76 | No attributed, per-bucket savings reporting existed anywhere |
+| TE-4 per-route R6.4 enablement | **SCIE-14** (new work package) | 77 | R6.4 is built and dark; nothing enabled it per route with measurement |
 
-SabiRoute Cloud was decided at **at-cost credit pass-through with no
-token markup** (D02 §9). Therefore:
-
-- A token saved is a **customer** saving. SabiRoute earns nothing extra
-  from it.
-- Compression's business value is **retention and differentiation**, not
-  margin.
-- Compression's business **risk** is a broken request — which costs trust
-  and support time.
-- The correct product is therefore: **prove the saving, never gamble the
-  request.**
-
-This inverts the industry default. Most tools lead with aggressive
-compression. SabiRoute leads with **cache alignment + provable
-accounting**, and lets lossy compression be a per-route opt-in the
-customer can preview before enabling.
-
-### 1.3.2 What already exists (do not rebuild)
-
-| Component | State | Evidence |
-|---|---|---|
-| `request_transform/` package — 13 modules, 1,017 lines | Implemented, ships **dark** | VERIFIED BY INSPECTION |
-| Whole-message removal compression (R6.4) | Implemented, 70 tests | `tests/test_r6_request_transform.py` |
-| `OptimizationPolicy` — `enabled=False`, `strategy="none"`, `max_ratio` 0.25–1.0, `latency_budget_ms=150`, `byte_budget_ratio=1.25` | Implemented, frozen at startup | `config/validation.py:216` |
-| Per-route policy override | Implemented | `resolve_optimization_policy` `config/validation.py:295` |
-| Transform wired once per logical request, outside the attempt loop (I3) | Implemented | `api/completions.py:2512` |
-| Preview endpoint — "what would compression do" without enabling it | Implemented | `request_transform/preview.py`, `api/admin.py:36` |
-| `cache_control` breakpoint protection inside compression | Implemented | `request_transform/compression.py` |
-| `cache_control` translation across protocols | Implemented | `protocols/anthropic_messages.py`, `translator.py`, `projection.py` |
-| **Cache-hit accounting** (`cached_tokens`, cache read/write) | **ABSENT** | `security/store.py:80-81` stores only `prompt_tokens`/`completion_tokens` |
-| R6.2 RTK-style state optimisation | Designed, **not implemented** | `docs/r6-architecture-decision-pack.md:448`; D4/D6/D8 OPEN/BLOCKED |
-| R6.3 Caveman-style simplification | Designed, **not implemented** | D5 preservation boundaries OPEN |
-
-**Consequence:** the compression engine is already built and safely dark.
-The gap is not compression — it is **measurement** and **cache
-discipline**.
-
-### 1.3.3 Verdict table — every tool in the D15 survey
-
-| Tool / technique | Verdict | Home | Reason |
-|---|---|---|---|
-| Provider prompt caching & cache alignment | **BUILD (core)** | SCIE-03 (TE-2) | Deterministic, non-lossy, up to 90% off cached input. The single largest real saving |
-| Cache-hit accounting / `ccusage`-class auditing | **BUILD (core)** | SCIE-02/03 (TE-1) | Absent today. You cannot sell or defend a saving you do not measure |
-| Savings ledger (per key/route, attributed) | **BUILD (core)** | SCIE-13 (TE-3) | The differentiator: OpenRouter sells liquidity, nobody sells *provable* savings |
-| R6.4 whole-message removal | **ENABLE (core, flag)** | SCIE-14 (TE-4) | Already built and tested. Needs measurement + per-route opt-in, not new code |
-| Semantic routing to cheaper models | **ALREADY THE PRODUCT** | Phases 11–13 | The largest token lever of all. Do not duplicate; finish Phase 02 breadth |
-| Server-side MCP / tool-output schema pruning | **BUILD (plugin)** | SCIE-07 (TE-5, PL-15) | 80–90% on MCP payloads, but lossy and contract-bound. Must not be silent core behaviour |
-| TOON compact serialization | **PLUGIN OPTION** | SCIE-07 (TE-5, PL-15) | Belongs in the tool/MCP layer, not the gateway |
-| RTK-style command-output filtering | **PLUGIN / SEAT TOOL** | SCIE-06 (TE-6) | Agent-side filter. R6.2 designed but D4/D6/D8 OPEN/BLOCKED — do not force into core |
-| Caveman-style prose simplification | **DEFER** | R6.3 | Lossy prose rewriting; preservation boundaries unresolved. Lowest value, highest semantic risk |
-| Headroom (compress-cache-retrieve) | **STUDY, DON'T SHIP** | SCIE-05 design input | Its reversibility pattern is the right model for any lossy stage |
-| Repomix / Aider repo map / Graphify / Context Mode | **ADOPT AS SKILLS** | SCIE skills (TE-7) | Agent-side context engines. Zero-vendoring adoption, PL-9/PL-10 pattern |
-| Ponytail (lazy-senior output discipline) | **ADOPT AS SKILL** | SCIE skills (TE-7) | A prompt/skill, not infrastructure. Free |
-| Token Optimizer (alexgreensh) | **PARTIAL — covered** | SCIE-13 (TE-1/TE-3) | Its dashboard is what TE-1/TE-3 build natively |
-| LLMLingua / LLMLingua-2 | **REJECT for gateway** | — | Needs a local BERT encoder on the hot path — violates ADR-002 "keep CPU work off the hot path". Offline/batch only, if ever |
-| OmniGlyph (text→image) | **REJECT** | — | Vision encoders hallucinate small characters and punctuation; adds latency; breaks caching |
-| Soft prompts / learned gist tokens | **REJECT** | — | Requires white-box weights; breaks on model upgrade; impossible on closed APIs |
-| Aggressive mid-sentence token pruning | **REJECT** | — | Dropping one token breaks code, JSON, diffs, legal text |
-| Self-decompressing cipher / shorthand prompts | **REJECT** | — | Encoding/decoding costs more than it saves and degrades reasoning |
-| Stacking multiple lossy compressors | **FORBIDDEN** | — | Each stage gambles a dropped line was unimportant. Write this into the product as a hard rule |
-
-### 1.3.4 What NOT to build (hard product rules)
-
-1. **No stacked lossy compressors.** One lossy stage maximum, ever.
-   Chaining them is the documented failure mode.
-2. **No compression inside a cached prefix.** It converts a cache read
-   into a cache write and makes the request *more* expensive.
-3. **No model-assisted rewriting on the hot path.** ADR-002 forbids CPU
-   work there.
-4. **No inferred cache hits.** Only provider-reported numbers.
-5. **No silent tool-result rewriting in core.** That is SCIE-07's job,
-   with a contract.
-6. **No "tokens saved" number that mixes buckets.** Three numbers, three
-   evidences.
-
-### 1.3.5 Business framing (for D02/D09/D13 consistency)
-
-- **Self-Host:** cache alignment + savings ledger are free, MIT, in the
-  router. They make the gateway visibly cheaper to run than a naive
-  proxy.
-- **Cloud:** the savings ledger is the retention feature. A customer who
-  can see "this key saved $41 last month" does not churn to a
-  cheaper-looking competitor.
-- **Never** sell compression as a paid capability. It is a
-  quality-of-operation feature, and gating it would break the open-core
-  line (D02 §4).
-
-### 1.3.6 Technology constraints (merged from D15 §5)
-
-- Language: Python 3.11 (ADR-002: Python through Phase 20).
-- Web: FastAPI (existing); new routes are read-only admin routes.
-- ORM: SQLAlchemy Core (existing); additive migrations only.
-- Validation: Pydantic v2 (existing); frozen config models.
-- Store: PostgreSQL (existing); TE-1 columns; no new tables.
-- Cache/signals: Redis (existing); prefix digests may be cached with TTL.
-- Tests: pytest (existing); property tests for idempotence and prefix
-  immutability.
-- Lint/type: ruff + mypy (existing); must stay clean.
-- Deps: **uv only**. TE-1 through TE-4 add **zero** runtime
-  dependencies. If a proposal needs one, it belongs in a plugin, not
-  core.
-- Frontend: TypeScript (existing dashboard); savings view only; no new
-  framework.
-
-### 1.3.7 Open questions carried from D15 §9
-
-Recorded for the owner; the 2026-12-16 owner instruction authorises the
-full SCIE build (phases 64–77) and the defaults below apply until the
-owner says otherwise:
-
-1. Phase placement: SCIE occupies phases 64–77 (D15's proposed "Phase
-   56" is superseded by the existing 00–63 numbering).
-2. TE-1 retention: keep per-request cache columns for the existing usage
-   window (default), or aggregate daily only.
-3. TE-2: enable alignment by default for all routes (default, since it
-   never changes content), or opt-in per route like compression.
-4. TE-5: SCIE-07 is the home (PL-15 remains the plugin register entry).
-5. TE-6: SabiCrew seats only for the first cut; SabiChat is out of scope
-   until the seat filter is proven.
+D15 items TE-5, TE-6 and TE-7 are **not** approved as additions: their
+subject matter is already covered by SCIE-07 (MCP Context Optimizer),
+SCIE-06 (Developer Output Optimizer) and §8.3 (agent skills). Nothing from
+D15 is duplicated into this spec.
 
 ------------------------------------------------------------------------
 
@@ -1380,12 +1272,12 @@ Acceptance criteria:
     reduction.
 
 
-### Merged from D15 TE-1 — cache-hit accounting (core)
+### TE-1 --- Cache-hit accounting (approved 2026-12-17)
 
 **Goal:** every request records what the provider actually charged for
 cache, so savings are provable and attributable.
 
-**Schema (additive, nullable — no backfill, no rewrite):**
+**Schema (additive, nullable --- no backfill, no rewrite):**
 
 | Column | Type | Notes |
 |---|---|---|
@@ -1412,12 +1304,13 @@ telemetry:
 **Acceptance (proof gate):**
 
 1. A request against a provider that reports cache fields stores non-null `cached_tokens`.
-2. A provider that reports nothing stores `NULL` + `cache_source="none"` — asserted, not assumed.
+2. A provider that reports nothing stores `NULL` + `cache_source="none"` --- asserted, not assumed.
 3. `/admin/usage/daily` and the per-key usage view expose cached vs uncached input.
 4. Migration is additive; existing rows read back unchanged.
 5. Tests: 6 minimum (populated, absent, streaming, non-streaming, mixed, migration round-trip).
 
-**Tech:** SQLAlchemy Core additive migration, Pydantic response models, existing `store_executor` path. No new dependency.
+**Tech:** SQLAlchemy Core additive migration, Pydantic response models, existing
+`store_executor` path. No new dependency.
 
 ## SCIE-03 --- Prompt-cache intelligence
 
@@ -1442,16 +1335,24 @@ Acceptance criteria:
     available.
 
 
-### Merged from D15 TE-2 — cache alignment (core)
+### TE-2 --- Cache alignment (approved 2026-12-17)
 
-**Goal:** make the provider's cache actually hit, deterministically, without touching content.
+**Goal:** make the provider's cache actually hit, deterministically, without
+touching content.
 
 **What it does:**
 
-1. **Stable prefix ordering** — system prompt → tool schemas → static RAG/context → conversation. Order is canonicalised, not re-sorted per request.
-2. **Breakpoint placement** — emit `cache_control` at the end of each stable block, never inside a volatile one.
-3. **Prefix immutability guard** — refuse to let any transform (including R6.4) rewrite a message at or before the last breakpoint. `compression.py` already protects these indices; TE-2 makes the rule **enforced and observable**, not just respected by one module.
-4. **Drift detection** — if the computed prefix digest changes between two requests on the same key/route, record `cache_prefix_drift` with the reason (tool schema changed, system prompt changed, ordering changed).
+1. **Stable prefix ordering** --- system prompt -> tool schemas -> static
+   RAG/context -> conversation. Order is canonicalised, not re-sorted per request.
+2. **Breakpoint placement** --- emit `cache_control` at the end of each stable
+   block, never inside a volatile one.
+3. **Prefix immutability guard** --- refuse to let any transform (including R6.4)
+   rewrite a message at or before the last breakpoint. `compression.py` already
+   protects these indices; TE-2 makes the rule **enforced and observable**, not
+   just respected by one module.
+4. **Drift detection** --- if the computed prefix digest changes between two
+   requests on the same key/route, record `cache_prefix_drift` with the reason
+   (tool schema changed, system prompt changed, ordering changed).
 
 **Parameters:**
 
@@ -1467,7 +1368,8 @@ cache_alignment:
 **Rules:**
 
 - Alignment **never** changes message content, only order and breakpoint metadata.
-- If a request cannot be aligned safely (multimodal, unknown shape), it passes through untouched and is labelled `aligned: false` with a reason.
+- If a request cannot be aligned safely (multimodal, unknown shape), it passes
+  through untouched and is labelled `aligned: false` with a reason.
 - Alignment runs **before** compression, so compression sees the protected prefix.
 - Alignment must be idempotent: aligning an aligned request is a no-op.
 
@@ -1478,9 +1380,11 @@ cache_alignment:
 3. A request with `cache_control` already present is not re-ordered destructively.
 4. Compression never removes a message at or before the last breakpoint (property test).
 5. Alignment adds < 2 ms p50 on a 20-message request (measured, not claimed).
-6. Tests: 8 minimum (idempotence, drift, multimodal bypass, breakpoint placement, ordering stability, interaction with R6.4, disabled pass-through, latency).
+6. Tests: 8 minimum (idempotence, drift, multimodal bypass, breakpoint placement,
+   ordering stability, interaction with R6.4, disabled pass-through, latency).
 
-**Tech:** pure Python over the existing message list; no new dependency; runs inside the existing `request_transform` pipeline seam at `api/completions.py:2512`.
+**Tech:** pure Python over the existing message list; no new dependency; runs
+inside the existing `request_transform` pipeline seam at `api/completions.py:2512`.
 
 ## SCIE-04 --- Deterministic compression engine
 
@@ -1552,16 +1456,6 @@ Acceptance criteria:
 -   Original output can be recovered when compaction is lossy.
 
 
-### Merged from D15 TE-6 — RTK-style command-output filtering (plugin / seat tool)
-
-**Goal:** shrink noisy command output **before** it enters a seat's context.
-
-**Why not core:** it is an agent-side filter. R6.2 is designed but D4 (cache isolation), D6 (retrieval strategy) and D8 (tool pairing) are OPEN/BLOCKED. Forcing it into the gateway now would ship an unresolved design.
-
-**Shape:** a SabiCrew seat tool wrapper that filters command output by declared pattern, keeps the raw output retrievable (Headroom's reversibility lesson), and records bytes saved.
-
-**Acceptance:** filtered output is a strict subset of raw; raw is retrievable by reference; filtering never alters exit codes or stderr; savings recorded per invocation.
-
 ## SCIE-07 --- MCP Context Optimizer
 
 **Priority:** P1\
@@ -1583,30 +1477,6 @@ Acceptance criteria:
 -   Tool output indicates when data was omitted.
 -   Recovery and authorization tests pass.
 
-
-### Merged from D15 TE-5 — MCP / tool-output pruning (plugin, PL-15)
-
-**Goal:** cut 80–90% of MCP payload tokens **outside** the gateway core.
-
-**Why a plugin:** it is lossy, it needs a per-tool contract, and it must be visible to the customer. Silent core rewriting of tool results would violate "SabiRoute decides, LiteLLM executes" and make failures unattributable.
-
-**Shape:** a controlled MCP tool proxy that (a) declares which fields each tool returns, (b) strips undeclared fields server-side, (c) optionally emits TOON for structured arrays, (d) logs bytes-in/bytes-out per tool, (e) fails open to the raw payload.
-
-**Parameters:**
-
-```yaml
-mcp_pruning:
-  enabled: false
-  mode: allowlist
-  tools:
-    search_issues:
-      keep: [id, title, state, assignee]
-      drop_unknown: true
-      serialization: json
-  fail_mode: open
-```
-
-**Acceptance:** declared fields preserved exactly; undeclared dropped; unknown tool passes through; every prune logged with byte counts; zero network calls added.
 
 ## SCIE-08 --- Query-aware context retrieval
 
@@ -1723,14 +1593,15 @@ Acceptance criteria:
 ------------------------------------------------------------------------
 
 
-## SCIE-13 --- Savings ledger (merged from D15 TE-3)
+## SCIE-13 --- Savings ledger (approved 2026-12-17)
 
 **Priority:** P0\
-**Dependencies:** SCIE-02, SCIE-03
+**Dependencies:** SCIE-02 (TE-1 cache columns), SCIE-03 (TE-2), SCIE-04
 
-**Goal:** answer "what did SabiRoute save this key this month, and how?" with three separate, non-overlapping numbers.
+**Goal:** answer "what did SabiRoute save this key this month, and how?" with
+three separate, non-overlapping numbers.
 
-**Attribution model — three buckets, never summed into one misleading figure:**
+**Attribution model --- three buckets, never summed into one misleading figure:**
 
 | Bucket | Meaning | Source |
 |---|---|---|
@@ -1741,7 +1612,7 @@ Acceptance criteria:
 **Rules:**
 
 - Each bucket is computed from its own evidence. No bucket is estimated from another.
-- If the price for a model is unknown, that bucket reports `null` for that request — never zero.
+- If the price for a model is unknown, that bucket reports `null` for that request --- never zero.
 - The ledger is **read-only** and derived; it stores no new source of truth beyond TE-1's columns.
 - Per-request detail is retained only as long as the existing usage retention policy allows.
 
@@ -1763,16 +1634,20 @@ savings_ledger:
 5. `/admin/usage/savings` (new, admin-auth, read-only) returns per-key totals + per-bucket.
 6. Tests: 7 minimum.
 
-**Tech:** SQL aggregate over existing usage rows + price table; FastAPI read-only route; no new dependency.
+**Tech:** SQL aggregate over existing usage rows + price table; FastAPI read-only
+route; no new dependency.
 
-## SCIE-14 --- Per-route R6.4 enablement (merged from D15 TE-4)
+## SCIE-14 --- Per-route R6.4 enablement (approved 2026-12-17)
 
 **Priority:** P0\
-**Dependencies:** SCIE-13
+**Dependencies:** SCIE-13 (records the delta), existing `request_transform` R6.4
 
-**Goal:** turn the already-built compressor on for routes where it is safe, with measurement.
+**Goal:** turn the already-built compressor on for routes where it is safe,
+with measurement.
 
-**Not new code.** Work is: (a) confirm the preview endpoint reports honestly, (b) add the per-route enable path, (c) record `compression_savings` into SCIE-13, (d) document the risk.
+**Not new code.** Work is: (a) confirm the preview endpoint reports honestly,
+(b) add the per-route enable path, (c) record `compression_savings` into
+SCIE-13, (d) document the risk.
 
 **Parameters (existing schema, no change needed):**
 
@@ -1783,17 +1658,17 @@ optimization:
     strategy: whole_message_removal
     max_ratio: 0.50
     latency_budget_ms: 150
-    routes:
-      long-context-summarise:
-        enabled: true
-        max_ratio: 0.40
+  routes:
+    long-context-summarise:
+      enabled: true
+      max_ratio: 0.40
 ```
 
 **Rules:**
 
 - Global default stays **off**. Enablement is per route, owner-approved.
 - Never enable on a route that carries tool calls until D8 (tool pairing) is resolved.
-- Never enable where `estimate_input_tokens` fails closed — the pipeline already skips; keep it.
+- Never enable where `estimate_input_tokens` fails closed --- the pipeline already skips; keep it.
 - The preview endpoint must be the way a customer decides, not a guess.
 
 **Acceptance:**
@@ -1802,6 +1677,8 @@ optimization:
 2. Enabled route compresses and records the delta in SCIE-13.
 3. Tool-bearing route refuses compression with a named reason.
 4. Preview output matches actual transform output for the same input (property test).
+
+------------------------------------------------------------------------
 
 # 10. Technology stack recommendation
 
@@ -2333,21 +2210,28 @@ Waves A–E**, which are separate from the remediation waves 0–9.
 | Phase | Work package | SCIE wave | Priority |
 |---:|---|---|---|
 | 64 | SCIE-01 Contracts, interfaces and policy skeleton | A — Observe | P0 |
-| 65 | SCIE-02 Token accounting and baseline benchmark harness (incl. TE-1 cache-hit accounting) | A — Observe | P0 |
-| 66 | SCIE-03 Prompt-cache intelligence (incl. TE-2 cache alignment) | A — Observe | P0 |
+| 65 | SCIE-02 Token accounting and baseline benchmark harness | A — Observe | P0 |
+| 66 | SCIE-03 Prompt-cache intelligence | A — Observe | P0 |
 | 67 | SCIE-04 Deterministic compression engine | B — Safe deterministic optimization | P0 |
 | 68 | SCIE-05 CCR and recovery infrastructure | B — Safe deterministic optimization | P0 |
-| 69 | SCIE-06 Developer Output Optimizer (incl. TE-6 RTK-style seat filter) | C — Agent and MCP integrations | P1 |
-| 70 | SCIE-07 MCP Context Optimizer (incl. TE-5 MCP pruning) | C — Agent and MCP integrations | P1 |
+| 69 | SCIE-06 Developer Output Optimizer | C — Agent and MCP integrations | P1 |
+| 70 | SCIE-07 MCP Context Optimizer | C — Agent and MCP integrations | P1 |
 | 71 | SCIE-08 Query-aware context retrieval | D — Retrieval intelligence | P1 |
 | 72 | SCIE-09 Codebase intelligence | D — Retrieval intelligence | P1/P2 |
 | 73 | SCIE-10 Conversation context management | D — Retrieval intelligence | P2 |
 | 74 | SCIE-11 Semantic compression backend | E — Advanced and Cloud | P2 |
 | 75 | SCIE-12 Cloud optimization control plane | E — Advanced and Cloud | P2 |
-| 76 | SCIE-13 Savings ledger (D15 TE-3) | B — Safe deterministic optimization | P0 |
-| 77 | SCIE-14 Per-route R6.4 enablement (D15 TE-4) | B — Safe deterministic optimization | P0 |
+| 76 | SCIE-13 Savings ledger (TE-3) | B — Safe deterministic optimization | P0 |
+| 77 | SCIE-14 Per-route R6.4 enablement (TE-4) | B — Safe deterministic optimization | P0 |
 
-Wave order: A → B → C → D → E. Wave B's SCIE-13/SCIE-14 depend on
-SCIE-03 (TE-1/TE-2) and SCIE-13 respectively. The 2026-12-16 owner
-instruction authorises the full build of phases 64–77; the "SCIE-01
-only, wait for approval" gate in §17 is superseded for this build.
+TE-1 is an added deliverable of phase 65 (SCIE-02) and TE-2 of phase 66
+(SCIE-03); they do not get their own phases, because they are the
+accounting and cache mechanisms those phases already own.
+
+Wave order: A → B → C → D → E. The 2026-12-16 owner instruction
+authorises the full build of phases 64–77; the "SCIE-01 only, wait for
+approval" gate in §17 is superseded for this build. The 2026-12-17 owner
+approval adds TE-1..TE-4 as specified in §1.3.
+
+**Release name:** Operation PRAXIS (OP PRAXIS) --- the full SCIE build and
+its first version release.

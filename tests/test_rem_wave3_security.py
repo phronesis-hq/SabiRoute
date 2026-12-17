@@ -400,16 +400,22 @@ def test_config_load_accepts_a_loopback_api_base() -> None:
 
 
 class _FakeRedis:
-    """Minimal Redis stand-in: one counter per key, shared across callers."""
+    """Minimal Redis stand-in: one counter per key, shared across callers.
+
+    Mirrors the limiter's script contract: ``eval(script, 1, key, limit,
+    window_ms)`` returns ``[admitted, retry_ms]``.
+    """
 
     def __init__(self) -> None:
         self.counts: dict[str, int] = {}
 
     async def eval(
-        self, script: str, numkeys: int, key: str, window_ms: int
+        self, script: str, numkeys: int, key: str, limit: int, window_ms: int
     ) -> list[int]:
         self.counts[key] = self.counts.get(key, 0) + 1
-        return [self.counts[key], window_ms]
+        if self.counts[key] > limit:
+            return [0, window_ms]
+        return [1, 0]
 
 
 class _BrokenRedis:

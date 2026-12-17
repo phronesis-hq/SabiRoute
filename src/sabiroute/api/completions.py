@@ -1909,7 +1909,7 @@ async def chat_completions(
             return await finish(
                 _error_response(
                     400,
-                    "This request shape cannot be budgeted.",
+                    "This request shape cannot be estimated for budget admission.",
                     "budget_request_unsupported",
                 ),
                 failure_category="budget_request_unsupported",
@@ -2082,7 +2082,7 @@ async def chat_completions(
                 return await finish(
                     _error_response(
                         400,
-                        "This request shape cannot be quota-metered.",
+                        "This request shape cannot be estimated for quota admission.",
                         QUOTA_MAX_TOKENS_REQUIRED,
                     ),
                     failure_category=QUOTA_MAX_TOKENS_REQUIRED,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 from typing import Any, cast
@@ -12,6 +13,8 @@ from pydantic import ValidationError
 
 from .models import SabiRouteConfig
 from .validation import ConfigValidationError, validate_config
+
+logger = logging.getLogger(__name__)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_CONFIG_PATH = REPO_ROOT / "config" / "config.yaml"
@@ -110,17 +113,53 @@ def _reject_duplicate_protocol_aliases(
                 )
 
 
+def _duplicate_env_keys(env_path: Path) -> list[str]:
+    """Return the keys ``env_path`` defines more than once, in file order.
+
+    DSH-04. ``python-dotenv`` is last-wins, so a second ``SABIROUTE_ADMIN_KEY``
+    silently replaces the first and the operator's first key is rejected with
+    a bare 401. Nothing in the process said so; this makes the duplicate
+    visible at load time instead of leaving it to be guessed at.
+    """
+
+    seen: dict[str, int] = {}
+    try:
+        text = env_path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].lstrip()
+        key, sep, _ = line.partition("=")
+        if not sep:
+            continue
+        name = key.strip()
+        if not name:
+            continue
+        seen[name] = seen.get(name, 0) + 1
+    return [name for name, count in seen.items() if count > 1]
+
+
 def _load_environment_file() -> None:
     """Load environment variables from the project root .env file when present."""
 
     env_path = DEFAULT_ENV_PATH
-    if env_path.exists():
-        load_dotenv(env_path, override=False)
-        return
-
-    dotenv_path = find_dotenv(usecwd=True)
-    if dotenv_path:
-        load_dotenv(dotenv_path, override=False)
+    if not env_path.exists():
+        found = find_dotenv(usecwd=True)
+        if not found:
+            return
+        env_path = Path(found)
+    for name in _duplicate_env_keys(env_path):
+        logger.warning(
+            "%s defines %s more than once; the last definition wins and any "
+            "earlier value will be rejected. Remove the duplicate.",
+            env_path,
+            name,
+        )
+    load_dotenv(env_path, override=False)
 
 
 def _resolve_os_environ_value(value: Any) -> Any:

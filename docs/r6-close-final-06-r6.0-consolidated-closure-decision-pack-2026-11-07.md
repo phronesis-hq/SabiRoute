@@ -1,3 +1,6 @@
+> **QUARANTINED (D3, 2026-12-17).** Historical process record from the Copilot-assisted period.
+> Retained for provenance; not a current product claim.
+
 # R6-CLOSE-FINAL-06 — R6.0 Consolidated Closure Decision Pack
 
 **Status:** CONSOLIDATED DECISION PACK — **NOT OWNER-APPROVED — NOT INCORPORATED — NOT EXECUTED**

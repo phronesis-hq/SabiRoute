@@ -821,9 +821,15 @@ def test_the_topbar_carries_the_attention_count():
     # thing the copy must not promise.
     sub_lines = [ln for ln in bar.splitlines() if "page-sub" in ln]
     assert sub_lines, "the topbar has no subtitle line"
-    assert "read-only" in sub_lines[0], "the topbar subtitle does not say read-only"
-    assert "lifecycle" not in sub_lines[0], (
-        "the topbar still advertises lifecycle actions on a read-only slice"
+    # DSH-02. The console is not read-only: key lifecycle, the playground and
+    # the flag/endpoint controls all write. The subtitle must not claim
+    # otherwise, and it must be driven by the console payload's write gate
+    # rather than a fixed string.
+    assert "read-only" not in sub_lines[0].lower(), (
+        "the topbar still claims the console is read-only, but it writes"
+    )
+    assert "consoleWritesEnabled()" in sub_lines[0], (
+        "the subtitle must reflect the server's write gate, not a fixed claim"
     )
 
 

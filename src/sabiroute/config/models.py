@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -38,14 +39,29 @@ def _is_loopback_url(url: str) -> bool:
         return False
     return host.lower() in _LOOPBACK_HOSTS
 
-
 #: SEC-04: hosts that are never a legitimate provider endpoint. Link-local
 #: (169.254.0.0/16, fe80::/10) carries the cloud metadata services
 #: (169.254.169.254, fd00:ec2::254); ``metadata.google.internal`` is the
 #: GCP name for the same thing. A provider ``api_base`` pointing there is
 #: an SSRF surface, not a provider.
 _METADATA_HOSTS: frozenset[str] = frozenset(
-    {"metadata.google.internal", "metadata.goog", "instance-data"}
+    {
+        "metadata.google.internal",
+        "metadata.goog",
+        "instance-data",
+        "metadata",
+    }
+)
+
+#: SEC-04: address ranges that are never a legitimate provider endpoint.
+#: Link-local carries the cloud metadata services; the two /32 and /128
+#: entries are the Alibaba Cloud and AWS IPv6 metadata addresses, which sit
+#: outside link-local and would otherwise pass.
+_BLOCKED_NETWORKS: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = (
+    ipaddress.ip_network("169.254.0.0/16"),
+    ipaddress.ip_network("100.100.100.200/32"),
+    ipaddress.ip_network("fd00:ec2::254/128"),
+    ipaddress.ip_network("fe80::/10"),
 )
 
 
@@ -62,6 +78,9 @@ def _is_link_local_or_metadata(host: str) -> bool:
         return False
     if address.is_link_local or address.is_unspecified:
         return True
+    for network in _BLOCKED_NETWORKS:
+        if address.version == network.version and address in network:
+            return True
     # IPv4-mapped IPv6 (::ffff:169.254.169.254) is the same address.
     mapped = getattr(address, "ipv4_mapped", None)
     if mapped is not None:
@@ -145,7 +164,16 @@ class LiteLLMParams(BaseModel):
     @field_validator("api_base")
     @classmethod
     def validate_api_base(cls, value: str | None) -> str | None:
-        """SEC-04: every provider ``api_base`` is scheme/host validated."""
+        """SEC-04: refuse a base URL that is not a plain http(s) provider.
+
+        ``api_base`` is operator-supplied and the gateway dials it on every
+        request, so an unvalidated value is a server-side request forgery
+        surface: a config that names a link-local or cloud-metadata address
+        turns the gateway into a proxy for the host's credentials. The check
+        is literal and does no DNS resolution, so validation stays
+        deterministic and a name that resolves somewhere else later is not
+        silently trusted.
+        """
         if value is None:
             return None
         return validate_provider_base_url(value)

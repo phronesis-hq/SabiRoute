@@ -89,7 +89,7 @@ def test_read_index_dispatches_http(monkeypatch: pytest.MonkeyPatch) -> None:
             return None
 
         def read(self, size: int = -1) -> bytes:
-            return payload
+            return payload if size < 0 else payload[:size]
 
     monkeypatch.setattr("urllib.request.urlopen", lambda url, timeout: _Response())
     index = read_index("https://example.invalid/index.json")
@@ -136,7 +136,8 @@ def test_bad_json_is_classified(monkeypatch: pytest.MonkeyPatch) -> None:
             return None
 
         def read(self, size: int = -1) -> bytes:
-            return b"{not json"
+            body = b"{not json"
+            return body if size < 0 else body[:size]
 
     monkeypatch.setattr("urllib.request.urlopen", lambda url, timeout: _Response())
     with pytest.raises(RegistryFetchError) as exc:

@@ -105,8 +105,10 @@ class FixedWindowLimiter:
 
     Adequate for sign-in/chat abuse brakes on one host. It is not shared
     across processes or restarts, so with N workers the effective limit is
-    N x ``max_requests``. SEC-05: use :class:`RedisFixedWindowLimiter` when
-    Redis is configured; this class is the documented fallback.
+    N x ``max_requests``. When a Redis client is configured the service uses
+    :class:`RedisFixedWindowLimiter` instead, so the limit is shared by every
+    worker; this class is the fallback for a single-process deployment with
+    no Redis.
     """
 
     def __init__(self, max_requests: int, window_seconds: float) -> None:
@@ -114,8 +116,12 @@ class FixedWindowLimiter:
         self._window_seconds = window_seconds
         self._hits: dict[str, list[float]] = {}
 
-    def check(self, key: str) -> float | None:
-        """Return None when admitted, else retry-after seconds."""
+    async def check(self, key: str) -> float | None:
+        """Return None when admitted, else retry-after seconds.
+
+        Async so the Redis-backed limiter and this one are interchangeable at
+        the call site; this implementation does no I/O and never yields.
+        """
         now = time.monotonic()
         cutoff = now - self._window_seconds
         hits = [moment for moment in self._hits.get(key, []) if moment > cutoff]
@@ -128,35 +134,33 @@ class FixedWindowLimiter:
         return None
 
 
-#: SEC-05: one Redis counter per (window, key). ``INCR`` plus ``PEXPIRE``
-#: on first hit is atomic enough for a fixed window: the counter is created
-#: and given its TTL in one script, so a crash between the two cannot leave
-#: a key that never expires.
-_REDIS_FIXED_WINDOW_SCRIPT = r"""
-local key = KEYS[1]
-local window_ms = tonumber(ARGV[1])
-local count = redis.call('INCR', key)
-if count == 1 then
-    redis.call('PEXPIRE', key, window_ms)
-end
-local ttl_ms = redis.call('PTTL', key)
-if ttl_ms < 0 then
-    redis.call('PEXPIRE', key, window_ms)
-    ttl_ms = window_ms
-end
-return {count, ttl_ms}
-"""
-
-
 class RedisFixedWindowLimiter:
-    """Fixed-window limiter whose counter lives in Redis (SEC-05).
+    """Fixed-window limiter shared by every worker through Redis.
 
-    Every process sharing the Redis instance sees the same counter, so the
-    limit is a deployment-wide limit rather than a per-worker one. A Redis
-    failure is not swallowed: the caller turns it into a 503, because
-    silently admitting traffic when the brake is broken is the failure mode
-    this class exists to remove.
+    SEC-05: the in-process limiter counts per worker, so two workers admit
+    twice the configured rate. This one keeps the counter in Redis and uses
+    the server clock, so the window is the same for every process and cannot
+    be split by app-server clock skew.
     """
+
+    _SCRIPT = r"""
+local key = KEYS[1]
+local limit = tonumber(ARGV[1])
+local window_ms = tonumber(ARGV[2])
+local parts = redis.call('TIME')
+local now_ms = tonumber(parts[1]) * 1000 + math.floor(tonumber(parts[2]) / 1000)
+local window_start = math.floor(now_ms / window_ms) * window_ms
+local bucket = key .. ':' .. window_start
+local count = redis.call('INCR', bucket)
+if count == 1 then
+    redis.call('PEXPIRE', bucket, window_ms * 2)
+end
+if count > limit then
+    local retry_ms = window_start + window_ms - now_ms
+    return {0, math.max(1, retry_ms)}
+end
+return {1, 0}
+"""
 
     def __init__(
         self,
@@ -164,29 +168,27 @@ class RedisFixedWindowLimiter:
         max_requests: int,
         window_seconds: float,
         *,
-        key_prefix: str = "sabiroute:chat:window:v1",
+        key_prefix: str = "sabiroute:chat:v1",
     ) -> None:
         self._client = client
         self._max_requests = max_requests
-        self._window_seconds = window_seconds
+        self._window_ms = max(1, int(window_seconds * 1000))
         self._key_prefix = key_prefix
 
     async def check(self, key: str) -> float | None:
         """Return None when admitted, else retry-after seconds."""
-        window_ms = int(self._window_seconds * 1000)
-        result = await self._client.eval(
-            _REDIS_FIXED_WINDOW_SCRIPT,
+        result: Any = await self._client.eval(
+            self._SCRIPT,
             1,
             f"{self._key_prefix}:{key}",
-            window_ms,
+            self._max_requests,
+            self._window_ms,
         )
         if not isinstance(result, (list, tuple)) or len(result) != 2:
             raise RuntimeError("Redis returned an invalid rate-limit result.")
-        count = int(result[0])
-        ttl_ms = int(result[1])
-        if count <= self._max_requests:
+        if int(result[0]) == 1:
             return None
-        return max(0.0, ttl_ms / 1000.0)
+        return max(1.0, int(result[1]) / 1000.0)
 
 
 @dataclass
@@ -205,15 +207,25 @@ class SabiChatService:
         self._key_lock = asyncio.Lock()
         self._service_key_id: str | None = None
         self._service_plaintext: str | None = None
-        # SEC-05: a shared Redis counter when Redis is configured, else the
-        # documented per-process window. ``limiter_scope`` says which.
+        # SEC-05: share the counter through Redis when the gateway has one, so
+        # two workers cannot each admit the full rate. Without Redis the
+        # in-process limiter applies and the limit is per process;
+        # ``limiter_scope`` says which is in force.
         redis_client = getattr(state, "redis_client", None)
+        if redis_client is None:
+            redis_client = getattr(getattr(state, "rate_limiter", None), "client", None)
         if redis_client is not None:
             self.auth_limiter: Any = RedisFixedWindowLimiter(
-                redis_client, AUTH_LIMIT_PER_MINUTE, 60.0
+                redis_client,
+                AUTH_LIMIT_PER_MINUTE,
+                60.0,
+                key_prefix="sabiroute:chat-auth:v1",
             )
             self.chat_limiter: Any = RedisFixedWindowLimiter(
-                redis_client, CHAT_LIMIT_PER_MINUTE, 60.0
+                redis_client,
+                CHAT_LIMIT_PER_MINUTE,
+                60.0,
+                key_prefix="sabiroute:chat-msg:v1",
             )
             self.limiter_scope = "redis"
         else:

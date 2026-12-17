@@ -132,11 +132,10 @@ def _attributes(fields: dict[str, Any]) -> dict[str, Any]:
     attributes["sabiroute.cost_status"] = (
         COST_STATUS_MEASURED if cost is not None else COST_STATUS_NOT_CALCULABLE
     )
-    # PL3-T2-01 / SEC-03: the full export guard runs at the terminal point,
-    # not just the credential-shape check. A field whose *name* is forbidden
-    # (``sabiroute.content``, ``sabiroute.api_key``) or whose value is
-    # credential-shaped is dropped here rather than exported; the request
-    # path never raises. ``violations`` names the field only, never the value.
+    # PL3-T2-01 / SEC-03: the export guard has two rules, and both run here.
+    # A credential-shaped value is dropped, and a forbidden field name is
+    # dropped too. Before SEC-03 only the value rule ran at runtime, so the
+    # name rule was a tested API nothing called.
     return {
         name: value
         for name, value in attributes.items()
