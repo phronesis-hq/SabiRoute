@@ -1,0 +1,25 @@
+# SabiRoute mailmap — identity hygiene, not history rewriting.
+#
+# Purpose: make `git shortlog -sn`, `git log --format='%an'` and forge
+# attribution collapse to the real maintainer identity. Nothing here rewrites
+# commits; it only affects how existing author/committer names are displayed.
+#
+# Rule: one canonical identity per human. Bot and assistant identities map to
+# the human who directed the work, so no tool is presented as an author.
+#
+# Verified 2026-12-17 against `git log --all --format='%an <%ae>' | sort -u`:
+#   chef-p       <chef-p@users.noreply.github.com>
+#   chef-p       <oliverloaded0@gmail.coM>
+#   woolcoxm     <woolcoxm@users.noreply.github.com>
+#   yourfavCHEFP <oliverloaded0@gmail.coM>
+#   yourfavCHEF_P <oliverloaded0@gmail.com>
+#
+# No Copilot, no-bot or Copilot-noreply identity exists on any ref of this
+# history (D3 audit finding: the Copilot authorship sat on a different,
+# superseded line and is not present here). The quarantine therefore applies to
+# the process records that carried it, not to commit identity.
+
+Olumide Oladosu <oliverloaded0@gmail.com>
+Olumide Oladosu <oliverloaded0@gmail.coM>
+Olumide Oladosu <chef-p@users.noreply.github.com>
+Olumide Oladosu <woolcoxm@users.noreply.github.com>

@@ -1,3 +1,6 @@
+> **QUARANTINED (D3, 2026-12-17).** Historical planning record from the Copilot-assisted period.
+> Retained for provenance; the Copilot mention is a competitor integration, not a SabiRoute one.
+
 # FS-001: Agent-protocol compatibility kit
 
 - **Status:** Accepted (2026-12-02, owner) with condition: re-estimate after discovery

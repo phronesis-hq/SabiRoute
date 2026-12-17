@@ -2,7 +2,7 @@
    SabiRoute Console - v3
    Vanilla IIFE. No framework, no build step, no external asset.
    DOM is built with createElement/textContent only.
-   Read-only: no mutating calls.
+   Reads by default; writes only where the console payload enables them.
    ============================================================ */
 (function () {
   "use strict";
@@ -52,7 +52,34 @@
   var STALE_DESCRIPTION =
     "Stale. This panel is showing the last reading it received, not a current one.";
 
-  var ENDPOINTS = {
+  // DSH-01. The human name of each polled endpoint, so a failure chip can name
+// the read that failed instead of blaming "the admin endpoint" as a whole.
+var ENDPOINT_LABELS = {
+ health: "health",
+ metrics: "metrics",
+ latency: "latency",
+ errors: "errors",
+ usage: "usage",
+ webhooks: "webhooks",
+ keys: "api-keys",
+ console: "console",
+ endpoints: "api-endpoints",
+ recent: "recent requests",
+ chains: "combos",
+ traces: "traces",
+ pricing: "pricing",
+ costs: "costs",
+ cooldowns: "routing health",
+ translate: "translate scenarios",
+ transform: "transform policy",
+ radar: "radar",
+ tools: "tool catalog",
+ flags: "feature flags",
+ seats: "seats",
+ daily: "daily usage"
+};
+
+var ENDPOINTS = {
     health: "/admin/health",
     metrics: "/admin/metrics",
     latency: "/admin/latency",
@@ -235,7 +262,11 @@
 
     return fetch(path, opts).then(function (res) {
       if (res.status === 401 || res.status === 403) {
-        writeKey("");
+        // DSH-04. The key is kept. A 401 can mean the key is wrong, but it
+        // can also mean the server has a different key configured (a
+        // duplicated admin-key line in .env, where the last one wins).
+        // Clearing it here destroyed the operator's only copy before they
+        // could see which of the two it was; the auth form owns that now.
         var err = new Error("credential rejected");
         err.code = "AUTH";
         throw err;
@@ -574,8 +605,8 @@
     // TBR-14 amended D-08: the console carries a key-lifecycle write path
     // when the owner enables it, so a fixed "READ-ONLY" would be false.
     btext.appendChild(el("div", "brand-ver", consoleWritesEnabled()
-      ? "CONSOLE · READ + KEY OPS"
-      : "CONSOLE · READ-ONLY"));
+      ? "CONSOLE · READ + WRITE"
+ : "CONSOLE · READ"));
     brand.appendChild(mark);
     brand.appendChild(btext);
     railEl.appendChild(brand);
@@ -649,12 +680,10 @@
         toast("Credential cleared");
         load();
       } else {
-        var v2 = window.prompt("Admin credential (this tab's sessionStorage only):");
-        if (v2 && v2.trim()) {
-          writeKey(v2.trim());
-          toast("Credential stored for this tab");
-          load();
-        }
+        // DSH-04. An inline form, not a browser dialog: the dialog appeared
+        // before the page explained what the key was for, could not say why
+        // the last one failed, and could not be reached again once dismissed.
+        openAuthForm();
       }
     });
     actions.appendChild(refresh);
@@ -666,7 +695,59 @@
     restoreFocus(railFocus);
   }
 
-  function railStat(label, value) {
+  /* DSH-04. The credential form, inline in the rail. It says what the key is
+for, keeps the key in this tab's sessionStorage only, and on a rejected key
+it says so and keeps the value so the operator can compare it against the
+server's .env rather than retyping it blind. */
+function openAuthForm() {
+  var existing = document.getElementById("auth-form");
+  if (existing) { existing.parentNode.removeChild(existing); }
+  var form = el("form", "auth-form");
+  form.id = "auth-form";
+  form.setAttribute("novalidate", "novalidate");
+  form.appendChild(el("p", "auth-form-title", "Admin credential"));
+  form.appendChild(el("p", "auth-form-why",
+    "The console reads /admin/* with this key. It is kept in this tab's " +
+    "sessionStorage only and is never written to disk."));
+  if (state.keyRejected) {
+    form.appendChild(el("p", "auth-form-error",
+      "The server rejected the stored key (401/403). It has been kept, not " +
+      "cleared. If .env defines the admin key more than once, the last " +
+      "definition wins and the earlier one will always be rejected."));
+  }
+  var input = document.createElement("input");
+  input.type = "password";
+  input.id = "auth-key";
+  input.autocomplete = "off";
+  input.placeholder = "admin key";
+  input.setAttribute("aria-label", "Admin credential");
+  input.value = readKey();
+  form.appendChild(input);
+  var row = el("div", "auth-form-actions");
+  var save = el("button", "btn", "Use key");
+  save.type = "submit";
+  var cancel = el("button", "btn", "Cancel");
+  cancel.type = "button";
+  cancel.addEventListener("click", function () {
+    if (form.parentNode) { form.parentNode.removeChild(form); }
+  });
+  row.appendChild(save);
+  row.appendChild(cancel);
+  form.appendChild(row);
+  form.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var v = input.value.trim();
+    if (!v) { return; }
+    writeKey(v);
+    toast("Credential stored for this tab");
+    if (form.parentNode) { form.parentNode.removeChild(form); }
+    load();
+  });
+  railEl.appendChild(form);
+  input.focus();
+}
+
+function railStat(label, value) {
     var row = el("div", "rail-stat");
     row.appendChild(el("span", null, label));
     row.appendChild(el("b", null, value));
@@ -859,8 +940,13 @@
       "Can't reach the gateway. This panel is unknown, not zero."));
     // A rejected credential is not a transient failure. Re-sending the same
     // request would fail the same way and teach the operator nothing, so the
-    // key prompt owns that case and this panel does not offer a retry.
-    if (!state.keyRejected) {
+    // auth form owns that case and this panel offers it instead of a retry.
+    if (state.keyRejected) {
+      var fix = el("button", "ts-btn", "Change key");
+      fix.type = "button";
+      fix.addEventListener("click", function () { openAuthForm(); });
+      box.appendChild(fix);
+    } else {
       var retry = el("button", "ts-btn", "Retry");
       retry.type = "button";
       retry.addEventListener("click", function () {
@@ -899,7 +985,11 @@
     if (!readDisplay("health")) { return null; }
     var counts = mapCounts(mergedRoutes());
     var n = counts.attention;
-    var badge = el("span", "alert-badge", (n === null ? DASH : String(n)) + " need attention");
+    // DSH-01. A zero computed from a partial poll is not a reading. When any
+ // read failed, the count is unknown and the badge says so rather than
+ // printing "0 need attention" beside a failure chip.
+ if (n === 0 && Object.keys(state.errors || {}).length > 0) { n = null; }
+ var badge = el("span", "alert-badge", (n === null ? DASH : String(n)) + " need attention");
     if (n === null) { badge.classList.add("is-unknown"); }
     else if (n > 0) { badge.classList.add("is-attention"); }
     return badge;
@@ -917,7 +1007,37 @@
  return badge;
  }
 
- function nextPollDelay() {
+ /* DSH-01. One chip per failed endpoint, naming the read and its status.
+A single 503 on /admin/api-keys used to render as "Admin endpoint
+unreachable" over every panel and "0 need attention" beside it -- a
+contradiction the operator could not resolve from the page. The chips say
+which reads failed, so partial degradation reads as partial. */
+function buildEndpointChips() {
+ if (!state.polledOnce) { return null; }
+ var errs = state.errors || {};
+ var names = Object.keys(errs);
+ if (!names.length) { return null; }
+ names.sort();
+ var box = el("div", "ep-chips");
+ box.setAttribute("role", "status");
+ box.setAttribute("aria-label", "Failed admin reads");
+ for (var i = 0; i < names.length; i++) {
+ var name = names[i];
+ var err = errs[name] || {};
+ var status = err.status ? "HTTP " + err.status
+ : (err.code === "TIMEOUT" ? "timed out"
+ : (err.code === "AUTH" ? "401/403" : "failed"));
+ var chip = el("span", "ep-chip" + (err.code === "AUTH" ? " is-auth" : ""));
+ chip.setAttribute("data-endpoint", name);
+ chip.setAttribute("title", ENDPOINTS[name] + " - " + (err.message || status));
+ chip.appendChild(el("span", "ep-chip-name", ENDPOINT_LABELS[name] || name));
+ chip.appendChild(el("span", "ep-chip-status", status));
+ box.appendChild(chip);
+ }
+ return box;
+}
+
+function nextPollDelay() {
  return Math.min(POLL_MS * Math.pow(2, Math.min(pollFailures, 4)), POLL_BACKOFF_MAX_MS);
  }
 
@@ -928,10 +1048,12 @@
     left.appendChild(el("h1", "page-title", view.title));
     // D-08 / STAGE-5 §11, amended by TBR-14 D-14-A: read-only except the
     // key-lifecycle routes, and the topbar says which one is in force.
-    left.appendChild(el("div", "page-sub", view.sub + (consoleWritesEnabled() ? " · read-only, key ops enabled" : " · read-only")));
+    left.appendChild(el("div", "page-sub", view.sub + (consoleWritesEnabled() ? " · writes enabled" : "")));
     bar.appendChild(left);
 
     var right = el("div", "topbar-right");
+ var chips = buildEndpointChips();
+ if (chips) { right.appendChild(chips); }
     var alert = buildAlertBadge();
     if (alert) { right.appendChild(alert); }
  var stalled = buildPollFailureBadge();
@@ -945,7 +1067,15 @@
     return bar;
   }
 
-  function buildVerdict() {
+  function countOkReads() {
+ var n = 0;
+ for (var k in ENDPOINTS) {
+ if (Object.prototype.hasOwnProperty.call(ENDPOINTS, k) && !state.failed[k]) { n++; }
+ }
+ return n;
+}
+
+function buildVerdict() {
     var parts = [];
     var tone = "ok";
     var icoName = "shield";
@@ -955,7 +1085,19 @@
     // STALE badge is labelling elsewhere.
     var deps = toRecords(readLive("health"));
     if (state.error) {
-      parts.push(state.keyRejected ? "Credential rejected" : "Admin endpoint unreachable");
+      // DSH-01. A failed read is not the same as an unreachable gateway.
+      // When health answered and something else did not, the verdict names
+      // the partial state and the chips name the reads; only a cycle where
+      // health itself failed is the gateway unreachable.
+      var failedNames = Object.keys(state.errors || {});
+      if (state.keyRejected) {
+        parts.push("Credential rejected");
+      } else if (state.data && state.data.health) {
+        parts.push(failedNames.length + " of " + (failedNames.length + countOkReads()) +
+          " admin reads failed");
+      } else {
+        parts.push("Admin endpoint unreachable");
+      }
       tone = "bad";
       icoName = "alert";
     } else if (!deps.length) {
@@ -2510,10 +2652,39 @@
     panel.appendChild(head);
   }
 
-  function tierEmpty(panel, title, sub) {
+  /* DSH-08. An empty state names the endpoint that answered and the cause it
+     can actually know, so "no traffic", "schema drift" and "unauthorized"
+     stop looking identical. `source` is the endpoint key in ENDPOINTS; when
+     it is given the panel prints the path it read and, if that read failed
+     this cycle, the status it failed with. */
+  function tierEmpty(panel, title, sub, source) {
     var e = el("div", "empty");
     e.appendChild(el("b", null, title));
     e.appendChild(el("div", "empty-sub", sub));
+    if (source && ENDPOINTS[source]) {
+      var err = (state.errors || {})[source];
+      var line = el("div", "empty-source");
+      line.appendChild(el("span", "empty-source-path", ENDPOINTS[source]));
+      if (err) {
+        var status = err.status ? "HTTP " + err.status
+          : (err.code === "TIMEOUT" ? "timed out"
+          : (err.code === "AUTH" ? "401/403" : "failed"));
+        line.appendChild(el("span", "empty-source-status", status));
+      } else if (state.polledOnce) {
+        line.appendChild(el("span", "empty-source-status is-ok", "answered"));
+      }
+      e.appendChild(line);
+      if (err) {
+        var retry = el("button", "ts-btn", "Retry");
+        retry.type = "button";
+        retry.addEventListener("click", function () {
+          retry.disabled = true;
+          retry.textContent = "Retrying...";
+          load();
+        });
+        e.appendChild(retry);
+      }
+    }
     panel.appendChild(e);
   }
 
@@ -2539,7 +2710,7 @@
     var combos = itemsOf(readDisplay("chains"));
     if (!combos.length) {
       tierEmpty(panel, "No chains configured",
-        "Add a YAML file under config/combos/ naming deployments from config.yaml.");
+        "Add a YAML file under config/combos/ naming deployments from config.yaml.", "chains");
       return panel;
     }
     var t = el("table", "data"), thead = el("thead"), htr = el("tr");
@@ -2694,15 +2865,15 @@
       // same as a gateway that has served nothing.
       if (!payload) {
         tierEmpty(panel, "Traces unavailable",
-          "The trace read did not answer. This is unknown, not empty.");
+          "The trace read did not answer. This is unknown, not empty.", "traces");
       } else if (state.traceLevel !== "all" || state.traceSince || state.traceQuery) {
         tierEmpty(panel, "No traces match these filters",
           "The ring answered and nothing matched. Widen the level, the window " +
-          "or the search to see more.");
+          "or the search to see more.", "traces");
       } else {
         tierEmpty(panel, "No traces",
           "A trace appears after the first request settles. The ring is empty, " +
-          "not unreachable.");
+          "not unreachable.", "traces");
       }
       return panel;
     }
@@ -2831,7 +3002,7 @@
     var rows = itemsOf(readDisplay("pricing"));
     if (!rows.length) {
       tierEmpty(panel, "No price table",
-        "Prices are read from each deployment in config.yaml at startup.");
+        "Prices are read from each deployment in config.yaml at startup.", "pricing");
       return panel;
     }
     var t = el("table", "data"), thead = el("thead"), htr = el("tr");
@@ -2873,7 +3044,7 @@
     }
     if (!rows.length) {
       tierEmpty(panel, "No settled requests",
-        "Cost appears once a request has settled with a recorded price.");
+        "Cost appears once a request has settled with a recorded price.", "costs");
       return panel;
     }
     var t = el("table", "data"), thead = el("thead"), htr = el("tr");
@@ -2924,7 +3095,7 @@
     if (!playgroundEnabled()) {
       tierEmpty(panel, "Playground is off",
         "Set playground.enabled in config to mount the route. While it is off " +
-        "the endpoint does not exist, so there is nothing to call.");
+        "the endpoint does not exist, so there is nothing to call.", "console");
       return panel;
     }
 
@@ -3054,12 +3225,12 @@
     var rows = radarRows("radar");
     if (!rows) {
       tierEmpty(panel, "Radar unavailable",
-        "The radar read did not answer. This is unknown, not empty.");
+        "The radar read did not answer. This is unknown, not empty.", "radar");
       return panel;
     }
     if (!rows.length) {
       tierEmpty(panel, "No deployments configured",
-        "The gateway has no deployments, so there is nothing to observe.");
+        "The gateway has no deployments, so there is nothing to observe.", "radar");
       return panel;
     }
     radarTable(panel, rows, [
@@ -3148,12 +3319,12 @@
     var rows = radarRows("radar");
     if (!rows) {
       tierEmpty(panel, "Providers unavailable",
-        "The radar read did not answer. This is unknown, not empty.");
+        "The radar read did not answer. This is unknown, not empty.", "radar");
       return panel;
     }
     if (!rows.length) {
       tierEmpty(panel, "No providers configured",
-        "The gateway has no deployments, so there is no provider to group.");
+        "The gateway has no deployments, so there is no provider to group.", "radar");
       return panel;
     }
 
@@ -3180,10 +3351,10 @@
     );
     if (!gates) {
       tierEmpty(gatePanel, "Gates unavailable",
-        "The radar read did not report its executors. This is unknown, not zero.");
+        "The radar read did not report its executors. This is unknown, not zero.", "radar");
     } else if (!gates.length) {
       tierEmpty(gatePanel, "No bounded executors",
-        "This gateway reports no bounded executor, so there is no gate to show.");
+        "This gateway reports no bounded executor, so there is no gate to show.", "radar");
     } else {
       radarTable(gatePanel, gates, [
         { label: "Gate", value: function (g) { return pick(g, ["gate"]) || DASH; } },
@@ -3244,13 +3415,13 @@
     if (!seatDashboardEnabled()) {
       tierEmpty(panel, "Seat dashboard is off",
         "Enable seat_dashboard.enabled in config to mount the seat routes. " +
-        "While it is off the endpoints do not exist, so there is nothing to show.");
+        "While it is off the endpoints do not exist, so there is nothing to show.", "console");
       return panel;
     }
     var payload = readDisplay("seats");
     if (!payload || !Array.isArray(payload.seats)) {
       tierEmpty(panel, "Seats unavailable",
-        "The seat read did not answer. This is unknown, not empty.");
+        "The seat read did not answer. This is unknown, not empty.", "seats");
       return panel;
     }
     var note = seatStaleNote(payload);
@@ -3261,13 +3432,13 @@
     if (payload.state === "unknown") {
       tierEmpty(panel, "Seat state unknown",
         "Seat state could not be read: " + seatCell(payload.error) +
-        ". This is unknown, not an empty team.");
+        ". This is unknown, not an empty team.", "seats");
       return panel;
     }
     if (!payload.seats.length) {
       tierEmpty(panel, seatCell(payload.empty_reason || "No seats running"),
         "The supervisor state file answered and lists no seats. " +
-        "Count: seats total=0 (same source as `sabicrew ps`).");
+        "Count: seats total=0 (same source as `sabicrew ps`).", "seats");
       return panel;
     }
     var byState = {};
@@ -3306,12 +3477,12 @@
     var payload = readDisplay("flags");
     if (!payload || !Array.isArray(payload.groups)) {
       tierEmpty(panel, "Flag register unavailable",
-        "The register read did not answer. This is unknown, not empty.");
+        "The register read did not answer. This is unknown, not empty.", "flags");
       return panel;
     }
     if (!payload.groups.length) {
       tierEmpty(panel, "No switches configured",
-        "This gateway reports no boolean switch, so there is nothing to list.");
+        "This gateway reports no boolean switch, so there is nothing to list.", "flags");
       return panel;
     }
     for (var i = 0; i < payload.groups.length; i++) {
@@ -3341,7 +3512,7 @@
     var rows = radarRows("tools");
     if (!rows || !payload) {
       tierEmpty(panel, "Catalog unavailable",
-        "The catalog read did not answer. This is unknown, not empty.");
+        "The catalog read did not answer. This is unknown, not empty.", "tools");
       return panel;
     }
     var available = payload.available || {}, unknown = payload.unknown || {};
@@ -3353,7 +3524,7 @@
     keys.sort();
     if (!keys.length) {
       tierEmpty(panel, "No capabilities declared",
-        "No deployment has declared a capability, so the catalog has nothing to index.");
+        "No deployment has declared a capability, so the catalog has nothing to index.", "tools");
       return panel;
     }
     var t = el("table", "table");
@@ -3404,7 +3575,7 @@
     }
     if (!rows.length) {
       tierEmpty(panel, "No deployments observed",
-        "A deployment appears here once it is in the catalog.");
+        "A deployment appears here once it is in the catalog.", "tools");
       return panel;
     }
     var t = el("table", "data"), thead = el("thead"), htr = el("tr");
@@ -3458,7 +3629,7 @@
       panel.appendChild(score);
     }
     if (!rows.length) {
-      tierEmpty(panel, "No scenarios ran", "The conformance set is fixed and built in.");
+      tierEmpty(panel, "No scenarios ran", "The conformance set is fixed and built in.", "translate");
       return panel;
     }
     var t = el("table", "data"), thead = el("thead"), htr = el("tr");
@@ -3492,7 +3663,7 @@
     var payload = readDisplay("transform");
     var policy = payload && isObj(payload.policy) ? payload.policy : null;
     if (!policy) {
-      tierEmpty(panel, "No policy reported", "The transform policy could not be read.");
+      tierEmpty(panel, "No policy reported", "The transform policy could not be read.", "transform");
       return panel;
     }
     var dl = el("dl", "facts");
@@ -3516,9 +3687,8 @@
   }
 
   /* ---------- A7 Compare ----------
-     The console is read-only, and a pinned test says so: no request with a
-     mutating method ever leaves this page. A parallel compare needs one, so
-     the console's job here is to name the branches and hand the operator the
+     A parallel compare needs a mutating request, and this view does not
+     send one: its job is to name the branches and hand the operator the
      exact command, not to fire it. The run itself belongs in a terminal, where
      a benchmark's result is a file worth keeping. */
   function renderWebhooks() { stageEl.appendChild(buildWebhooksPanel()); }
@@ -3533,7 +3703,7 @@
     var data = readDisplay("webhooks");
     if (!data) {
       tierEmpty(panel, "No webhook reading",
-        "Enable webhooks in config.yaml and set each endpoint's secret_env variable.");
+        "Enable webhooks in config.yaml and set each endpoint's secret_env variable.", "webhooks");
       return panel;
     }
     if (data.enabled === false) {
@@ -3694,14 +3864,14 @@
     var data = readDisplay("keys");
     if (!data) {
       tierEmpty(panel, "No key inventory",
-        "The key store did not answer. Grants are unknown, not unrestricted.");
+        "The key store did not answer. Grants are unknown, not unrestricted.", "keys");
       appendKeyWriteForm(panel, []);
       return panel;
     }
     var rows = Array.isArray(data.items) ? data.items : [];
     if (!rows.length) {
       tierEmpty(panel, "No keys issued",
-        "An empty inventory means no client can authenticate, not that access is open.");
+        "An empty inventory means no client can authenticate, not that access is open.", "keys");
       appendKeyWriteForm(panel, []);
       return panel;
     }
@@ -3936,13 +4106,13 @@
     var data = readDisplay("endpoints");
     if (!data) {
       tierEmpty(panel, "No endpoint inventory",
-        "The gateway did not answer. Configured aliases are unknown, not absent.");
+        "The gateway did not answer. Configured aliases are unknown, not absent.", "endpoints");
       return panel;
     }
     var rows = Array.isArray(data.items) ? data.items : [];
     if (!rows.length) {
       tierEmpty(panel, "No names resolve",
-        "No deployment, combo, policy or protocol alias is configured, so every request would 404.");
+        "No deployment, combo, policy or protocol alias is configured, so every request would 404.", "endpoints");
       return panel;
     }
     var strip = el("div", "count-strip");
@@ -4016,7 +4186,7 @@
     }
     if (!names.length) {
       tierEmpty(panel, "No deployments to compare",
-        "The catalog must answer before branches can be named.");
+        "The catalog must answer before branches can be named.", "tools");
       return panel;
     }
 
@@ -5189,8 +5359,8 @@
     var foot = el("div", "stage-foot");
     var sentence = el("span");
     sentence.appendChild(document.createTextNode(consoleWritesEnabled()
-      ? "Read-only apart from key lifecycle."
-      : "Read-only."));
+      ? "Writes enabled: key lifecycle, playground, flags and endpoints."
+      : "Reads only until writes are enabled."));
     foot.appendChild(sentence);
     foot.appendChild(el("span", null, "SabiRoute decides. LiteLLM executes."));
     return foot;
@@ -5241,7 +5411,12 @@
     loadInFlight = true;
     var names = Object.keys(ENDPOINTS), jobs = [];
     for (var i = 0; i < names.length; i++) {
-      if (names[i] === "seats" && state.data && state.data.console && state.data.console.seat_dashboard_enabled !== true) { continue; }
+      // DSH-05. The seat routes mount only when the flag is on, so asking
+      // before the console payload has answered is a guaranteed 404 -- and
+      // that 404 used to be counted as a failed poll, flipping the whole
+      // console to "Poll failing" on its first cycle. Skip until the flag
+      // is known to be on.
+      if (names[i] === "seats" && !seatDashboardEnabled()) { continue; }
       (function (name) {
         jobs.push(getJSON(ENDPOINTS[name]).then(
           function (v) { return { name: name, ok: true, value: v.value, snap: v.snap }; },
@@ -5258,11 +5433,14 @@
 
     return Promise.all(jobs).then(function (res) {
       var data = {}, firstErr = null, dailyErr = null;
+ // DSH-01. Every endpoint's own failure, kept by name, so the topbar can
+ // say which read failed instead of blaming the whole admin surface.
+ var errs = {};
       for (var i = 0; i < res.length; i++) {
         var item = res[i];
         if (item.name === "daily") {
           if (item.ok) { data.daily = item.value; state.snap.daily = item.snap; }
-          else { dailyErr = item.error; }
+          else { dailyErr = item.error; errs.daily = item.error; }
           state.failed.daily = !item.ok;
           continue;
         }
@@ -5278,13 +5456,14 @@
           // Keep the reading itself, not just its timestamp, so the next
           // failed cycle can show the number its STALE mark refers to.
           if (RETAINED[item.name]) { state.lastGood[item.name] = item.value; }
-        } else if (!firstErr) { firstErr = item.error; }
+        } else { errs[item.name] = item.error; if (!firstErr) { firstErr = item.error; } }
       }
       state.data = data;
       // From here on, an absent reading is a finding about the gateway rather
       // than the first paint not having asked yet.
       state.polledOnce = true;
       state.error = firstErr;
+ state.errors = errs;
       state.dailyError = dailyErr;
  // Backoff counts cycles, not endpoints: one cycle that could not answer is
  // one strike. A 422 on the daily window is a client-side window error and
@@ -5302,7 +5481,7 @@
       renderRail();
       renderStage();
       announce(pollSummary());
-      if (state.keyRejected) { toast("Credential rejected - cleared"); }
+      if (state.keyRejected) { toast("Credential rejected - the key was kept"); }
     }).then(function () {
       loadInFlight = false;
     }, function (err) {

@@ -26,12 +26,12 @@ from sabiroute.api.chat import (
 
 
 class _Admit:
-    def check(self, _key: str) -> None:
+    async def check(self, _key: str) -> None:
         return None
 
 
 class _Limited:
-    def check(self, _key: str) -> float:
+    async def check(self, _key: str) -> float:
         return 3.0
 
 
