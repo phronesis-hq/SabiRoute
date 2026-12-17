@@ -18,7 +18,7 @@
         "files": [
           "artifacts/compression-preflight/index.html"
         ],
-        "createdAt": "2026-12-17T00:15:53.763Z",
+        "createdAt": "2026-12-17T01:23:18.628Z",
         "reason": "Generated evidence dossier (claude:viewport-fit-sides marker, committed 0a626db as a static report artifact, not shipped UI and not served by the app). Its dense small type is the report's own design, not product chrome."
       },
       {
@@ -27,7 +27,7 @@
         "files": [
           "artifacts/compression-preflight/index.html"
         ],
-        "createdAt": "2026-12-17T00:15:53.783Z",
+        "createdAt": "2026-12-17T01:23:18.658Z",
         "reason": "Generated evidence dossier (claude:viewport-fit-sides marker, committed 0a626db as a static report artifact, not shipped UI and not served by the app). Its dense small type is the report's own design, not product chrome."
       },
       {
@@ -36,7 +36,7 @@
         "files": [
           "artifacts/compression-preflight/index.html"
         ],
-        "createdAt": "2026-12-17T00:15:53.803Z",
+        "createdAt": "2026-12-17T01:23:18.680Z",
         "reason": "Generated evidence dossier (claude:viewport-fit-sides marker, committed 0a626db as a static report artifact, not shipped UI and not served by the app). Its dense small type is the report's own design, not product chrome."
       },
       {
@@ -45,7 +45,7 @@
         "files": [
           "artifacts/t8-compression-gate/index.html"
         ],
-        "createdAt": "2026-12-17T00:16:34.787Z",
+        "createdAt": "2026-12-17T01:23:18.703Z",
         "reason": "Generated evidence dossier (claude:viewport-fit-sides marker, committed 0a626db as a static report artifact, not shipped UI and not served by the app). Its dense small type is the report's own design, not product chrome."
       },
       {
@@ -54,7 +54,7 @@
         "files": [
           "artifacts/t8-compression-gate/index.html"
         ],
-        "createdAt": "2026-12-17T00:16:34.810Z",
+        "createdAt": "2026-12-17T01:23:18.727Z",
         "reason": "Generated evidence dossier (claude:viewport-fit-sides marker, committed 0a626db as a static report artifact, not shipped UI and not served by the app). Its dense small type is the report's own design, not product chrome."
       },
       {
@@ -63,7 +63,7 @@
         "files": [
           "artifacts/t8-compression-gate/index.html"
         ],
-        "createdAt": "2026-12-17T00:16:34.831Z",
+        "createdAt": "2026-12-17T01:23:18.749Z",
         "reason": "Generated evidence dossier (claude:viewport-fit-sides marker, committed 0a626db as a static report artifact, not shipped UI and not served by the app). Its dense small type is the report's own design, not product chrome."
       }
     ]

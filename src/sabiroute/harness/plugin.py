@@ -134,13 +134,17 @@ def discover_plugins(
     return tuple(sorted(found.values(), key=lambda plugin: plugin.name))
 
 
-def plugins_root() -> Path:
-    """Tier 2 (SC-T2-01): repo ``plugins/`` folder, walked up from this file."""
-    here = Path(__file__).resolve()
-    for parent in here.parents:
-        if (parent / "pyproject.toml").is_file():
-            return parent / "plugins"
-    return here.parents[2] / "plugins" if len(here.parents) > 2 else Path("plugins")
+def plugins_root(explicit: str | Path | None = None) -> Path:
+    """Tier 2 (SC-T2-01): repo ``plugins/`` folder, pinned and verified.
+
+    R2-P02: the walk alone could land on another checkout's root and read
+    the wrong catalogue. Resolution now honours an explicit path and
+    ``SABIROUTE_PLUGINS_ROOT``, and raises when the result is not a plugins
+    root rather than returning a directory that answers with nothing.
+    """
+    from .repo_roots import plugins_root as _pinned
+
+    return _pinned(explicit)
 
 
 def folder_plugins(root: Path | None = None) -> dict[str, dict[str, Any]]:
@@ -257,6 +261,103 @@ def plugin_catalogue(
                 "error": entry["error"],
             }
         )
+    return sorted(rows, key=lambda r: str(r["name"]))
+
+
+def merged_catalogue(
+    *,
+    plugins_dir: str | Path | None = None,
+    registry_dir: str | Path | None = None,
+) -> list[dict[str, Any]]:
+    """One catalogue over both discovery systems (R2-P03).
+
+    SabiRoute grew two disjoint catalogues: ``plugins/`` (folder and
+    entry-point plugins, what ``sabiroute plugins`` prints) and ``registry/``
+    (the static distribution index, what ``sabiroute registry list`` prints).
+    ``sabicrew`` appeared only in the first; ``sabiroute-mcp``,
+    ``chef-p-security-toolkit`` and ``sabiroute-demo-routes`` only in the
+    second. An operator asking "what can I install" got two half answers.
+
+    This returns one list. Every row carries ``source``: ``"plugin"`` for a
+    discovered plugin, ``"registry"`` for a registry entry. A name present in
+    both is one row with ``source: "both"``, so a duplicate is visible rather
+    than silently doubled.
+
+    A registry that cannot be read is reported as ``registry_error`` on the
+    caller's side, never as an empty catalogue: "no entries" and "could not
+    read the index" are different answers.
+    """
+
+    from .plugin_registry import RegistryError, load_index
+    from .repo_roots import registry_root as _registry_root
+
+    rows: list[dict[str, Any]] = []
+    by_name: dict[str, dict[str, Any]] = {}
+
+    for plugin in plugin_catalogue(
+        root=Path(plugins_dir) if plugins_dir is not None else None
+    ):
+        row: dict[str, Any] = {
+            "name": plugin.get("name"),
+            "id": plugin.get("name"),
+            "version": plugin.get("version"),
+            "kind": "plugin",
+            "category": "harness",
+            "description": plugin.get("description") or "",
+            "source": "plugin",
+            "registered": plugin.get("registered"),
+            "install_command": None,
+            "artifact_uri": None,
+            "license": None,
+            "verified_at": None,
+            "folder": plugin.get("folder"),
+            "readme": plugin.get("readme"),
+            "cli_command": plugin.get("cli_command"),
+            "api_version": plugin.get("api_version"),
+        }
+        rows.append(row)
+        by_name[str(row["name"])] = row
+
+    index_path = Path(registry_dir) / "index.json" if registry_dir else (
+        _registry_root() / "index.json"
+    )
+    try:
+        index = load_index(index_path)
+    except RegistryError:
+        raise
+    for entry in index.entries:
+        name = str(entry.get("id") or entry.get("name") or "")
+        existing = by_name.get(name)
+        if existing is not None:
+            existing["source"] = "both"
+            existing["kind"] = entry.get("kind") or existing["kind"]
+            existing["category"] = entry.get("category") or existing["category"]
+            existing["install_command"] = entry.get("install_command")
+            existing["artifact_uri"] = entry.get("artifact_uri")
+            existing["license"] = entry.get("license")
+            existing["verified_at"] = entry.get("verified_at")
+            continue
+        row = {
+            "name": entry.get("name") or name,
+            "id": name,
+            "version": entry.get("version"),
+            "kind": entry.get("kind"),
+            "category": entry.get("category"),
+            "description": entry.get("description") or "",
+            "source": "registry",
+            "registered": False,
+            "install_command": entry.get("install_command"),
+            "artifact_uri": entry.get("artifact_uri"),
+            "license": entry.get("license"),
+            "verified_at": entry.get("verified_at"),
+            "folder": None,
+            "readme": None,
+            "cli_command": None,
+            "api_version": None,
+        }
+        rows.append(row)
+        by_name[name] = row
+
     return sorted(rows, key=lambda r: str(r["name"]))
 
 

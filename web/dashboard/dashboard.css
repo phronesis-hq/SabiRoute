@@ -855,6 +855,26 @@ td.unknown { color: var(--text-3); }
 .empty-source-path { color: var(--text-2); }
 .empty-source-status { color: var(--bad); }
 .empty-source-status.is-ok { color: var(--text-3); }
+
+/* R2-P01. The merged plugin catalogue: which discovery system each row
+   came from, and the install command as text rather than a button. */
+.plugin-source {
+  font-family: var(--font-data);
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.plugin-source.is-registry { border-style: dashed; }
+.plugin-source.is-both { border-color: var(--text-2); color: var(--text-2); }
+.plugin-install code {
+  font-family: var(--font-data);
+  font-size: 11px;
+  color: var(--text-2);
+}
+.plugin-install-none { font-size: 11px; color: var(--text-3); }
 .empty .ts-btn { margin-top: 8px; }
 
 /* DSH-04. The inline credential form, in the rail. */

@@ -99,8 +99,13 @@ def test_committed_listing_loads_and_cli_renders(capsys) -> None:
     )
     assert code == EXIT_OK
     out = capsys.readouterr().out
-    assert "upstream=v1.0.0" in out
+    # R2-P04: the placeholder entry is a fixture now, so the committed
+    # listing carries only real entries. chef-p pins its own tag.
+    assert "upstream=v3.1.0" in out
     assert "verified=2026-12-13" in out
+    assert "sabiroute-mcp" not in out, (
+        "a fixture must never render as a published listing row"
+    )
 
 
 # --- T4-02: PL-10 curated pack ------------------------------------------

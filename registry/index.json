@@ -25,21 +25,8 @@
       "signature": null,
       "verified_at": "2026-12-14",
       "version": "1.0.0"
-    },
-    {
-      "artifact_uri": "https://example.invalid/sabiroute-mcp-1.0.0.txt",
-      "category": "agent-client",
-      "checksum_sha256": "8c6cfe48e0f78630e3ff0e12c61acb6f581f957f69fedc6772fd6ddb796d2afe",
-      "id": "sabiroute-mcp",
-      "install_command": "sabiroute plugins install sabiroute-mcp",
-      "kind": "plugin",
-      "license": "MIT",
-      "name": "sabiroute-mcp",
-      "signature": null,
-      "verified_at": "2026-12-13",
-      "version": "1.0.0"
     }
   ],
   "format": 1,
-  "index_sha256": "a18f3a15b587ae63cd8338c4ef67b347b69c777bacc8e49e56d576dad68264fc"
+  "index_sha256": "ac02a49b876a9b2d0c51012093538b439322a96af813f6394cf6ad9f61781598"
 }
