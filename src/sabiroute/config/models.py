@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ipaddress
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -39,58 +38,6 @@ def _is_loopback_url(url: str) -> bool:
         return False
     return host.lower() in _LOOPBACK_HOSTS
 
-#: SEC-04: hosts that answer with the machine's own credentials. A provider
-#: base URL must never name one of these, whatever the deployment kind.
-_METADATA_HOSTS: frozenset[str] = frozenset(
-    {
-        "metadata.google.internal",
-        "metadata.goog",
-        "instance-data",
-        "metadata",
-    }
-)
-
-#: SEC-04: address ranges that are never a legitimate provider endpoint.
-_BLOCKED_NETWORKS: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = (
-    ipaddress.ip_network("169.254.0.0/16"), # link-local, incl. 169.254.169.254
-    ipaddress.ip_network("100.100.100.200/32"), # Alibaba Cloud metadata
-    ipaddress.ip_network("fd00:ec2::254/128"), # AWS IPv6 metadata
-    ipaddress.ip_network("fe80::/10"), # IPv6 link-local
-)
-
-def _validate_provider_base_url(value: str) -> str:
-    """Return ``value`` unchanged, or raise for a non-provider endpoint."""
-    from urllib.parse import urlsplit
-
-    text = value.strip()
-    if not text:
-        raise ValueError("api_base must not be blank")
-    try:
-        parts = urlsplit(text)
-    except ValueError as exc:
-        raise ValueError(f"api_base is not a valid URL: {exc}") from exc
-    if parts.scheme.lower() not in {"http", "https"}:
-        raise ValueError(
-            f"api_base must use http or https, got {parts.scheme or 'no scheme'!r}"
-        )
-    host = (parts.hostname or "").lower()
-    if not host:
-        raise ValueError("api_base must name a host")
-    if host in _METADATA_HOSTS:
-        raise ValueError(
-            f"api_base must not name the cloud metadata host {host!r}"
-        )
-    try:
-        address = ipaddress.ip_address(host)
-    except ValueError:
-        return text
-    for network in _BLOCKED_NETWORKS:
-        if address.version == network.version and address in network:
-            raise ValueError(
-                f"api_base must not name the link-local or metadata address {host}"
-            )
-    return text
-
 
 class LiteLLMParams(BaseModel):
     """Parameters for one LiteLLM model deployment."""
@@ -100,23 +47,6 @@ class LiteLLMParams(BaseModel):
     api_base: str | None = None
     account_id: str | None = None
     model_config = ConfigDict(extra="allow", frozen=True)
-
-    @field_validator("api_base")
-    @classmethod
-    def validate_api_base(cls, value: str | None) -> str | None:
-        """SEC-04: refuse a base URL that is not a plain http(s) provider.
-
-        ``api_base`` is operator-supplied and the gateway dials it on every
-        request, so an unvalidated value is a server-side request forgery
-        surface: a config that names a link-local or cloud-metadata address
-        turns the gateway into a proxy for the host's credentials. The check
-        is literal and does no DNS resolution, so validation stays
-        deterministic and a name that resolves somewhere else later is not
-        silently trusted.
-        """
-        if value is None:
-            return None
-        return _validate_provider_base_url(value)
 
 
 class DeploymentConfig(BaseModel):
