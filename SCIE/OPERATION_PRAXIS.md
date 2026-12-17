@@ -1,0 +1,44 @@
+# Operation PRAXIS (OP PRAXIS)
+
+**What it is:** the full SCIE build and its first version release.
+**Authority:** [SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md](SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md).
+**Starts:** only after remediation waves 0–9 are declared COMPLETED.
+
+## Waves and gates
+
+| Wave | Phases | Work packages | Gate to leave the wave |
+|---|---|---|---|
+| **A — Observe** | 64–66 | SCIE-01 contracts, SCIE-02 accounting + TE-1 cache columns, SCIE-03 cache intelligence + TE-2 alignment | Requests are classified and counted; provider cache usage is recorded; **no request payload changes**; baseline workload suite exists |
+| **B — Safe deterministic optimization** | 67, 68, 76, 77 | SCIE-04 compression engine, SCIE-05 CCR, SCIE-13 savings ledger, SCIE-14 per-route R6.4 | Every lossy transform has a recovery object; savings are attributed per bucket; safe mode is the default |
+| **C — Agent and MCP integrations** | 69, 70 | SCIE-06 Developer Output Optimizer, SCIE-07 MCP Context Optimizer | Exit codes and stderr preserved; tool contracts unchanged; benchmarked against RTK and MCP alternatives |
+| **D — Retrieval intelligence** | 71–73 | SCIE-08 query-aware retrieval, SCIE-09 codebase intelligence, SCIE-10 conversation management | Every extracted span carries provenance; index freshness visible; originals retrievable |
+| **E — Advanced and Cloud** | 74, 75 | SCIE-11 semantic backend, SCIE-12 cloud control plane | Disabled by default; quality gate passes before output is accepted; tenant isolation proven |
+
+## Non-negotiable rules
+
+1. **No lossy transformation without a valid recovery object.** If the recovery
+   store is unavailable, only proven-lossless transforms may run.
+2. **`NULL` means unknown, never zero.** Applies to cache counts, prices and
+   savings buckets alike.
+3. **Never infer a cache hit.** Only provider-reported numbers count.
+4. **Never rewrite a message at or before the last `cache_control` breakpoint.**
+5. **Global compression default stays off.** Enablement is per route, owner-approved.
+6. **Never enable compression on a tool-bearing route** until D8 (tool pairing) is resolved.
+7. **A high compression ratio is not a release gate.** Cost per successful task is.
+8. **`fail_open` means safe pass-through of the original request.** It never
+   bypasses auth, security policy, tenant authorization, rate limits or provider controls.
+
+## What "done" means for the first release
+
+- SCIE-01..SCIE-14 built and merged to `main`.
+- Waves A–E each passed their gate above.
+- The savings ledger reports three separate buckets and never sums them into one figure.
+- Every §12.4 release gate passes.
+- The spec in this folder matches the code — no claim in it is unverified.
+
+## What is NOT in the first release
+
+- Rust hot paths (§10.2) — Python first, profile, then decide.
+- LLMLingua-2 enabled by default — it stays opt-in and off.
+- Aggressive semantic compression globally.
+- Any D15 item beyond TE-1..TE-4.

@@ -7,7 +7,10 @@ specification\
 **Product:** SabiRoute / SabiRoute Cloud\
 **Proposed subsystem:** SabiRoute Context Intelligence Engine (SCIE)\
 **Status:** Owner-authorised for full build (2026-12-16) --- phases 64–77,
-SCIE Waves A–E\
+SCIE Waves A–E. Owner-approved D15 additions TE-1..TE-4 folded in
+2026-12-17 (see §1.3).\
+**Release name:** **Operation PRAXIS** (OP PRAXIS) --- the full SCIE build
+and its first version release.\
 **Guiding principle:** Reduce the cost and volume of inference context
 without sacrificing correctness, recoverability, security, or provider
 prompt-cache reuse.
@@ -73,6 +76,27 @@ SCIE is not:
 -   A system that silently changes code, identifiers, JSON, security
     instructions or legal text.
 -   A mandatory cloud-only feature.
+
+## 1.3 Approved D15 additions (owner-approved 2026-12-17)
+
+`D15-token-economics-and-compression-strategy.md` is an **idea source**, not
+part of this specification. Four of its items were absent from this spec and
+were approved by the owner on 2026-12-17. They are specified in full inside
+the work packages below, and nowhere else:
+
+| D15 item | Approved as | Phase | Why it was missing |
+|---|---|---:|---|
+| TE-1 cache-hit accounting | **SCIE-02** (added deliverable) | 65 | SCIE-02 counted tokens but never recorded what the provider charged for cache |
+| TE-2 cache alignment | **SCIE-03** (added deliverable) | 66 | §5 required cache-aware policy but gave no mechanism to make a cache actually hit |
+| TE-3 savings ledger | **SCIE-13** (new work package) | 76 | No attributed, per-bucket savings reporting existed anywhere |
+| TE-4 per-route R6.4 enablement | **SCIE-14** (new work package) | 77 | R6.4 is built and dark; nothing enabled it per route with measurement |
+
+D15 items TE-5, TE-6 and TE-7 are **not** approved as additions: their
+subject matter is already covered by SCIE-07 (MCP Context Optimizer),
+SCIE-06 (Developer Output Optimizer) and §8.3 (agent skills). Nothing from
+D15 is duplicated into this spec.
+
+------------------------------------------------------------------------
 
 # 2. Scope and product boundaries
 
@@ -1248,6 +1272,46 @@ Acceptance criteria:
     reduction.
 
 
+### TE-1 --- Cache-hit accounting (approved 2026-12-17)
+
+**Goal:** every request records what the provider actually charged for
+cache, so savings are provable and attributable.
+
+**Schema (additive, nullable --- no backfill, no rewrite):**
+
+| Column | Type | Notes |
+|---|---|---|
+| `cached_tokens` | `Integer NULL` | Provider-reported cache **read** tokens |
+| `cache_write_tokens` | `Integer NULL` | Provider-reported cache **creation** tokens |
+| `cache_source` | `String(16) NULL` | `anthropic` \| `openai` \| `google` \| `none` \| `unknown` |
+
+**Rules:**
+
+- `NULL` means **unknown**, never zero. Same rule the cost table already follows.
+- A provider that reports no cache fields yields `cache_source="none"` and `NULL` counts.
+- Never infer cache hits from latency or from prompt equality. Only provider-reported numbers count.
+- Streaming and non-streaming paths both populate it; a stream that ends without usage leaves `NULL`.
+
+**Parameters:**
+
+```yaml
+telemetry:
+  cache_accounting:
+    enabled: true
+    sources: [anthropic, openai, google]
+```
+
+**Acceptance (proof gate):**
+
+1. A request against a provider that reports cache fields stores non-null `cached_tokens`.
+2. A provider that reports nothing stores `NULL` + `cache_source="none"` --- asserted, not assumed.
+3. `/admin/usage/daily` and the per-key usage view expose cached vs uncached input.
+4. Migration is additive; existing rows read back unchanged.
+5. Tests: 6 minimum (populated, absent, streaming, non-streaming, mixed, migration round-trip).
+
+**Tech:** SQLAlchemy Core additive migration, Pydantic response models, existing
+`store_executor` path. No new dependency.
+
 ## SCIE-03 --- Prompt-cache intelligence
 
 **Priority:** P0\
@@ -1270,6 +1334,57 @@ Acceptance criteria:
 -   Actual cache usage is sourced from provider usage fields when
     available.
 
+
+### TE-2 --- Cache alignment (approved 2026-12-17)
+
+**Goal:** make the provider's cache actually hit, deterministically, without
+touching content.
+
+**What it does:**
+
+1. **Stable prefix ordering** --- system prompt -> tool schemas -> static
+   RAG/context -> conversation. Order is canonicalised, not re-sorted per request.
+2. **Breakpoint placement** --- emit `cache_control` at the end of each stable
+   block, never inside a volatile one.
+3. **Prefix immutability guard** --- refuse to let any transform (including R6.4)
+   rewrite a message at or before the last breakpoint. `compression.py` already
+   protects these indices; TE-2 makes the rule **enforced and observable**, not
+   just respected by one module.
+4. **Drift detection** --- if the computed prefix digest changes between two
+   requests on the same key/route, record `cache_prefix_drift` with the reason
+   (tool schema changed, system prompt changed, ordering changed).
+
+**Parameters:**
+
+```yaml
+cache_alignment:
+  enabled: true
+  order: [system, tools, context, conversation]
+  breakpoints: per_stable_block
+  min_prefix_tokens: 1024
+  drift_detection: true
+```
+
+**Rules:**
+
+- Alignment **never** changes message content, only order and breakpoint metadata.
+- If a request cannot be aligned safely (multimodal, unknown shape), it passes
+  through untouched and is labelled `aligned: false` with a reason.
+- Alignment runs **before** compression, so compression sees the protected prefix.
+- Alignment must be idempotent: aligning an aligned request is a no-op.
+
+**Acceptance:**
+
+1. Two identical requests on the same key produce the same prefix digest.
+2. Changing a tool schema changes the digest and records `cache_prefix_drift` with reason.
+3. A request with `cache_control` already present is not re-ordered destructively.
+4. Compression never removes a message at or before the last breakpoint (property test).
+5. Alignment adds < 2 ms p50 on a 20-message request (measured, not claimed).
+6. Tests: 8 minimum (idempotence, drift, multimodal bypass, breakpoint placement,
+   ordering stability, interaction with R6.4, disabled pass-through, latency).
+
+**Tech:** pure Python over the existing message list; no new dependency; runs
+inside the existing `request_transform` pipeline seam at `api/completions.py:2512`.
 
 ## SCIE-04 --- Deterministic compression engine
 
@@ -1477,6 +1592,93 @@ Acceptance criteria:
 
 ------------------------------------------------------------------------
 
+
+## SCIE-13 --- Savings ledger (approved 2026-12-17)
+
+**Priority:** P0\
+**Dependencies:** SCIE-02 (TE-1 cache columns), SCIE-03 (TE-2), SCIE-04
+
+**Goal:** answer "what did SabiRoute save this key this month, and how?" with
+three separate, non-overlapping numbers.
+
+**Attribution model --- three buckets, never summed into one misleading figure:**
+
+| Bucket | Meaning | Source |
+|---|---|---|
+| `routing_savings` | Cheaper model chosen than the requested/default one | Existing routing decision + price table |
+| `cache_savings` | Cached input billed at the cache rate instead of full rate | TE-1 columns + price table |
+| `compression_savings` | Tokens removed by R6.4, priced at the model actually used | Transform record + price table |
+
+**Rules:**
+
+- Each bucket is computed from its own evidence. No bucket is estimated from another.
+- If the price for a model is unknown, that bucket reports `null` for that request --- never zero.
+- The ledger is **read-only** and derived; it stores no new source of truth beyond TE-1's columns.
+- Per-request detail is retained only as long as the existing usage retention policy allows.
+
+**Parameters:**
+
+```yaml
+savings_ledger:
+  enabled: true
+  buckets: [routing, cache, compression]
+  unknown_price: null
+```
+
+**Acceptance:**
+
+1. A request routed to a cheaper model shows `routing_savings > 0` and the two others `0`/`null`.
+2. A cache hit shows `cache_savings > 0` computed from provider-reported tokens.
+3. A compressed request shows `compression_savings` matching the transform record's token delta.
+4. Unknown price yields `null`, asserted.
+5. `/admin/usage/savings` (new, admin-auth, read-only) returns per-key totals + per-bucket.
+6. Tests: 7 minimum.
+
+**Tech:** SQL aggregate over existing usage rows + price table; FastAPI read-only
+route; no new dependency.
+
+## SCIE-14 --- Per-route R6.4 enablement (approved 2026-12-17)
+
+**Priority:** P0\
+**Dependencies:** SCIE-13 (records the delta), existing `request_transform` R6.4
+
+**Goal:** turn the already-built compressor on for routes where it is safe,
+with measurement.
+
+**Not new code.** Work is: (a) confirm the preview endpoint reports honestly,
+(b) add the per-route enable path, (c) record `compression_savings` into
+SCIE-13, (d) document the risk.
+
+**Parameters (existing schema, no change needed):**
+
+```yaml
+optimization:
+  policy:
+    enabled: false
+    strategy: whole_message_removal
+    max_ratio: 0.50
+    latency_budget_ms: 150
+  routes:
+    long-context-summarise:
+      enabled: true
+      max_ratio: 0.40
+```
+
+**Rules:**
+
+- Global default stays **off**. Enablement is per route, owner-approved.
+- Never enable on a route that carries tool calls until D8 (tool pairing) is resolved.
+- Never enable where `estimate_input_tokens` fails closed --- the pipeline already skips; keep it.
+- The preview endpoint must be the way a customer decides, not a guess.
+
+**Acceptance:**
+
+1. Disabled policy returns byte-identical messages (existing test, re-asserted).
+2. Enabled route compresses and records the delta in SCIE-13.
+3. Tool-bearing route refuses compression with a named reason.
+4. Preview output matches actual transform output for the same input (property test).
+
+------------------------------------------------------------------------
 
 # 10. Technology stack recommendation
 
@@ -2019,7 +2221,17 @@ Waves A–E**, which are separate from the remediation waves 0–9.
 | 73 | SCIE-10 Conversation context management | D — Retrieval intelligence | P2 |
 | 74 | SCIE-11 Semantic compression backend | E — Advanced and Cloud | P2 |
 | 75 | SCIE-12 Cloud optimization control plane | E — Advanced and Cloud | P2 |
+| 76 | SCIE-13 Savings ledger (TE-3) | B — Safe deterministic optimization | P0 |
+| 77 | SCIE-14 Per-route R6.4 enablement (TE-4) | B — Safe deterministic optimization | P0 |
+
+TE-1 is an added deliverable of phase 65 (SCIE-02) and TE-2 of phase 66
+(SCIE-03); they do not get their own phases, because they are the
+accounting and cache mechanisms those phases already own.
 
 Wave order: A → B → C → D → E. The 2026-12-16 owner instruction
 authorises the full build of phases 64–77; the "SCIE-01 only, wait for
-approval" gate in §17 is superseded for this build.
+approval" gate in §17 is superseded for this build. The 2026-12-17 owner
+approval adds TE-1..TE-4 as specified in §1.3.
+
+**Release name:** Operation PRAXIS (OP PRAXIS) --- the full SCIE build and
+its first version release.
