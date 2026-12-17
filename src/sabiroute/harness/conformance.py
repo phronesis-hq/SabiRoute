@@ -757,6 +757,9 @@ class OpenCodeRunner:
     """The real pinned binary, launched with no interactive session."""
 
     def __init__(self, binary: str | None = None) -> None:
+        # CI provisions the same pinned build elsewhere and points
+        # SABIROUTE_PINNED_OPENCODE at it; the Homebrew path is only the
+        # developer-machine default.
         self._binary = binary or os.environ.get(
             "SABIROUTE_PINNED_OPENCODE", "/opt/homebrew/bin/opencode"
         )
