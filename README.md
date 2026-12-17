@@ -90,7 +90,7 @@ SabiRoute is in active alpha development (package version `0.1.0`). The determin
     - [Fit with the existing roadmap](#fit-with-the-existing-roadmap)
   - [🌍 Long-term direction](#-long-term-direction)
   - [📄 License](#-license)
-  - [👤 Author](#-author)
+  - [Author](#author)
 
 ---
 
@@ -785,16 +785,16 @@ SabiRoute is released under the [MIT License](./LICENSE).
 
 Use it, fork it, improve it, route through it.
 
-## 👤 Author
+## Author
 
-**Olumide "CHEF_P" Oladosu** — machine learning / AI engineering journey.
+**Olumide "CHEF_P" Oladosu** maintains SabiRoute.
 
 SabiRoute is a practical systems project at the intersection of machine learning, AI infrastructure, model routing, reliability, and developer tooling.
 
 - [GitHub — @yourfavCHEFP](https://github.com/yourfavCHEFP)
-- [X — @yourfavCHEF_P](https://x.com/yourfavCHEF_P)
-- [LinkedIn — Olumide Oladosu](https://www.linkedin.com/in/olumide-oladosu-336a2b40a/)
 - [SabiRoute repository](https://github.com/yourfavCHEFP/SabiRoute)
+
+Social profiles live on the GitHub profile, not in the README.
 
 ---
 
