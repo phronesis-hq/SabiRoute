@@ -75,6 +75,11 @@ DEFAULT_STALE_AFTER_DAYS = 180
 _SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _URL = re.compile(r"^https?://", re.IGNORECASE)
+
+#: SEC-01: the largest index document the fetcher will read. An index is a
+#: list of small JSON entries; anything past this is either a mistake or an
+#: attempt to exhaust memory, and both are refused before the body is parsed.
+MAX_INDEX_BYTES = 2 * 1024 * 1024
 #: Secret-shaped install arguments (PL11-T2-01 pattern set, applied at
 #: the schema layer so a secret-bearing entry can never validate).
 _SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -333,8 +338,9 @@ def stale_entries(
 class RegistryFetchError(RuntimeError):
     """The static index could not be fetched. Classified; never cached.
 
-    ``reason`` is one of ``network``, ``http``, ``timeout`` or ``parse``
-    so a caller can distinguish a provider outage from a bad index. No
+    ``reason`` is one of ``network``, ``http``, ``timeout``, ``parse``,
+    ``insecure-scheme``, ``too-large`` or ``digest`` so a caller can
+    distinguish a provider outage from a bad or tampered index. No
     fallback to a stale copy: T5 (cache) is not authorized.
     """
 
@@ -419,14 +425,56 @@ def load_index(path: str | Path) -> RegistryIndex:
     return _index_from_document(document, source=str(index_path))
 
 
-def fetch_index(url: str, *, timeout: float = 10.0) -> RegistryIndex:
-    """Fetch a static index over http(s). No cache, no retry, no execution."""
+def index_digest(data: bytes) -> str:
+    """The out-of-band digest an operator publishes for one index body.
+
+    SEC-01: the index carries its own ``index_sha256`` over the entries, which
+    proves the entries were not edited after the index was built. It cannot
+    prove the index itself came from the publisher, because an attacker who
+    rewrites the entries can recompute that field. This digest is the value
+    published somewhere other than the index (a release note, a pinned
+    config), so a rewritten index fails the comparison.
+    """
+    return hashlib.sha256(data).hexdigest()
+
+def _check_expected_digest(
+    data: bytes, expected_sha256: str | None, source: str
+) -> None:
+    if expected_sha256 is None:
+        return
+    actual = index_digest(data)
+    if actual != expected_sha256.strip().lower():
+        raise RegistryFetchError(
+            f"{source}: index digest mismatch: expected {expected_sha256}, "
+            f"got {actual}",
+            reason="digest",
+        )
+
+def fetch_index(
+    url: str,
+    *,
+    timeout: float = 10.0,
+    expected_sha256: str | None = None,
+) -> RegistryIndex:
+    """Fetch a static index over https. No cache, no retry, no execution.
+
+    SEC-01: plain http is refused. The index decides which artifacts a user is
+    offered, so a network attacker who can rewrite it in transit controls the
+    catalogue. The read is capped at :data:`MAX_INDEX_BYTES`, and a caller that
+    supplies ``expected_sha256`` gets the out-of-band digest check.
+    """
     import urllib.error
     import urllib.request
 
+    if not url.lower().startswith("https://"):
+        raise RegistryFetchError(
+            f"{url}: registry index must be fetched over https",
+            reason="insecure-scheme",
+        )
+
     try:
         with urllib.request.urlopen(url, timeout=timeout) as response:  # noqa: S310
-            data = response.read()
+            data = response.read(MAX_INDEX_BYTES + 1)
     except urllib.error.HTTPError as exc:
         raise RegistryFetchError(
             f"{url}: HTTP {exc.code} fetching registry index", reason="http"
@@ -444,6 +492,12 @@ def fetch_index(url: str, *, timeout: float = 10.0) -> RegistryIndex:
         raise RegistryFetchError(
             f"{url}: network failure fetching registry index: {exc}", reason="network"
         ) from exc
+    if len(data) > MAX_INDEX_BYTES:
+        raise RegistryFetchError(
+            f"{url}: registry index exceeds {MAX_INDEX_BYTES} bytes",
+            reason="too-large",
+        )
+    _check_expected_digest(data, expected_sha256, url)
     try:
         document = json.loads(data)
     except ValueError as exc:
@@ -453,11 +507,29 @@ def fetch_index(url: str, *, timeout: float = 10.0) -> RegistryIndex:
     return _index_from_document(document, source=url)
 
 
-def read_index(source: str | Path, *, timeout: float = 10.0) -> RegistryIndex:
-    """Read a static index from a local path or an http(s) URL (T1-01)."""
+def read_index(
+    source: str | Path,
+    *,
+    timeout: float = 10.0,
+    expected_sha256: str | None = None,
+) -> RegistryIndex:
+    """Read a static index from a local path or an https URL (T1-01).
+
+    A local path is trusted as the operator's own file. A remote source must
+    be https, and ``expected_sha256`` applies to both so one call site can pin
+    the digest regardless of where the index came from.
+    """
     text = str(source)
     if text.startswith(("http://", "https://")):
-        return fetch_index(text, timeout=timeout)
+        return fetch_index(text, timeout=timeout, expected_sha256=expected_sha256)
+    if expected_sha256 is not None:
+        try:
+            raw = Path(text).read_bytes()
+        except OSError as exc:
+            raise RegistryFetchError(
+                f"{text}: cannot read registry index: {exc}", reason="network"
+            ) from exc
+        _check_expected_digest(raw, expected_sha256, text)
     return load_index(text)
 
 

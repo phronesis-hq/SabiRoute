@@ -563,7 +563,12 @@ async def usage_daily(
     except UnknownTimezoneError as exc:
         raise HTTPException(
             status_code=422,
-            detail={"error": {"message": str(exc), "type": "unknown_timezone"}},
+            detail={
+                "error": {
+                    "message": "Unknown timezone.",
+                    "type": "unknown_timezone",
+                }
+            },
         ) from exc
 
     store = _key_store(request)
@@ -732,7 +737,12 @@ async def translate_body(payload: TranslateRequest, response: Response) -> dict[
     except UnknownProtocol as exc:
         raise HTTPException(
             status_code=422,
-            detail={"error": {"message": str(exc), "type": "unknown_protocol"}},
+            detail={
+                "error": {
+                    "message": "Unknown protocol.",
+                    "type": "unknown_protocol",
+                }
+            },
         ) from exc
     except ProtocolError as exc:
         raise HTTPException(
@@ -819,7 +829,12 @@ async def transform_preview(
     except ValueError as exc:
         raise HTTPException(
             status_code=422,
-            detail={"error": {"message": str(exc), "type": "invalid_policy_override"}},
+            detail={
+                "error": {
+                    "message": "The policy override is not valid.",
+                    "type": "invalid_policy_override",
+                }
+            },
         ) from exc
 
     declare_freshness(response, CAPABILITIES_MAX_AGE_SECONDS)
@@ -1614,7 +1629,15 @@ async def set_client_budget(
     try:
         budget = ApiKeyBudget(**payload.model_dump())
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": {
+                    "message": "The budget is not valid.",
+                    "type": "invalid_budget",
+                }
+            },
+        ) from exc
     if not await _run_store(
         _state(request), _key_store(request).set_budget, key_id, budget
     ):

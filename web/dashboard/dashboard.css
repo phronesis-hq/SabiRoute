@@ -539,6 +539,25 @@ html.is-hidden *::after {
 .alert-badge.is-attention { color: var(--bad); border-color: var(--bad); }
 .alert-badge.is-unknown { color: var(--text-3); }
 
+/* DSH-01. One chip per failed admin read, so a single 503 reads as one
+   failed read rather than "the admin endpoint is unreachable". */
+.ep-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ep-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-data);
+  font-size: 11px;
+  padding: 2px 7px;
+  border: 1px solid var(--bad);
+  border-radius: 999px;
+  color: var(--bad);
+  white-space: nowrap;
+}
+.ep-chip.is-auth { border-style: dashed; }
+.ep-chip-name { font-weight: 600; }
+.ep-chip-status { color: var(--text-3); }
+
 /* C11. Unreachable is not empty: an empty list is a reading, and this is the
    absence of one. The sentence says which it is; the button is the poll. */
 .unreachable {
@@ -823,6 +842,44 @@ td.unknown { color: var(--text-3); }
 }
 .empty b { color: var(--text-2); font-weight: 560; }
 .empty-sub { margin-top: 5px; font-size: 11px; }
+/* DSH-08. The endpoint that answered and the cause it can know. */
+.empty-source {
+  margin-top: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-data);
+  font-size: 10.5px;
+  color: var(--text-3);
+}
+.empty-source-path { color: var(--text-2); }
+.empty-source-status { color: var(--bad); }
+.empty-source-status.is-ok { color: var(--text-3); }
+.empty .ts-btn { margin-top: 8px; }
+
+/* DSH-04. The inline credential form, in the rail. */
+.auth-form {
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.auth-form-title { font-size: 12px; font-weight: 600; color: var(--text-2); margin: 0; }
+.auth-form-why { font-size: 11px; color: var(--text-3); margin: 0; line-height: 1.35; }
+.auth-form-error { font-size: 11px; color: var(--bad); margin: 0; line-height: 1.35; }
+.auth-form input {
+  font-family: var(--font-data);
+  font-size: 12px;
+  padding: 5px 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-2, transparent);
+  color: var(--text-1);
+}
+.auth-form-actions { display: flex; gap: 6px; }
 
 /* ---------- Tier A: chains, traces, spend, cooldowns, protocol, compare ----------
    Same vocabulary as the rest of the console: tokens for colour, the shared

@@ -99,7 +99,10 @@ class FixedWindowLimiter:
     """In-process fixed-window rate limiter (single-process semantics).
 
     Adequate for sign-in/chat abuse brakes on one host. It is not shared
-    across processes or restarts; global limiting belongs in Sprint 5.
+    across processes or restarts. When a Redis client is configured the
+    service uses :class:`RedisFixedWindowLimiter` instead, so the limit is
+    shared by every worker; this class is the fallback for a single-process
+    deployment with no Redis.
     """
 
     def __init__(self, max_requests: int, window_seconds: float) -> None:
@@ -107,8 +110,12 @@ class FixedWindowLimiter:
         self._window_seconds = window_seconds
         self._hits: dict[str, list[float]] = {}
 
-    def check(self, key: str) -> float | None:
-        """Return None when admitted, else retry-after seconds."""
+    async def check(self, key: str) -> float | None:
+        """Return None when admitted, else retry-after seconds.
+
+        Async so the Redis-backed limiter and this one are interchangeable at
+        the call site; this implementation does no I/O and never yields.
+        """
         now = time.monotonic()
         cutoff = now - self._window_seconds
         hits = [moment for moment in self._hits.get(key, []) if moment > cutoff]
@@ -119,6 +126,63 @@ class FixedWindowLimiter:
         hits.append(now)
         self._hits[key] = hits
         return None
+
+
+class RedisFixedWindowLimiter:
+    """Fixed-window limiter shared by every worker through Redis.
+
+    SEC-05: the in-process limiter counts per worker, so two workers admit
+    twice the configured rate. This one keeps the counter in Redis and uses
+    the server clock, so the window is the same for every process and cannot
+    be split by app-server clock skew.
+    """
+
+    _SCRIPT = r"""
+local key = KEYS[1]
+local limit = tonumber(ARGV[1])
+local window_ms = tonumber(ARGV[2])
+local parts = redis.call('TIME')
+local now_ms = tonumber(parts[1]) * 1000 + math.floor(tonumber(parts[2]) / 1000)
+local window_start = math.floor(now_ms / window_ms) * window_ms
+local bucket = key .. ':' .. window_start
+local count = redis.call('INCR', bucket)
+if count == 1 then
+    redis.call('PEXPIRE', bucket, window_ms * 2)
+end
+if count > limit then
+    local retry_ms = window_start + window_ms - now_ms
+    return {0, math.max(1, retry_ms)}
+end
+return {1, 0}
+"""
+
+    def __init__(
+        self,
+        client: Any,
+        max_requests: int,
+        window_seconds: float,
+        *,
+        key_prefix: str = "sabiroute:chat:v1",
+    ) -> None:
+        self._client = client
+        self._max_requests = max_requests
+        self._window_ms = max(1, int(window_seconds * 1000))
+        self._key_prefix = key_prefix
+
+    async def check(self, key: str) -> float | None:
+        """Return None when admitted, else retry-after seconds."""
+        result: Any = await self._client.eval(
+            self._SCRIPT,
+            1,
+            f"{self._key_prefix}:{key}",
+            self._max_requests,
+            self._window_ms,
+        )
+        if not isinstance(result, (list, tuple)) or len(result) != 2:
+            raise RuntimeError("Redis returned an invalid rate-limit result.")
+        if int(result[0]) == 1:
+            return None
+        return max(1.0, int(result[1]) / 1000.0)
 
 
 @dataclass
@@ -137,8 +201,20 @@ class SabiChatService:
         self._key_lock = asyncio.Lock()
         self._service_key_id: str | None = None
         self._service_plaintext: str | None = None
-        self.auth_limiter = FixedWindowLimiter(AUTH_LIMIT_PER_MINUTE, 60.0)
-        self.chat_limiter = FixedWindowLimiter(CHAT_LIMIT_PER_MINUTE, 60.0)
+        # SEC-05: share the counter through Redis when the gateway has one, so
+        # two workers cannot each admit the full rate. Without Redis the
+        # in-process limiter applies and the limit is per process.
+        redis_client = getattr(getattr(state, "rate_limiter", None), "client", None)
+        if redis_client is not None:
+            self.auth_limiter: Any = RedisFixedWindowLimiter(
+                redis_client, AUTH_LIMIT_PER_MINUTE, 60.0, key_prefix="sabiroute:chat-auth:v1"
+            )
+            self.chat_limiter: Any = RedisFixedWindowLimiter(
+                redis_client, CHAT_LIMIT_PER_MINUTE, 60.0, key_prefix="sabiroute:chat-msg:v1"
+            )
+        else:
+            self.auth_limiter = FixedWindowLimiter(AUTH_LIMIT_PER_MINUTE, 60.0)
+            self.chat_limiter = FixedWindowLimiter(CHAT_LIMIT_PER_MINUTE, 60.0)
 
     async def service_headers(self) -> dict[str, str]:
         """Bearer headers for the server-held gateway service key.
@@ -413,7 +489,7 @@ def _client_ip(request: Request) -> str:
 async def register(payload: RegisterRequest, request: Request) -> dict[str, Any]:
     service = _service(request)
     store = _chat_store(request)
-    retry_after = service.auth_limiter.check(f"auth:{_client_ip(request)}")
+    retry_after = await service.auth_limiter.check(f"auth:{_client_ip(request)}")
     if retry_after is not None:
         raise _rate_limited_response(retry_after)
     email = _normalize_email(payload.email)
@@ -446,7 +522,7 @@ async def register(payload: RegisterRequest, request: Request) -> dict[str, Any]
 async def login(payload: LoginRequest, request: Request) -> dict[str, Any]:
     service = _service(request)
     store = _chat_store(request)
-    retry_after = service.auth_limiter.check(f"auth:{_client_ip(request)}")
+    retry_after = await service.auth_limiter.check(f"auth:{_client_ip(request)}")
     if retry_after is not None:
         raise _rate_limited_response(retry_after)
     email = _normalize_email(payload.email)
@@ -707,7 +783,9 @@ async def post_message(
 ) -> Any:
     service = _service(request)
     store = _chat_store(request)
-    retry_after = service.chat_limiter.check(f"chat:{context.session.session_id}")
+    retry_after = await service.chat_limiter.check(
+        f"chat:{context.session.session_id}"
+    )
     if retry_after is not None:
         raise _rate_limited_response(retry_after)
     content = payload.content.strip()
