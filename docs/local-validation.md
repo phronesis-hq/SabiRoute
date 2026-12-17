@@ -68,6 +68,7 @@ Nine tests are environment-gated and skip without a live service:
 |---|---|
 | `SABIROUTE_TEST_REDIS_URL` | rate-limit tests |
 | `SABIROUTE_TEST_PG_URL` | PostgreSQL-backed store tests |
+| `SABIROUTE_PINNED_OPENCODE` | the FS-007 H4 conformance run (defaults to `/opt/homebrew/bin/opencode`) |
 
 To include them, provide disposable services:
 
@@ -75,8 +76,9 @@ To include them, provide disposable services:
 SABIROUTE_TEST_REDIS_URL=redis://localhost:6379/0 SABIROUTE_TEST_PG_URL=postgresql://postgres:postgres@localhost:5432/sabiroute_test uv run pytest -q
 ```
 
-CI supplies Redis as a service, so those tests execute there instead of skipping. A skip that
-becomes a pass is a real gain in coverage; a skip reported as a pass is a lie.
+CI supplies Redis and PostgreSQL as services and installs the pinned OpenCode 2.4.5 binary, so
+those tests execute there instead of skipping. A skip that becomes a pass is a real gain in
+coverage; a skip reported as a pass is a lie.
 
 ---
 
