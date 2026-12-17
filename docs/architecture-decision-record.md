@@ -315,7 +315,7 @@ Carried from the README so this record is self-contained.
 - **Scoring telemetry is process-local** (ADR-008).
 - **Token estimation is text-only** (ADR-007).
 - **SabiChat is interim-grade** — one memory-held service key re-minted on restart,
-  single-process rate limits, fixed history/response caps, in-memory session token (reload signs
+  rate limits shared through Redis when configured and per-process otherwise, fixed history/response caps, in-memory session token (reload signs
   out). Per-user gateway keys and quotas are explicit future work.
 - **Deployment foundation, not production** — no managed-database test, no staging deployment.
 

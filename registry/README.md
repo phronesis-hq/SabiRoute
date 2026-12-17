@@ -23,6 +23,8 @@ recorded in `revocations.json` (see below).
 | `schema/plugin-entry.schema.json` | JSON Schema for one entry (format 1) |
 | `entries/*.json` | One file per plugin entry |
 | `index.json` | Generated index: entries sorted by `id`, `index_sha256` over them |
+| `index.json.sha256` | Out-of-band digest of the entry list (SEC-01) |
+| `keys/` | Published Ed25519 public keys; private keys never live here |
 | `fixtures/` | Synthetic artifacts used to prove verification end to end |
 
 ## Entry fields
@@ -34,7 +36,11 @@ recorded in `revocations.json` (see below).
 - `version` is semantic `MAJOR.MINOR.PATCH`.
 - `checksum_sha256` is the SHA-256 of the artifact bytes.
 - `verified_at` is an ISO 8601 date or timezone-aware timestamp.
-- `signature` is reserved and must be `null`; signing is deferred.
+- `signature` is `null` (unsigned, disclosed) or an Ed25519 signature
+  `{alg: "ed25519", key_id, sig}` over the canonical entry minus
+  `signature`. The committed entries are signed with
+  `registry/keys/sabiroute-registry-2026.pub`; the private key is never
+  in the repository.
 
 ## CLI
 
@@ -82,6 +88,8 @@ entry without regenerating the index is detected by `validate_registry_index`.
 | `schema/plugin-entry.schema.json` | JSON Schema for one entry (format 1) |
 | `entries/*.json` | One file per plugin entry |
 | `index.json` | Generated index: entries sorted by `id`, `index_sha256` over them |
+| `index.json.sha256` | Out-of-band digest of the entry list (SEC-01) |
+| `keys/` | Published Ed25519 public keys; private keys never live here |
 | `fixtures/` | Synthetic artifacts used to prove verification end to end |
 
 ## Entry fields
@@ -93,7 +101,11 @@ entry without regenerating the index is detected by `validate_registry_index`.
 - `version` is semantic `MAJOR.MINOR.PATCH`.
 - `checksum_sha256` is the SHA-256 of the artifact bytes.
 - `verified_at` is an ISO 8601 date or timezone-aware timestamp.
-- `signature` is reserved and must be `null`; signing is deferred.
+- `signature` is `null` (unsigned, disclosed) or an Ed25519 signature
+  `{alg: "ed25519", key_id, sig}` over the canonical entry minus
+  `signature`. The committed entries are signed with
+  `registry/keys/sabiroute-registry-2026.pub`; the private key is never
+  in the repository.
 
 ## CLI
 
@@ -149,7 +161,7 @@ URLs) are never published.
 
 PL-2 route packs and PL-4 capability packs use the same entry schema with
 `kind` set to `route-pack` or `capability-pack`; `validate_pack_entry`
-applies the identical id, semver, checksum, verified-date, null-signature
+applies the identical id, semver, checksum, verified-date, signature
 and secret-scan rules.
 
 ## Offline cache and bounded refresh (Tier 5)
@@ -164,11 +176,29 @@ refresh may run.
 ## CI validation (Tier 5)
 
 ```text
-sabiroute registry verify-index [--json] [--index PATH]
+sabiroute registry verify-index [--json] [--index PATH] [--digest PATH] [--public-key PATH]
+sabiroute registry sign [--entries DIR] [--out PATH] [--key PATH] [--key-id ID]
+sabiroute registry publish-digest [--index PATH] [--out PATH]
 ```
 
 CI runs this against `registry/index.json`; an invalid or tampered index
 exits 1 and blocks the merge.
+
+SEC-01 hardening:
+
+- The index is fetched over **https only**; an `http://` URL is refused
+  before a socket opens, because a plaintext index can be rewritten in
+  flight, digest included.
+- The response body is capped at 1 MiB (`MAX_INDEX_BYTES`); a larger body
+  or a larger declared `Content-Length` is refused.
+- `--digest PATH` checks the index against the out-of-band
+  `index.json.sha256`, which a tamperer who rewrites `index_sha256` cannot
+  also rewrite.
+- `--public-key PATH` requires every entry to carry a valid Ed25519
+  signature; an unsigned or altered entry exits 1.
+- `sign` signs every entry in `entries/` and rebuilds the index and its
+  digest. The private key comes from `--key` or
+  `SABIROUTE_REGISTRY_SIGNING_KEY` and is never written into the repo.
 
 ## Revocation and removal (Tier 5)
 

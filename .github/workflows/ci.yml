@@ -121,7 +121,11 @@ jobs:
       # PL11-T5-02: the published index must validate; an invalid index
       # cannot merge.
       - name: Validate plugin registry index (PL-11)
-        run: uv run sabiroute registry verify-index --index registry/index.json
+        run: >
+          uv run sabiroute registry verify-index
+          --index registry/index.json
+          --digest registry/index.json.sha256
+          --public-key registry/keys/sabiroute-registry-2026.pub
 
       - name: Ruff check
         run: uv run ruff check src tests scripts config
