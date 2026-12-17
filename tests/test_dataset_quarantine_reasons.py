@@ -11,6 +11,8 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
+
 from sabiroute.intelligence import dataset as ds
 
 NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
@@ -87,3 +89,68 @@ def test_a_selection_outside_the_candidate_set_is_reported() -> None:
     rows = _rows(feature, _outcome())
 
     assert "selected_deployment_not_candidate" in str(rows[0])
+
+
+def _paired_outcome(**overrides: Any) -> dict[str, Any]:
+    fields: dict[str, Any] = {
+        "request_id": "req-1",
+        "fallback_attempt": 1,
+        "outcome": "success",
+        "http_status": 200,
+        "selected_deployment": "primary",
+        "attempt_schema_version": "1.1",
+    }
+    fields.update(overrides)
+    return fields
+
+
+def test_pairing_accepts_a_matching_snapshot_and_outcome() -> None:
+    feature, outcome = ds.pair_outcome_with_snapshot(
+        "req-1", 1, _snapshot(), _paired_outcome()
+    )
+
+    assert feature.logical_request_id == "req-1"
+    assert outcome["outcome"] == "success"
+
+
+def test_pairing_rejects_an_outcome_without_a_snapshot() -> None:
+    with pytest.raises(ds.PairingRejected) as rejected:
+        ds.pair_outcome_with_snapshot("req-1", 1, None, _paired_outcome())
+
+    assert "feature_snapshot_missing" in rejected.value.reasons
+
+
+def test_pairing_rejects_an_outcome_for_another_request() -> None:
+    with pytest.raises(ds.PairingRejected) as rejected:
+        ds.pair_outcome_with_snapshot(
+            "req-1", 1, _snapshot(), _paired_outcome(request_id="req-2")
+        )
+
+    assert "outcome_request_id_mismatch" in rejected.value.reasons
+
+
+def test_pairing_rejects_an_outcome_for_another_attempt() -> None:
+    with pytest.raises(ds.PairingRejected) as rejected:
+        ds.pair_outcome_with_snapshot(
+            "req-1", 1, _snapshot(), _paired_outcome(fallback_attempt=2)
+        )
+
+    assert "fallback_attempt_number_mismatch" in rejected.value.reasons
+
+
+def test_pairing_rejects_an_outcome_without_a_label() -> None:
+    with pytest.raises(ds.PairingRejected) as rejected:
+        ds.pair_outcome_with_snapshot(
+            "req-1", 1, _snapshot(), _paired_outcome(outcome=None)
+        )
+
+    assert "outcome_label_missing_or_invalid" in rejected.value.reasons
+
+
+def test_pairing_never_backfills_a_missing_timestamp() -> None:
+    _feature, outcome = ds.pair_outcome_with_snapshot(
+        "req-1", 1, _snapshot(), _paired_outcome()
+    )
+
+    assert outcome["attempt_started_at"] is None
+    assert outcome["outcome_recorded_at"] is None

@@ -394,6 +394,86 @@ class DatasetExportBlocked(ValueError):
         super().__init__(f"Dataset export is blocked: {blockers}")
 
 
+class PairingRejected(ValueError):
+    """Raised when an outcome cannot be paired with an authoritative snapshot.
+
+    QA-02: a feature snapshot and an outcome are only a pair when the outcome
+    names the same logical request and the same attempt as the snapshot it is
+    placed beside. An outcome with no snapshot, or one that names a different
+    request or attempt, is refused. It is never paired by position alone and
+    never given a timestamp it did not carry.
+    """
+
+    def __init__(self, request_id: str, attempt_index: int, reasons: Sequence[str]) -> None:
+        self.request_id = request_id
+        self.attempt_index = attempt_index
+        self.reasons = tuple(reasons)
+        super().__init__(
+            f"Outcome for request {request_id!r} attempt {attempt_index} cannot be "
+            f"paired: {', '.join(self.reasons)}"
+        )
+
+
+def pair_outcome_with_snapshot(
+    request_id: str,
+    attempt_index: int,
+    raw_feature: Any,
+    raw_outcome: Any,
+) -> tuple[PreRoutingFeatureSnapshot, dict[str, Any]]:
+    """Return the validated snapshot and outcome, or raise :class:`PairingRejected`.
+
+    ``attempt_index`` is one-based, matching ``attempt_number`` and
+    ``fallback_attempt``. The snapshot is the authority: the outcome must
+    agree with it on the request and the attempt, and must carry a usable
+    label. Nothing is repaired, backfilled or re-timestamped here.
+    """
+    reasons: list[str] = []
+    if not isinstance(raw_feature, dict):
+        reasons.append("feature_snapshot_missing")
+    if not isinstance(raw_outcome, dict):
+        reasons.append("outcome_missing")
+    if reasons:
+        raise PairingRejected(request_id, attempt_index, reasons)
+
+    try:
+        feature = PreRoutingFeatureSnapshot.model_validate(raw_feature)
+    except Exception as exc:
+        raise PairingRejected(request_id, attempt_index, ["feature_snapshot_invalid"]) from exc
+    if feature.logical_request_id != request_id:
+        reasons.append("feature_request_id_mismatch")
+    if feature.attempt_number != attempt_index:
+        reasons.append("attempt_number_mismatch")
+
+    outcome_ids = [
+        raw_outcome.get(name)
+        for name in ("request_id", "logical_request_id")
+        if raw_outcome.get(name) is not None
+    ]
+    if not outcome_ids:
+        reasons.append("outcome_request_id_unavailable")
+    elif any(value != request_id for value in outcome_ids):
+        reasons.append("outcome_request_id_mismatch")
+    attempt_number = raw_outcome.get("fallback_attempt")
+    if attempt_number is None:
+        reasons.append("outcome_attempt_number_unavailable")
+    elif (
+        isinstance(attempt_number, bool)
+        or not isinstance(attempt_number, int)
+        or attempt_number != attempt_index
+    ):
+        reasons.append("fallback_attempt_number_mismatch")
+
+    safe_outcome = _safe_outcome(raw_outcome)
+    if safe_outcome is None:
+        reasons.append("outcome_invalid")
+    elif safe_outcome.get("outcome") not in {"success", "failure"}:
+        reasons.append("outcome_label_missing_or_invalid")
+    if reasons:
+        raise PairingRejected(request_id, attempt_index, reasons)
+    assert safe_outcome is not None
+    return feature, safe_outcome
+
+
 def _safe_outcome(raw_outcome: Any) -> dict[str, Any] | None:
     if not isinstance(raw_outcome, dict):
         return None
