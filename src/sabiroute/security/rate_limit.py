@@ -60,11 +60,6 @@ class RedisTokenBucket:
         self._client = client
         self._key_prefix = key_prefix
 
-    @property
-    def client(self) -> Redis:
-        """The shared client, so another limiter can use the same connection."""
-        return self._client
-
     async def admit(self, key_id: str, limit: ApiKeyRateLimit) -> RateLimitDecision:
         result: Any = await self._client.eval(
             _TOKEN_BUCKET_SCRIPT,

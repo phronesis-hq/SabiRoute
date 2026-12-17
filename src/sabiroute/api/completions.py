@@ -1792,13 +1792,9 @@ async def chat_completions(
             )
         try:
             estimated_input = estimate_input_tokens(payload.messages)
-        except UnsupportedBudgetRequest:
+        except UnsupportedBudgetRequest as exc:
             return await finish(
-                _error_response(
-                    400,
-                    "This request shape cannot be estimated for budget admission.",
-                    "budget_request_unsupported",
-                ),
+                _error_response(400, str(exc), "budget_request_unsupported"),
                 failure_category="budget_request_unsupported",
             )
         unsupported_parameters = set(extras) - {
@@ -1964,13 +1960,9 @@ async def chat_completions(
                 )
             try:
                 quota_input = estimate_input_tokens(payload.messages)
-            except UnsupportedBudgetRequest:
+            except UnsupportedBudgetRequest as exc:
                 return await finish(
-                    _error_response(
-                        400,
-                        "This request shape cannot be estimated for quota admission.",
-                        QUOTA_MAX_TOKENS_REQUIRED,
-                    ),
+                    _error_response(400, str(exc), QUOTA_MAX_TOKENS_REQUIRED),
                     failure_category=QUOTA_MAX_TOKENS_REQUIRED,
                 )
             quota_window = quota_window_start(event.created_at)
