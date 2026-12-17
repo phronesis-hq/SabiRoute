@@ -11,6 +11,60 @@
         ],
         "createdAt": "2026-12-02T18:38:42.713Z",
         "reason": "Verified in code, not assumed: the 6px dot (.live .dot) is state-bound, not decorative. dashboard.js adds 'is-stale' to .live when state.error is set and the label becomes 'Poll failing'; .live.is-stale .dot sets animation:none with an amber fill, so it pulses only while polling is healthy and stops when data stops arriving. It is also inert under prefers-reduced-motion (measured live: 0 running animations anywhere). That is the rule's own sanctioned case - motion tied to genuinely live, changing data - so it is kept as designed. Scoped to this one file."
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "artifacts/compression-preflight/index.html"
+        ],
+        "createdAt": "2026-12-17T01:23:18.628Z",
+        "reason": "Generated evidence dossier (claude:viewport-fit-sides marker, committed 0a626db as a static report artifact, not shipped UI and not served by the app). Its dense small type is the report's own design, not product chrome."
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          "artifacts/compression-preflight/index.html"
+        ],
+        "createdAt": "2026-12-17T01:23:18.658Z",
+        "reason": "Generated evidence dossier (claude:viewport-fit-sides marker, committed 0a626db as a static report artifact, not shipped UI and not served by the app). Its dense small type is the report's own design, not product chrome."
+      },
+      {
+        "rule": "undersized-ui-text",
+        "value": "*",
+        "files": [
+          "artifacts/compression-preflight/index.html"
+        ],
+        "createdAt": "2026-12-17T01:23:18.680Z",
+        "reason": "Generated evidence dossier (claude:viewport-fit-sides marker, committed 0a626db as a static report artifact, not shipped UI and not served by the app). Its dense small type is the report's own design, not product chrome."
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "artifacts/t8-compression-gate/index.html"
+        ],
+        "createdAt": "2026-12-17T01:23:18.703Z",
+        "reason": "Generated evidence dossier (claude:viewport-fit-sides marker, committed 0a626db as a static report artifact, not shipped UI and not served by the app). Its dense small type is the report's own design, not product chrome."
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          "artifacts/t8-compression-gate/index.html"
+        ],
+        "createdAt": "2026-12-17T01:23:18.727Z",
+        "reason": "Generated evidence dossier (claude:viewport-fit-sides marker, committed 0a626db as a static report artifact, not shipped UI and not served by the app). Its dense small type is the report's own design, not product chrome."
+      },
+      {
+        "rule": "undersized-ui-text",
+        "value": "*",
+        "files": [
+          "artifacts/t8-compression-gate/index.html"
+        ],
+        "createdAt": "2026-12-17T01:23:18.749Z",
+        "reason": "Generated evidence dossier (claude:viewport-fit-sides marker, committed 0a626db as a static report artifact, not shipped UI and not served by the app). Its dense small type is the report's own design, not product chrome."
       }
     ]
   }

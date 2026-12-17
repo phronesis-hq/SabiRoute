@@ -12,6 +12,7 @@ protocol failure must fail the test, loudly.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 from urllib.request import Request, urlopen
@@ -28,7 +29,13 @@ from sabiroute.harness.conformance import (
 )
 from sabiroute.harness.loader import BUILTIN_REGISTRY_DIR, load_manifest
 
-PINNED_BINARY = Path("/opt/homebrew/bin/opencode")
+#: The pinned binary's location. The default is the developer machine's
+#: Homebrew path; CI provisions the same 2.4.5 build elsewhere and points
+#: ``SABIROUTE_PINNED_OPENCODE`` at it, so the conformance run happens there
+#: instead of skipping.
+PINNED_BINARY = Path(
+    os.environ.get("SABIROUTE_PINNED_OPENCODE", "/opt/homebrew/bin/opencode")
+)
 PINNED_VERSION = "2.4.5"
 MANIFEST_PATH = BUILTIN_REGISTRY_DIR / "opencode.harness.yaml"
 SECRET = "sr_live_conformance_must_not_leak"

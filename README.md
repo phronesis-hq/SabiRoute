@@ -203,7 +203,7 @@ The compression pass is the R6.4 reimplementation of two ideas from `litellm.com
 
 SCIE is the planned context-optimization subsystem: it inspects incoming context, classifies it, decides whether optimization is worthwhile, applies at most one deterministic or reversible transformation, preserves the original where information is removed, and measures the real economic and quality impact. It is additive to the existing gateway — **SabiRoute decides. LiteLLM executes. Evidence guides the path.**
 
-- **Spec:** [docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md](docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md) (merged with the D15 token-economics strategy, 2026-12-16).
+- **Spec:** [docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md](docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md).
 - **Phases:** 64–77 (see the roadmap table below).
 - **Waves:** SCIE Waves A–E, separate from the remediation waves 0–9.
 - **Hard rules:** no stacked lossy compressors; no compression inside a cached prefix; no model-assisted rewriting on the hot path; no inferred cache hits; no silent tool-result rewriting in core; no "tokens saved" number that mixes buckets.
@@ -356,6 +356,8 @@ Planned expansion may include DeepSeek, Mistral, xAI, and Ollama. Note that the 
 
 These labels are not interchangeable. *Implemented* is not *Complete*, and a green unit-test suite is not integration evidence. Status evidence comes from the linked phase records and capability matrix. The documented live-path evidence is **no longer success-only**: provider failure, deterministic fallback, cooldown recovery and live telemetry were verified on 2026-11-23, while budget and rate-limit rejection were not; none of it was re-run while updating this README, and automated tests do not establish live provider behavior.
 
+**Suite count (reconciled 2026-12-16).** The full suite at `5a1784c` collects **4402 tests**. On a machine with the pinned harness binaries installed it returns **4385 passed / 17 skipped / 0 failed**, which is the operator's figure. On a machine without them it returns **4381 passed / 21 skipped / 0 failed**, because four harness-conformance tests skip instead of running. The audit's "4353 passed" does not reproduce: a clean worktree at `8a1cdc5` collects the same 4402 tests and returns 4383 passed / 2 failed / 17 skipped, the two failures being the Claude Code pin (2.1.347) against a locally installed 2.1.350. Treat 4402 collected as the baseline and quote passed/failed/skipped separately.
+
 | Phase | Focus | Status | Evidence / notes |
 |---:|---|---|---|
 | 00 | Architecture and environment | Complete | Typed configuration and validation, app factory; full suite green (866 passed / 10 skipped baseline; 875 passed / 1 skipped with disposable services, T0/T1) |
@@ -416,34 +418,43 @@ Every phase below is built and merged. The status column records the evidence le
 | 42 | Outcome capture API | Implemented | Merged #94; report `reports/PHASE42-2026-12-09.md` |
 | 43 | Shadow evaluation, synthetic harness only | Implemented | Merged #95; report `reports/PHASE43-2026-12-09.md` |
 | 44 | Durable offline queue | Implemented | Merged #96; report `reports/PHASE44-2026-12-09.md` |
-| 45 | SabiCrew: seat messaging and queues, or integrate OpenRig | Complete (2026-12-10) | SabiCrew; spans 17, 20. FileTransport reference; OpenRig fail-closed |
-| 46 | SabiCrew: seat TUI or dashboard | Complete (2026-12-10) | SabiCrew; spans 15. Read-only web dashboard extension |
-| 47 | SabiCrew: sandboxed execution platforms | Complete (2026-12-10) | SabiCrew; spans 17, 20. Declare-and-refuse isolation |
-| 48 | SabiCrew: remote hosts for seats | Complete (2026-12-10) | SabiCrew; spans 17, 20. Seats are local-only: `--host` is refused `remote_seats_unsupported`; workaround is running SabiRoute on that host as a separate installation |
-| 49 | MCP / skills registry (bounded catalog, FS-015) (P-3) | COMPLETE | Option A resolution 2026-12-12; built #115-#117; D-49-D projection-only; `harness_plane.catalog_paths` default off |
-| 50 | Automatic model onboarding / capability metadata (P-1) | COMPLETE | Accepted 2026-12-11; slices merged #123, #136, #143 |
-| 51 | Semantic caching for agent traffic (P-2) | COMPLETE | Accepted 2026-12-11; slices merged #127, #137, #144; semantic layer off by default |
-| 52 | Traffic distillation (P-4) | COMPLETE | Accepted 2026-12-11; slices merged #132, #138, #150; `training_authorized` stays false |
-| 53 | Hedged / speculative requests (P-5) | COMPLETE | #193/#198 |
-| 54 | Tenant RBAC, SSO, compliance pack (P-6) | COMPLETE | #193/#198 |
-| 55 | Unified batch scheduler (P-7) | COMPLETE | #193/#198; off unless `queue.enabled` |
-| 56 | Credits, reseller margins, A2A payments (P-8) | COMPLETE | Accepted 2026-12-11; slices merged #133, #142, #156; A2A hook off by default, review-gated |
-| 57 | Engine contract (D13-49): `EngineClient` protocol, LiteLLM default | COMPLETE (#203) | Accepted 2026-12-13; `providers/protocol.py` |
-| 58 | Cloud account plane (D13-50): BYOK/aggregator/credits, digest-only keys | COMPLETE (#203) | Accepted 2026-12-13; off by default (`cloud_account.enabled`) |
-| 59 | Billing & checkout (D13-51): one USD price, at-cost wallets, injected Paystack | COMPLETE (#203) | Accepted 2026-12-13; off by default (`billing.enabled`) |
-| 60 | Free Pool abuse controls (D13-52): token buckets, aggregator kill switch | COMPLETE (#203) | Accepted 2026-12-13; off by default (`free_pool.enabled`) |
-| 61 | Production-readiness gate (D13-53): load drill + backup/restore drill | COMPLETE (#203) | Accepted 2026-12-13; explicit-run only |
+| 45 | SabiCrew: seat messaging and queues, or integrate OpenRig | Implemented | SabiCrew; spans 17, 20. FileTransport reference; OpenRig fail-closed |
+| 46 | SabiCrew: seat TUI or dashboard | Implemented | SabiCrew; spans 15. Read-only web dashboard extension |
+| 47 | SabiCrew: sandboxed execution platforms | Implemented | SabiCrew; spans 17, 20. Declare-and-refuse isolation |
+| 48 | SabiCrew: remote hosts for seats | Implemented | SabiCrew; spans 17, 20. Seats are local-only: `--host` is refused `remote_seats_unsupported`; workaround is running SabiRoute on that host as a separate installation |
+| 49 | MCP / skills registry (bounded catalog, FS-015) (P-3) | Implemented | Option A resolution 2026-12-12; built #115-#117; D-49-D projection-only; `harness_plane.catalog_paths` default off |
+| 50 | Automatic model onboarding / capability metadata (P-1) | Implemented | Accepted 2026-12-11; slices merged #123, #136, #143 |
+| 51 | Semantic caching for agent traffic (P-2) | Implemented | Accepted 2026-12-11; slices merged #127, #137, #144; semantic layer off by default |
+| 52 | Traffic distillation (P-4) | Implemented | Accepted 2026-12-11; slices merged #132, #138, #150; `training_authorized` stays false |
+| 53 | Hedged / speculative requests (P-5) | Implemented | #193/#198 |
+| 54 | Tenant RBAC, SSO, compliance pack (P-6) | Implemented | #193/#198 |
+| 55 | Unified batch scheduler (P-7) | Implemented | #193/#198; off unless `queue.enabled` |
+| 56 | Credits, reseller margins, A2A payments (P-8) | Implemented | Accepted 2026-12-11; slices merged #133, #142, #156; A2A hook off by default, review-gated |
+| 57 | Engine contract (D13-49): `EngineClient` protocol, LiteLLM default | Implemented (#203) | Accepted 2026-12-13; `providers/protocol.py` |
+| 58 | Cloud account plane (D13-50): BYOK/aggregator/credits, digest-only keys | Implemented (#203) | Accepted 2026-12-13; off by default (`cloud_account.enabled`) |
+| 59 | Billing & checkout (D13-51): one USD price, at-cost wallets, injected Paystack | Implemented (#203) | Accepted 2026-12-13; off by default (`billing.enabled`) |
+| 60 | Free Pool abuse controls (D13-52): token buckets, aggregator kill switch | Implemented (#203) | Accepted 2026-12-13; off by default (`free_pool.enabled`) |
+| 61 | Production-readiness gate (D13-53): load drill + backup/restore drill | Implemented (#203) | Accepted 2026-12-13; explicit-run only |
 | 62 | MCP server + capability packs (D13-54, PL-1/PL-4) | Accepted 2026-12-13 — OWNER PARALLEL | Owner building plugins; agent skips, validate together |
 | 63 | Route packs + TypeScript client (D13-55, PL-2/PL-8) | Accepted 2026-12-13 — OWNER PARALLEL | Owner building plugins; agent skips, validate together |
 
 > **Register 2026-12-13 (merged):** canonical 49-56 (49=P-3, 50=P-1, 51=P-2,
-> 52=P-4, 53=P-5, 54=P-6, 55=P-7, 56=P-8) remain COMPLETE and unchanged.
+> 52=P-4, 53=P-5, 54=P-6, 55=P-7, 56=P-8) remain Implemented and unchanged.
 > D13 was accepted 2026-12-13 and remapped append-only to **57-63**
 > (57 engine contract, 58 cloud account, 59 billing, 60 free pool,
 > 61 readiness gate, 62 MCP packs PL-1/PL-4, 63 route packs/TS PL-2/PL-8);
 > 57-61 built in #203, 62-63 owner-parallel. D13's original 49-55 numbers
 > are superseded — do not read them as this table. See
 > `docs/planning/APPROVALS.md` + `PHASE_MAP.md`.
+
+> **Status vocabulary (QA-08, 2026-12-16).** `Implemented` means the code and
+> its tests exist and pass, and the feature is reachable through its normal
+> entry point. It does not mean the feature is on by default or has been
+> exercised against live traffic. Phases 45-61 were previously labelled
+> `Complete`/`COMPLETE`; the audit found their evidence is default-off,
+> stub, or environment-gated, so they are capped at `Implemented` until live
+> evidence exists. `COMPLETE` is reserved for phases with recorded live or
+> deployed evidence.
 
 ### Phases 64–77 — SabiRoute Context Intelligence Engine (SCIE)
 
@@ -452,19 +463,17 @@ Owner-authorised for full build 2026-12-16. Additive: phases 00–63 are unchang
 | Phase | Focus | Status | Evidence / notes |
 |---:|---|---|---|
 | 64 | SCIE-01 Contracts, interfaces and policy skeleton | Planned (proposed) | Typed contracts, optimizer registry, config schema, feature flags, observe-only mode |
-| 65 | SCIE-02 Token accounting and baseline benchmark harness | Planned (proposed) | Token estimator, provider usage parser, pricing profiles, benchmark dataset; includes D15 TE-1 cache-hit accounting (`cached_tokens`, `cache_write_tokens`, `cache_source`) |
-| 66 | SCIE-03 Prompt-cache intelligence | Planned (proposed) | Stable prefix ordering, breakpoint placement, prefix immutability guard, drift detection; includes D15 TE-2 cache alignment |
+| 65 | SCIE-02 Token accounting and baseline benchmark harness | Planned (proposed) | Token estimator, provider usage parser, pricing profiles, benchmark dataset |
+| 66 | SCIE-03 Prompt-cache intelligence | Planned (proposed) | Stable prefix ordering, breakpoint placement, prefix immutability guard, drift detection |
 | 67 | SCIE-04 Deterministic compression engine | Planned (proposed) | JSON lossless, log, terminal, diff compactors; content-type detection; transformation explanations |
 | 68 | SCIE-05 CCR and recovery infrastructure | Planned (proposed) | Recovery store, local/production backends, content hashes, opaque refs, TTL, tenant isolation, encryption |
-| 69 | SCIE-06 Developer Output Optimizer | Planned (proposed) | RTK-style CLI/agent output integration; includes D15 TE-6 seat filter |
-| 70 | SCIE-07 MCP Context Optimizer | Planned (proposed) | Progressive tool discovery, schema handling, response projection; includes D15 TE-5 MCP pruning |
+| 69 | SCIE-06 Developer Output Optimizer | Planned (proposed) | RTK-style CLI/agent output integration |
+| 70 | SCIE-07 MCP Context Optimizer | Planned (proposed) | Progressive tool discovery, schema handling, response projection |
 | 71 | SCIE-08 Query-aware context retrieval | Planned (proposed) | Query extraction, lexical retrieval baseline, source-span provenance |
 | 72 | SCIE-09 Codebase intelligence | Planned (proposed) | AST parser adapter, symbol index, repository map, dependency edges, incremental updates |
 | 73 | SCIE-10 Conversation context management | Planned (proposed) | Duplicate detection, session summary format, important-fact preservation, original-turn retrieval |
 | 74 | SCIE-11 Semantic compression backend | Planned (proposed) | Optional LLMLingua-2 adapter, quality gate, latency/resource budget, allowlist |
 | 75 | SCIE-12 Cloud optimization control plane | Planned (proposed) | Tenant policy, tenant-isolated recovery, verified savings reports, analytics, quotas |
-| 76 | SCIE-13 Savings ledger (D15 TE-3) | Planned (proposed) | Three non-overlapping buckets: `routing_savings`, `cache_savings`, `compression_savings`; unknown price = `null`; `/admin/usage/savings` |
-| 77 | SCIE-14 Per-route R6.4 enablement (D15 TE-4) | Planned (proposed) | Global default off; per-route owner-approved; never on tool-call routes until D8; preview matches actual |
 
 ### SCIE waves A–E (separate from remediation waves 0–9)
 
@@ -473,12 +482,12 @@ These are the SCIE build waves. They are **not** part of the remediation waves 0
 | SCIE wave | Phases | Work packages | Goal |
 |---|---|---|---|
 | **A — Observe** | 64–66 | SCIE-01, SCIE-02, SCIE-03 | Inspect and classify context, record token distribution and provider cache usage, establish the baseline; never modify requests |
-| **B — Safe deterministic optimization** | 67, 68, 76, 77 | SCIE-04, SCIE-05, SCIE-13, SCIE-14 | JSON lossless, log, terminal and diff compaction; CCR recovery; savings ledger; per-route R6.4 enablement; safe mode default |
+| **B — Safe deterministic optimization** | 67, 68 | SCIE-04, SCIE-05 | JSON lossless, log, terminal and diff compaction; CCR recovery; safe mode default |
 | **C — Agent and MCP integrations** | 69, 70 | SCIE-06, SCIE-07 | Developer Output Optimizer, MCP Context Optimizer, portable agent skills; benchmark against RTK and MCP alternatives |
 | **D — Retrieval intelligence** | 71–73 | SCIE-08, SCIE-09, SCIE-10 | Query-aware evidence extraction, AST symbol retrieval, repository maps, conversation context management |
 | **E — Advanced and Cloud** | 74, 75 | SCIE-11, SCIE-12 | Optional LLMLingua-2, adaptive policy, tenant-level controls, verified savings reports, organization analytics |
 
-Wave order: A → B → C → D → E. SCIE-13/SCIE-14 depend on SCIE-03 (TE-1/TE-2) and SCIE-13 respectively.
+Wave order: A → B → C → D → E.
 
 The ordering above follows decision **D-07** (accepted 2026-12-09; SabiCrew Harness Connect before memory). The seven former parking-lot candidates were approved by the owner on 2026-12-11 ("Approve all") and numbered 50-56 above; the MCP/skills registry was numbered phase 49 and built. A parked item gets a number only after an owner decision, a written spec, and a threat review.
 
