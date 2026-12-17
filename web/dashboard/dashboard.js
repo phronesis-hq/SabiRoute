@@ -118,14 +118,19 @@ var ENDPOINTS = {
     // loaded, grouped, and never a control.
     flags: "/admin/feature-flags",
  seats: "/dashboard/seats"
-  };
+  ,
+ // R2-P01. The plugin catalogue: one merged list over plugins/ and
+ // registry/, so the owner flow open app, Plugins, discover, understand,
+ // use is reachable from the console instead of only from the CLI.
+ plugins: "/dashboard/plugins"
+ };
 
   // Sources whose last good payload is kept so a failed cycle can still show
   // the reading it marks STALE. The rest must read current or not at all.
   var RETAINED = {
     webhooks: true, keys: 1, endpoints: true,
     health: 1, latency: 1, errors: 1, usage: 1, recent: 1,
-    radar: 1, tools: 1, flags: 1, seats: 1,
+    radar: 1, tools: 1, flags: 1, seats: 1, plugins: 1,
     // Tier A readings are worth keeping too: a failed poll must mark the last
     // chain health, the last spend, or the last trace stale rather than blank.
     chains: 1, traces: 1, pricing: 1, costs: 1,
@@ -160,7 +165,10 @@ var ENDPOINTS = {
     { id: "flags", group: "Tier A", title: "Flags", sub: "Restart-scoped switches", icon: "shield" },
     { id: "tools", group: "Tier A", title: "Tool catalog", sub: "What each route can do", icon: "search" },
     { id: "playground", group: "Tier A", title: "Playground", sub: "One metered test call", icon: "pulse" },
- { id: "seats", group: "Tier A", title: "Seats", sub: "Local seat state", icon: "hub" }
+ { id: "seats", group: "Tier A", title: "Seats", sub: "Local seat state", icon: "hub" },
+ // R2-P01. One catalogue over both discovery systems: what is installed,
+ // what the registry offers, and how to install it.
+ { id: "plugins", group: "Tier A", title: "Plugins", sub: "Installed and available", icon: "hub" }
   ];
 
   var COLUMNS = [
@@ -921,6 +929,7 @@ function railStat(label, value) {
     else if (state.view === "tools") { renderTools(); }
     else if (state.view === "playground") { renderPlayground(); }
     else if (state.view === "seats") { renderSeats(); }
+ else if (state.view === "plugins") { renderPlugins(); }
     else { renderTokens(); }
 
     stageEl.appendChild(buildFoot());
@@ -3391,6 +3400,83 @@ function buildVerdict() {
   }
 
   function renderSeats() { stageEl.appendChild(buildSeatsPanel()); }
+
+  /* ---------- R2-P01 Plugins ----------
+     One catalogue over both discovery systems. Before this view the only
+     way to answer "what can I install" was two CLI commands that each
+     printed half the answer: `sabiroute plugins` knew sabicrew, and
+     `sabiroute registry list` knew the registry entries, and neither
+     mentioned the other. The panel shows one list, says which system each
+     row came from, and prints the install command rather than running it. */
+  function renderPlugins() { stageEl.appendChild(buildPluginsPanel()); }
+
+  function pluginSourceLabel(source) {
+    if (source === "both") { return "installed + registry"; }
+    if (source === "registry") { return "registry"; }
+    return "installed";
+  }
+
+  function buildPluginsPanel() {
+    var panel = el("section", "panel");
+    tierHead(
+      panel, "Plugins",
+      "One catalogue over both discovery systems: plugins/ (what this " +
+      "process loaded) and registry/ (what the static index offers). Each " +
+      "row says which system it came from. Install commands are printed, " +
+      "never run from this page.",
+      "plugins");
+    var payload = readDisplay("plugins");
+    if (!payload) {
+      tierEmpty(panel, "No plugin catalogue",
+        "The catalogue read did not answer. Installed and available plugins " +
+        "are unknown, not absent.", "plugins");
+      return panel;
+    }
+    if (payload.state === "unknown") {
+      tierEmpty(panel, "Catalogue unreadable",
+        payload.error || "The catalogue could not be read. This is unknown, not empty.",
+        "plugins");
+      return panel;
+    }
+    var rows = toRecords(payload.plugins);
+    if (!rows.length) {
+      tierEmpty(panel, "No plugins discovered",
+        "Neither plugins/ nor registry/ carries an entry, so there is " +
+        "nothing to install and nothing loaded.", "plugins");
+      return panel;
+    }
+    var t = el("table", "table");
+    var thead = el("thead"), htr = el("tr");
+    var cols = ["Name", "Version", "Kind", "Source", "Seats", "Install"];
+    for (var c = 0; c < cols.length; c++) { htr.appendChild(el("th", null, cols[c])); }
+    thead.appendChild(htr);
+    t.appendChild(thead);
+    var tbody = el("tbody");
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var tr = el("tr");
+      tr.appendChild(el("td", "route", r.name || DASH));
+      tr.appendChild(el("td", null, r.version || DASH));
+      tr.appendChild(el("td", null, r.kind || DASH));
+      var src = el("td");
+      var badge = el("span", "plugin-source is-" + (r.source || "plugin"),
+        pluginSourceLabel(r.source));
+      src.appendChild(badge);
+      tr.appendChild(src);
+      tr.appendChild(el("td", "num", r.seats_using === undefined ? DASH : String(r.seats_using)));
+      var inst = el("td", "plugin-install");
+      if (r.install_command) {
+        inst.appendChild(el("code", null, r.install_command));
+      } else {
+        inst.appendChild(el("span", "plugin-install-none", "loaded in-process"));
+      }
+      tr.appendChild(inst);
+      tbody.appendChild(tr);
+    }
+    t.appendChild(tbody);
+    panel.appendChild(t);
+    return panel;
+  }
 
   function seatCell(value) {
     return (value === null || value === undefined || value === "") ? DASH : String(value);
