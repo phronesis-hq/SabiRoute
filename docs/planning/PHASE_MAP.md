@@ -134,16 +134,14 @@ recorded it and did not author it.*
 | Phase | Focus | Status | Notes |
 |---|---|---|---|
 | 64 | SCIE-01 Contracts, interfaces and policy skeleton | Planned (proposed) | SCIE Wave A |
-| 65 | SCIE-02 Token accounting and baseline benchmark harness | Planned (proposed) | SCIE Wave A; incl. D15 TE-1 |
-| 66 | SCIE-03 Prompt-cache intelligence | Planned (proposed) | SCIE Wave A; incl. D15 TE-2 |
+| 65 | SCIE-02 Token accounting and baseline benchmark harness | Planned (proposed) | SCIE Wave A |
+| 66 | SCIE-03 Prompt-cache intelligence | Planned (proposed) | SCIE Wave A |
 | 67 | SCIE-04 Deterministic compression engine | Planned (proposed) | SCIE Wave B |
 | 68 | SCIE-05 CCR and recovery infrastructure | Planned (proposed) | SCIE Wave B |
-| 69 | SCIE-06 Developer Output Optimizer | Planned (proposed) | SCIE Wave C; incl. D15 TE-6 |
-| 70 | SCIE-07 MCP Context Optimizer | Planned (proposed) | SCIE Wave C; incl. D15 TE-5 |
+| 69 | SCIE-06 Developer Output Optimizer | Planned (proposed) | SCIE Wave C |
+| 70 | SCIE-07 MCP Context Optimizer | Planned (proposed) | SCIE Wave C |
 | 71 | SCIE-08 Query-aware context retrieval | Planned (proposed) | SCIE Wave D |
 | 72 | SCIE-09 Codebase intelligence | Planned (proposed) | SCIE Wave D |
 | 73 | SCIE-10 Conversation context management | Planned (proposed) | SCIE Wave D |
 | 74 | SCIE-11 Semantic compression backend | Planned (proposed) | SCIE Wave E |
 | 75 | SCIE-12 Cloud optimization control plane | Planned (proposed) | SCIE Wave E |
-| 76 | SCIE-13 Savings ledger (D15 TE-3) | Planned (proposed) | SCIE Wave B |
-| 77 | SCIE-14 Per-route R6.4 enablement (D15 TE-4) | Planned (proposed) | SCIE Wave B |

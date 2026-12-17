@@ -203,7 +203,7 @@ The compression pass is the R6.4 reimplementation of two ideas from `litellm.com
 
 SCIE is the planned context-optimization subsystem: it inspects incoming context, classifies it, decides whether optimization is worthwhile, applies at most one deterministic or reversible transformation, preserves the original where information is removed, and measures the real economic and quality impact. It is additive to the existing gateway — **SabiRoute decides. LiteLLM executes. Evidence guides the path.**
 
-- **Spec:** [docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md](docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md) (merged with the D15 token-economics strategy, 2026-12-16).
+- **Spec:** [docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md](docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md).
 - **Phases:** 64–77 (see the roadmap table below).
 - **Waves:** SCIE Waves A–E, separate from the remediation waves 0–9.
 - **Hard rules:** no stacked lossy compressors; no compression inside a cached prefix; no model-assisted rewriting on the hot path; no inferred cache hits; no silent tool-result rewriting in core; no "tokens saved" number that mixes buckets.
@@ -452,19 +452,17 @@ Owner-authorised for full build 2026-12-16. Additive: phases 00–63 are unchang
 | Phase | Focus | Status | Evidence / notes |
 |---:|---|---|---|
 | 64 | SCIE-01 Contracts, interfaces and policy skeleton | Planned (proposed) | Typed contracts, optimizer registry, config schema, feature flags, observe-only mode |
-| 65 | SCIE-02 Token accounting and baseline benchmark harness | Planned (proposed) | Token estimator, provider usage parser, pricing profiles, benchmark dataset; includes D15 TE-1 cache-hit accounting (`cached_tokens`, `cache_write_tokens`, `cache_source`) |
-| 66 | SCIE-03 Prompt-cache intelligence | Planned (proposed) | Stable prefix ordering, breakpoint placement, prefix immutability guard, drift detection; includes D15 TE-2 cache alignment |
+| 65 | SCIE-02 Token accounting and baseline benchmark harness | Planned (proposed) | Token estimator, provider usage parser, pricing profiles, benchmark dataset |
+| 66 | SCIE-03 Prompt-cache intelligence | Planned (proposed) | Stable prefix ordering, breakpoint placement, prefix immutability guard, drift detection |
 | 67 | SCIE-04 Deterministic compression engine | Planned (proposed) | JSON lossless, log, terminal, diff compactors; content-type detection; transformation explanations |
 | 68 | SCIE-05 CCR and recovery infrastructure | Planned (proposed) | Recovery store, local/production backends, content hashes, opaque refs, TTL, tenant isolation, encryption |
-| 69 | SCIE-06 Developer Output Optimizer | Planned (proposed) | RTK-style CLI/agent output integration; includes D15 TE-6 seat filter |
-| 70 | SCIE-07 MCP Context Optimizer | Planned (proposed) | Progressive tool discovery, schema handling, response projection; includes D15 TE-5 MCP pruning |
+| 69 | SCIE-06 Developer Output Optimizer | Planned (proposed) | RTK-style CLI/agent output integration |
+| 70 | SCIE-07 MCP Context Optimizer | Planned (proposed) | Progressive tool discovery, schema handling, response projection |
 | 71 | SCIE-08 Query-aware context retrieval | Planned (proposed) | Query extraction, lexical retrieval baseline, source-span provenance |
 | 72 | SCIE-09 Codebase intelligence | Planned (proposed) | AST parser adapter, symbol index, repository map, dependency edges, incremental updates |
 | 73 | SCIE-10 Conversation context management | Planned (proposed) | Duplicate detection, session summary format, important-fact preservation, original-turn retrieval |
 | 74 | SCIE-11 Semantic compression backend | Planned (proposed) | Optional LLMLingua-2 adapter, quality gate, latency/resource budget, allowlist |
 | 75 | SCIE-12 Cloud optimization control plane | Planned (proposed) | Tenant policy, tenant-isolated recovery, verified savings reports, analytics, quotas |
-| 76 | SCIE-13 Savings ledger (D15 TE-3) | Planned (proposed) | Three non-overlapping buckets: `routing_savings`, `cache_savings`, `compression_savings`; unknown price = `null`; `/admin/usage/savings` |
-| 77 | SCIE-14 Per-route R6.4 enablement (D15 TE-4) | Planned (proposed) | Global default off; per-route owner-approved; never on tool-call routes until D8; preview matches actual |
 
 ### SCIE waves A–E (separate from remediation waves 0–9)
 
@@ -473,12 +471,12 @@ These are the SCIE build waves. They are **not** part of the remediation waves 0
 | SCIE wave | Phases | Work packages | Goal |
 |---|---|---|---|
 | **A — Observe** | 64–66 | SCIE-01, SCIE-02, SCIE-03 | Inspect and classify context, record token distribution and provider cache usage, establish the baseline; never modify requests |
-| **B — Safe deterministic optimization** | 67, 68, 76, 77 | SCIE-04, SCIE-05, SCIE-13, SCIE-14 | JSON lossless, log, terminal and diff compaction; CCR recovery; savings ledger; per-route R6.4 enablement; safe mode default |
+| **B — Safe deterministic optimization** | 67, 68 | SCIE-04, SCIE-05 | JSON lossless, log, terminal and diff compaction; CCR recovery; safe mode default |
 | **C — Agent and MCP integrations** | 69, 70 | SCIE-06, SCIE-07 | Developer Output Optimizer, MCP Context Optimizer, portable agent skills; benchmark against RTK and MCP alternatives |
 | **D — Retrieval intelligence** | 71–73 | SCIE-08, SCIE-09, SCIE-10 | Query-aware evidence extraction, AST symbol retrieval, repository maps, conversation context management |
 | **E — Advanced and Cloud** | 74, 75 | SCIE-11, SCIE-12 | Optional LLMLingua-2, adaptive policy, tenant-level controls, verified savings reports, organization analytics |
 
-Wave order: A → B → C → D → E. SCIE-13/SCIE-14 depend on SCIE-03 (TE-1/TE-2) and SCIE-13 respectively.
+Wave order: A → B → C → D → E.
 
 The ordering above follows decision **D-07** (accepted 2026-12-09; SabiCrew Harness Connect before memory). The seven former parking-lot candidates were approved by the owner on 2026-12-11 ("Approve all") and numbered 50-56 above; the MCP/skills registry was numbered phase 49 and built. A parked item gets a number only after an owner decision, a written spec, and a threat review.
 
