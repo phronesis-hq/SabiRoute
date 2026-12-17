@@ -1171,13 +1171,13 @@ not declared done pending comparison with the factory line.
 
 Basis: the owner's in-session instruction 2026-12-16: "So make this the SabiRoute_SCIE_Architecture_and_Build_Specification into new phases in README.md and make them into a new waves that is not part of the current wave 0-9 . So let's plan and we will dispatch the SCIE full build to factory and make sure we build all in the coming 24 hours".
 
-- [x] Accept spec `docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md` (merged with D15 token-economics content, 2026-12-16) for the full build of SCIE-01..SCIE-14.
+- [x] Accept spec `docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md` (2026-12-16) for the full build of SCIE-01..SCIE-12.
 - [x] Phase numbers 64–77 assigned append-only; phases 00–63 unchanged.
 - [x] SCIE Waves A–E defined as separate from remediation waves 0–9.
 - [x] The §17 "SCIE-01 only, wait for owner approval" gate is superseded for this build: the owner authorises the full build in 24 hours.
 - [x] Hard rules stand: no stacked lossy compressors; no compression inside a cached prefix; no model-assisted rewriting on the hot path; no inferred cache hits; no silent tool-result rewriting in core; no mixed "tokens saved" number.
 - [x] `training_authorized` stays false; no secrets in reports; main is source of truth.
 
-Approved by: SabiRoute owner Date: 2026-12-16 Conditions: full SCIE build phases 64–77; D15 defaults in spec §1.3.7 apply until the owner says otherwise.
+Approved by: SabiRoute owner Date: 2026-12-16 Conditions: full SCIE build phases 64–75. D15 is a separate idea source, not part of this spec; any D15 item requires its own owner approval before it enters the build.
 
 *Recording note 2026-12-16: transcribed from the owner's in-session instruction quoted above. The acceptance is the owner's; the agent recorded it and did not author it.*

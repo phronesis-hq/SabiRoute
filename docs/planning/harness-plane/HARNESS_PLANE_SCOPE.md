@@ -1,3 +1,7 @@
+> **QUARANTINED (D3, 2026-12-17).** Historical planning record from the Copilot-assisted period.
+> Retained for provenance. The Copilot mention below is a competitor's integration list, not a
+> SabiRoute capability. Re-verify before acting on anything here.
+
 # SabiRoute Harness Plane: scope, decisions and sequencing
 
 Prepared 27 November 2026. Product name: **SabiCrew** (owner's choice, see D-10). Companion documents: `ADR-002_harness_plane_architecture.md`, `FS-007_harness_connect.md`, `FS-008_seat_supervisor_and_team_spec.md`, `HARNESS_MANIFEST_SPEC_v1.md`, `reference/OPENRIG_TEARDOWN.md`, `reference/HARNESS_COMPAT_MATRIX.md`.
