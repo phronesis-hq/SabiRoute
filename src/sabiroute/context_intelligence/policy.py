@@ -65,10 +65,14 @@ def effective_mode(
 
 
 def optimizer_enabled(settings: ContextIntelligenceSettings, name: str) -> bool:
-    """Whether the ``optimizers`` block enables ``name`` (absent = enabled)."""
+    """Whether the ``optimizers`` block enables ``name``.
+
+    Absent entry = not enabled (§4.2 default: optimizers are opt-in); an
+    optimizer that was never named in the block never runs.
+    """
 
     entry = settings.optimizers.get(name)
-    return True if entry is None else entry.enabled
+    return entry is not None and entry.enabled
 
 
 def select(
@@ -79,6 +83,16 @@ def select(
     tenant: TenantPolicy | None = None,
 ) -> PolicyDecision:
     """Choose the transforms for one content segment. Pure function."""
+
+    if not settings.enabled:
+        # Review-r1 HIGH 3 on PR #284: disabled selects nothing, whatever
+        # mode or optimizer entries the block carries.
+        return PolicyDecision(
+            mode=settings.mode,
+            primary_lossy=None,
+            lossless_stack=(),
+            reasons=("scie disabled",),
+        )
 
     mode = effective_mode(settings, tenant)
     allowed = MODE_ALLOWED_LOSS_CLASSES[mode]
@@ -142,3 +156,26 @@ def select(
         lossless_stack=tuple(stack),
         reasons=tuple(reasons),
     )
+
+
+class PolicyEngine:
+    """The plan-named engine (WAVE_A_B_BUILD_PLAN §3.3); pure delegation.
+
+    The functions above are the implementation; the class exists so the
+    plan's named entry point ``PolicyEngine`` is the one callers find.
+    """
+
+    def effective_mode(
+        self, settings: ContextIntelligenceSettings, tenant: TenantPolicy | None = None
+    ) -> ScieMode:
+        return effective_mode(settings, tenant)
+
+    def select(
+        self,
+        settings: ContextIntelligenceSettings,
+        context: OptimizationContext,
+        candidates: Iterable[OptimizerDescriptor],
+        *,
+        tenant: TenantPolicy | None = None,
+    ) -> PolicyDecision:
+        return select(settings, context, candidates, tenant=tenant)

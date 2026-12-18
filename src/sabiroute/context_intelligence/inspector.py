@@ -33,6 +33,9 @@ class InspectionReport:
     total_bytes: int
     inspection_ms: float
     over_budget: bool
+    #: True when the scan stopped early at ``max_inspection_ms`` (review-r1
+    #: MED 7 on PR #284): coverage is partial and must be reported as such.
+    truncated: bool = False
     #: The content types seen, sorted; empty when nothing was inspected.
     content_types: tuple[str, ...] = field(default_factory=tuple)
 
@@ -55,9 +58,17 @@ def inspect_request(
     """Inspect message payloads. Pure: same input, same report, no mutation."""
 
     started = _clock()
+    budget_seconds = settings.budgets.max_inspection_ms / 1000.0
     segments: list[SegmentInspection] = []
     total = 0
+    truncated = False
     for index, message in enumerate(messages):
+        # Early stop (review-r1 MED 7): the budget is checked during the
+        # scan, not only after it. Partial coverage is reported, never
+        # silently presented as full inspection.
+        if segments and (_clock() - started) > budget_seconds:
+            truncated = True
+            break
         content = message.get("content") if isinstance(message, dict) else None
         role = message.get("role") if isinstance(message, dict) else None
         classification = classify_content(content)
@@ -77,7 +88,8 @@ def inspect_request(
         segments=tuple(segments),
         total_bytes=total,
         inspection_ms=elapsed_ms,
-        over_budget=elapsed_ms > settings.budgets.max_inspection_ms,
+        over_budget=truncated or elapsed_ms > settings.budgets.max_inspection_ms,
+        truncated=truncated,
         content_types=tuple(
             sorted({s.classification.content_type for s in segments})
         ),

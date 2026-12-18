@@ -71,8 +71,15 @@ def classify_content(content: Any) -> Classification:
             ptype = part.get("type")
             if ptype in {"image", "image_url", "input_audio", "file"}:
                 multimodal = True
-            elif ptype == "tool_result":
+            elif ptype in {"tool", "tool_schema", "function"}:
+                # Tool *definitions* are schemas; tool *results* are payload
+                # (review-r1 MED 6 on PR #284) and classify like their text.
                 kinds.add("tool_schema")
+            elif ptype == "tool_result":
+                body = part.get("content")
+                kinds.add(
+                    _classify_text(body) if isinstance(body, str) else "logs"
+                )
             elif isinstance(part.get("text"), str):
                 kinds.add(_classify_text(part["text"]))
         if multimodal:

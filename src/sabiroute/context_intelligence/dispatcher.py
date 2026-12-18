@@ -55,8 +55,10 @@ class OptimizerRegistry:
         return tuple(self._by_key[key] for key in sorted(self._by_key))
 
 
-def _version_sort_key(version: str) -> tuple[int, str]:
-    parts: list[object] = []
-    for part in version.split("."):
-        parts.append(int(part) if part.isdigit() else part)
-    return tuple(parts)  # type: ignore[return-value]
+def _version_sort_key(version: str) -> tuple[tuple[int, object], ...]:
+    """Total-ordered key: numeric segments sort before alphabetic ones."""
+
+    return tuple(
+        (0, int(part)) if part.isdigit() else (1, part)
+        for part in version.split(".")
+    )

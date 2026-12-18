@@ -9,11 +9,10 @@ checks live here so they fire at config load, never at request time.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .errors import InvalidPolicy
+from .contracts import LossClass
 
 
 class ScieMode(StrEnum):
@@ -115,11 +114,43 @@ class SafetyConfig(BaseModel):
 
 
 class OptimizerConfig(BaseModel):
-    """One optimizer entry inside the ``optimizers`` block."""
+    """One optimizer entry inside the ``optimizers`` block (spec §4.2).
+
+    Typed per review-r1 on PR #284: ``loss_class`` is the enum, and every
+    key of the spec's published sample block is an accepted field, so the
+    sole build authority's sample config loads under ``extra="forbid"``.
+    """
 
     enabled: bool = True
-    loss_class: str = "lossless"
+    loss_class: LossClass = LossClass.LOSSLESS
+    #: §4.2 spells the loss class ``mode:`` for the json optimizer; an
+    #: explicit conflict between ``mode`` and ``loss_class`` is rejected.
+    mode: LossClass | None = None
+    # json
+    remove_null_fields: bool | None = None
+    remove_empty_fields: bool | None = None
+    preserve_key_order: bool | None = None
+    # logs
+    deduplicate_repeated_lines: bool | None = None
+    preserve_first_and_last_occurrence: bool | None = None
+    preserve_timestamps: bool | None = None
+    preserve_error_causes: bool | None = None
+    # terminal
+    summarize_known_commands: bool | None = None
+    preserve_exit_code: bool | None = None
+    preserve_stderr: bool | None = None
+    # diffs
+    preserve_hunks: bool | None = None
+    preserve_file_paths: bool | None = None
+    preserve_line_numbers: bool | None = None
+    # semantic
+    require_recovery: bool | None = None
+    minimum_quality_score: float | None = Field(default=None, ge=0.0, le=1.0)
+    allowed_content_types: list[str] | None = None
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+    def effective_loss_class(self) -> LossClass:
+        return self.mode or self.loss_class
 
 
 #: The optimizer names known to the build (spec §4.2). Any other name fails
@@ -148,10 +179,16 @@ class ContextIntelligenceSettings(BaseModel):
         unknown = sorted(set(self.optimizers) - KNOWN_OPTIMIZER_NAMES)
         if unknown:
             raise ValueError(f"unknown SCIE optimizers: {', '.join(unknown)}")
+        for name, entry in self.optimizers.items():
+            if entry.mode is not None and entry.mode is not entry.loss_class:
+                raise ValueError(
+                    f"optimizer {name}: mode ({entry.mode.value}) conflicts with "
+                    f"loss_class ({entry.loss_class.value})"
+                )
         lossy = [
             name
             for name, entry in self.optimizers.items()
-            if entry.enabled and entry.loss_class != "lossless"
+            if entry.enabled and entry.effective_loss_class() is not LossClass.LOSSLESS
         ]
         if lossy and not (self.recovery.enabled and self.recovery.require_recovery_for_lossy):
             # §6.5 rule 1: no lossy transform without a valid recovery object.
@@ -162,29 +199,4 @@ class ContextIntelligenceSettings(BaseModel):
         if lossy and self.mode is ScieMode.OBSERVE:
             # observe inspects and reports only; it never enables a transform.
             raise ValueError("observe mode cannot enable lossy SCIE optimizers")
-        if self.mode is not ScieMode.OBSERVE and not self.recovery.enabled:
-            lossy_any = any(
-                entry.enabled and entry.loss_class != "lossless"
-                for entry in self.optimizers.values()
-            )
-            if lossy_any:
-                raise ValueError("recovery must be enabled when lossy optimizers exist")
         return self
-
-    @classmethod
-    def parse(cls, raw: dict[str, Any] | None) -> ContextIntelligenceSettings:
-        """Parse one block, converting pydantic faults into ``InvalidPolicy``.
-
-        Called from config load so a bad block is a startup failure with a
-        SCIE code, not a request-time surprise.
-        """
-
-        if raw is None:
-            return cls()
-        try:
-            return cls.model_validate(raw)
-        except Exception as exc:  # noqa: BLE001 — pydantic raises several types
-            raise InvalidPolicy(
-                "invalid context_intelligence configuration",
-                detail={"source": type(exc).__name__},
-            ) from exc

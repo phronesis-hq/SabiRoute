@@ -44,6 +44,8 @@ def effective_policy(settings: ContextIntelligenceSettings) -> dict[str, Any]:
         "fail_open": settings.fail_open,
         "mode_restrictiveness_rank": MODE_RESTRICTIVENESS[settings.mode],
         "budgets": settings.budgets.model_dump(),
+        "token_accounting": settings.token_accounting.model_dump(),
+        "cache": settings.cache.model_dump(),
         "recovery": settings.recovery.model_dump(mode="json"),
         "safety": settings.safety.model_dump(),
         "optimizers": {

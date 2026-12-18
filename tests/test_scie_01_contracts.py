@@ -26,7 +26,7 @@ from sabiroute.context_intelligence.contracts import (
     OptimizerDescriptor,
 )
 from sabiroute.context_intelligence.dispatcher import OptimizerRegistry
-from sabiroute.context_intelligence.errors import InvalidPolicy, OptimizerUnavailable
+from sabiroute.context_intelligence.errors import OptimizerUnavailable
 from sabiroute.context_intelligence.inspector import inspect_request
 from sabiroute.context_intelligence.policy import (
     TenantPolicy,
@@ -75,7 +75,13 @@ def context(content_type: str = "natural_language") -> OptimizationContext:
 
 
 def settings(**overrides: Any) -> ContextIntelligenceSettings:
-    raw: dict[str, Any] = {"enabled": True, "mode": "balanced"}
+    # §4.2 default: an optimizer absent from the block is not enabled, so
+    # the tests name the ones they exercise explicitly.
+    raw: dict[str, Any] = {
+        "enabled": True,
+        "mode": "balanced",
+        "optimizers": {name: {} for name in ("json", "logs", "terminal", "diffs", "semantic")},
+    }
     raw.update(overrides)
     return ContextIntelligenceSettings.model_validate(raw)
 
@@ -134,10 +140,121 @@ def test_observe_mode_cannot_enable_lossy_optimizer():
         )
 
 
-def test_parse_converts_faults_to_invalid_policy():
-    with pytest.raises(InvalidPolicy):
-        ContextIntelligenceSettings.parse({"mode": "turbo"})
-    assert ContextIntelligenceSettings.parse(None).enabled is False
+def test_bogus_loss_class_fails_validation():
+    # review-r1 HIGH 1 on PR #284: loss_class is the enum, not a bare str.
+    with pytest.raises(ValidationError):
+        ContextIntelligenceSettings.model_validate(
+            {"optimizers": {"json": {"loss_class": "bogus"}}}
+        )
+    with pytest.raises(ValidationError):
+        ContextIntelligenceSettings.model_validate(
+            {"optimizers": {"json": {"mode": "bogus"}}}
+        )
+
+
+def test_spec_42_sample_block_loads():
+    # review-r1 HIGH 2 on PR #284: the spec's published sample must load.
+    block = {
+        "enabled": True,
+        "mode": "balanced",
+        "budgets": {
+            "max_inspection_ms": 25,
+            "max_optimization_ms": 150,
+            "max_request_bytes": 8388608,
+            "max_recovery_object_bytes": 33554432,
+            "minimum_expected_token_savings": 64,
+            "minimum_expected_cost_savings_ratio": 0.02,
+        },
+        "token_accounting": {
+            "estimator": "provider_tokenizer_when_available",
+            "fallback_estimator": "conservative",
+            "record_estimates": True,
+            "prefer_provider_reported_usage": True,
+        },
+        "cache": {
+            "preserve_stable_prefix": True,
+            "allow_prefix_mutation": False,
+            "prefer_cache_reuse_over_small_savings": True,
+            "provider_specific_controls": True,
+            "record_cache_read_tokens": True,
+            "record_cache_write_tokens": True,
+        },
+        "recovery": {
+            "enabled": True,
+            "backend": "local",
+            "encrypt_at_rest": True,
+            "default_ttl_seconds": 86400,
+            "max_ttl_seconds": 604800,
+            "require_recovery_for_lossy": True,
+            "tenant_isolation": "strict",
+        },
+        "safety": {
+            "protect_code": True,
+            "protect_json": True,
+            "protect_secrets": True,
+            "protect_system_instructions": True,
+            "protect_tool_schemas": True,
+            "protect_legal_and_policy_text": True,
+            "reject_unknown_content_type_for_lossy": True,
+        },
+        "optimizers": {
+            "json": {
+                "enabled": True,
+                "mode": "lossless",
+                "remove_null_fields": True,
+                "remove_empty_fields": False,
+                "preserve_key_order": True,
+            },
+            "logs": {
+                "enabled": True,
+                "deduplicate_repeated_lines": True,
+                "preserve_first_and_last_occurrence": True,
+                "preserve_timestamps": True,
+                "preserve_error_causes": True,
+            },
+            "terminal": {
+                "enabled": True,
+                "summarize_known_commands": True,
+                "preserve_exit_code": True,
+                "preserve_stderr": True,
+            },
+            "diffs": {
+                "enabled": True,
+                "preserve_hunks": True,
+                "preserve_file_paths": True,
+                "preserve_line_numbers": True,
+            },
+            "semantic": {
+                "enabled": False,
+                "require_recovery": True,
+                "minimum_quality_score": 0.98,
+                "allowed_content_types": ["natural_language"],
+            },
+        },
+    }
+    parsed = ContextIntelligenceSettings.model_validate(block)
+    assert parsed.optimizers["json"].effective_loss_class() is LossClass.LOSSLESS
+    assert parsed.optimizers["semantic"].minimum_quality_score == 0.98
+
+
+def test_conflicting_mode_and_loss_class_rejected():
+    with pytest.raises(ValidationError):
+        ContextIntelligenceSettings.model_validate(
+            {"optimizers": {"json": {"mode": "reversible_lossy", "loss_class": "lossless"}}}
+        )
+
+
+def test_disabled_selects_nothing():
+    # review-r1 HIGH 3 on PR #284.
+    disabled = ContextIntelligenceSettings.model_validate({"enabled": False, "mode": "aggressive"})
+    decision = select(
+        disabled,
+        context(),
+        [descriptor("json", LossClass.LOSSLESS),
+         descriptor("semantic", LossClass.IRREVERSIBLE_LOSSY)],
+    )
+    assert decision.primary_lossy is None
+    assert decision.lossless_stack == ()
 
 
 # --- dispatcher --------------------------------------------------------------
@@ -169,7 +286,8 @@ def test_mode_precedence_observe_never_selects():
     decision = select(
         settings(mode="observe"),
         context(),
-        [descriptor("json", LossClass.LOSSLESS), descriptor("sem", LossClass.REVERSIBLE_LOSSY)],
+        [descriptor("json", LossClass.LOSSLESS),
+         descriptor("semantic", LossClass.REVERSIBLE_LOSSY)],
     )
     assert decision.primary_lossy is None
     assert decision.lossless_stack == ()
@@ -179,18 +297,18 @@ def test_mode_safe_allows_only_lossless():
     decision = select(
         settings(mode="safe"),
         context(),
-        [descriptor("sem", LossClass.REVERSIBLE_LOSSY)],
+        [descriptor("semantic", LossClass.REVERSIBLE_LOSSY)],
     )
     assert decision.primary_lossy is None
 
 
 def test_mode_balanced_allows_reversible_but_not_irreversible():
     ok = select(
-        settings(mode="balanced"), context(), [descriptor("sem", LossClass.REVERSIBLE_LOSSY)]
+        settings(mode="balanced"), context(), [descriptor("semantic", LossClass.REVERSIBLE_LOSSY)]
     )
     assert ok.primary_lossy is not None
     refused = select(
-        settings(mode="balanced"), context(), [descriptor("sem", LossClass.IRREVERSIBLE_LOSSY)]
+        settings(mode="balanced"), context(), [descriptor("semantic", LossClass.IRREVERSIBLE_LOSSY)]
     )
     assert refused.primary_lossy is None
 
@@ -202,7 +320,8 @@ def test_most_restrictive_wins_when_tenant_conflicts():
     decision = select(
         base,
         context(),
-        [descriptor("json", LossClass.LOSSLESS), descriptor("sem", LossClass.IRREVERSIBLE_LOSSY)],
+        [descriptor("json", LossClass.LOSSLESS),
+         descriptor("semantic", LossClass.IRREVERSIBLE_LOSSY)],
         tenant=TenantPolicy(disallowed_loss_classes=frozenset({LossClass.IRREVERSIBLE_LOSSY})),
     )
     assert decision.primary_lossy is None
@@ -220,30 +339,30 @@ def test_at_most_one_primary_lossy_per_segment():
         settings(),
         context(),
         [
-            descriptor("a", LossClass.REVERSIBLE_LOSSY),
-            descriptor("b", LossClass.REVERSIBLE_LOSSY),
+            descriptor("logs", LossClass.REVERSIBLE_LOSSY),
+            descriptor("terminal", LossClass.REVERSIBLE_LOSSY),
         ],
     )
     assert decision.primary_lossy is not None
-    assert decision.primary_lossy.name == "a"  # deterministic stable order
+    assert decision.primary_lossy.name == "logs"  # deterministic stable order
 
 
 def test_lossless_stacks_only_when_non_conflicting():
     clean = select(
         settings(),
         context(),
-        [descriptor("a", LossClass.LOSSLESS), descriptor("b", LossClass.LOSSLESS)],
+        [descriptor("logs", LossClass.LOSSLESS), descriptor("terminal", LossClass.LOSSLESS)],
     )
-    assert [d.name for d in clean.lossless_stack] == ["a", "b"]
+    assert [d.name for d in clean.lossless_stack] == ["logs", "terminal"]
     conflicting = select(
         settings(),
         context(),
         [
-            descriptor("a", LossClass.LOSSLESS, conflicts_with=frozenset({"b"})),
-            descriptor("b", LossClass.LOSSLESS),
+            descriptor("logs", LossClass.LOSSLESS, conflicts_with=frozenset({"terminal"})),
+            descriptor("terminal", LossClass.LOSSLESS),
         ],
     )
-    assert [d.name for d in conflicting.lossless_stack] == ["a"]
+    assert [d.name for d in conflicting.lossless_stack] == ["logs"]
 
 
 def test_optimizer_block_disable_excludes_candidate():
@@ -285,6 +404,63 @@ def test_classifier_is_pure_and_typed():
     assert classify_content(None).content_type == "unknown"
 
 
+def test_tool_results_are_not_schemas():
+    # review-r1 MED 6 on PR #284: tool output is payload, not a tool schema.
+    result = classify_content([{"type": "tool_result", "content": "line of output"}])
+    assert result.content_type == "natural_language"
+    schema = classify_content([{"type": "tool", "name": "x"}])
+    assert schema.content_type == "tool_schema"
+
+
+def _generated_corpus(size: int) -> list[dict[str, Any]]:
+    """A deterministic generated corpus for the no-mutation property test."""
+
+    messages: list[dict[str, Any]] = []
+    for index in range(size):
+        kind = index % 5
+        if kind == 0:
+            messages.append({"role": "user", "content": f"msg {index}" * (index + 1)})
+        elif kind == 1:
+            messages.append({"role": "system", "content": f'{{"n": {index}}}'})
+        elif kind == 2:
+            messages.append(
+                {"role": "user", "content": [{"type": "text", "text": f"t{index}"}]}
+            )
+        elif kind == 3:
+            messages.append({"role": "assistant", "content": None})
+        else:
+            messages.append(
+                {"role": "user", "content": [{"type": "tool_result", "content": f"o{index}"}]}
+            )
+    return messages
+
+
+@pytest.mark.parametrize("size", [1, 2, 17, 200])
+def test_observe_inspection_never_mutates_generated_corpora(size: int):
+    # review-r1 LOW 9 on PR #284: a property test, not one fixed corpus.
+    cfg = settings()
+    messages = _generated_corpus(size)
+    snapshot = copy.deepcopy(messages)
+    report = inspect_request(cfg, messages, request_id=f"r{size}")
+    assert messages == snapshot
+    again = inspect_request(cfg, messages, request_id=f"r{size}")
+    assert report.segments == again.segments
+    assert report.content_types == again.content_types
+    assert report.total_bytes == again.total_bytes
+    assert len(report.segments) == size  # small corpora stay fully covered
+    assert report.truncated is False
+
+
+def test_inspection_stops_early_at_the_time_budget():
+    # review-r1 MED 7 on PR #284: the budget is checked during the scan.
+    cfg = settings(budgets={"max_inspection_ms": 1})
+    messages = _generated_corpus(20000)
+    report = inspect_request(cfg, messages, request_id="big")
+    assert report.truncated is True
+    assert report.over_budget is True
+    assert len(report.segments) < 20000
+
+
 # --- endpoint ----------------------------------------------------------------
 
 
@@ -309,6 +485,10 @@ def test_policies_endpoint_reports_disabled_by_default(monkeypatch):
         ).json()
     assert body["enabled"] is False
     assert body["mode"] == "observe"
+    # review-r1 MED 4 on PR #284: the effective policy reports every block.
+    assert "token_accounting" in body and "cache" in body
+    assert body["token_accounting"]["fallback_estimator"] == "conservative"
+    assert body["cache"]["allow_prefix_mutation"] is False
 
 
 def test_policies_endpoint_reflects_configured_block(monkeypatch):
@@ -329,4 +509,6 @@ def test_policies_endpoint_reflects_configured_block(monkeypatch):
         ).json()
     assert body["enabled"] is True
     assert body["mode"] == "safe"
-    assert body["optimizers"] == {"json": {"enabled": True, "loss_class": "lossless"}}
+    entry = body["optimizers"]["json"]
+    assert entry["enabled"] is True
+    assert entry["loss_class"] == "lossless"
