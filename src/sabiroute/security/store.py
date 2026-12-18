@@ -1983,6 +1983,26 @@ class PostgresApiKeyStore:
             )
         return [_usage_from_row(row) for row in rows]
 
+    def list_usage_events_between(
+        self, *, start: datetime, end: datetime
+    ) -> list[RequestUsageEvent]:
+        """Cross-key ledger rows admitted in the half-open ``[start, end)``."""
+        with self._engine.connect() as connection:
+            rows = (
+                connection.execute(
+                    select(_REQUEST_USAGE)
+                    .where(_REQUEST_USAGE.c.created_at >= start)
+                    .where(_REQUEST_USAGE.c.created_at < end)
+                    .order_by(
+                        _REQUEST_USAGE.c.created_at.asc(),
+                        _REQUEST_USAGE.c.request_id.asc(),
+                    )
+                )
+                .mappings()
+                .all()
+            )
+        return [_usage_from_row(row) for row in rows]
+
     def close(self) -> None:
         self._engine.dispose()
 
