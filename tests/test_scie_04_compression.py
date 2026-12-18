@@ -423,7 +423,7 @@ def test_diff_compactor_preserves_rename_metadata_and_multiple_files():
         "rename to new_name.py\n"
         "--- a/old_name.py\n"
         "+++ b/new_name.py\n"
-        "@@ -1,2 +1,2 @@\n"
+        "@@ -1,2 +1,42 @@\n"
         "-a\n"
         "+b\n"
         " c\n"
@@ -431,7 +431,7 @@ def test_diff_compactor_preserves_rename_metadata_and_multiple_files():
         + "diff --git a/src/other.py b/src/other.py\n"
         "--- a/src/other.py\n"
         "+++ b/src/other.py\n"
-        "@@ -5,1 +5,2 @@ def f():\n"
+        "@@ -5,1 +5,42 @@ def f():\n"
         " x\n"
         "+y\n"
         + "".join(f"+extra {i}\n" for i in range(40))
@@ -440,8 +440,8 @@ def test_diff_compactor_preserves_rename_metadata_and_multiple_files():
     assert result.applied is True
     assert "new_name.py (renamed from old_name.py)" in result.content
     assert "src/other.py" in result.content
-    assert "@@ -1,2 +1,2 @@" in result.content
-    assert "@@ -5,1 +5,2 @@ def f():" in result.content
+    assert "@@ -1,2 +1,42 @@" in result.content
+    assert "@@ -5,1 +5,42 @@ def f():" in result.content
     assert "+82 -1 lines" in result.content
 
 
@@ -648,3 +648,150 @@ def test_policy_select_accepts_the_phase_67_descriptors():
     assert "json" in names
     # lossless optimizers stack when non-conflicting; diff stays out of the stack
     assert "diffs" not in names
+
+
+# --- review-r1 regression tests (PR #289, 2026-12-18) -----------------------
+
+def test_non_string_input_is_returned_unchanged_by_every_optimizer():
+    pairs: list[tuple[DeterministicOptimizer, str]] = [
+        (JsonCompactor(), "json"),
+        (LogCompactor(), "logs"),
+        (TerminalCompactor(), "terminal"),
+        (DiffCompactor(), "diff"),
+        (ContentDeduplicator(), "json"),
+    ]
+    for optimizer, content_type in pairs:
+        for payload in ({"a": 1}, [1, 2, 3], None, b"raw bytes", 42):
+            if isinstance(optimizer, DiffCompactor):
+                result = optimizer.optimize_sync(
+                    ctx(content_type), payload, recovery_ref="rec-ns"
+                )
+            else:
+                result = optimizer.optimize_sync(ctx(content_type), payload)
+            assert result.applied is False
+            assert result.content is payload
+            assert type(result.content) is type(payload)
+            assert result.metadata["failure"] == "unsupported"
+            assert result.metadata["reason"] == "content_not_text"
+
+
+def test_terminal_compactor_never_treats_ordinary_status_words_as_passing_tests():
+    text = (
+        "$ deploy service\n"
+        + "".join("job_id=abc123 finished\n" for _ in range(10))
+        + "".join("status: ok\n" for _ in range(5))
+        + "ready=false\n"
+        + "phase completed\n"
+        + "exit code: 0\n"
+    )
+    result = run(TerminalCompactor(), text, "terminal")
+    assert result.applied is True
+    lines = result.content.splitlines()
+    assert "passing test lines summarised" not in result.content
+    for line in (
+        "$ deploy service",
+        "job_id=abc123 finished",
+        "status: ok",
+        "ready=false",
+        "phase completed",
+        "exit code: 0",
+    ):
+        assert line in lines
+    assert result.metadata["facts"]["passing_lines_summarised"] == 0
+    # The repeated runs collapse only by exact-repeat marker, keeping the line.
+    assert lines.count("job_id=abc123 finished") == 1
+    assert "[repeated 9 times; original lines 2-11]" in lines
+
+
+def test_terminal_compactor_preserves_repeated_2gt_stderr_lines_verbatim():
+    text = (
+        "$ run build\n"
+        + "".join("2> ERROR detail id=abc\n" for _ in range(10))
+        + "exit code: 1\n"
+    )
+    result = run(TerminalCompactor(), text, "terminal")
+    lines = result.content.splitlines()
+    assert lines.count("2> ERROR detail id=abc") == 10
+    assert "[repeated" not in result.content
+    assert "exit code: 1" in lines
+
+
+def test_terminal_compactor_preserves_repeated_go_failing_test_lines():
+    text = (
+        "$ go test ./...\n"
+        + "".join("--- FAIL: TestCompute (0.00s)\n" for _ in range(10))
+        + "--- FAIL: TestOther (0.01s)\n"
+        + "    compute_test.go:14: expected 4, got 5\n"
+        + "FAIL\n"
+        + "FAIL\texample.com/pkg\t0.012s\n"
+    )
+    result = run(TerminalCompactor(), text, "terminal")
+    lines = result.content.splitlines()
+    assert "[repeated" not in result.content
+    assert lines.count("--- FAIL: TestCompute (0.00s)") == 10
+    assert "--- FAIL: TestOther (0.01s)" in lines
+    assert "    compute_test.go:14: expected 4, got 5" in lines
+    # Every failing line is protected, so nothing collapses: content is unchanged.
+    assert result.content == text
+
+
+def test_diff_compactor_counts_bare_multi_file_unified_diff():
+    one = "--- a/one.py\n+++ b/one.py\n@@ -0,0 +1,100 @@\n" + "".join(
+        f"+a{i}\n" for i in range(100)
+    )
+    two = "--- a/two.py\n+++ b/two.py\n@@ -0,0 +1,100 @@\n" + "".join(
+        f"+b{i}\n" for i in range(100)
+    )
+    result = run(DiffCompactor(), one + two, "diff", recovery_ref="rec-multi")
+    assert result.applied is True
+    assert result.metadata["paths"] == ["one.py", "two.py"]
+    assert result.metadata["hunk_headers"] == ["@@ -0,0 +1,100 @@", "@@ -0,0 +1,100 @@"]
+    assert "one.py: +100 -0 lines" in result.content
+    assert "two.py: +100 -0 lines" in result.content
+    assert "2 file(s)" in result.content
+    assert "+200 -0 lines" in result.content
+
+
+def test_diff_compactor_counts_body_lines_starting_with_plus_plus():
+    added = [f"+x{i} = {i}" for i in range(100)]
+    added.insert(10, "+++ literal plus content")
+    added.insert(20, "+++ another literal plus content")
+    text = (
+        "--- a/app.py\n+++ b/app.py\n@@ -1,1 +1,102 @@\n"
+        "-old_only\n"
+        + "".join(line + "\n" for line in added)
+    )
+    result = run(DiffCompactor(), text, "diff", recovery_ref="rec-plus")
+    assert result.applied is True
+    assert result.metadata["paths"] == ["app.py"]
+    assert result.metadata["hunk_headers"] == ["@@ -1,1 +1,102 @@"]
+    assert "app.py: +102 -1 lines" in result.content
+    assert "+102 -1 lines" in result.content
+
+
+def test_diff_compactor_counts_deleted_lines_starting_with_minus_minus():
+    deleted = "".join(f"--- flag{i} = True\n" for i in range(19))
+    text = (
+        "--- a/flag.py\n+++ b/flag.py\n@@ -1,20 +1,1 @@\n"
+        + deleted
+        + " keep\n"
+    )
+    result = run(DiffCompactor(), text, "diff", recovery_ref="rec-minus")
+    assert result.applied is True
+    assert result.metadata["paths"] == ["flag.py"]
+    assert "flag.py: +0 -19 lines" in result.content
+
+
+def test_log_compactor_preserves_recursive_traceback_frames_verbatim():
+    frame = '  File "worker.py", line 42, in run'
+    text = (
+        "2026-12-18T10:00:00 ERROR request failed id=abc\n"
+        "Traceback (most recent call last):\n"
+        + "".join(frame + "\n" for _ in range(10))
+        + "ValueError: boom\n"
+    )
+    result = run(LogCompactor(), text, "logs")
+    assert "[repeated" not in result.content
+    lines = result.content.splitlines()
+    assert lines.count(frame) == 10
+    assert lines[-1] == "ValueError: boom"

@@ -38,6 +38,33 @@ def _is_protected(line: str) -> bool:
     return bool(_ERROR_LINE.search(line))
 
 
+def _protected_flags(lines: list[str]) -> list[bool]:
+    """Per-line protection for an exception causal chain.
+
+    Error and cause-head lines are protected on their own; once an error or
+    traceback head has been seen, every indented continuation (``File "..."``
+    frames, ``at ...`` frames, chained-cause frames, echoed source lines) is
+    protected too until a non-indented, non-error line ends the chain. The
+    whole chain after an exception head is therefore kept verbatim.
+    """
+
+    flags: list[bool] = []
+    in_chain = False
+    for line in lines:
+        is_indented = line[:1] in (" ", "\t")
+        if _ERROR_LINE.search(line) or _CAUSE_LINE.match(line) or _FRAME_LINE.match(line):
+            in_chain = True
+            flags.append(True)
+            continue
+        if in_chain and is_indented:
+            flags.append(True)
+            continue
+        if in_chain:
+            in_chain = False
+        flags.append(False)
+    return flags
+
+
 class LogCompactor(DeterministicOptimizer):
     name = "logs"
     version = "1.0.0"
@@ -72,6 +99,7 @@ class LogCompactor(DeterministicOptimizer):
         over_budget: Any,
     ) -> TransformOutcome:
         lines = text.splitlines()
+        flags = _protected_flags(lines)
         trailing_newline = text.endswith("\n")
         output: list[str] = []
         index = 0
@@ -86,7 +114,7 @@ class LogCompactor(DeterministicOptimizer):
             while end < len(lines) and lines[end] == line:
                 end += 1
             run = end - index
-            if run > 1 and not _is_protected(line):
+            if run > 1 and not flags[index]:
                 # first occurrence + explicit marker (count + line span)
                 output.append(line)
                 output.append(format_repeated(run - 1, index + 1, end))
@@ -122,10 +150,11 @@ class LogCompactor(DeterministicOptimizer):
         before_lines = original.splitlines()
         after_lines = transformed.splitlines()
         after_set = set(after_lines)
+        flags = _protected_flags(before_lines)
         if transformed and original.endswith("\n") and not transformed.endswith("\n"):
             raise InvalidTransform("trailing_newline_lost", "trailing newline lost")
-        for line in before_lines:
-            if _is_protected(line) and line not in after_set:
+        for index, line in enumerate(before_lines):
+            if flags[index] and line not in after_set:
                 raise InvalidTransform("error_line_lost", "error line dropped")
             if _has_timestamp(line) and line not in after_set:
                 raise InvalidTransform("timestamp_line_lost", "timestamped line dropped")

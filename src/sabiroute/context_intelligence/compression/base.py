@@ -135,7 +135,7 @@ class DeterministicOptimizer:
     def _original_result(
         self,
         context: OptimizationContext,
-        original: str,
+        original: Any,
         *,
         estimate: TokenEstimate,
         failure: str,
@@ -145,7 +145,12 @@ class DeterministicOptimizer:
     ) -> OptimizationResult:
         from .explanations import unchanged_explanation
 
-        estimate_original = estimate(original)
+        # Token estimation only operates on text; a non-string original is
+        # returned unchanged and its estimate is taken over its repr purely
+        # for sizing, never used as content.
+        estimate_original = estimate(
+            original if isinstance(original, str) else str(original)
+        )
         metadata: dict[str, Any] = {
             "deterministic": True,
             "loss_class": self.loss_class.value,
@@ -184,8 +189,10 @@ class DeterministicOptimizer:
 
         estimate = estimator_for(context)
         if not isinstance(content, str):
+            # Failed validation returns the original object unchanged,
+            # whatever its type (never a stringification).
             return self._original_result(
-                context, "" if content is None else str(content), estimate=estimate,
+                context, content, estimate=estimate,
                 failure="unsupported", reason="content_not_text",
             )
         original = content

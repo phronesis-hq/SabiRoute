@@ -9,13 +9,19 @@ Rules implemented:
   (``stderr:``/``STDERR`` section or ``2>`` marker): every line of that
   section survives.
 * **Failing test names and identifiers** (``FAILED test_x.py::Thing::test_y``,
-  ``ERROR tests/a.py::test_z - ...``, ``FAIL: test_name``) are kept exactly;
-  passing test lines are summarised only by an explicit count, and the
-  summary never replaces failing names ("never reduce a failed test run to
-  'tests failed'").
+  ``ERROR tests/a.py::test_z - ...``, ``FAIL: test_name``, Go
+  ``--- FAIL: TestName`` and its ``_test.go:NN:`` location lines) are kept
+  exactly.
+* **Passing test lines** are summarised only by an explicit count, and only
+  for recognised test runners (pytest, jest, go test, cargo) using patterns
+  those runners emit for a passing test. Ordinary output containing words
+  like ``ok``, ``done``, ``finished`` or ``completed`` is never treated as a
+  passing test line: unknown output is only exact-repeat collapsed, which
+  keeps every distinct identifier line. The summary never replaces failing
+  names ("never reduce a failed test run to 'tests failed'").
 * Known command families (``git status``, ``git log --oneline``, pytest,
-  jest, go test, cargo) are recognised from the prompt line; unknown
-  commands are still compactor-eligible only for blank-run trimming and
+  jest, go test, cargo) are recognised from the output; unknown commands
+  are still compactor-eligible only for exact-repeat collapsing and
   exit-code/stderr protection.
 * Omitted content is counted and the result is lossless per the phase-67
   loss-class declaration (first/last failing lines and totals kept; the
@@ -39,23 +45,23 @@ _EXIT_LINE = re.compile(
 )
 _PROMPT = re.compile(r"^(?:[\w.-]+@[\w.-]+:\S+[$#]|\$ |% |PS [A-Za-z]:\\)")
 _STDERR_MARKER = re.compile(
-    r"^(?:stderr:|STDERR:?|standard error:?|\[\s*stderr\s*\]|\|\s*stderr)"
+    r"^(?:stderr:|STDERR:?|standard error:?|\[\s*stderr\s*\]|\|\s*stderr|2>>? ?)"
 )
 _FAILING_TEST = re.compile(
-    r"^(?:FAILED|ERROR|FAIL|XFAIL|XPASS)\b|"
-    r"^(?:FAILURES?|ERRORS?)$|"
-    r"^={3,}.*(?:FAILURES|ERRORS).*={3,}$|"
-    r"^test\s+.*\.\.\.\s+FAILED"
-)
-_PASSING_TEST = re.compile(
-    r"^(?:PASSED)\b|^.*\bpassed\b.*|^ok\s+\S+\s+[\d.]+s|"
-    r"^\S+\s+\.\.\.\s+ok$|^✓ |^√ "
+    r"^(?:FAILED|ERROR|FAIL|XFAIL|XPASS)\b"
+    r"|^(?:FAILURES?|ERRORS?)$"
+    r"|^={3,}.*(?:FAILURES|ERRORS).*={3,}$"
+    r"|^test\s+.*\.\.\.\s+FAILED"
+    r"|^\s*--- FAIL\b"
+    r"|^\s+\S+_test\.go:\d+:"
+    r"|^FAIL\s+\S+\s+[\d.]+s\b"
 )
 _TOTALS = re.compile(
     r"=+ .*\b(?:\d+ (?:passed|failed|errors?|skipped|xfailed|xpassed))"
     r"|^\d+ (?:passed|failed|errors?)"
     r"|Tests?:\s+.*\b(?:passed|failed)\b"
     r"|Test Suites?:.*\b(?:passed|failed)\b"
+    r"|^test result: "
 )
 _GIT_STATUS = re.compile(
     r"^On branch \S+|^nothing to commit|^Changes (?:not staged|to be committed)"
@@ -64,10 +70,18 @@ _GIT_STATUS_ENTRY = re.compile(
     r"^\s*(?:modified|new file|deleted|renamed|both|ahead|behind|Untracked)\b.*"
 )
 _GIT_LOG_LINE = re.compile(r"^[0-9a-f]{7,40} .+")
-_OTHER_PASS = re.compile(
-    r"\b(?:passed|ok|success(?:ful)?|done|finished|completed)\b", re.I
-)
-_OTHER_BLANK = re.compile(r"^\s*$")
+
+# Passing test lines are summarised by count ONLY for these runners and
+# ONLY the line forms they actually print for a passing test.
+_PASSING_TEST_BY_FAMILY: dict[str, re.Pattern[str]] = {
+    "pytest": re.compile(
+        r"^(?:PASSED\s+\S+|[\w./-]+\.py::\S+\s+(?:PASSED|passed)"
+        r"(?:\s+\[\s*\d+%\])?)$"
+    ),
+    "jest": re.compile(r"^(?:PASS\s+\S+|\s*[✓√]\s)"),
+    "go_test": re.compile(r"^(?:ok\s+\S+\s+[\d.]+s\b|--- PASS:)"),
+    "cargo": re.compile(r"^test\s+\S+\s+\.\.\.\s+ok$"),
+}
 
 
 def _is_preserved(line: str) -> bool:
@@ -88,8 +102,6 @@ def _stderr_span(lines: list[str]) -> list[bool]:
     for index, line in enumerate(lines):
         if _STDERR_MARKER.search(line):
             inside = True
-            protected[index] = True
-            continue
         if inside:
             # A stderr section ends at a prompt line or a test-totals line.
             if _PROMPT.search(line) or _TOTALS.search(line):
@@ -128,8 +140,11 @@ class TerminalCompactor(DeterministicOptimizer):
         trailing_newline = text.endswith("\n")
         stderr = _stderr_span(lines)
         family = self._family(lines)
-        if family is None and any(stderr):
-            family = "other"
+        passing_pattern = (
+            _PASSING_TEST_BY_FAMILY.get(family)
+            if self._summarize and family is not None
+            else None
+        )
 
         output: list[str] = []
         index = 0
@@ -161,9 +176,22 @@ class TerminalCompactor(DeterministicOptimizer):
                 output.append(line)
                 index += 1
                 continue
-            # Repeated runs of identical non-protected lines collapse.
+            if passing_pattern is not None and passing_pattern.search(line):
+                # Verified passing test line of a recognised runner: dropped
+                # and summarised by an explicit count at the end.
+                passing_dropped += 1
+                index += 1
+                continue
+            # Repeated runs of identical non-protected lines collapse; a
+            # distinct line is never dropped (it survives as the first
+            # occurrence and its identifier is kept).
             end = index + 1
-            while end < len(lines) and lines[end] == line and not _is_preserved(lines[end]):
+            while (
+                end < len(lines)
+                and lines[end] == line
+                and not stderr[end]
+                and not _is_preserved(lines[end])
+            ):
                 end += 1
             run = end - index
             if run > 1:
@@ -171,23 +199,6 @@ class TerminalCompactor(DeterministicOptimizer):
                 output.append(format_repeated(run - 1, index + 1, end))
                 collapsing.add(line)
                 index = end
-                continue
-            # Known-command summaries: passing test lines collapse to one
-            # counted marker; the failing names above are never touched.
-            if family is not None and _PASSING_TEST.search(line):
-                passing_dropped += 1
-                index += 1
-                continue
-            if _OTHER_PASS.search(line) or _OTHER_BLANK.search(line):
-                # Success / passing / blank lines summarise by count in any
-                # command family; protected lines above are never touched.
-                passing_dropped += 1
-                index += 1
-                continue
-            if self._summarize and family == "git_status" and _GIT_STATUS_ENTRY.match(line):
-                # git status entries are kept; only exact repeats collapse.
-                output.append(line)
-                index += 1
                 continue
             output.append(line)
             index += 1
@@ -218,7 +229,9 @@ class TerminalCompactor(DeterministicOptimizer):
         if _GIT_STATUS.search(joined) and _GIT_STATUS_ENTRY.search(joined):
             return "git_status"
         log_lines = [line for line in lines if _GIT_LOG_LINE.match(line)]
-        if len(log_lines) >= 2 and len(log_lines) * 2 >= len([x for x in lines if x.strip()]):
+        if len(log_lines) >= 2 and len(log_lines) * 2 >= len(
+            [x for x in lines if x.strip()]
+        ):
             return "git_log"
         pytest_sig = re.search(
             r"\b(?:passed|failed|errors?)\b.*\bin [\d.]+s\b|={3,} test session starts",
@@ -227,10 +240,14 @@ class TerminalCompactor(DeterministicOptimizer):
         )
         if pytest_sig:
             return "pytest"
-        if "Test Suites:" in joined or "PASS " in joined and "Tests:" in joined:
+        if "Test Suites:" in joined or ("PASS " in joined and "Tests:" in joined):
             return "jest"
-        if re.search(r"^(?:ok|FAIL)\s+\S+\s+[\d.]+s", joined, re.M):
+        if re.search(r"^(?:ok|FAIL)\s+\S+\s+[\d.]+s|^--- FAIL:", joined, re.M):
             return "go_test"
+        if re.search(r"^test result: ", joined, re.M) and re.search(
+            r"^test\s+\S+\s+\.\.\.\s+(?:ok|FAILED)$", joined, re.M
+        ):
+            return "cargo"
         return None
 
     def _validate(self, original: str, transformed: str) -> None:
@@ -248,5 +265,7 @@ class TerminalCompactor(DeterministicOptimizer):
                 raise InvalidTransform("failing_test_lost", "failing test name dropped")
             if _TOTALS.search(line) and line not in after_set:
                 raise InvalidTransform("totals_lost", "test totals dropped")
+            if _PROMPT.search(line) and line not in after_set:
+                raise InvalidTransform("prompt_lost", "prompt line dropped")
         if len(transformed.splitlines()) > len(before):
             raise InvalidTransform("expanded", "line count grew")

@@ -145,27 +145,100 @@ class DiffCompactor(DeterministicOptimizer):
 
 
 def _parse(text: str) -> list[_FileSummary]:
+    """Parse git and bare unified diffs into per-file summaries.
+
+    Hunk bodies are consumed by the line counts in their ``@@ -a,b +c,d @@``
+    header, so body lines whose content begins with ``++`` or ``--``
+    (rendered ``+++ ...`` / ``--- ...``) are counted as added/deleted lines
+    rather than mistaken for file headers. A bare unified diff (no
+    ``diff --git``) starts a new file on every ``--- `` header that appears
+    outside a hunk body.
+    """
+
     files: list[_FileSummary] = []
     current: _FileSummary | None = None
     lines = text.splitlines()
-    for line in lines:
+    total = len(lines)
+    index = 0
+    old_left = 0
+    new_left = 0
+    # True after a ``diff --git`` header until its ``--- `` pair line is seen.
+    await_pair = False
+    preamble = (
+        "index ",
+        "similarity index",
+        "dissimilarity index",
+        "old mode ",
+        "new mode ",
+        "rename from ",
+        "rename to ",
+        "deleted file mode ",
+        "new file mode ",
+    )
+
+    while index < total:
+        line = lines[index]
+        index += 1
+
+        # Inside a hunk body: classify by first character until the
+        # header's old/new line counts are exhausted.
+        if old_left > 0 or new_left > 0:
+            if line.startswith("\\"):
+                continue
+            if line.startswith("+"):
+                new_left -= 1
+                if current is not None:
+                    current.additions += 1
+                continue
+            if line.startswith("-"):
+                old_left -= 1
+                if current is not None:
+                    current.deletions += 1
+                continue
+            if line.startswith(" ") or line == "":
+                old_left -= 1
+                new_left -= 1
+                continue
+            # Unexpected line inside a hunk: close the hunk and re-read
+            # this line in header/meta context.
+            old_left = 0
+            new_left = 0
+            index -= 1
+            continue
+
         header = _DIFF_HEADER.match(line)
         if header:
             current = _FileSummary(path=header.group("b"))
             files.append(current)
-            continue
-        if current is None:
-            # A bare unified diff (--- / +++ without diff --git): start on ---.
-            old = _OLD_FILE.match(line)
-            if old and old.group(1) != "/dev/null":
-                current = _FileSummary(path=old.group(1))
-                files.append(current)
-                continue
+            await_pair = True
             continue
         hunk = _HUNK.match(line)
-        if hunk:
+        if hunk and current is not None:
             current.hunks.append(line)
+            old_left = int(hunk.group("oldc")) if hunk.group("oldc") is not None else 1
+            new_left = int(hunk.group("newc")) if hunk.group("newc") is not None else 1
+            await_pair = False
             continue
+        old = _OLD_FILE.match(line) if line.startswith("--- ") else None
+        if old is not None:
+            if await_pair and current is not None:
+                # The ---/+++ pair of the git-started file; the path from
+                # diff --git is canonical.
+                await_pair = False
+                continue
+            path = old.group(1)
+            current = _FileSummary(path="" if path == "/dev/null" else path)
+            files.append(current)
+            continue
+        new = _NEW_FILE.match(line) if line.startswith("+++ ") else None
+        if new is not None:
+            if current is not None and not current.path:
+                current.path = new.group(1)
+            continue
+        if current is None:
+            continue
+        if await_pair and not line.startswith(preamble):
+            await_pair = False
         if line.startswith("rename from "):
             current.old_path = line[len("rename from ") :]
             continue
@@ -184,20 +257,5 @@ def _parse(text: str) -> list[_FileSummary]:
         if line.startswith("Binary files") or line.startswith("GIT binary patch"):
             current.binary = True
             continue
-        if line.startswith("+") and not line.startswith("+++"):
-            current.additions += 1
-            continue
-        if line.startswith("-") and not line.startswith("---"):
-            current.deletions += 1
-            continue
-        if (
-            line.startswith("index ")
-            or line.startswith("similarity index")
-            or line.startswith("dissimilarity index")
-        ):
-            continue
-        if line.startswith("--- ") or line.startswith("+++ "):
-            # Under a git header these are part of the file header, not a
-            # separate file; a /dev/null path keeps the git-side path.
-            continue
+        # Everything else outside hunks is metadata we do not count.
     return files
