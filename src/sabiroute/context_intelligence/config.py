@@ -90,6 +90,18 @@ class RecoveryConfig(BaseModel):
     max_ttl_seconds: int = Field(default=604_800, gt=0)
     require_recovery_for_lossy: bool = True
     tenant_isolation: TenantIsolation = TenantIsolation.STRICT
+    #: Local (filesystem) backend directory; None -> SABIROUTE_RECOVERY_DIR
+    #: else a per-host temp directory.
+    local_path: str | None = None
+    #: Prefix for keys in the redis backend.
+    redis_prefix: str = "sabiroute:recovery:"
+    #: Global capacity bounds.
+    max_entries: int = Field(default=1000, gt=0)
+    max_bytes: int = Field(default=8 * 1024 * 1024 * 1024, gt=0)
+    #: Per-tenant quotas; None -> a quarter of the global bound so one
+    #: tenant cannot exhaust storage and deny another.
+    max_tenant_entries: int | None = Field(default=None, gt=0)
+    max_tenant_bytes: int | None = Field(default=None, gt=0)
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     @model_validator(mode="after")
