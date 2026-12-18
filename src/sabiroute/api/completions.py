@@ -1412,6 +1412,13 @@ async def chat_completions(
         except (UnboundLocalError, NameError):  # pragma: no cover
             _transform_entry = None
         if _transform_entry is not None and _rd:
+            # SCIE-13: record the deployment that actually served this request
+            # (routing may pick a cheaper alias, or fall back), so compression
+            # savings are priced at the serving model's input rate instead of
+            # the requested alias's.
+            if deployment is not None:
+                _transform_entry = dict(_transform_entry)
+                _transform_entry["priced_deployment"] = deployment
             _rd[-1]["transform"] = _transform_entry
         if not _persist_decision_record(store, _rid, _cls, _rd):
             state.metrics.record_decision_record_write_failure()

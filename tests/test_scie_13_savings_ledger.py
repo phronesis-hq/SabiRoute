@@ -258,6 +258,55 @@ def test_compression_savings_reads_transform_tokens_saved():
     none = compression_contribution(_event("p3"), TABLE)
     assert (none.micro, none.reason) == (Decimal(0), "no_transform")
 
+    # Requested alias is priced at $10 but routing served the cheaper
+    # `secondary` alias ($1): the transform record carries the serving
+    # deployment, so the compression saving is priced at the rate the request
+    # was actually served at — not the requested alias.
+    served_cheaper = compression_contribution(
+        _event(
+            "p-routed",
+            requested="primary",
+            served="secondary",
+            routing=(
+                {
+                    "transform": {
+                        "engine": "scie-04",
+                        "tokens_saved": 250,
+                        "priced_deployment": "secondary",
+                    }
+                },
+            ),
+        ),
+        TABLE,
+    )
+    assert (
+        served_cheaper.micro,
+        served_cheaper.currency,
+        served_cheaper.reason,
+    ) == (Decimal(250), "USD", "tokens_removed")
+
+    # Fallback attempt: the first deployment failed and the request was served
+    # by `secondary`; the recorded basis is the serving deployment, not the
+    # failed first choice.
+    fallback_served = compression_contribution(
+        _event(
+            "p-fallback",
+            requested="primary",
+            served="secondary",
+            routing=(
+                {
+                    "transform": {
+                        "engine": "scie-04",
+                        "tokens_saved": 100,
+                        "priced_deployment": "secondary",
+                    }
+                },
+            ),
+        ),
+        TABLE,
+    )
+    assert fallback_served.micro == Decimal(100)
+
     # Transform record without a usable delta -> null, never zero.
     for bad in (
         {"transform": {"engine": "scie-04"}},

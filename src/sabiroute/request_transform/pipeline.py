@@ -93,7 +93,10 @@ def measure_transform_tokens(
 
 
 def transform_usage_record(
-    original: list[dict[str, Any]], outcome: TransformOutcome
+    original: list[dict[str, Any]],
+    outcome: TransformOutcome,
+    *,
+    priced_deployment: str | None = None,
 ) -> dict[str, Any] | None:
     """The routing-decision ``transform`` entry SCIE-13 reads, or ``None``.
 
@@ -102,12 +105,19 @@ def transform_usage_record(
     tokens, which the ledger already reads from the absence of a record — so a
     no-op request never taints a bucket with an unknown delta. Scalars only —
     never message text.
+
+    ``priced_deployment`` is the deployment the request was *actually served by*
+    (routing can pick a cheaper alias, or fall back after a failed attempt), so
+    the ledger prices ``tokens_saved`` at the serving model's input rate rather
+    than the requested alias's. It is attached by the usage finalizer, where
+    the serving deployment is known; when absent the ledger falls back to the
+    event's ``final_deployment``.
     """
     record = outcome.record
     if record is None or outcome.messages == original:
         return None
     measured = measure_transform_tokens(original, outcome)
-    return {
+    entry: dict[str, Any] = {
         "engine": "scie-04",
         "tokens_saved": measured["saved"],
         "policy_version": record.policy_version,
@@ -115,6 +125,9 @@ def transform_usage_record(
         "original_count": record.original_count,
         "effective_count": record.effective_count,
     }
+    if priced_deployment is not None:
+        entry["priced_deployment"] = priced_deployment
+    return entry
 
 
 def _sha256(messages: list[dict[str, Any]]) -> str:

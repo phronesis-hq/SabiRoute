@@ -73,7 +73,9 @@ DEFINITIONS: dict[str, str] = {
     "compression_savings": (
         "Tokens removed by R6.4 (transform record tokens_saved on the "
         "request's routing-decision entries) priced at the input rate of "
-        "the model that served the request. 0 when no transform record "
+        "the deployment that actually served the request (the transform "
+        "record's priced_deployment when present, else the event's "
+        "final_deployment — never the requested alias). 0 when no transform record "
         "exists; null when a transform record has no usable token delta or "
         "the model price is unknown."
     ),
@@ -291,6 +293,26 @@ def _transform_deltas(event: Any) -> list[int | None] | None:
     return found if found else None
 
 
+def _transform_priced_deployment(entries: Any) -> str | None:
+    """The serving deployment recorded on a transform entry, if any.
+
+    The usage finalizer attaches ``priced_deployment`` once routing has chosen
+    the deployment (a cheaper routed alias or a fallback). When a record was
+    written without it (older rows, direct tests) the event's
+    ``final_deployment`` is the serving model and is used instead.
+    """
+    for entry in entries:
+        if not isinstance(entry, Mapping):
+            continue
+        transform = entry.get("transform")
+        if not isinstance(transform, Mapping):
+            continue
+        recorded = transform.get("priced_deployment")
+        if isinstance(recorded, str) and recorded:
+            return recorded
+    return None
+
+
 def compression_contribution(event: Any, prices: PriceTable) -> BucketResult:
     deltas = _transform_deltas(event)
     if not deltas:
@@ -299,7 +321,13 @@ def compression_contribution(event: Any, prices: PriceTable) -> BucketResult:
     if any(delta is None for delta in deltas):
         return BucketResult(None, None, "unknown_delta")
     tokens_saved = sum(delta for delta in deltas if delta is not None)
-    price = prices.input_price(getattr(event, "final_deployment", None))
+    # Price at the deployment that actually served the request: the transform
+    # entry records it once routing/fallback selected it. Fall back to the
+    # event's final_deployment for records that do not carry the basis.
+    priced_deployment = _transform_priced_deployment(
+        getattr(event, "routing_decisions", ()) or ()
+    ) or getattr(event, "final_deployment", None)
+    price = prices.input_price(priced_deployment)
     if price is None:
         return BucketResult(None, None, "unknown_price")
     rate, currency = price

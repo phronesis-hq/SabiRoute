@@ -1002,6 +1002,69 @@ def test_compressed_request_records_transform_tokens_for_the_savings_ledger(
     assert contribution.currency == "USD"
     assert contribution.micro == Decimal(entries[0]["tokens_saved"]) * Decimal(10)
 
+
+def test_routed_cheaper_deployment_prices_compression_at_the_served_rate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Requested alias is priced at $10/M; routing serves the cheaper
+    `secondary` at $1/M. The transform entry must carry the serving deployment
+    so compression savings are priced at the rate actually used."""
+    monkeypatch.setenv("SABIROUTE_ADMIN_KEY", "r6-admin")
+    state, stub, secret = _gateway({"policy": {"enabled": True, "max_ratio": 0.4}})
+    # A route file maps the requested alias `primary` (declared at $10/M) to a
+    # policy whose configured order puts the cheaper `secondary` ($1/M) first:
+    # the alias itself names a deployment, so only the route mapping can
+    # divert it (completions._resolve_target, FS-005).
+    state.policies.register(
+        RoutingPolicy(
+            name="cheap-route",
+            deployments=["secondary", "primary"],
+            strategy="priority",
+            max_attempts=2,
+        )
+    )
+    state.policy_names["primary"] = "cheap-route"
+    messages = [
+        {"role": "system", "content": "s"},
+        {"role": "user", "content": "a" * 400},
+        {"role": "user", "content": "b" * 400},
+        {"role": "user", "content": "c" * 400},
+        {"role": "user", "content": "d" * 400},
+    ]
+
+    with TestClient(create_app(state=state)) as client:
+        response = client.post(
+            "/v1/chat/completions",
+            json={"model": "primary", "messages": messages},
+            headers={"Authorization": f"Bearer {secret}"},
+        )
+
+    assert response.status_code == 200
+    event = next(iter(state.key_store.usage_events.values()))
+    assert event.final_deployment == "secondary"
+    entries = _transform_entries(event)
+    assert len(entries) == 1
+    assert entries[0]["priced_deployment"] == "secondary"
+    assert entries[0]["tokens_saved"] > 0
+
+    table = PriceTable.from_mapping(
+        {
+            "primary": {
+                "input_per_million": Decimal("10"),
+                "output_per_million": Decimal("20"),
+                "currency": "USD",
+            },
+            "secondary": {
+                "input_per_million": Decimal("1"),
+                "output_per_million": Decimal("2"),
+                "currency": "USD",
+            },
+        }
+    )
+    contribution = compression_contribution(event, table)
+    assert contribution.currency == "USD"
+    assert contribution.micro == Decimal(entries[0]["tokens_saved"]) * Decimal(1)
+
 # --- R7 D1: pinned controlled replay through the stub provider --------------
 #
 # E1/E2 above capture provider-bound messages but do not pin their bytes. E3-E6 below
