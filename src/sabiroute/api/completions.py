@@ -1402,14 +1402,14 @@ async def chat_completions(
             _memory_entry = None
         if _memory_entry is not None and _rd:
             _rd[-1]["memory"] = _memory_entry
-        # SCIE-13 (phase 76): the R6.4 transform record rides the same usage-row
+        # SCIE-14 (phase 77): the R6.4 transform record rides the same usage-row
         # JSON column, attached to the last routing_decisions entry — never a
-        # new entry, so feature/outcome parity is unchanged. The savings ledger
-        # reads ``transform.tokens_saved`` from here. Absent when the transform
-        # removed nothing (disabled or nothing removable).
+        # new entry, so feature/outcome parity is unchanged. SCIE-13 reads
+        # ``transform.tokens_saved`` from here. Absent when the transform removed
+        # nothing (disabled, refused, or nothing removable).
         try:
             _transform_entry = transform_record
-        except (UnboundLocalError, NameError):  # pragma: no cover
+        except (UnboundLocalError, NameError): # pragma: no cover
             _transform_entry = None
         if _transform_entry is not None and _rd:
             # SCIE-13: record the deployment that actually served this request
@@ -2550,10 +2550,12 @@ async def chat_completions(
         )
 
     # I9 window: strictly after the request has been admitted and strictly before
-    # any provider call. Hoisted out of the attempt loop on purpose: I3 requires
-    # exactly one effective request per logical request, so a fallback attempt must
-    # reuse the same transformed messages rather than re-transform and risk sending
-    # two different effective requests for one reservation. Built dark — the default
+    # any provider call. The transform is resolved per attempt route and cached
+    # (see transform_for_route below): I3 requires exactly one effective request
+    # per logical request, so every attempt on the same route reuses that route's
+    # single transformed message list rather than re-transform and risk sending
+    # two different effective requests for one reservation, while a fallback onto
+    # another route never carries this route's transform. Built dark — the default
     # policy is disabled and a disabled policy returns the message list untouched, so
     # the bytes reaching the provider are those that always reached it. The guard
     # wraps the whole transform, so no failure here can become a client 4xx.
@@ -2594,17 +2596,39 @@ async def chat_completions(
             volatile_indices=alignment_volatile,
         )
         effective_messages = alignment_result.messages
-    transform_outcome = run_transform(
-        messages=effective_messages,
-        policy=resolve_optimization_policy(state.optimization, policy.name),
-        required_capabilities=classification.required_capabilities,
-        request_id=request_id,
-        logger=logger,
-    )
-    # SCIE-13 (phase 76): the delta the transform actually removed, measured
-    # by the one estimator the pipeline uses; None when nothing changed.
-    transform_record = transform_usage_record(effective_messages, transform_outcome)
-    attempt_messages = transform_outcome.messages
+    # SCIE-14 (phase 77), review-r1 finding 1: the R6.4 transform is resolved
+    # per attempt route, never hoisted for the initially selected route alone.
+    # A route is a routing-policy name and the effective optimization policy
+    # is a function of that name, so the transform is cached per distinct
+    # route a logical request reaches. While every attempt stays on the
+    # request's routing policy, ``run_transform`` runs exactly once (I3: one
+    # effective request per logical request). An attempt that ever runs under
+    # another route can only send that route's own transform — a route whose
+    # effective policy is disabled gets the input byte-identical.
+    route_transforms: dict[str, tuple[Any, dict[str, Any] | None]] = {}
+
+    def transform_for_route(route_name: str) -> tuple[Any, dict[str, Any] | None]:
+        cached = route_transforms.get(route_name)
+        if cached is None:
+            outcome = run_transform(
+                messages=effective_messages,
+                policy=resolve_optimization_policy(state.optimization, route_name),
+                required_capabilities=classification.required_capabilities,
+                request_id=request_id,
+                tools=extras.get("tools"),
+                logger=logger,
+            )
+            # SCIE-14 (phase 77): the delta the transform actually removed,
+            # measured by the same helper the preview reports; None when
+            # nothing changed.
+            cached = (
+                outcome.messages,
+                transform_usage_record(effective_messages, outcome),
+            )
+            route_transforms[route_name] = cached
+        return cached
+
+    attempt_messages, transform_record = transform_for_route(policy.name)
 
     # FS-006 phase 35 (work item 3, steps 3-4, D12): assemble the block
     # once — it never enters ``classify_request``'s messages argument — and
@@ -2613,53 +2637,72 @@ async def chat_completions(
     # or sends its own list, so a dropped block is reversible mid-loop and a
     # fallback attempt sees the original messages.
     original_messages = attempt_messages
+    def inject_memory(base: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+        """The memory-injected copy of ``base`` (D2 placement), or ``None``.
+
+        Built per base list so a fallback attempt on another route injects
+        into that route's own transformed messages, never into a copy of
+        another route's transform output (SCIE-14, review-r1 finding 1).
+        """
+        if memory_outcome is None or not memory_outcome.injected:
+            return None
+        # Placement (D2): append to the final system message, after the
+        # stable prompt prefix.
+        system_index = next(
+            (
+                index
+                for index in range(len(base) - 1, -1, -1)
+                if isinstance(base[index], dict)
+                and base[index].get("role") == "system"
+            ),
+            None,
+        )
+        if system_index is None:
+            logger.warning(
+                "memory_no_system_message project=%s",
+                identity.project_id,
+            )
+            return None
+        system_message = base[system_index]
+        system_content = system_message.get("content")
+        if not isinstance(system_content, str):
+            # Rev 7 (R6 M2): list content is accepted when no budget is
+            # configured; memory must not turn an accepted request into an
+            # error. Messages stay untouched.
+            logger.warning(
+                "memory_system_message_not_text project=%s",
+                identity.project_id,
+            )
+            return None
+        injected = list(base)
+        edited_system = dict(system_message)
+        edited_system["content"] = (
+            system_content + "\n" + (memory_outcome.payload or "")
+        )
+        injected[system_index] = edited_system
+        return injected
+
     if memory_cap > 0 and not memory_opt_out:
         memory_engine = getattr(store, "engine", None)
         if memory_engine is None:
             logger.warning("memory_store_unavailable category=EngineMissing")
         else:
             try:
-                memory_outcome = assemble_memory(memory_engine, state.config, identity.project_id)
+                memory_outcome = assemble_memory(
+                    memory_engine, state.config, identity.project_id
+                )
             except Exception:
                 memory_outcome = None
-            if memory_outcome is not None and memory_outcome.injected:
-                # Placement (D2): append to the final system message, after
-                # the stable prompt prefix.
-                system_index = next(
-                    (
-                        index
-                        for index in range(len(attempt_messages) - 1, -1, -1)
-                        if isinstance(attempt_messages[index], dict)
-                        and attempt_messages[index].get("role") == "system"
-                    ),
-                    None,
-                )
-                if system_index is None:
-                    logger.warning(
-                        "memory_no_system_message project=%s",
-                        identity.project_id,
-                    )
-                    memory_outcome = None
-                else:
-                    system_message = attempt_messages[system_index]
-                    system_content = system_message.get("content")
-                    if not isinstance(system_content, str):
-                        # Rev 7 (R6 M2): list content is accepted when no
-                        # budget is configured; memory must not turn an
-                        # accepted request into an error. Messages stay
-                        # untouched.
-                        logger.warning(
-                            "memory_system_message_not_text project=%s",
-                            identity.project_id,
-                        )
-                        memory_outcome = None
-                    else:
-                        memory_injected_messages = list(attempt_messages)
-                        edited_system = dict(system_message)
-                        edited_system["content"] = (
-                            system_content + "\n" + (memory_outcome.payload or "")
-                        )
-                        memory_injected_messages[system_index] = edited_system
+            memory_injected_messages = inject_memory(attempt_messages)
+            if (
+                memory_injected_messages is None
+                and memory_outcome is not None
+                and memory_outcome.injected
+            ):
+                # A payload that cannot be placed on this message list (no
+                # system message, non-text content) is "no memory", exactly
+                # as before: the response carries no injection header.
+                memory_outcome = None
     # The reservation covers memory only while the block is actually
     # injected: an assemble that produced no payload releases its cap right
     # away, so the retry math is never inflated by unused memory (D6).
@@ -2720,6 +2763,26 @@ async def chat_completions(
         except (NoCapableDeploymentError, NoHealthyDeploymentError, ValueError):
             break  # every candidate has been attempted
 
+        # SCIE-14 (phase 77), review-r1 finding 1: the transform an attempt
+        # sends is the transform of the route the attempt actually runs under.
+        # ``choose_deployment`` reports the routing policy it ran under in
+        # ``metadata["policy"]``. Every reachable attempt uses this request's
+        # routing policy (``policy_name=policy.name`` with the candidate list
+        # resolved once for it), so the cached transform is reused; an attempt
+        # that ever runs under another route selects that route's own cached
+        # transform and its own memory-injected copy, and ``transform_record``
+        # follows the attempt that is actually sent.
+        decision_metadata = getattr(route_decision, "metadata", None)
+        attempt_route = policy.name
+        if isinstance(decision_metadata, dict):
+            attempt_route = str(decision_metadata.get("policy") or policy.name)
+        attempt_original = original_messages
+        attempt_memory = memory_injected_messages
+        if attempt_route != policy.name:
+            attempt_original, attempt_record = transform_for_route(attempt_route)
+            attempt_memory = inject_memory(attempt_original)
+            transform_record = attempt_record
+
         decision_at = (
             route_decision.explanation.scoring_as_of
             if route_decision.explanation is not None
@@ -2735,7 +2798,7 @@ async def chat_completions(
         # (D11): bytes bound tokens for a byte-oriented tokenizer, so the
         # comparison is conservative and can drop a block that would have
         # fit — the direction to err in.
-        if memory_injected_messages is not None and not memory_dropped:
+        if attempt_memory is not None and not memory_dropped:
             attempt_deployment = state.registry.get(route_decision.deployment)
             context_window = getattr(attempt_deployment, "context_window", None)
             if context_window is None:
@@ -2746,7 +2809,7 @@ async def chat_completions(
                 )
             else:
                 try:
-                    injected_bytes = estimate_input_tokens(memory_injected_messages)
+                    injected_bytes = estimate_input_tokens(attempt_memory)
                 except UnsupportedBudgetRequest:
                     # D13 / rev 7 (R6 H1): ``estimate_input_tokens`` raises
                     # on shapes the gateway accepts when no budget is
@@ -2776,9 +2839,9 @@ async def chat_completions(
         # messages, never a partially edited list. Once dropped, every
         # later attempt sends the original too.
         provider_messages = (
-            original_messages
-            if memory_dropped or memory_injected_messages is None
-            else memory_injected_messages
+            attempt_original
+            if memory_dropped or attempt_memory is None
+            else attempt_memory
         )
 
         attempt_max_tokens = max_tokens

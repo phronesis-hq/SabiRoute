@@ -130,6 +130,32 @@ def transform_usage_record(
     return entry
 
 
+def request_is_tool_bearing(messages: list[dict[str, Any]], tools: Any = None) -> bool:
+    """True when the request carries tool definitions or tool-call history.
+
+    SCIE-14: a tool-bearing route is never compressed until D8 (tool pairing is
+    resolved). Detection is deliberately broad and structural — a field counts
+    when its key is present, whatever its value: a false positive only leaves
+    the request untouched (byte-identical); a false negative would compress a
+    tool exchange.
+    """
+    # Review-r1 finding 2: presence, never truthiness. ``tools: []``, ``tools: {}``,
+    # ``tool_calls: []``, ``function_call: {}`` and ``tool_call_id: ""`` are all
+    # present in the request and are all refused, exactly as populated values are.
+    if tools is not None:
+        return True
+    for message in messages:
+        if not isinstance(message, dict):
+            continue
+        if message.get("role") in ("tool", "function"):
+            return True
+        if "tool_call_id" in message or "function_call" in message:
+            return True
+        if "tool_calls" in message:
+            return True
+    return False
+
+
 def _sha256(messages: list[dict[str, Any]]) -> str:
     return hashlib.sha256(canonical_bytes(messages)).hexdigest()
 
@@ -178,11 +204,18 @@ def run(
     required_capabilities: frozenset[Capability] = frozenset(),
     request_id: str,
     caller_signal: Any = None,
+    tools: Any = None,
     logger: logging.Logger,
 ) -> TransformOutcome:
     """Run the pipeline once for one logical request.
 
     Never raises. Returns the original messages on any failure, with the reason recorded.
+
+    ``tools`` is the request's tool-definition parameter (``None`` when absent;
+    any other value — an empty list included — is present and refuses).
+    Together with tool-call history in ``messages`` it makes the request
+    tool-bearing, which is refused with the named ``tool_bearing_route`` bypass
+    until D8 (tool pairing) is resolved (SCIE-14).
     """
     # D1: open the latency bracket before bypass and freeze. §4 calls the I2 budget a
     # *synchronous event-loop stall*; both are inline costs on the same request, so a
@@ -198,6 +231,17 @@ def run(
     if bypass.bypassed:
         # B5: with enabled=false the bytes are byte-identical to the pre-R6 path.
         return _untouched_outcome(messages, bypass, policy=policy)
+
+    # --- SCIE-14: never compress a tool-bearing route until D8 --------------
+    # The policy is enabled for this route, but the request carries tool
+    # definitions or tool-call history. Tool pairing is unresolved until D8, so
+    # the request is refused with a named reason and sent untouched.
+    if request_is_tool_bearing(messages, tools):
+        return _untouched_outcome(
+            messages,
+            BypassDecision(True, BypassReason.TOOL_BEARING_ROUTE, request_id),
+            policy=policy,
+        )
 
     # --- I1: the immutable original --------------------------------------------
     try:
