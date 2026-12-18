@@ -524,15 +524,36 @@ def test_single_huge_message_stops_at_the_budget():
     assert report.over_budget is True
 
 
-def test_size_pass_is_inside_the_budget():
-    # review-r1 MED on re-review 2: a huge content must not run the budget
-    # over in the post-classification repr() size pass.
+def test_size_pass_overrun_is_truncated_not_absorbed():
+    # review-r1 MED7(a) on re-review 3: the deadline is checked AFTER the
+    # size pass too; an overrun breaks out marked truncated and drops the
+    # half-measured segment. Scripted clock: classification and the
+    # pre-size check stay under the 25ms budget, the size pass crosses it.
     cfg = settings()
-    parts = [{"type": "text", "text": "x" * 220} for _ in range(30000)]
-    report = inspect_request(cfg, [{"role": "user", "content": parts}], request_id="repr")
-    # Honest accounting is the invariant: any overrun is reported
-    # (truncated or over_budget), never silently absorbed.
-    assert report.truncated or report.over_budget or report.inspection_ms < 50
+    scripted = iter([0.0, 0.010, 0.020, 0.030, 0.030, 0.030, 0.030])
+    report = inspect_request(
+        cfg,
+        [{"role": "user", "content": "x" * 6_600_000}],
+        request_id="size",
+        _clock=lambda: next(scripted, 0.030),
+    )
+    assert report.truncated is True
+    assert report.over_budget is True
+    assert report.segments == ()  # the over-budget segment is dropped
+
+
+def test_size_pass_never_reprs_arbitrary_objects():
+    # review-r1 MED7 on re-review 3: the size pass is bounded — text is
+    # measured in UTF-8 bytes, every non-text part is a fixed estimate.
+    class Exploding:
+        def __repr__(self):  # pragma: no cover — must never be called
+            raise AssertionError("repr must not be called")
+
+    cfg = settings()
+    report = inspect_request(
+        cfg, [{"role": "user", "content": [Exploding()]}], request_id="no-repr"
+    )
+    assert report.segments[0].size_bytes == 64  # NON_TEXT_PART_SIZE_BYTES
 
 
 def test_nested_tool_result_blocks_respect_budget():

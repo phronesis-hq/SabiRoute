@@ -40,12 +40,31 @@ class InspectionReport:
     content_types: tuple[str, ...] = field(default_factory=tuple)
 
 
+#: Fixed byte estimate for a non-text part (review-r1 MED7 on re-review 3:
+#: the size pass must never repr arbitrary objects — that step was the
+#: unbounded one). Upgrade only if reports need exact bytes.
+NON_TEXT_PART_SIZE_BYTES = 64
+
+
 def _content_size(content: Any) -> int:
+    """Bounded size estimate: exact for text, fixed for non-text parts."""
+
     if content is None:
         return 0
     if isinstance(content, str):
         return len(content.encode("utf-8"))
-    return len(repr(content).encode("utf-8"))
+    if isinstance(content, list):
+        total = 0
+        for part in content:
+            total += (
+                len(part.encode("utf-8"))
+                if isinstance(part, str)
+                else NON_TEXT_PART_SIZE_BYTES
+            )
+        return total
+    # shortcut: one fixed estimate per non-text value, exact bytes when
+    # reported by the caller; upgrade if reports need exact bytes.
+    return NON_TEXT_PART_SIZE_BYTES
 
 
 def inspect_request(
@@ -85,6 +104,12 @@ def inspect_request(
             truncated = True
             break
         size = _content_size(content)
+        if (_clock() - started) > budget_seconds:
+            # Review-r1 MED7 on re-review 3: even the bounded size step is
+            # inside the deadline — an overrun breaks out, marked truncated,
+            # without appending a half-measured segment.
+            truncated = True
+            break
         total += size
         segments.append(
             SegmentInspection(
