@@ -405,6 +405,20 @@ class InMemoryApiKeyStore:
             )[:limit]
 
 
+
+    def list_usage_events_between(
+        self, *, start: datetime, end: datetime
+    ) -> list[RequestUsageEvent]:
+        """Cross-key ledger rows admitted in the half-open ``[start, end)``."""
+        with self._lock:
+            rows = [
+                event
+                for event in self.usage_events.values()
+                if start <= event.created_at < end
+            ]
+        rows.sort(key=lambda event: (event.created_at, event.request_id))
+        return rows
+
 def enable_shared_inference(state: Any) -> Any:
     """Explicitly enable the kill-switch, mirroring an operator action.
 
@@ -472,6 +486,7 @@ def make_config() -> SabiRouteConfig:
         ),
         allow_test_credentials=True,
     )
+
 
 
 class StubLiteLLMClient:

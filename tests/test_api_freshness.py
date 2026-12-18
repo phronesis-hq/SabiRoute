@@ -46,6 +46,8 @@ CONSOLE_SOURCES = {
     "/admin/usage": AGGREGATE_MAX_AGE_SECONDS,
     "/admin/feature-flags": AGGREGATE_MAX_AGE_SECONDS,
     "/admin/usage/daily": USAGE_MAX_AGE_SECONDS,
+    "/admin/usage/savings": USAGE_MAX_AGE_SECONDS,
+    # SCIE-13 (phase 76): derived savings ledger.
     "/admin/requests/recent": RECENT_MAX_AGE_SECONDS,
     "/admin/gateway/capabilities": CAPABILITIES_MAX_AGE_SECONDS,
     # Tier A operator surfaces.
@@ -146,7 +148,7 @@ def test_every_console_source_declares_freshness(client, path, expected_max_age)
     to remove. Each one is asserted separately so a regression names itself.
     """
     params = {}
-    if path == "/admin/usage/daily":
+    if path in ("/admin/usage/daily", "/admin/usage/savings"):
         params = {"from": YESTERDAY.isoformat(), "to": TODAY.isoformat()}
     response = client.get(path, params=params, headers=headers())
     assert response.status_code == 200, response.text

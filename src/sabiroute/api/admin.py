@@ -18,9 +18,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..benchmarks.chaos import MAX_BRANCHES, run_branches
+from ..config.models import SavingsLedgerSettings
 from ..config.validation import OptimizationPolicy
 from ..gateway import GatewayState
 from ..monitoring.request_log import REQUEST_LOG, serialise
+from ..monitoring.savings_ledger import PriceTable, aggregate_savings
 from ..monitoring.usage_series import (
     UnknownTimezoneError,
     day_window_utc,
@@ -1594,6 +1596,96 @@ async def clear_client_rate_limit(key_id: str, request: Request) -> dict[str, st
             },
         )
     return {"key_id": key_id, "status": "rate_limit_removed"}
+
+
+@router.get("/usage/savings")
+async def usage_savings(
+    request: Request,
+    response: Response,
+    from_date: Annotated[date, Query(alias="from")],
+    to_date: Annotated[date, Query(alias="to")],
+    timezone_name: Annotated[str, Query(alias="tz")] = "UTC",
+) -> dict[str, Any]:
+    """SCIE-13 (TE-3) derived savings ledger — read-only, per bucket.
+
+    Half-open ``[from, to)`` window over admission time (created_at). Buckets
+    (routing, cache, compression) are reported per key and summed only per
+    bucket, never into one figure; unknown prices are null, never zero. The
+    ledger stores nothing: figures are derived from usage rows and the
+    configured price table.
+    """
+    state = _state(request)
+    config = state.config
+    ledger = getattr(config, "savings_ledger", None) or SavingsLedgerSettings()
+    if to_date <= from_date:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": {
+                    "message": "The 'to' date must be after the 'from' date.",
+                    "type": "invalid_date_range",
+                }
+            },
+        )
+    if (to_date - from_date).days > MAX_USAGE_WINDOW_DAYS:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": {
+                    "message": (
+                        f"The window must not exceed "
+                        f"{MAX_USAGE_WINDOW_DAYS} days."
+                    ),
+                    "type": "window_too_large",
+                }
+            },
+        )
+    try:
+        start, end = day_window_utc(
+            start=from_date, end=to_date, timezone_name=timezone_name
+        )
+    except UnknownTimezoneError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": {
+                    "message": f"Unknown timezone: {timezone_name}",
+                    "type": "unknown_timezone",
+                }
+            },
+        ) from exc
+    window = {
+        "from": from_date.isoformat(),
+        "to": to_date.isoformat(),
+        "timezone": timezone_name,
+        "from_utc": start.isoformat(),
+        "to_utc": end.isoformat(),
+        "interval": "[from, to)",
+    }
+    prices = PriceTable.from_config(config)
+    if not ledger.enabled:
+        report = aggregate_savings(
+            [],
+            prices=prices,
+            buckets=ledger.buckets,
+            cache_read_multiplier=ledger.cache_read_multiplier,
+            window=window,
+            enabled=False,
+        )
+    else:
+        store = _key_store(request)
+        events = await state.store_executor.run(
+            store.list_usage_events_between, start=start, end=end
+        )
+        report = aggregate_savings(
+            events,
+            prices=prices,
+            buckets=ledger.buckets,
+            cache_read_multiplier=ledger.cache_read_multiplier,
+            window=window,
+        )
+    declare_freshness(response, USAGE_MAX_AGE_SECONDS)
+    return report
 
 
 @router.get("/api-keys/{key_id}/usage")

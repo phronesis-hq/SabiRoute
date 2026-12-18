@@ -944,10 +944,48 @@ class TelemetrySettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class SavingsLedgerSettings(BaseModel):
+    """SCIE-13 (phase 76): derived savings ledger (TE-3).
+
+    Read-only: routing/cache/compression savings are derived from existing
+    usage rows and the price table; the ledger stores nothing and buckets
+    are never summed into one figure.
+    """
+
+    enabled: bool = True
+    buckets: tuple[Literal["routing", "cache", "compression"], ...] = (
+        "routing",
+        "cache",
+        "compression",
+    )
+    #: What a bucket reports when a price is unknown. Only null is allowed:
+    #: an unknown price is never represented as zero.
+    unknown_price: None = None
+    #: Share of the input rate at which provider-reported cached input tokens
+    #: are assumed to be billed:
+    #: cache_savings = cached_tokens * input_rate * (1 - multiplier).
+    cache_read_multiplier: Decimal = Field(default=Decimal("0.1"), gt=0, le=1)
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    @field_validator("buckets")
+    @classmethod
+    def _unique_buckets(
+        cls, value: tuple[str, ...]
+    ) -> tuple[str, ...]:
+        if len(set(value)) != len(value):
+            raise ValueError("savings_ledger.buckets must not repeat a bucket")
+        return value
+
+
 class SabiRouteConfig(BaseModel):
     """The full configuration shape used by SabiRoute."""
 
     model_list: list[DeploymentConfig] = Field(default_factory=list)
+    # SCIE-13 (phase 76): derived savings ledger (read-only; see
+    # monitoring/savings_ledger.py). Unknown price is always null.
+    savings_ledger: SavingsLedgerSettings = Field(
+        default_factory=SavingsLedgerSettings
+    )
     litellm_settings: LiteLLMSettings = Field(default_factory=LiteLLMSettings)
     general_settings: GeneralSettings = Field(default_factory=GeneralSettings)
     routing_scoring: RoutingScoringConfig = Field(default_factory=RoutingScoringConfig)
