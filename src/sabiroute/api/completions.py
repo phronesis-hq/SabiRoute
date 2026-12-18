@@ -2553,6 +2553,8 @@ async def chat_completions(
         if memory_cap > 0 and not memory_opt_out:
             # Memory injection appends volatile content to the final system
             # message: never place a cache breakpoint on it.
+            # These are payload-order indices; align() remaps them
+            # through any canonical reorder.
             last_system = max(
                 (
                     index
