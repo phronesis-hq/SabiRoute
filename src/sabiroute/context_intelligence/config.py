@@ -1,0 +1,236 @@
+"""The ``context_intelligence`` configuration block (spec §4.2).
+
+Opt-in: an absent block means disabled and behaviour is identical to a
+deployment without this package. Validation rejects unknown modes, negative
+limits, invalid TTLs, unknown optimizer names and incompatible settings; the
+checks live here so they fire at config load, never at request time.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .contracts import LossClass
+
+
+class ScieMode(StrEnum):
+    """Operating modes, most restrictive first (§4.3)."""
+
+    OBSERVE = "observe"
+    SAFE = "safe"
+    BALANCED = "balanced"
+    AGGRESSIVE = "aggressive"
+
+
+#: Restrictiveness order: a lower index is the more restrictive mode.
+MODE_RESTRICTIVENESS: dict[ScieMode, int] = {
+    ScieMode.OBSERVE: 0,
+    ScieMode.SAFE: 1,
+    ScieMode.BALANCED: 2,
+    ScieMode.AGGRESSIVE: 3,
+}
+
+
+class BudgetsConfig(BaseModel):
+    """Time and size budgets (§4.2). Negative or zero limits are rejected."""
+
+    max_inspection_ms: int = Field(default=25, gt=0)
+    max_optimization_ms: int = Field(default=150, gt=0)
+    max_request_bytes: int = Field(default=8_388_608, gt=0)
+    max_recovery_object_bytes: int = Field(default=33_554_432, gt=0)
+    minimum_expected_token_savings: int = Field(default=64, ge=0)
+    minimum_expected_cost_savings_ratio: float = Field(default=0.02, ge=0.0, le=1.0)
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class TokenAccountingConfig(BaseModel):
+    """Estimator selection (§4.2). SCIE-02 owns the implementations."""
+
+    estimator: str = "provider_tokenizer_when_available"
+    fallback_estimator: str = "conservative"
+    record_estimates: bool = True
+    prefer_provider_reported_usage: bool = True
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class CacheConfig(BaseModel):
+    """Cache-awareness settings (§4.2). SCIE-03/TE-2 own the behaviour."""
+
+    preserve_stable_prefix: bool = True
+    allow_prefix_mutation: bool = False
+    prefer_cache_reuse_over_small_savings: bool = True
+    provider_specific_controls: bool = True
+    record_cache_read_tokens: bool = True
+    record_cache_write_tokens: bool = True
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class RecoveryBackend(StrEnum):
+    LOCAL = "local"
+    REDIS = "redis"
+    POSTGRES = "postgres"
+    OBJECT_STORAGE = "object_storage"
+
+
+class TenantIsolation(StrEnum):
+    STRICT = "strict"
+    LEGACY = "legacy"
+
+
+class RecoveryConfig(BaseModel):
+    """Recovery-object settings (§4.2). TTLs must be positive and ordered."""
+
+    enabled: bool = True
+    backend: RecoveryBackend = RecoveryBackend.LOCAL
+    encrypt_at_rest: bool = True
+    default_ttl_seconds: int = Field(default=86_400, gt=0)
+    max_ttl_seconds: int = Field(default=604_800, gt=0)
+    require_recovery_for_lossy: bool = True
+    tenant_isolation: TenantIsolation = TenantIsolation.STRICT
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    @model_validator(mode="after")
+    def _ttl_ordered(self) -> RecoveryConfig:
+        if self.default_ttl_seconds > self.max_ttl_seconds:
+            raise ValueError(
+                "recovery.default_ttl_seconds must not exceed max_ttl_seconds"
+            )
+        return self
+
+
+class SafetyConfig(BaseModel):
+    """Protected content classes (§4.2); all guards default on."""
+
+    protect_code: bool = True
+    protect_json: bool = True
+    protect_secrets: bool = True
+    protect_system_instructions: bool = True
+    protect_tool_schemas: bool = True
+    protect_legal_and_policy_text: bool = True
+    reject_unknown_content_type_for_lossy: bool = True
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class OptimizerConfig(BaseModel):
+    """One optimizer entry inside the ``optimizers`` block (spec §4.2).
+
+    Typed per review-r1 on PR #284: ``loss_class`` is the enum, and every
+    key of the spec's published sample block is an accepted field, so the
+    sole build authority's sample config loads under ``extra="forbid"``.
+    """
+
+    enabled: bool = True
+    loss_class: LossClass = LossClass.LOSSLESS
+    #: §4.2 spells the loss class ``mode:`` for the json optimizer; an
+    #: explicit conflict between ``mode`` and ``loss_class`` is rejected.
+    mode: LossClass | None = None
+    # json
+    remove_null_fields: bool | None = None
+    remove_empty_fields: bool | None = None
+    preserve_key_order: bool | None = None
+    # logs
+    deduplicate_repeated_lines: bool | None = None
+    preserve_first_and_last_occurrence: bool | None = None
+    preserve_timestamps: bool | None = None
+    preserve_error_causes: bool | None = None
+    # terminal
+    summarize_known_commands: bool | None = None
+    preserve_exit_code: bool | None = None
+    preserve_stderr: bool | None = None
+    # diffs
+    preserve_hunks: bool | None = None
+    preserve_file_paths: bool | None = None
+    preserve_line_numbers: bool | None = None
+    # semantic
+    require_recovery: bool | None = None
+    minimum_quality_score: float | None = Field(default=None, ge=0.0, le=1.0)
+    allowed_content_types: list[str] | None = None
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    def effective_loss_class(self) -> LossClass:
+        return self.mode or self.loss_class
+
+
+#: The optimizer names known to the build (spec §4.2). Any other name fails
+#: validation at config load (spec §9 SCIE-01), never at request time.
+KNOWN_OPTIMIZER_NAMES: frozenset[str] = frozenset(
+    {"json", "logs", "terminal", "diffs", "semantic"}
+)
+
+
+class ContextIntelligenceSettings(BaseModel):
+    """The root ``context_intelligence`` block (spec §4.2). Off by default."""
+
+    enabled: bool = False
+    mode: ScieMode = ScieMode.OBSERVE
+    fail_open: bool = True
+    budgets: BudgetsConfig = Field(default_factory=BudgetsConfig)
+    token_accounting: TokenAccountingConfig = Field(default_factory=TokenAccountingConfig)
+    cache: CacheConfig = Field(default_factory=CacheConfig)
+    recovery: RecoveryConfig = Field(default_factory=RecoveryConfig)
+    safety: SafetyConfig = Field(default_factory=SafetyConfig)
+    optimizers: dict[str, OptimizerConfig] = Field(default_factory=dict)
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _default_semantic_loss_class(cls, data: Any) -> Any:
+        """One authority for loss classes (review-r1 HIGH on re-review).
+
+        §4.2's semantic entry carries ``require_recovery`` and no loss-class
+        key; §6.5 rule 1 forbids lossy work without recovery. So ``semantic``
+        defaults to irreversible when the block does not say otherwise —
+        the default cannot silently be lossless.
+        """
+
+        if not isinstance(data, dict):
+            return data
+        optimizers = data.get("optimizers")
+        if isinstance(optimizers, dict):
+            # Review-r1 LOW on re-review 2: never mutate the caller's
+            # mapping — copy before any write.
+            patched = False
+            result: dict[str, Any] = {}
+            for name, entry in optimizers.items():
+                if (
+                    name == "semantic"
+                    and isinstance(entry, dict)
+                    and "loss_class" not in entry
+                    and "mode" not in entry
+                ):
+                    entry = {**entry, "loss_class": "irreversible_lossy"}
+                    patched = True
+                result[name] = entry
+            if patched:
+                data = {**data, "optimizers": result}
+        return data
+
+    @model_validator(mode="after")
+    def _validate_intelligence(self) -> ContextIntelligenceSettings:
+        unknown = sorted(set(self.optimizers) - KNOWN_OPTIMIZER_NAMES)
+        if unknown:
+            raise ValueError(f"unknown SCIE optimizers: {', '.join(unknown)}")
+        for name, entry in self.optimizers.items():
+            if entry.mode is not None and entry.mode is not entry.loss_class:
+                raise ValueError(
+                    f"optimizer {name}: mode ({entry.mode.value}) conflicts with "
+                    f"loss_class ({entry.loss_class.value})"
+                )
+        lossy = [
+            name
+            for name, entry in self.optimizers.items()
+            if entry.enabled and entry.effective_loss_class() is not LossClass.LOSSLESS
+        ]
+        if lossy and not (self.recovery.enabled and self.recovery.require_recovery_for_lossy):
+            # §6.5 rule 1: no lossy transform without a valid recovery object.
+            raise ValueError(
+                "lossy SCIE optimizers require recovery.enabled with "
+                "recovery.require_recovery_for_lossy"
+            )
+        if lossy and self.mode is ScieMode.OBSERVE:
+            # observe inspects and reports only; it never enables a transform.
+            raise ValueError("observe mode cannot enable lossy SCIE optimizers")
+        return self

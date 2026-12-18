@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from ..agent_protocols.a2a import A2ASettings
 from ..agent_protocols.acp import AcpSettings
 from ..capabilities import Capability, CapabilityDeclaration
+from ..context_intelligence.config import ContextIntelligenceSettings
 from ..security.audit import AuditConfig
 from ..security.oidc import OidcSettings
 
@@ -986,6 +987,12 @@ class SabiRouteConfig(BaseModel):
     cloud_account: CloudAccountSettings = Field(default_factory=CloudAccountSettings)
     billing: BillingSettings = Field(default_factory=BillingSettings)
     free_pool: FreePoolSettings = Field(default_factory=FreePoolSettings)
+    # SCIE-01 (phase 64): the context-intelligence engine. Off by default;
+    # an absent block means disabled and behaviour is byte-identical to a
+    # deployment without this package (spec §4.2).
+    context_intelligence: ContextIntelligenceSettings = Field(
+        default_factory=ContextIntelligenceSettings
+    )
     model_config = ConfigDict(extra="allow", frozen=True)
 
     @classmethod
