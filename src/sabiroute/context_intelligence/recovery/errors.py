@@ -19,6 +19,8 @@ CODE_RECOVERY_CORRUPT = "scie_recovery_corrupt"
 CODE_RECOVERY_STORAGE_ERROR = "scie_recovery_storage_error"
 CODE_RECOVERY_OBJECT_TOO_LARGE = "scie_recovery_object_too_large"
 CODE_RECOVERY_KEY_MISSING = "scie_recovery_key_missing"
+CODE_RECOVERY_BACKEND_UNAVAILABLE = "scie_recovery_backend_unavailable"
+CODE_RECOVERY_TENANT_QUOTA = "scie_recovery_tenant_quota"
 
 
 class RecoveryDisabled(RecoveryUnavailable):
@@ -73,3 +75,15 @@ class RecoveryObjectTooLarge(RecoveryStoreError):
     """The original content exceeds the configured recovery-object limit."""
 
     code = CODE_RECOVERY_OBJECT_TOO_LARGE
+
+
+class RecoveryBackendUnavailable(RecoveryUnavailable):
+    """The configured recovery backend cannot be served in this process."""
+
+    code = CODE_RECOVERY_BACKEND_UNAVAILABLE
+
+
+class RecoveryTenantQuotaExceeded(RecoveryStoreError):
+    """The tenant's own entry or byte quota would be exceeded by this store."""
+
+    code = CODE_RECOVERY_TENANT_QUOTA

@@ -41,6 +41,7 @@ from .crypto import (
     parse_key,
 )
 from .errors import (
+    RecoveryBackendUnavailable,
     RecoveryCorrupt,
     RecoveryDisabled,
     RecoveryExpired,
@@ -50,18 +51,32 @@ from .errors import (
     RecoveryStorageError,
     RecoveryStoreError,
     RecoveryTenantMismatch,
+    RecoveryTenantQuotaExceeded,
 )
+from .factory import build_recovery_store, local_directory
+from .file_store import FileRecoveryStore
 from .lossy import RECOVERY_METADATA_KEY, lossy_is_blocked, run_with_recovery
+from .postgres_store import PostgresRecoveryStore
+from .redis_store import RedisRecoveryStore
 from .store import (
     MAX_OBJECT_BYTES,
     LocalRecoveryStore,
     RecoveryRef,
     RecoveryStore,
+    RecoveryStoreBase,
     StoredObject,
     deletion_pass,
 )
 
 __all__ = [
+    "local_directory",
+    "build_recovery_store",
+    "RecoveryTenantQuotaExceeded",
+    "RecoveryStoreBase",
+    "RecoveryBackendUnavailable",
+    "RedisRecoveryStore",
+    "PostgresRecoveryStore",
+    "FileRecoveryStore",
     "ACCESS_DENIED",
     "ALL_EVENTS",
     "CORRUPT",

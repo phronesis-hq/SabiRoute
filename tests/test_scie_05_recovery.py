@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
 
 from sabiroute.context_intelligence.compression import DiffCompactor, JsonCompactor
 from sabiroute.context_intelligence.config import ContextIntelligenceSettings
@@ -29,8 +30,11 @@ from sabiroute.context_intelligence.recovery import (
     RETRIEVED,
     STORED,
     AesGcmCipher,
+    FileRecoveryStore,
     HmacCtrCipher,
     LocalRecoveryStore,
+    PostgresRecoveryStore,
+    RecoveryBackendUnavailable,
     RecoveryCorrupt,
     RecoveryExpired,
     RecoveryKeyMissing,
@@ -38,6 +42,9 @@ from sabiroute.context_intelligence.recovery import (
     RecoveryObjectTooLarge,
     RecoveryStorageError,
     RecoveryTenantMismatch,
+    RecoveryTenantQuotaExceeded,
+    RedisRecoveryStore,
+    build_recovery_store,
     cipher_for_key,
     cipher_from_env,
     deletion_pass,
@@ -90,11 +97,19 @@ def _store(
     default_ttl_seconds: int = 86_400,
     max_ttl_seconds: int = 604_800,
     max_object_bytes: int = 33_554_432,
+    max_entries: int = 1000,
+    max_bytes: int = 8 * 1024 * 1024 * 1024,
+    max_tenant_entries: int | None = None,
+    max_tenant_bytes: int | None = None,
 ) -> LocalRecoveryStore:
     kwargs: dict[str, Any] = {
         "default_ttl_seconds": default_ttl_seconds,
         "max_ttl_seconds": max_ttl_seconds,
         "max_object_bytes": max_object_bytes,
+        "max_entries": max_entries,
+        "max_bytes": max_bytes,
+        "max_tenant_entries": max_tenant_entries,
+        "max_tenant_bytes": max_tenant_bytes,
     }
     if clock is not None:
         kwargs["clock"] = clock
@@ -537,3 +552,293 @@ def test_recovery_routes_report_503_when_disabled(monkeypatch):
         response = client.get("/internal/context/recovery/stats", headers=HEADERS)
     assert response.status_code == 503
     assert response.json() == {"error": "scie_recovery_disabled"}
+
+
+# --- PR #290 review fixes: persistent backends, disabled gating, quotas -----
+
+
+class _FakeRedis:
+    """Synchronous subset of redis.Redis used by RedisRecoveryStore."""
+
+    def __init__(self) -> None:
+        self.hashes: dict[str, dict[str, str]] = {}
+        self.sets: dict[str, set[str]] = {}
+
+    def hset(self, key: str, mapping: dict[str, str] | None = None) -> None:
+        self.hashes[key] = dict(mapping or {})
+
+    def hgetall(self, key: str) -> dict[str, str]:
+        return dict(self.hashes.get(key, {}))
+
+    def sadd(self, key: str, value: str) -> None:
+        self.sets.setdefault(key, set()).add(value)
+
+    def srem(self, key: str, value: str) -> None:
+        self.sets.get(key, set()).discard(value)
+
+    def smembers(self, key: str) -> set[str]:
+        return set(self.sets.get(key, set()))
+
+    def delete(self, *keys: str) -> int:
+        removed = 0
+        for key in keys:
+            if key in self.hashes:
+                del self.hashes[key]
+                removed += 1
+        return removed
+
+
+def test_file_store_persists_objects_with_strict_permissions(tmp_path):
+    directory = tmp_path / "recovery"
+    cipher = cipher_for_key(KEY, prefer="hmac")
+    store = FileRecoveryStore(directory, cipher)
+    content = f"persisted locally {CANARY}"
+    ref = _put(store, "tenant-a", content)
+
+    assert store.stats()["backend"] == "filesystem"
+    assert directory.stat().st_mode & 0o777 == 0o700
+    files = list(directory.glob("rec_*.json"))
+    assert len(files) == 1
+    assert files[0].stat().st_mode & 0o777 == 0o600
+    # Encrypted at rest: the file never contains the plaintext.
+    assert CANARY not in files[0].read_text(encoding="utf-8")
+
+    # "Restart": a fresh instance over the same directory finds the object.
+    reopened = FileRecoveryStore(directory, cipher_for_key(KEY, prefer="hmac"))
+    fetched = reopened.get("tenant-a", ref.reference)
+    assert fetched.content == content
+    with pytest.raises(RecoveryTenantMismatch):
+        reopened.get("tenant-b", ref.reference)
+    assert reopened.delete("tenant-a", ref.reference) is True
+    assert list(directory.glob("rec_*.json")) == []
+
+    # Expiry persists too: a reopened store sweeps the expired object.
+    now = [1000.0]
+    timed = FileRecoveryStore(directory, cipher, clock=lambda: now[0])
+    expired_ref = _put(timed, "tenant-a", "expires", ttl_seconds=10)
+    now[0] = 1020.0
+    re_reopened = FileRecoveryStore(directory, cipher, clock=lambda: now[0])
+    assert re_reopened.stats()["expired_pending"] == 1
+    assert deletion_pass(re_reopened) == 1
+    with pytest.raises(RecoveryNotFound):
+        re_reopened.get("tenant-a", expired_ref.reference)
+
+
+def test_postgres_store_survives_restart_and_enforces_tenancy(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'recovery.db'}")
+    first = PostgresRecoveryStore(engine, cipher_for_key(KEY, prefer="hmac"))
+    content = f"durable content {CANARY}"
+    ref = _put(first, "tenant-a", content)
+    assert first.stats()["backend"] == "postgres"
+
+    # "Restart": a brand-new store instance over the same database file and
+    # a fresh cipher object still returns the original.
+    second = PostgresRecoveryStore(engine, cipher_for_key(KEY, prefer="hmac"))
+    assert second.stats()["live"] == 1
+    assert second.get("tenant-a", ref.reference).content == content
+    with pytest.raises(RecoveryTenantMismatch):
+        second.get("tenant-b", ref.reference)
+
+    # The database holds ciphertext, never the plaintext; the in-memory
+    # backend shares nothing with it.
+    with engine.connect() as connection:
+        raw = connection.execute(
+            text("select ciphertext from sabiroute_recovery_objects")
+        ).scalar_one()
+    assert CANARY.encode("utf-8") not in bytes(raw)
+    assert LocalRecoveryStore(cipher_for_key(KEY, prefer="hmac")).stats()["live"] == 0
+
+    # TTL and deletion pass are enforced by the durable store as well.
+    now = [1000.0]
+    timed = PostgresRecoveryStore(
+        engine, cipher_for_key(KEY, prefer="hmac"), clock=lambda: now[0]
+    )
+    short = _put(timed, "tenant-a", "short lived", ttl_seconds=10)
+    now[0] = 1020.0
+    assert deletion_pass(timed) == 1
+    with pytest.raises(RecoveryNotFound):
+        timed.get("tenant-a", short.reference)
+    assert second.delete("tenant-a", ref.reference) is True
+    assert second.stats()["entries"] == 0
+
+
+def test_redis_store_persists_objects_across_instances():
+    client = _FakeRedis()
+    cipher = cipher_for_key(KEY, prefer="hmac")
+    store = RedisRecoveryStore(client, cipher)
+    content = f"durable in redis {CANARY}"
+    ref = _put(store, "tenant-a", content)
+    assert store.stats()["backend"] == "redis"
+    # Ciphertext only in Redis.
+    assert CANARY not in json.dumps(client.hashes)
+
+    # "Restart": a fresh store instance sharing the Redis connection reads it.
+    reopened = RedisRecoveryStore(client, cipher_for_key(KEY, prefer="hmac"))
+    assert reopened.get("tenant-a", ref.reference).content == content
+    with pytest.raises(RecoveryTenantMismatch):
+        reopened.get("tenant-b", ref.reference)
+
+    now = [1000.0]
+    timed = RedisRecoveryStore(
+        client, cipher_for_key(KEY, prefer="hmac"), clock=lambda: now[0]
+    )
+    expiring = _put(timed, "tenant-a", "short lived", ttl_seconds=10)
+    now[0] = 1020.0
+    assert timed.stats()["expired_pending"] == 1
+    assert deletion_pass(timed) == 1
+    with pytest.raises(RecoveryNotFound):
+        timed.get("tenant-a", expiring.reference)
+
+    assert reopened.delete("tenant-a", ref.reference) is True
+    assert reopened.stats()["entries"] == 0
+
+
+def _settings_with_recovery(backend: str, directory: Any | None = None) -> Any:
+    recovery: dict[str, Any] = {"enabled": True, "backend": backend}
+    if directory is not None:
+        recovery["local_path"] = str(directory)
+    return ContextIntelligenceSettings.model_validate(
+        {"enabled": True, "mode": "observe", "recovery": recovery}
+    )
+
+
+def test_recovery_store_resolves_configured_backend_and_fails_closed(tmp_path):
+    env = {"SABIROUTE_RECOVERY_KEY": "ab" * 32}
+    engine = create_engine(f"sqlite:///{tmp_path / 'factory.db'}")
+
+    postgres = build_recovery_store(
+        _settings_with_recovery("postgres"), engine=engine, env=env
+    )
+    assert isinstance(postgres, PostgresRecoveryStore)
+    assert postgres.stats()["backend"] == "postgres"
+
+    local_dir = tmp_path / "local-recovery"
+    local = build_recovery_store(
+        _settings_with_recovery("local", local_dir), env=env
+    )
+    assert isinstance(local, FileRecoveryStore)
+    assert local.directory == local_dir
+    assert local.stats()["backend"] == "filesystem"
+
+    client = _FakeRedis()
+    redis_store = build_recovery_store(
+        _settings_with_recovery("redis"), redis_client=client, env=env
+    )
+    assert isinstance(redis_store, RedisRecoveryStore)
+    assert redis_store.stats()["backend"] == "redis"
+
+    # Fail closed: never silently a different backend, never in-memory local.
+    with pytest.raises(RecoveryBackendUnavailable):
+        build_recovery_store(_settings_with_recovery("postgres"), env=env)
+    with pytest.raises(RecoveryBackendUnavailable):
+        build_recovery_store(_settings_with_recovery("redis"), env=env)
+    with pytest.raises(RecoveryBackendUnavailable):
+        build_recovery_store(_settings_with_recovery("object_storage"), env=env)
+    # Missing key fails before any backend is built.
+    with pytest.raises(RecoveryKeyMissing):
+        build_recovery_store(_settings_with_recovery("local", local_dir), env={})
+
+
+def test_recovery_routes_resolve_configured_backend_and_fail_closed(
+    monkeypatch, tmp_path
+):
+    engine = create_engine(f"sqlite:///{tmp_path / 'routes.db'}")
+    monkeypatch.setenv("SABIROUTE_RECOVERY_KEY", "cd" * 32)
+
+    pg_settings = _settings_with_recovery("postgres")
+    with _app_client(monkeypatch, settings=pg_settings) as client:
+        client.app.state.recovery_engine = engine
+        response = client.get("/internal/context/recovery/stats", headers=HEADERS)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["stats"]["backend"] == "postgres"
+    assert body["config"]["backend"] == "postgres"
+
+    # postgres configured but no engine available -> named unavailable, not local.
+    with _app_client(monkeypatch, settings=_settings_with_recovery("postgres")) as c:
+        missing_engine = c.get("/internal/context/recovery/stats", headers=HEADERS)
+    assert missing_engine.status_code == 503
+    assert missing_engine.json() == {"error": "scie_recovery_backend_unavailable"}
+
+    # object_storage is not available in this build.
+    with _app_client(monkeypatch, settings=_settings_with_recovery("object_storage")) as c:
+        unavailable = c.get("/internal/context/recovery/stats", headers=HEADERS)
+    assert unavailable.status_code == 503
+    assert unavailable.json() == {"error": "scie_recovery_backend_unavailable"}
+
+    # redis configured but no client wired.
+    with _app_client(monkeypatch, settings=_settings_with_recovery("redis")) as c:
+        no_redis = c.get("/internal/context/recovery/stats", headers=HEADERS)
+    assert no_redis.status_code == 503
+    assert no_redis.json() == {"error": "scie_recovery_backend_unavailable"}
+
+
+def test_disabled_recovery_rejects_explicit_and_cached_stores(monkeypatch):
+    store = _store()
+    ref = _put(store, "tenant-a", "protected content")
+    disabled = _settings_with_recovery("local")
+    disabled = ContextIntelligenceSettings.model_validate(
+        {
+            "enabled": False,
+            "mode": "observe",
+            "recovery": {"enabled": False, "backend": "local"},
+        }
+    )
+    with _app_client(monkeypatch, store=store, settings=disabled) as client:
+        # Even with stores bolted onto app.state, disabled means disabled.
+        client.app.state._scie_recovery_store = store
+        stats = client.get("/internal/context/recovery/stats", headers=HEADERS)
+        assert stats.status_code == 503
+        assert stats.json() == {"error": "scie_recovery_disabled"}
+        retrieve = client.post(
+            "/internal/context/recovery/retrieve",
+            json={"reference": ref.reference, "tenant_id": "tenant-a"},
+            headers=HEADERS,
+        )
+        assert retrieve.status_code == 503
+        assert retrieve.json() == {"error": "scie_recovery_disabled"}
+        purge = client.post("/internal/context/recovery/purge", headers=HEADERS)
+        assert purge.status_code == 503
+        delete = client.delete(
+            f"/internal/context/recovery/{ref.reference}",
+            params={"tenant_id": "tenant-a"},
+            headers=HEADERS,
+        )
+        assert delete.status_code == 503
+    # The explicit store still holds the object untouched.
+    assert store.get("tenant-a", ref.reference).content == "protected content"
+
+    # When recovery IS enabled the explicit store is honoured.
+    enabled = _settings_with_recovery("local")
+    with _app_client(monkeypatch, store=store, settings=enabled) as client:
+        ok = client.get("/internal/context/recovery/stats", headers=HEADERS)
+    assert ok.status_code == 200
+    assert ok.json()["stats"]["backend"] == "local"
+
+
+def test_per_tenant_quota_keeps_one_tenant_from_blocking_another():
+    # Global cap of 2 entries; the default per-tenant quota is 2 // 4 -> 1.
+    store = _store(max_entries=2)
+    first = _put(store, "tenant-a", "a-one")
+    with pytest.raises(RecoveryTenantQuotaExceeded):
+        _put(store, "tenant-a", "a-two")
+    # Tenant A filling its quota does not deny tenant B's first store.
+    second = _put(store, "tenant-b", "b-one")
+    assert store.get("tenant-a", first.reference).content == "a-one"
+    assert store.get("tenant-b", second.reference).content == "b-one"
+    assert store.stats()["max_tenant_entries"] == 1
+    assert any(
+        event.as_dict().get("reason") == "tenant_quota_entries"
+        and event.as_dict().get("outcome") == "rejected"
+        for event in store.audit.events()
+    )
+
+    # Explicit per-tenant byte quota: A cannot consume more than its share.
+    tight = _store(
+        max_entries=10, max_bytes=100_000, max_tenant_entries=10, max_tenant_bytes=64
+    )
+    _put(tight, "tenant-a", "x" * 40)
+    with pytest.raises(RecoveryTenantQuotaExceeded):
+        _put(tight, "tenant-a", "y" * 25)
+    _put(tight, "tenant-b", "y" * 60)
+    assert tight.stats()["live"] == 2

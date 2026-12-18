@@ -20,17 +20,17 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ...security.auth import require_admin_key
 from ..config import ContextIntelligenceSettings
-from .crypto import cipher_from_env
+from ..errors import RecoveryUnavailable
 from .errors import (
     RecoveryCorrupt,
     RecoveryDisabled,
     RecoveryExpired,
-    RecoveryKeyMissing,
     RecoveryNotFound,
     RecoveryStorageError,
     RecoveryTenantMismatch,
 )
-from .store import LocalRecoveryStore, RecoveryStore
+from .factory import build_recovery_store
+from .store import RecoveryStore
 
 router = APIRouter(prefix="/internal/context/recovery", tags=["scie-recovery"])
 
@@ -50,27 +50,33 @@ def _settings(request: Request) -> ContextIntelligenceSettings | None:
 
 
 def _resolve_store(request: Request) -> tuple[RecoveryStore | None, str | None]:
-    """Return (store, unavailable_code). Never raises."""
+    """Return (store, unavailable_code). Never raises.
 
+    ``recovery.enabled`` is honoured first: a disabled recovery block serves
+    nothing, even in tests or wiring that injects a store explicitly.
+    Resolution then dispatches on ``recovery.backend`` and fails closed with
+    a named unavailable error rather than falling back to another backend.
+    """
+
+    settings = _settings(request)
+    if settings is None or not settings.recovery.enabled:
+        return None, RecoveryDisabled.code
     explicit = getattr(request.app.state, "recovery_store", None)
     if explicit is not None:
         return explicit, None
     cached = getattr(request.app.state, "_scie_recovery_store", None)
     if cached is not None:
         return cached, None
-    settings = _settings(request)
-    if settings is None or not settings.recovery.enabled:
-        return None, RecoveryDisabled.code
-    try:
-        cipher = cipher_from_env()
-    except RecoveryKeyMissing as exc:
-        return None, exc.code
-    store = LocalRecoveryStore(
-        cipher,
-        default_ttl_seconds=settings.recovery.default_ttl_seconds,
-        max_ttl_seconds=settings.recovery.max_ttl_seconds,
-        max_object_bytes=settings.budgets.max_recovery_object_bytes,
+    gateway = getattr(request.app.state, "gateway", None)
+    key_store = getattr(gateway, "key_store", None)
+    engine = getattr(request.app.state, "recovery_engine", None) or getattr(
+        key_store, "_engine", None
     )
+    redis_client = getattr(request.app.state, "recovery_redis_client", None)
+    try:
+        store = build_recovery_store(settings, engine=engine, redis_client=redis_client)
+    except RecoveryUnavailable as exc:
+        return None, getattr(exc, "code", RecoveryStorageError.code)
     request.app.state._scie_recovery_store = store
     return store, None
 
