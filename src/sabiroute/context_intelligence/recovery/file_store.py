@@ -7,12 +7,19 @@ Layout: one JSON document per object, ``<directory>/<reference>.json``,
 containing the row metadata and the base64 ciphertext (never plaintext).
 The directory is created ``0o700`` and every file is written atomically at
 ``0o600``.
+
+Sharing: every worker pointing at the same directory shares objects and
+audit. Quota check + insert run under an advisory ``flock`` on
+``<directory>/.lock`` so concurrent processes/instances cannot exceed the
+per-tenant or global bounds; audit events are appended to
+``<directory>/audit.jsonl`` by :class:`FileRecoveryAuditSink`.
 """
 
 from __future__ import annotations
 
 import base64
 import binascii
+import fcntl
 import json
 import os
 import tempfile
@@ -20,6 +27,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from .audit import FileRecoveryAuditSink, RecoveryAuditSink
 from .crypto import RecoveryCipher
 from .errors import RecoveryStorageError
 from .store import RecoveryRef, RecoveryStoreBase, StoredRow
@@ -34,10 +42,15 @@ class FileRecoveryStore(RecoveryStoreBase):
         self,
         directory: str | os.PathLike[str],
         cipher: RecoveryCipher,
+        *,
+        audit: RecoveryAuditSink | None = None,
         **kwargs: Any,
     ) -> None:
-        super().__init__(cipher, **kwargs)
         self._directory = Path(directory)
+        resolved_audit = (
+            audit if audit is not None else FileRecoveryAuditSink(self._directory)
+        )
+        super().__init__(cipher, audit=resolved_audit, **kwargs)
         self._ensure_directory()
 
     @property
@@ -56,6 +69,38 @@ class FileRecoveryStore(RecoveryStoreBase):
         ):
             raise RecoveryStorageError("invalid recovery reference")
         return self._directory / f"{reference}.json"
+
+    def _store_row(
+        self,
+        row: StoredRow,
+        moment: float,
+        *,
+        tenant: str,
+        reference: str,
+        digest: str,
+        size: int,
+    ) -> None:
+        """Quota check + insert under an advisory file lock (cross-process)."""
+
+        self._ensure_directory()
+        lock_path = self._directory / ".lock"
+        fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            os.chmod(lock_path, 0o600)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                super()._store_row(
+                    row,
+                    moment,
+                    tenant=tenant,
+                    reference=reference,
+                    digest=digest,
+                    size=size,
+                )
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
 
     def _insert(self, row: StoredRow) -> None:
         self._ensure_directory()

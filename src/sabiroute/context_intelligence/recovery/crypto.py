@@ -175,24 +175,84 @@ class HmacCtrCipher:
         return bytes(a ^ b for a, b in zip(ciphertext, stream, strict=True))
 
 
+class RecoveryCipherRing:
+    """Decrypts by the blob's version byte; encrypts with the preferred cipher.
+
+    Durable objects written under either available cipher (AES-256-GCM when
+    ``cryptography`` is importable, else the stdlib HMAC-CTR fallback) stay
+    readable with the same key even if cipher availability changes between
+    workers or restarts. Encrypting uses the preferred available cipher. A
+    blob whose algorithm is unavailable in this process fails clearly
+    (:class:`RecoveryCorrupt` naming the algorithm) rather than being
+    misread as corrupt.
+    """
+
+    def __init__(
+        self,
+        key: bytes,
+        primary: RecoveryCipher,
+        *,
+        nonce_factory: Callable[[int], bytes] | None = None,
+    ) -> None:
+        self.name = primary.name
+        self.version_byte = primary.version_byte
+        self._key = key
+        self._primary = primary
+        self._nonce_factory = nonce_factory
+        self._ciphers: dict[int, RecoveryCipher] = {primary.version_byte: primary}
+
+    def encrypt(self, plaintext: bytes, *, aad: bytes) -> bytes:
+        return self._primary.encrypt(plaintext, aad=aad)
+
+    def _cipher_for(self, version: int) -> RecoveryCipher:
+        existing = self._ciphers.get(version)
+        if existing is not None:
+            return existing
+        cipher: RecoveryCipher
+        if version == AesGcmCipher.version_byte:
+            try:
+                cipher = AesGcmCipher(self._key, nonce_factory=self._nonce_factory)
+            except ImportError as exc:
+                raise RecoveryCorrupt(
+                    "recovery blob was encrypted with aes-256-gcm, which is "
+                    "unavailable in this environment"
+                ) from exc
+        elif version == HmacCtrCipher.version_byte:
+            cipher = HmacCtrCipher(self._key, nonce_factory=self._nonce_factory)
+        else:
+            raise RecoveryCorrupt("recovery blob header is invalid")
+        self._ciphers[version] = cipher
+        return cipher
+
+    def decrypt(self, blob: bytes, *, aad: bytes) -> bytes:
+        if not blob:
+            raise RecoveryCorrupt("recovery blob header is invalid")
+        return self._cipher_for(blob[0]).decrypt(blob, aad=aad)
+
+
 def cipher_for_key(
     key: bytes,
     *,
     nonce_factory: Callable[[int], bytes] | None = None,
     prefer: str | None = None,
 ) -> RecoveryCipher:
-    """Pick the cipher for ``key``: AES-GCM when available, else the fallback.
+    """Pick the preferred cipher for ``key``; decrypt accepts either cipher.
 
-    ``prefer`` is a test seam: ``"hmac"`` forces the stdlib fallback so both
-    paths are exercised on any environment.
+    AES-256-GCM is preferred when available, else the stdlib HMAC-CTR
+    fallback. ``prefer`` is a test seam: ``"hmac"`` forces the stdlib fallback
+    as the encryption cipher so both paths are exercised on any environment.
+    The returned ring always decrypts blobs written under either cipher with
+    the same key (dispatch on the blob's version byte).
     """
 
     if prefer == "hmac":
-        return HmacCtrCipher(key, nonce_factory=nonce_factory)
-    try:
-        return AesGcmCipher(key, nonce_factory=nonce_factory)
-    except ImportError:
-        return HmacCtrCipher(key, nonce_factory=nonce_factory)
+        primary: RecoveryCipher = HmacCtrCipher(key, nonce_factory=nonce_factory)
+    else:
+        try:
+            primary = AesGcmCipher(key, nonce_factory=nonce_factory)
+        except ImportError:
+            primary = HmacCtrCipher(key, nonce_factory=nonce_factory)
+    return RecoveryCipherRing(key, primary, nonce_factory=nonce_factory)
 
 
 def cipher_from_env(

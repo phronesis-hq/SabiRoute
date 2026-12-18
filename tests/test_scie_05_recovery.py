@@ -12,7 +12,10 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import importlib.util
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
@@ -26,6 +29,7 @@ from sabiroute.context_intelligence.contracts import OptimizationContext
 from sabiroute.context_intelligence.recovery import (
     ACCESS_DENIED,
     CORRUPT,
+    DELETED,
     EXPIRED,
     RETRIEVED,
     STORED,
@@ -43,6 +47,7 @@ from sabiroute.context_intelligence.recovery import (
     RecoveryStorageError,
     RecoveryTenantMismatch,
     RecoveryTenantQuotaExceeded,
+    RedisRecoveryAuditSink,
     RedisRecoveryStore,
     build_recovery_store,
     cipher_for_key,
@@ -53,6 +58,7 @@ from sabiroute.context_intelligence.recovery import (
     reference_digest,
     run_with_recovery,
 )
+from sabiroute.context_intelligence.recovery.redis_store import DEFAULT_PREFIX
 from sabiroute.gateway import build_gateway_state
 from sabiroute.main import create_app
 
@@ -557,35 +563,137 @@ def test_recovery_routes_report_503_when_disabled(monkeypatch):
 # --- PR #290 review fixes: persistent backends, disabled gating, quotas -----
 
 
+class _FakePipeline:
+    """Buffered MULTI/EXEC pipeline: all commands apply or none do."""
+
+    def __init__(self, client: _FakeRedis) -> None:
+        self._client = client
+        self._ops: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = []
+
+    def hset(self, *args: Any, **kwargs: Any) -> _FakePipeline:
+        self._ops.append(("hset", args, kwargs))
+        return self
+
+    def sadd(self, *args: Any, **kwargs: Any) -> _FakePipeline:
+        self._ops.append(("sadd", args, kwargs))
+        return self
+
+    def execute(self) -> list[bool]:
+        client = self._client
+        with client._lock:
+            for name, _, _ in self._ops:
+                client._fail_if_configured(name)
+            for name, args, kwargs in self._ops:
+                getattr(client, name)(*args, **kwargs)
+            self._ops = []
+        return [True]
+
+
 class _FakeRedis:
-    """Synchronous subset of redis.Redis used by RedisRecoveryStore."""
+    """Thread-safe synchronous subset of redis.Redis used by the tests."""
+
+    pipeline_enabled = True
 
     def __init__(self) -> None:
+        self._lock = threading.RLock()
         self.hashes: dict[str, dict[str, str]] = {}
         self.sets: dict[str, set[str]] = {}
+        self.lists: dict[str, list[str]] = {}
+        self.strings: dict[str, str] = {}
+        self.fail_on: set[str] = set()
+
+    def _fail_if_configured(self, name: str) -> None:
+        if name in self.fail_on:
+            raise ConnectionError(f"redis {name} failed")
 
     def hset(self, key: str, mapping: dict[str, str] | None = None) -> None:
-        self.hashes[key] = dict(mapping or {})
+        self._fail_if_configured("hset")
+        with self._lock:
+            self.hashes[key] = dict(mapping or {})
 
     def hgetall(self, key: str) -> dict[str, str]:
-        return dict(self.hashes.get(key, {}))
+        with self._lock:
+            return dict(self.hashes.get(key, {}))
 
     def sadd(self, key: str, value: str) -> None:
-        self.sets.setdefault(key, set()).add(value)
+        self._fail_if_configured("sadd")
+        with self._lock:
+            self.sets.setdefault(key, set()).add(value)
 
     def srem(self, key: str, value: str) -> None:
-        self.sets.get(key, set()).discard(value)
+        with self._lock:
+            self.sets.get(key, set()).discard(value)
 
     def smembers(self, key: str) -> set[str]:
-        return set(self.sets.get(key, set()))
+        with self._lock:
+            return set(self.sets.get(key, set()))
 
     def delete(self, *keys: str) -> int:
         removed = 0
-        for key in keys:
-            if key in self.hashes:
-                del self.hashes[key]
-                removed += 1
+        with self._lock:
+            for key in keys:
+                hit = False
+                if key in self.hashes:
+                    del self.hashes[key]
+                    hit = True
+                if key in self.sets:
+                    del self.sets[key]
+                    hit = True
+                if key in self.lists:
+                    del self.lists[key]
+                    hit = True
+                if key in self.strings:
+                    del self.strings[key]
+                    hit = True
+                if hit:
+                    removed += 1
         return removed
+
+    def set(
+        self, key: str, value: str, nx: bool = False, px: int | None = None
+    ) -> bool | None:
+        del px
+        self._fail_if_configured("set")
+        with self._lock:
+            if nx and key in self.strings:
+                return None
+            self.strings[key] = value
+            return True
+
+    def get(self, key: str) -> str | None:
+        with self._lock:
+            return self.strings.get(key)
+
+    def lpush(self, key: str, value: str) -> int:
+        self._fail_if_configured("lpush")
+        with self._lock:
+            self.lists.setdefault(key, []).insert(0, value)
+            return len(self.lists[key])
+
+    def ltrim(self, key: str, start: int, stop: int) -> bool:
+        with self._lock:
+            items = self.lists.get(key, [])
+            self.lists[key] = (
+                items[start : stop + 1] if stop >= 0 else items[start:]
+            )
+            return True
+
+    def lrange(self, key: str, start: int, stop: int) -> list[str]:
+        with self._lock:
+            items = self.lists.get(key, [])
+            return list(items[start : stop + 1]) if stop >= 0 else list(items[start:])
+
+    def pipeline(self, transaction: bool = True) -> _FakePipeline | None:
+        del transaction
+        if not self.pipeline_enabled:
+            return None
+        return _FakePipeline(self)
+
+
+class _NoPipelineRedis(_FakeRedis):
+    """Client without MULTI/EXEC support: exercises the rollback path."""
+
+    pipeline_enabled = False
 
 
 def test_file_store_persists_objects_with_strict_permissions(tmp_path):
@@ -842,3 +950,246 @@ def test_per_tenant_quota_keeps_one_tenant_from_blocking_another():
         _put(tight, "tenant-a", "y" * 25)
     _put(tight, "tenant-b", "y" * 60)
     assert tight.stats()["live"] == 2
+
+
+# --- PR #290 re-review: atomic redis, shared quotas, cipher ring, durable audit
+
+
+def test_redis_put_is_atomic_and_never_leaves_an_unindexed_object():
+    for client in (_FakeRedis(), _NoPipelineRedis()):
+        store = RedisRecoveryStore(client, cipher_for_key(KEY, prefer="hmac"))
+        client.fail_on = {"sadd"}
+        with pytest.raises(RecoveryStorageError):
+            _put(store, "tenant-a", f"atomic {CANARY}")
+        client.fail_on = set()
+        # Neither the object hash nor an index entry survives the failed put.
+        assert not any(
+            key.startswith(f"{DEFAULT_PREFIX}obj:") for key in client.hashes
+        )
+        assert client.smembers(f"{DEFAULT_PREFIX}index") == set()
+        assert store.stats()["entries"] == 0
+        assert store.purge_expired() == 0
+        # A later put succeeds and is indexed, visible to stats and purge.
+        ref = _put(store, "tenant-a", "after the failed put", ttl_seconds=10)
+        assert store.stats()["entries"] == 1
+        assert store.get("tenant-a", ref.reference).content == "after the failed put"
+
+
+def test_shared_file_store_instances_cannot_exceed_tenant_quota(tmp_path):
+    directory = tmp_path / "recovery"
+    cipher = cipher_for_key(KEY, prefer="hmac")
+    options = {"max_entries": 100, "max_tenant_entries": 2}
+    stores = [FileRecoveryStore(directory, cipher, **options) for _ in range(4)]
+    barrier = threading.Barrier(4)
+    successes: list[int] = []
+    rejections: list[int] = []
+    lock = threading.Lock()
+
+    def attempt(index: int) -> None:
+        barrier.wait()
+        try:
+            stores[index].put(
+                "tenant-a",
+                f"shared-file-{index}",
+                optimizer="diffs",
+                optimizer_version="1.0.0",
+                compatibility_version="1.0.0",
+            )
+        except RecoveryTenantQuotaExceeded:
+            with lock:
+                rejections.append(index)
+        else:
+            with lock:
+                successes.append(index)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = [pool.submit(attempt, index) for index in range(4)]
+        for future in futures:
+            future.result()
+    assert len(successes) == 2
+    assert len(rejections) == 2
+    fresh = FileRecoveryStore(directory, cipher, **options)
+    assert fresh.stats()["live"] == 2
+    # Tenant B is unaffected by tenant A's quota.
+    _put(fresh, "tenant-b", "b-content")
+    assert fresh.stats()["live"] == 3
+
+
+def test_shared_postgres_store_instances_cannot_exceed_tenant_quota(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'shared.db'}")
+    options = {"max_entries": 100, "max_tenant_entries": 2}
+    stores = [
+        PostgresRecoveryStore(engine, cipher_for_key(KEY, prefer="hmac"), **options)
+        for _ in range(3)
+    ]
+    barrier = threading.Barrier(4)
+    successes: list[str] = []
+    rejections: list[int] = []
+    lock = threading.Lock()
+
+    def attempt(index: int) -> None:
+        barrier.wait()
+        try:
+            ref = stores[index % 3].put(
+                "tenant-a",
+                f"shared-pg-{index}",
+                optimizer="diffs",
+                optimizer_version="1.0.0",
+                compatibility_version="1.0.0",
+            )
+        except RecoveryTenantQuotaExceeded:
+            with lock:
+                rejections.append(index)
+        else:
+            with lock:
+                successes.append(ref.reference)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = [pool.submit(attempt, index) for index in range(4)]
+        for future in futures:
+            future.result()
+    assert len(successes) == 2
+    assert len(rejections) == 2
+    fresh = PostgresRecoveryStore(engine, cipher_for_key(KEY, prefer="hmac"))
+    assert fresh.stats()["live"] == 2
+    # Audit history is durable and shared: a fresh instance after a restart
+    # sees the events recorded by every store instance.
+    events = fresh.audit.events()
+    assert sum(
+        1 for e in events if e.event == STORED and e.outcome == "ok"
+    ) == 2
+    assert sum(
+        1 for e in events if e.event == STORED and e.outcome == "rejected"
+    ) == 2
+    assert stores[1].audit.summarise()["by_event"][STORED] == 4
+    assert fresh.get("tenant-a", successes[0]).content.startswith("shared-pg-")
+    assert any(e.event == RETRIEVED for e in fresh.audit.events())
+
+
+def test_shared_redis_store_instances_cannot_exceed_tenant_quota():
+    client = _FakeRedis()
+    cipher = cipher_for_key(KEY, prefer="hmac")
+    options = {"max_entries": 100, "max_tenant_entries": 2}
+    stores = [RedisRecoveryStore(client, cipher, **options) for _ in range(4)]
+    barrier = threading.Barrier(4)
+    successes: list[int] = []
+    rejections: list[int] = []
+    lock = threading.Lock()
+
+    def attempt(index: int) -> None:
+        barrier.wait()
+        try:
+            stores[index].put(
+                "tenant-a",
+                f"shared-redis-{index}",
+                optimizer="diffs",
+                optimizer_version="1.0.0",
+                compatibility_version="1.0.0",
+            )
+        except RecoveryTenantQuotaExceeded:
+            with lock:
+                rejections.append(index)
+        else:
+            with lock:
+                successes.append(index)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = [pool.submit(attempt, index) for index in range(4)]
+        for future in futures:
+            future.result()
+    assert len(successes) == 2
+    assert len(rejections) == 2
+    assert stores[0].stats()["live"] == 2
+    # The cross-instance lock is released after each put.
+    assert f"{DEFAULT_PREFIX}putlock" not in client.strings
+    _put(stores[3], "tenant-b", "b-content")
+    assert stores[1].stats()["live"] == 3
+
+
+def test_persistent_backends_share_durable_audit_history(tmp_path):
+    cipher = cipher_for_key(KEY, prefer="hmac")
+    # Filesystem: restart and sibling instance both see the audit log.
+    directory = tmp_path / "recovery"
+    writer = FileRecoveryStore(directory, cipher)
+    ref = _put(writer, "tenant-a", f"audit file {CANARY}")
+    assert writer.get("tenant-a", ref.reference).content == f"audit file {CANARY}"
+    restarted = FileRecoveryStore(directory, cipher_for_key(KEY, prefer="hmac"))
+    assert [e.event for e in restarted.audit.events()] == [STORED, RETRIEVED]
+    assert writer.audit.events() == restarted.audit.events()
+    audit_path = directory / "audit.jsonl"
+    assert audit_path.stat().st_mode & 0o777 == 0o600
+    assert CANARY not in audit_path.read_text(encoding="utf-8")
+    restarted.delete("tenant-a", ref.reference)
+    assert any(e.event == DELETED for e in writer.audit.events())
+
+    # Redis: sibling instance and a fresh instance see the same history.
+    client = _FakeRedis()
+    first = RedisRecoveryStore(client, cipher)
+    redis_ref = _put(first, "tenant-a", "audit redis")
+    first.get("tenant-a", redis_ref.reference)
+    sibling = RedisRecoveryStore(client, cipher_for_key(KEY, prefer="hmac"))
+    assert [e.event for e in sibling.audit.events()] == [STORED, RETRIEVED]
+    assert first.audit.summarise() == sibling.audit.summarise()
+    bounded = RedisRecoveryStore(
+        client,
+        cipher,
+        audit=RedisRecoveryAuditSink(client, prefix="bounded:", max_events=3),
+    )
+    for index in range(5):
+        _put(bounded, "tenant-a", f"bounded {index}")
+    assert len(bounded.audit.events()) == 3
+
+    # Local in-memory store keeps its audit in memory only.
+    local = LocalRecoveryStore(cipher)
+    _put(local, "tenant-a", "local only")
+    assert len(local.audit.events()) == 1
+    other_local = LocalRecoveryStore(cipher)
+    assert other_local.audit.events() == ()
+
+
+def test_objects_stay_readable_when_cipher_selection_changes(tmp_path, monkeypatch):
+    stored_text = f"cipher independent {CANARY}"
+    default_cipher = cipher_for_key(KEY)
+    fallback_cipher = cipher_for_key(KEY, prefer="hmac")
+    assert fallback_cipher.name == "hmac-sha256-ctr"
+
+    # Written by a default worker, read by a worker on the stdlib fallback.
+    directory = tmp_path / "default-written"
+    writer = FileRecoveryStore(directory, default_cipher)
+    ref = _put(writer, "tenant-a", stored_text)
+    reader = FileRecoveryStore(directory, fallback_cipher)
+    assert reader.get("tenant-a", ref.reference).content == stored_text
+
+    # Written by the fallback cipher, read by a default worker.
+    directory2 = tmp_path / "fallback-written"
+    writer2 = FileRecoveryStore(directory2, fallback_cipher)
+    ref2 = _put(writer2, "tenant-a", stored_text)
+    reader2 = FileRecoveryStore(directory2, cipher_for_key(KEY))
+    assert reader2.get("tenant-a", ref2.reference).content == stored_text
+
+    # Same cross-selection read through the Postgres and Redis backends.
+    engine = create_engine(f"sqlite:///{tmp_path / 'cipher.db'}")
+    pg_ref = _put(PostgresRecoveryStore(engine, default_cipher), "tenant-a", stored_text)
+    pg_reader = PostgresRecoveryStore(engine, fallback_cipher)
+    assert pg_reader.get("tenant-a", pg_ref.reference).content == stored_text
+    client = _FakeRedis()
+    redis_ref = _put(RedisRecoveryStore(client, default_cipher), "tenant-a", stored_text)
+    redis_reader = RedisRecoveryStore(client, fallback_cipher)
+    assert redis_reader.get("tenant-a", redis_ref.reference).content == stored_text
+
+    # A blob whose algorithm is unavailable fails clearly, naming it.
+    if importlib.util.find_spec("cryptography") is not None:
+        aes_blob = AesGcmCipher(KEY).encrypt(b"aes-only content", aad=b"aad")
+        import sabiroute.context_intelligence.recovery.crypto as crypto_module
+
+        class _UnavailableAes:
+            version_byte = 1
+
+            def __init__(self, *args: Any, **kwargs: Any) -> None:
+                raise ImportError("cryptography is not installed")
+
+        monkeypatch.setattr(crypto_module, "AesGcmCipher", _UnavailableAes)
+        disabled = cipher_for_key(KEY, prefer="hmac")
+        with pytest.raises(RecoveryCorrupt) as excinfo:
+            disabled.decrypt(aes_blob, aad=b"aad")
+        assert "aes-256-gcm" in str(excinfo.value)

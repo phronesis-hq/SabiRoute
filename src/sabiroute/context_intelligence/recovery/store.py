@@ -49,6 +49,7 @@ from .audit import (
     STORAGE_FAILED,
     STORED,
     RecoveryAuditLog,
+    RecoveryAuditSink,
 )
 from .crypto import RecoveryCipher
 from .errors import (
@@ -197,6 +198,39 @@ def _aad(reference: str, tenant_id: str, sha256: str) -> bytes:
     )
 
 
+class PutRejected(Exception):
+    """Internal: quota/capacity rejection carrying its audit reason."""
+
+    def __init__(self, reason: str, error: Exception) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.error = error
+
+
+_LIMIT_MESSAGES: dict[str, tuple[type[Exception], str]] = {
+    "store_full": (RecoveryStorageError, "recovery store is full"),
+    "tenant_quota_entries": (
+        RecoveryTenantQuotaExceeded,
+        "tenant recovery storage quota (entries) exceeded",
+    ),
+    "tenant_quota_bytes": (
+        RecoveryTenantQuotaExceeded,
+        "tenant recovery storage quota (bytes) exceeded",
+    ),
+    "store_bytes_full": (
+        RecoveryStorageError,
+        "recovery store byte capacity exceeded",
+    ),
+}
+
+
+def limit_error(reason: str) -> Exception:
+    """Build the public error for a limit rejection ``reason``."""
+
+    error_type, message = _LIMIT_MESSAGES[reason]
+    return error_type(message)
+
+
 class RecoveryStoreBase:
     """Shared lifecycle for every recovery backend.
 
@@ -220,7 +254,7 @@ class RecoveryStoreBase:
         max_tenant_entries: int | None = None,
         max_tenant_bytes: int | None = None,
         clock: Callable[[], float] | None = None,
-        audit: RecoveryAuditLog | None = None,
+        audit: RecoveryAuditSink | None = None,
         reference_factory: Callable[[], str] | None = None,
     ) -> None:
         self._cipher = cipher
@@ -282,7 +316,7 @@ class RecoveryStoreBase:
     # --- shared lifecycle ---------------------------------------------------
 
     @property
-    def audit(self) -> RecoveryAuditLog:
+    def audit(self) -> RecoveryAuditSink:
         return self._audit
 
     def _now(self, now: float | None) -> float:
@@ -353,62 +387,95 @@ class RecoveryStoreBase:
             content_bytes=len(encoded),
         )
         row = StoredRow(tenant_id=tenant, ref=ref, ciphertext=ciphertext)
-        with self._lock:
-            try:
-                self._purge_locked(moment)
-                rows = self._rows()
-                if len(rows) >= self._max_entries:
-                    reason = "store_full"
-                    self._reject_put(tenant, reference, digest, len(encoded), reason, moment)
-                    raise RecoveryStorageError("recovery store is full")
-                tenant_rows = [item for item in rows if item.tenant_id == tenant]
-                if len(tenant_rows) >= self._max_tenant_entries:
-                    reason = "tenant_quota_entries"
-                    self._reject_put(tenant, reference, digest, len(encoded), reason, moment)
-                    raise RecoveryTenantQuotaExceeded(
-                        "tenant recovery storage quota (entries) exceeded"
-                    )
-                tenant_bytes = sum(item.ref.content_bytes for item in tenant_rows)
-                if tenant_bytes + len(encoded) > self._max_tenant_bytes:
-                    reason = "tenant_quota_bytes"
-                    self._reject_put(tenant, reference, digest, len(encoded), reason, moment)
-                    raise RecoveryTenantQuotaExceeded(
-                        "tenant recovery storage quota (bytes) exceeded"
-                    )
-                total_bytes = sum(item.ref.content_bytes for item in rows)
-                if total_bytes + len(encoded) > self._max_bytes:
-                    reason = "store_bytes_full"
-                    self._reject_put(tenant, reference, digest, len(encoded), reason, moment)
-                    raise RecoveryStorageError(
-                        "recovery store byte capacity exceeded"
-                    )
-                self._insert(row)
-            except (RecoveryStorageError, RecoveryTenantQuotaExceeded):
-                raise
-            except Exception as exc:  # noqa: BLE001 - storage boundary fails closed
-                self._audit.record(
-                    STORAGE_FAILED,
-                    tenant_id=tenant,
-                    outcome="error",
-                    reference=reference,
-                    object_sha256=digest,
-                    content_bytes=len(encoded),
-                    reason=type(exc).__name__,
-                    now=moment,
-                )
-                raise RecoveryStorageError(
-                    "recovery store could not persist the object"
-                ) from exc
-        self._audit.record(
-            STORED,
-            tenant_id=tenant,
-            outcome="ok",
-            reference=reference,
-            object_sha256=digest,
-            content_bytes=len(encoded),
-            now=moment,
-        )
+        try:
+            self._store_row(
+                row,
+                moment,
+                tenant=tenant,
+                reference=reference,
+                digest=digest,
+                size=len(encoded),
+            )
+        except PutRejected as rejected:
+            self._reject_put(
+                tenant, reference, digest, len(encoded), rejected.reason, moment
+            )
+            raise rejected.error from None
+        except (RecoveryStorageError, RecoveryTenantQuotaExceeded):
+            raise
+        except Exception as exc:  # noqa: BLE001 - storage boundary fails closed
+            self._audit.record(
+                STORAGE_FAILED,
+                tenant_id=tenant,
+                outcome="error",
+                reference=reference,
+                object_sha256=digest,
+                content_bytes=len(encoded),
+                reason=type(exc).__name__,
+                now=moment,
+            )
+            raise RecoveryStorageError(
+                "recovery store could not persist the object"
+            ) from exc
+        try:
+            self._audit.record(
+                STORED,
+                tenant_id=tenant,
+                outcome="ok",
+                reference=reference,
+                object_sha256=digest,
+                content_bytes=len(encoded),
+                now=moment,
+            )
+        except Exception as exc:  # noqa: BLE001 - durable audit fails closed
+            raise RecoveryStorageError(
+                "recovery store could not record the audit event"
+            ) from exc
         return ref
+
+    # --- quota-checked insertion (overridable for cross-instance safety) ---
+
+    def _check_limits(
+        self, rows: Sequence[StoredRow], *, tenant: str, size: int
+    ) -> str | None:
+        """Return the rejection reason of the first breached limit, if any."""
+
+        if len(rows) >= self._max_entries:
+            return "store_full"
+        tenant_rows = [item for item in rows if item.tenant_id == tenant]
+        if len(tenant_rows) >= self._max_tenant_entries:
+            return "tenant_quota_entries"
+        tenant_bytes = sum(item.ref.content_bytes for item in tenant_rows)
+        if tenant_bytes + size > self._max_tenant_bytes:
+            return "tenant_quota_bytes"
+        total_bytes = sum(item.ref.content_bytes for item in rows)
+        if total_bytes + size > self._max_bytes:
+            return "store_bytes_full"
+        return None
+
+    def _store_row(
+        self,
+        row: StoredRow,
+        moment: float,
+        *,
+        tenant: str,
+        reference: str,
+        digest: str,
+        size: int,
+    ) -> None:
+        """Purge, enforce quotas and insert under the instance lock.
+
+        Persistent backends override this to hold a backend-level lock across
+        the check-and-insert so quotas also hold across instances/workers.
+        """
+
+        del reference, digest
+        with self._lock:
+            self._purge_locked(moment)
+            reason = self._check_limits(self._rows(), tenant=tenant, size=size)
+            if reason is not None:
+                raise PutRejected(reason, limit_error(reason))
+            self._insert(row)
 
     def _reject_put(
         self,
