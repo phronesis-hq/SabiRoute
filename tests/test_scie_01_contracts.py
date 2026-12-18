@@ -491,7 +491,14 @@ def _generated_corpus(size: int) -> list[dict[str, Any]]:
 @pytest.mark.parametrize("size", [1, 2, 17, 200])
 def test_observe_inspection_never_mutates_generated_corpora(size: int):
     # review-r1 LOW 9 on PR #284: a property test, not one fixed corpus.
-    cfg = settings()
+    # Phase-67 carry-forward (orch-lead): the default 25 ms wall-clock
+    # deadline is not the property under test here. Under a loaded suite
+    # the 200-message corpus overran it, so the second inspection stopped
+    # early and the determinism assertions failed 1/152 in a combined
+    # targeted run (41/41 alone, 4587/18 in the full suite). The budget is
+    # widened for this test only; the deadline itself stays covered by the
+    # 1 ms tests below.
+    cfg = settings(budgets={"max_inspection_ms": 60_000})
     messages = _generated_corpus(size)
     snapshot = copy.deepcopy(messages)
     report = inspect_request(cfg, messages, request_id=f"r{size}")
@@ -500,8 +507,9 @@ def test_observe_inspection_never_mutates_generated_corpora(size: int):
     assert report.segments == again.segments
     assert report.content_types == again.content_types
     assert report.total_bytes == again.total_bytes
-    assert len(report.segments) == size  # small corpora stay fully covered
+    assert len(report.segments) == size  # corpora stay fully covered
     assert report.truncated is False
+    assert report.over_budget is False
 
 
 def test_inspection_stops_early_at_the_time_budget():
