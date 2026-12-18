@@ -80,6 +80,7 @@ from ..quotas import (
     quota_window_start,
 )
 from ..request_transform import run as run_transform
+from ..request_transform import transform_usage_record
 from ..routing.hedge_metering import HedgeMeter
 from ..routing.hedge_race import RaceResult, run_hedged
 from ..routing.hedging import HedgeRequest, plan_hedge
@@ -1401,6 +1402,17 @@ async def chat_completions(
             _memory_entry = None
         if _memory_entry is not None and _rd:
             _rd[-1]["memory"] = _memory_entry
+        # SCIE-13 (phase 76): the R6.4 transform record rides the same usage-row
+        # JSON column, attached to the last routing_decisions entry — never a
+        # new entry, so feature/outcome parity is unchanged. The savings ledger
+        # reads ``transform.tokens_saved`` from here. Absent when the transform
+        # removed nothing (disabled or nothing removable).
+        try:
+            _transform_entry = transform_record
+        except (UnboundLocalError, NameError):  # pragma: no cover
+            _transform_entry = None
+        if _transform_entry is not None and _rd:
+            _rd[-1]["transform"] = _transform_entry
         if not _persist_decision_record(store, _rid, _cls, _rd):
             state.metrics.record_decision_record_write_failure()
         n_features = len(_prf)
@@ -2582,6 +2594,9 @@ async def chat_completions(
         request_id=request_id,
         logger=logger,
     )
+    # SCIE-13 (phase 76): the delta the transform actually removed, measured
+    # by the one estimator the pipeline uses; None when nothing changed.
+    transform_record = transform_usage_record(effective_messages, transform_outcome)
     attempt_messages = transform_outcome.messages
 
     # FS-006 phase 35 (work item 3, steps 3-4, D12): assemble the block

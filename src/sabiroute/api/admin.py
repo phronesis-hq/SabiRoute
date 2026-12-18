@@ -1613,6 +1613,11 @@ async def usage_savings(
     bucket, never into one figure; unknown prices are null, never zero. The
     ledger stores nothing: figures are derived from usage rows and the
     configured price table.
+
+    Values are exact decimal strings in the currency reported beside them
+    (``currency`` per key, ``totals.<bucket>_currency``); totals are exact
+    sums of the per-key values. The window error is ``date_range_too_wide``,
+    the same 422 type ``/admin/usage/daily`` returns for this check.
     """
     state = _state(request)
     config = state.config
@@ -1633,10 +1638,10 @@ async def usage_savings(
             detail={
                 "error": {
                     "message": (
-                        f"The window must not exceed "
+                        "The requested window exceeds "
                         f"{MAX_USAGE_WINDOW_DAYS} days."
                     ),
-                    "type": "window_too_large",
+                    "type": "date_range_too_wide",
                 }
             },
         )

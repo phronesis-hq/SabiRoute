@@ -6,7 +6,13 @@ routing-decision entries) and the repo price table (``model_list``
 deployment prices and currency). Buckets are reported separately and are
 never summed into one figure.
 
-Buckets (values are USD decimal strings with 6 places, or ``null``):
+Buckets. Every value is an **exact** decimal string in the currency named
+next to it (never rounded, never float-encoded — a consumer can sum them
+with exact decimal arithmetic), or ``null`` when unknown. Each string is a
+plain decimal literal with at least six fractional digits and no trailing
+zero beyond those (e.g. ``"0.000360"``, ``"0.0225"``); totals are the exact
+sum of the per-key values, computed from unrounded micro amounts, so
+independently rounding values can never make totals disagree with them:
 
 * ``routing_savings`` — price of the requested alias minus the price of the
   deployment actually chosen, applied to the request's prompt/completion
@@ -35,11 +41,11 @@ from __future__ import annotations
 from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 MICRO = Decimal(1_000_000)
-MICRO_QUANTUM = Decimal("0.000001")
+MIN_FRACTION_DIGITS = 6
 BUCKETS: tuple[str, ...] = ("routing", "cache", "compression")
 DEFAULT_CACHE_READ_MULTIPLIER = Decimal("0.1")
 
@@ -60,7 +66,9 @@ DEFINITIONS: dict[str, str] = {
         "Provider-reported cached input tokens (TE-1 cached_tokens) billed "
         "at cache_read_multiplier of the input rate instead of the full "
         "rate. null when the provider reported no cached-token figure (a "
-        "cache hit is never inferred) or the model price is unknown."
+        "cache hit is never inferred) or the model price is unknown — "
+        "including when the provider reported zero cached tokens for an "
+        "unpriced model."
     ),
     "compression_savings": (
         "Tokens removed by R6.4 (transform record tokens_saved on the "
@@ -73,6 +81,18 @@ DEFINITIONS: dict[str, str] = {
         "Per-bucket sums across keys only. Buckets are never summed into "
         "one figure; a bucket total is null when any key in the window has "
         "a null value for that bucket or currencies differ."
+    ),
+    "values": (
+        "Exact decimal strings in the bucket's currency (never rounded, "
+        "never floats): a plain decimal literal with at least six fractional "
+        "digits. Totals are the exact sum of the per-key values; they are "
+        "computed from unrounded amounts, so they always equal that sum."
+    ),
+    "currency": (
+        "Currency of the deployment prices the figure was computed in "
+        "(configured model_list currency, falling back to the account "
+        "currency). null when the figure is unknown, or when the known "
+        "contributions mix currencies — currencies are never summed."
     ),
     "unknown_price": (
         "An unknown price is reported as null, never as zero. "
@@ -99,8 +119,21 @@ def _price(value: Any) -> Decimal | None:
     return price
 
 
-def _format_usd(micro: Decimal) -> str:
-    return str((micro / MICRO).quantize(MICRO_QUANTUM, rounding=ROUND_HALF_UP))
+def format_amount(micro: Decimal) -> str:
+    """Exact decimal-literal string for a micro amount — no rounding.
+
+    ``micro`` is already the final unit (rate-per-million times tokens), so
+    dividing by ``MICRO`` is exact in decimal arithmetic. The output keeps at
+    least six fractional digits for a stable shape and drops trailing zeros
+    beyond them; it never rounds.
+    """
+    value = micro / MICRO
+    exponent = value.as_tuple().exponent
+    digits = max(
+        MIN_FRACTION_DIGITS,
+        -exponent if isinstance(exponent, int) and exponent < 0 else 0,
+    )
+    return format(value, f".{digits}f")
 
 
 @dataclass(frozen=True, slots=True)
@@ -223,14 +256,17 @@ def cache_contribution(
     cached = getattr(event, "cached_tokens", None)
     if cached is None:
         return BucketResult(None, None, "no_provider_cache_figure")
-    if cached <= 0:
-        # The provider reported no cached tokens: zero discount is known
-        # without needing a price.
-        return BucketResult(Decimal(0), None, "no_cached_tokens")
+    # Resolve the serving model's price first: an unpriced deployment is
+    # unknown for every bucket, whether or not the provider reported a cache
+    # figure — zero cached tokens does not make the price known.
     price = prices.input_price(getattr(event, "final_deployment", None))
     if price is None:
         return BucketResult(None, None, "unknown_price")
     rate, currency = price
+    if cached <= 0:
+        # Provider-reported zero on a priced model: a known zero, in the
+        # model's currency, with a reason distinct from a cache miss.
+        return BucketResult(Decimal(0), currency, "provider_reported_zero")
     saved = Decimal(cached) * rate * (Decimal(1) - multiplier)
     return BucketResult(saved, currency, "cache_read_discount")
 
@@ -345,7 +381,7 @@ def aggregate_savings(
         for bucket in active:
             value, currency = finalized[key_id][bucket]
             row[f"{bucket}_savings"] = (
-                _format_usd(value) if value is not None else None
+                format_amount(value) if value is not None else None
             )
             if currency is not None:
                 currencies.add(currency)
@@ -372,7 +408,7 @@ def aggregate_savings(
             totals[f"{bucket}_savings"] = None
             totals[f"{bucket}_currency"] = None
         else:
-            totals[f"{bucket}_savings"] = _format_usd(total_micro)
+            totals[f"{bucket}_savings"] = format_amount(total_micro)
             totals[f"{bucket}_currency"] = (
                 next(iter(currencies)) if len(currencies) == 1 else None
             )

@@ -213,7 +213,11 @@ def test_cache_savings_uses_provider_reported_tokens_only():
     zero = cache_contribution(
         _event("c3", cached=0), TABLE, multiplier=Decimal("0.1")
     )
-    assert (zero.micro, zero.reason) == (Decimal(0), "no_cached_tokens")
+    assert (zero.micro, zero.reason, zero.currency) == (
+        Decimal(0),
+        "provider_reported_zero",
+        "USD",
+    )
 
     # Unknown model price -> null, not zero.
     unpriced = cache_contribution(
@@ -222,6 +226,13 @@ def test_cache_savings_uses_provider_reported_tokens_only():
         multiplier=Decimal("0.1"),
     )
     assert (unpriced.micro, unpriced.reason) == (None, "unknown_price")
+
+    # Zero cached tokens does NOT bypass the price lookup: an unpriced model
+    # is unknown for the cache bucket too, never a zero.
+    unpriced_zero = cache_contribution(
+        _event("c6", served="cloudy", cached=0), TABLE, multiplier=Decimal("0.1")
+    )
+    assert (unpriced_zero.micro, unpriced_zero.reason) == (None, "unknown_price")
 
     # The multiplier is configurable.
     half = cache_contribution(
@@ -348,17 +359,32 @@ def test_unknown_price_is_null_not_zero_and_taints_only_its_bucket():
     row = report["keys"][0]
     assert row["key_id"] == "key-a"
     assert row["routing_savings"] is None
+    # u2's cached=0 is on the priced `secondary`: the cache bucket is a known
+    # zero and is NOT tainted, even though u2's requested alias is unpriced.
     assert row["cache_savings"] == "0.000000"
     assert row["compression_savings"] == "0.000000"
-    # Zero cache/compression contributions carry no currency and the routing
-    # contribution is unknown, so the key's currency is honestly null.
-    assert row["currency"] is None
+    assert row["currency"] == "USD"
     assert row["unpriced_requests"] == {"routing": 1}
     # A bucket total is null when any key in the window is null for it;
     # other buckets still total normally.
     assert report["totals"]["routing_savings"] is None
     assert report["totals"]["cache_savings"] == "0.000000"
     assert report["totals"]["compression_savings"] == "0.000000"
+
+    # An unpriced served model with cached=0 makes the cache bucket unknown too:
+    # zero cached tokens never masks an unknown price.
+    unpriced_cache = aggregate_savings(
+        [
+            _event("u7", key_id="key-c", requested="cloudy", served="cloudy", cached=0),
+            _event("u8", key_id="key-c", served="secondary", cached=400),
+        ],
+        prices=TABLE,
+    )
+    key_c = unpriced_cache["keys"][0]
+    # u7 requested=cloudy served=cloudy (routing unknown); u8 is priced.
+    assert key_c["cache_savings"] is None
+    assert key_c["unpriced_requests"] == {"routing": 1, "cache": 1}
+    assert unpriced_cache["totals"]["cache_savings"] is None
 
     # A missing provider cache figure is unknown for the whole key bucket:
     # the known 360 from u4 must not be reported as the total.
@@ -576,6 +602,8 @@ def test_admin_ledger_route_reports_null_for_unknown_prices(monkeypatch):
     body = response.json()
     key_1, key_2 = body["keys"]
     assert key_1["routing_savings"] is None
+    # key-1's cached=0 is on the priced `secondary`, so cache stays a known
+    # zero; the unpriced `cloudy` is only the requested alias.
     assert key_1["cache_savings"] == "0.000000"
     assert key_1["unpriced_requests"] == {"routing": 1}
     assert key_2["routing_savings"] == "0.018000"
@@ -631,7 +659,7 @@ def test_admin_ledger_route_validates_window(monkeypatch):
 
         too_long = _ledger(client, from_date="2020-01-01", to_date="2026-01-01")
         assert too_long.status_code == 422
-        assert too_long.json()["detail"]["error"]["type"] == "window_too_large"
+        assert too_long.json()["detail"]["error"]["type"] == "date_range_too_wide"
 
         bad_tz = _ledger(client, tz="Not/AZone")
         assert bad_tz.status_code == 422

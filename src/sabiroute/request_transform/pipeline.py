@@ -35,6 +35,7 @@ from ..context_intelligence.cache.cache_policy import (
     PrefixImmutabilityViolation,
     guard_prefix_immutability,
 )
+from ..context_intelligence.cache.prefix import strip_breakpoints
 from ..security.budgets import UnsupportedBudgetRequest, estimate_input_tokens
 from .bypass import BypassDecision, BypassReason, evaluate_bypass
 from .canonical import canonical_bytes, within_budget, within_byte_budget
@@ -62,6 +63,58 @@ def default_token_counter(messages: list[dict[str, Any]]) -> int | None:
         return estimate_input_tokens(messages)
     except UnsupportedBudgetRequest:
         return None
+
+
+def count_message_tokens(messages: list[dict[str, Any]]) -> int | None:
+    """The transform's one token view: content without cache breakpoints.
+
+    ``cache_control`` is TE-2 alignment metadata, not prompt text. Counting the
+    raw aligned messages makes the estimator fail closed on the metadata and
+    hides real savings; ``compress`` counts the same content view, so the
+    pipeline, the preview and the recorded delta all agree.
+    """
+    return default_token_counter([strip_breakpoints(message) for message in messages])
+
+
+def measure_transform_tokens(
+    original: list[dict[str, Any]], outcome: TransformOutcome
+) -> dict[str, int | None]:
+    """Measure tokens before and after the transform with the one estimator.
+
+    ``saved`` is ``None`` when either side is unmeasurable (the estimator failed
+    closed) — never inferred, never reported as zero for an unmeasurable input.
+    The preview and the recorded transform delta both come from here, so the
+    customer-facing figure and the SCIE-13 figure cannot disagree.
+    """
+    before = count_message_tokens(original)
+    after = count_message_tokens(outcome.messages)
+    saved = None if before is None or after is None else before - after
+    return {"before": before, "after": after, "saved": saved}
+
+
+def transform_usage_record(
+    original: list[dict[str, Any]], outcome: TransformOutcome
+) -> dict[str, Any] | None:
+    """The routing-decision ``transform`` entry SCIE-13 reads, or ``None``.
+
+    Recorded only when the transform actually changed the messages: an untouched
+    outcome (policy disabled, caller bypass, nothing removable) removed zero
+    tokens, which the ledger already reads from the absence of a record — so a
+    no-op request never taints a bucket with an unknown delta. Scalars only —
+    never message text.
+    """
+    record = outcome.record
+    if record is None or outcome.messages == original:
+        return None
+    measured = measure_transform_tokens(original, outcome)
+    return {
+        "engine": "scie-04",
+        "tokens_saved": measured["saved"],
+        "policy_version": record.policy_version,
+        "strategy": record.strategy,
+        "original_count": record.original_count,
+        "effective_count": record.effective_count,
+    }
 
 
 def _sha256(messages: list[dict[str, Any]]) -> str:
