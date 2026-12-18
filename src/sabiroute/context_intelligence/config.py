@@ -157,7 +157,9 @@ class OptimizerConfig(BaseModel):
 #: The optimizer names known to the build (spec §4.2). Any other name fails
 #: validation at config load (spec §9 SCIE-01), never at request time.
 KNOWN_OPTIMIZER_NAMES: frozenset[str] = frozenset(
-    {"json", "logs", "terminal", "diffs", "semantic"}
+           # ``dedup`` is the phase-67 (SCIE-04) lossless exact-content
+        # deduplicator; the other five are the section 4.2 sample names.
+        {"json", "logs", "terminal", "diffs", "dedup", "semantic"}
 )
 
 
