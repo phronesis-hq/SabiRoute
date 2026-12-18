@@ -44,6 +44,29 @@ remediation waves 0–9.
 | D — Retrieval intelligence | 71–73 | SCIE-08, SCIE-09, SCIE-10 |
 | E — Advanced and Cloud | 74, 75 | SCIE-11, SCIE-12 |
 
+## Wave A status (phases 64-66)
+
+Wave A is **Complete** on `main` (observe-only; no request-path behaviour
+changes while `context_intelligence` and `cache_alignment` are disabled, the
+defaults):
+
+| Phase | Work package | PR -> merge SHA | Tests |
+|---|---|---|---|
+| 64 | SCIE-01 contracts, config, policy skeleton, observe-only inspector | #284 -> `7d9793c` | `tests/test_scie_01_contracts.py` |
+| 65 | SCIE-02 token accounting + TE-1 cache-hit accounting | #285 -> `077a186` | `tests/test_scie_02_accounting.py`, `tests/test_te1_cache_accounting.py` |
+| 66 | SCIE-03 prompt-cache intelligence + TE-2 cache alignment | #287 -> `119572c` | `tests/test_scie_03_cache_alignment.py` |
+
+Evidence (on `119572c`): ruff clean, mypy `src` clean (283 files), full suite
+4587 passed / 18 skipped excluding the pre-existing
+`tests/test_harness_conformance_r2b.py` pin-drift; zero new runtime
+dependencies (`pyproject.toml` / `uv.lock` unchanged since `773fa73`).
+
+Carry-forwards (non-blocking): `test_observe_inspection_never_mutates_generated_corpora[17]`
+in `tests/test_scie_01_contracts.py` is wall-clock sensitive (25 ms inspection
+deadline; a 17-message corpus occasionally overruns on a loaded machine - the
+file passes alone and the full suite passes). Fix belongs to a phase-64
+follow-up, not Wave B scope.
+
 ## Sequencing
 
 SCIE does **not** start until remediation waves 0–9 are declared COMPLETED.

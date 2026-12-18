@@ -157,9 +157,9 @@ their own rows.
 
 | Phase | Focus | Status | Notes |
 |---|---|---|---|
-| 64 | SCIE-01 Contracts, interfaces and policy skeleton | Planned (proposed) | SCIE Wave A |
-| 65 | SCIE-02 Token accounting and baseline benchmark harness | Planned (proposed) | SCIE Wave A |
-| 66 | SCIE-03 Prompt-cache intelligence | Planned (proposed) | SCIE Wave A |
+| 64 | SCIE-01 Contracts, interfaces and policy skeleton | Completed (#284, 7d9793c) | SCIE Wave A — observe-only inspector, policy skeleton; disabled by default |
+| 65 | SCIE-02 Token accounting and baseline benchmark harness | Completed (#285, 077a186) | SCIE Wave A — TE-1 cache-hit accounting; cached/uncached SQL + daily view; tokenizer only where tiktoken maps the model |
+| 66 | SCIE-03 Prompt-cache intelligence | Completed (#287, 119572c) | SCIE Wave A — TE-2 cache alignment (disabled by default), provider profiles, drift registry, prefix guard |
 | 67 | SCIE-04 Deterministic compression engine | Planned (proposed) | SCIE Wave B |
 | 68 | SCIE-05 CCR and recovery infrastructure | Planned (proposed) | SCIE Wave B |
 | 69 | SCIE-06 Developer Output Optimizer | Planned (proposed) | SCIE Wave C |
