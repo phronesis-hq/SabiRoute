@@ -31,6 +31,10 @@ from typing import Any
 
 from ..capabilities import Capability
 from ..config.validation import OptimizationPolicy
+from ..context_intelligence.cache.cache_policy import (
+    PrefixImmutabilityViolation,
+    guard_prefix_immutability,
+)
 from ..security.budgets import UnsupportedBudgetRequest, estimate_input_tokens
 from .bypass import BypassDecision, BypassReason, evaluate_bypass
 from .canonical import canonical_bytes, within_budget, within_byte_budget
@@ -165,6 +169,16 @@ def run(
             max_ratio=policy.max_ratio,
             count_tokens=default_token_counter,
         )
+
+        # --- TE-2: prefix immutability guard -----------------------------------
+        # Alignment ran before this pipeline; compression may remove only
+        # messages after the last cache_control breakpoint. A violation is a
+        # TransformError, so the fail-to-original boundary returns the
+        # aligned original untouched.
+        try:
+            guard_prefix_immutability(original, compressed)
+        except PrefixImmutabilityViolation as exc:
+            raise TransformError(str(exc)) from exc
 
         # --- D1: the byte budget ------------------------------------------------
         # Configurable, and deliberately looser than I3's monotone-shrink, so it binds

@@ -31,18 +31,14 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
+from ..context_intelligence.cache.prefix import (
+    protected_prefix_end,
+    strip_breakpoints,
+)
+
 
 class TokenCounter(Protocol):
     def __call__(self, messages: list[dict[str, Any]]) -> int | None: ...
-
-
-def _has_cache_control(message: dict[str, Any]) -> bool:
-    if "cache_control" in message:
-        return True
-    content = message.get("content")
-    if isinstance(content, list):
-        return any(isinstance(block, dict) and "cache_control" in block for block in content)
-    return False
 
 
 def protected_indices(messages: list[dict[str, Any]]) -> frozenset[int]:
@@ -63,10 +59,9 @@ def protected_indices(messages: list[dict[str, Any]]) -> frozenset[int]:
         protected.add(last_assistant)
 
     # Every message up to and including the last cache_control breakpoint.
-    last_breakpoint = max(
-        (i for i, m in enumerate(messages) if _has_cache_control(m)), default=None
-    )
-    if last_breakpoint is not None:
+    # TE-2: one shared authority (cache.prefix.protected_prefix_end).
+    last_breakpoint = protected_prefix_end(messages)
+    if last_breakpoint >= 0:
         protected.update(range(last_breakpoint + 1))
 
     return frozenset(protected)
@@ -105,7 +100,13 @@ def compress(
     if max_ratio is None:
         return list(messages)
 
-    baseline = count_tokens(messages)
+    def count(view: list[dict[str, Any]]) -> int | None:
+        # TE-2: cache_control is breakpoint metadata, not prompt text. Count
+        # the content view so alignment metadata never makes the estimator
+        # fail closed; the messages themselves are returned unchanged.
+        return count_tokens([strip_breakpoints(m) for m in view])
+
+    baseline = count(messages)
     if baseline is None or baseline <= 0:
         # The estimator failed closed. Skipping is the only honest option.
         return list(messages)
@@ -122,7 +123,7 @@ def compress(
 
     def current_tokens() -> int:
         kept = [m for i, m in enumerate(messages) if i not in removed]
-        return count_tokens(kept) or 0
+        return count(kept) or 0
 
     if current_tokens() <= target:
         return list(messages)

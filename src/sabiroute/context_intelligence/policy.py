@@ -169,6 +169,27 @@ def select(
     )
 
 
+def cache_reuse_preferred(
+    *,
+    cached_prefix_tokens: int | None,
+    estimated_savings_tokens: int,
+    min_savings_tokens: int,
+    prefer_cache_reuse: bool = True,
+) -> bool:
+    """TE-2 cache-aware decision: skip an optimizer to protect a live cache.
+
+    Unknown usage (``None``) is never treated as a cache hit (TE-1 rule);
+    only a provider-reported positive cached prefix counts. When the reuse
+    preference is on and the optimizer's estimated saving is below the
+    floor, cache reuse wins over the small saving.
+    """
+    if not prefer_cache_reuse:
+        return False
+    if cached_prefix_tokens is None or cached_prefix_tokens <= 0:
+        return False
+    return estimated_savings_tokens < min_savings_tokens
+
+
 class PolicyEngine:
     """The plan-named engine (WAVE_A_B_BUILD_PLAN §3.3); pure delegation.
 
