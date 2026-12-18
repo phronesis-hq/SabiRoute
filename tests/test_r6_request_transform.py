@@ -1192,7 +1192,10 @@ def test_d1_e3_tool_exchange_captures_pinned_original_bytes_at_stub(
     assert stub.sent_bytes == [_D1_CAPTURED_BYTES["e3_tool_exchange"]]
     assert stub.sent[0][2]["tool_calls"][0]["id"] == "d1-e3-call"
     assert stub.sent[0][3]["tool_call_id"] == "d1-e3-call"
-    assert outcomes[0].bypass.reason is BypassReason.NOT_BYPASSED
+    # SCIE-14 (phase 77): a tool-bearing route is refused compression until D8
+    # (tool pairing), with the named reason. The provider still receives the
+    # pinned original bytes — only the reason is now the explicit refusal.
+    assert outcomes[0].bypass.reason is BypassReason.TOOL_BEARING_ROUTE
     assert outcomes[0].record.original_sha256 == _D1_PINNED_SHA256["e3_tool_exchange"]
     assert outcomes[0].record.effective_sha256 == _D1_PINNED_SHA256["e3_tool_exchange"]
 

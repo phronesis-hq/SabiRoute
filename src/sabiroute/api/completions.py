@@ -1402,14 +1402,14 @@ async def chat_completions(
             _memory_entry = None
         if _memory_entry is not None and _rd:
             _rd[-1]["memory"] = _memory_entry
-        # SCIE-13 (phase 76): the R6.4 transform record rides the same usage-row
+        # SCIE-14 (phase 77): the R6.4 transform record rides the same usage-row
         # JSON column, attached to the last routing_decisions entry — never a
-        # new entry, so feature/outcome parity is unchanged. The savings ledger
-        # reads ``transform.tokens_saved`` from here. Absent when the transform
-        # removed nothing (disabled or nothing removable).
+        # new entry, so feature/outcome parity is unchanged. SCIE-13 reads
+        # ``transform.tokens_saved`` from here. Absent when the transform removed
+        # nothing (disabled, refused, or nothing removable).
         try:
             _transform_entry = transform_record
-        except (UnboundLocalError, NameError):  # pragma: no cover
+        except (UnboundLocalError, NameError): # pragma: no cover
             _transform_entry = None
         if _transform_entry is not None and _rd:
             # SCIE-13: record the deployment that actually served this request
@@ -2599,10 +2599,11 @@ async def chat_completions(
         policy=resolve_optimization_policy(state.optimization, policy.name),
         required_capabilities=classification.required_capabilities,
         request_id=request_id,
+        tools=extras.get("tools"),
         logger=logger,
     )
-    # SCIE-13 (phase 76): the delta the transform actually removed, measured
-    # by the one estimator the pipeline uses; None when nothing changed.
+    # SCIE-14 (phase 77): the delta the transform actually removed, measured by
+    # the same helper the preview reports; None when nothing changed.
     transform_record = transform_usage_record(effective_messages, transform_outcome)
     attempt_messages = transform_outcome.messages
 

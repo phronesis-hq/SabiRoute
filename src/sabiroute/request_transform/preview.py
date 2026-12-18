@@ -14,6 +14,13 @@ nothing happened when nothing happened. Two properties make it safe to expose:
 * **It refuses to guess.** When the token counter declines (a multimodal or
   otherwise unmeasurable request), savings are reported as ``null``, never as
   zero — the same rule the cost table follows.
+
+SCIE-14 (phase 77): the preview is the decision surface for per-route enablement.
+It calls the same ``run`` the request path calls, with the resolved policy for
+the route, the request's ``tools`` and the same tool-bearing refusal, and it
+measures tokens with the same helper the recorded transform delta uses
+(``measure_transform_tokens``). For the same input the messages it shows are the
+messages the provider receives.
 """
 
 from __future__ import annotations
@@ -23,16 +30,13 @@ from typing import Any
 
 from ..capabilities import Capability
 from ..config.validation import OptimizationPolicy
-from .pipeline import default_token_counter, run
+from .pipeline import measure_transform_tokens, run
 
 _PREVIEW_LOGGER = logging.getLogger("sabiroute.request_transform.preview")
 
 
-def _saved(before: int | None, after: int | None) -> dict[str, Any]:
-    if before is None or after is None:
-        return {"before": before, "after": after, "saved": None, "saved_percent": None}
-    saved = before - after
-    percent = round(100.0 * saved / before, 1) if before else None
+def _saved(before: int | None, after: int | None, saved: int | None) -> dict[str, Any]:
+    percent = round(100.0 * saved / before, 1) if saved is not None and before else None
     return {"before": before, "after": after, "saved": saved, "saved_percent": percent}
 
 
@@ -42,6 +46,8 @@ def preview(
     policy: OptimizationPolicy,
     required_capabilities: frozenset[Capability] = frozenset(),
     request_id: str = "preview",
+    tools: Any = None,
+    route: str | None = None,
 ) -> dict[str, Any]:
     """Run the pipeline once and describe the difference, without applying it."""
     outcome = run(
@@ -49,15 +55,16 @@ def preview(
         policy=policy,
         required_capabilities=required_capabilities,
         request_id=request_id,
+        tools=tools,
         logger=_PREVIEW_LOGGER,
     )
 
-    before = default_token_counter(messages)
-    after = default_token_counter(outcome.messages)
+    measured = measure_transform_tokens(messages, outcome)
     record = outcome.record
 
     return {
         "policy": {
+            "route": route,
             "enabled": policy.enabled,
             "strategy": policy.strategy,
             "version": policy.version,
@@ -72,7 +79,7 @@ def preview(
             "dropped": len(messages) - len(outcome.messages),
             "changed": outcome.messages != messages,
         },
-        "tokens": _saved(before, after),
+        "tokens": _saved(measured["before"], measured["after"], measured["saved"]),
         "effective": {
             "shrunk": outcome.effective.shrunk if outcome.effective is not None else None,
             "policy_id": (
@@ -85,9 +92,17 @@ def preview(
                 "True means the pipeline declined to run; the messages are "
                 "byte-identical to the input."
             ),
+            "bypass_reason": (
+                "tool_bearing_route means the route carries tool calls and is "
+                "refused compression until D8 (tool pairing) is resolved; "
+                "policy_disabled means no policy is enabled for this route."
+            ),
             "tokens.saved": (
-                "null when the request is unmeasurable (e.g. multimodal). "
-                "Never reported as zero."
+                "before minus after, both measured with the one estimator on "
+                "the content view (cache breakpoints stripped); the same "
+                "measure the recorded transform delta uses. null when the "
+                "request is unmeasurable (e.g. multimodal). Never reported as "
+                "zero."
             ),
         },
     }
