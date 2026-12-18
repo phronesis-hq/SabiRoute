@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import itertools
 import logging
+from dataclasses import replace
 from decimal import Decimal
 from typing import Any, cast
 
@@ -27,6 +28,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from redis.asyncio import Redis
 
+from sabiroute.api import completions as completions_api
 from sabiroute.config.validation import (
     OptimizationPolicy,
     OptimizationSettings,
@@ -127,8 +129,8 @@ class _NoopRedis:
 class _CapturingClient(StubLiteLLMClient):
     """Records the message list the provider would receive."""
 
-    def __init__(self) -> None:
-        super().__init__()
+    def __init__(self, failures: dict[str, int] | None = None) -> None:
+        super().__init__(failures)
         self.sent: list[Any] = []
         self.sent_bytes: list[bytes] = []
 
@@ -144,9 +146,10 @@ def _gateway(
     optimization: dict[str, Any] | None = None,
     *,
     extra_capabilities: frozenset[str] | None = None,
+    failures: dict[str, int] | None = None,
 ) -> tuple[Any, _CapturingClient, InMemoryApiKeyStore, str]:
     store = InMemoryApiKeyStore()
-    stub = _CapturingClient()
+    stub = _CapturingClient(failures)
     config = make_config()
     if extra_capabilities:
         config = config.model_copy(
@@ -567,3 +570,231 @@ def test_preview_endpoint_matches_gateway_output_for_the_same_route_and_input(
     }
     assert policy_body["effective"][ROUTE]["enabled"] is True
     assert policy_body["effective"][ROUTE]["max_ratio"] == 0.4
+# --- review-r1 finding 1: a fallback never carries another route's transform ---
+
+
+def _second_attempt_reports_route(state: Any, route_name: str) -> None:
+    """Make every attempt after the first report ``route_name`` as its route.
+
+    The production router runs every attempt under the request's routing policy
+    (``choose_deployment(candidates, policy_name=policy.name, ...)`` with the
+    candidate list resolved once for it), so a reachable fallback stays on the
+    same route. This wrapper exercises the attempt loop's per-attempt guard for
+    the case the review asked about: a fallback landing on another route.
+    """
+    original = state.router.choose_deployment
+    calls = {"count": 0}
+
+    def choose_deployment(candidates: Any, **kwargs: Any) -> Any:
+        decision = original(candidates, **kwargs)
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return decision
+        return replace(
+            decision,
+            reason=f"policy:{route_name}",
+            metadata={**decision.metadata, "policy": route_name},
+        )
+
+    state.router.choose_deployment = choose_deployment
+
+
+def test_finding_1_fallback_on_the_enabled_route_reuses_one_transform(monkeypatch):
+    monkeypatch.setenv("SABIROUTE_ADMIN_KEY", ADMIN_KEY)
+    state, stub, store, secret = _gateway(
+        _route_enabled_config(), failures={"primary": 1}
+    )
+    calls: list[Any] = []
+    real_run = completions_api.run_transform
+
+    def counting_run(**kwargs: Any) -> Any:
+        calls.append(kwargs["policy"])
+        return real_run(**kwargs)
+
+    monkeypatch.setattr(completions_api, "run_transform", counting_run)
+    settings = OptimizationSettings.model_validate(_route_enabled_config())
+    expected = run(
+        messages=COMPRESSIBLE,
+        policy=resolve_optimization_policy(settings, ROUTE),
+        request_id="req-expected",
+        logger=LOGGER,
+    )
+    assert len(expected.messages) < len(COMPRESSIBLE)
+
+    with TestClient(create_app(state=state)) as client:
+        response = _post(client, secret, COMPRESSIBLE)
+
+    assert response.status_code == 200
+    assert stub.calls == ["primary", "secondary"]
+    # The transform was computed once for the route, not once per attempt.
+    assert len(calls) == 1
+    # Both attempts received the same effective request, byte for byte.
+    assert stub.sent_bytes == [
+        canonical_bytes(expected.messages),
+        canonical_bytes(expected.messages),
+    ]
+    event = next(iter(store.usage_events.values()))
+    assert len(_transform_entries(event)) == 1
+
+
+def test_finding_1_enabled_route_to_disabled_fallback_is_byte_identical(monkeypatch):
+    monkeypatch.setenv("SABIROUTE_ADMIN_KEY", ADMIN_KEY)
+    # ROUTE ("fast") is enabled; "cheap" is not listed in routes, so it keeps
+    # the global (disabled) policy.
+    optimization = _route_enabled_config()
+    settings = OptimizationSettings.model_validate(optimization)
+    assert resolve_optimization_policy(settings, "cheap").enabled is False
+    enabled = run(
+        messages=COMPRESSIBLE,
+        policy=resolve_optimization_policy(settings, ROUTE),
+        request_id="req-a",
+        logger=LOGGER,
+    )
+    assert canonical_bytes(enabled.messages) != canonical_bytes(COMPRESSIBLE)
+
+    state, stub, store, secret = _gateway(optimization, failures={"primary": 1})
+    _second_attempt_reports_route(state, "cheap")
+
+    with TestClient(create_app(state=state)) as client:
+        response = _post(client, secret, COMPRESSIBLE)
+
+    assert response.status_code == 200
+    assert stub.calls == ["primary", "secondary"]
+    # Attempt 1 ran on the enabled route and got that route's transform.
+    assert stub.sent_bytes[0] == canonical_bytes(enabled.messages)
+    # Attempt 2 ran on the disabled route: it receives the original messages
+    # byte for byte, never the enabled route's compressed output.
+    assert stub.sent_bytes[1] == canonical_bytes(COMPRESSIBLE)
+    # The serving route was not compressed, so nothing is recorded or claimed.
+    event = next(iter(store.usage_events.values()))
+    assert _transform_entries(event) == []
+    contribution = compression_contribution(event, TABLE)
+    assert (contribution.micro, contribution.reason) == (Decimal(0), "no_transform")
+
+
+def test_finding_1_fallback_to_another_enabled_route_uses_its_own_policy(monkeypatch):
+    monkeypatch.setenv("SABIROUTE_ADMIN_KEY", ADMIN_KEY)
+    optimization = _route_enabled_config(max_ratio=0.4)
+    # Enabled at a different ratio: that policy keeps one message more than
+    # the first route's, so the two routes send different effective requests.
+    optimization["routes"]["cheap"] = {"enabled": True, "max_ratio": 0.55}
+    settings = OptimizationSettings.model_validate(optimization)
+    route_a = run(
+        messages=COMPRESSIBLE,
+        policy=resolve_optimization_policy(settings, ROUTE),
+        request_id="req-a",
+        logger=LOGGER,
+    )
+    route_b = run(
+        messages=COMPRESSIBLE,
+        policy=resolve_optimization_policy(settings, "cheap"),
+        request_id="req-b",
+        logger=LOGGER,
+    )
+    assert route_a.messages != route_b.messages
+
+    state, stub, store, secret = _gateway(optimization, failures={"primary": 1})
+    _second_attempt_reports_route(state, "cheap")
+
+    with TestClient(create_app(state=state)) as client:
+        response = _post(client, secret, COMPRESSIBLE)
+
+    assert response.status_code == 200
+    assert stub.calls == ["primary", "secondary"]
+    assert stub.sent_bytes[0] == canonical_bytes(route_a.messages)
+    # The fallback attempt receives the output of the policy of the route it
+    # ran under, not the first route's compressed output.
+    assert stub.sent_bytes[1] == canonical_bytes(route_b.messages)
+    assert stub.sent_bytes[1] != canonical_bytes(route_a.messages)
+    # The recorded delta is the fallback route's own measurement.
+    event = next(iter(store.usage_events.values()))
+    entries = _transform_entries(event)
+    assert len(entries) == 1
+    assert entries[0]["tokens_saved"] == measure_transform_tokens(
+        COMPRESSIBLE, route_b
+    )["saved"]
+    assert entries[0]["effective_count"] == len(route_b.messages)
+    assert entries[0]["effective_count"] != len(route_a.messages)
+
+
+# --- review-r1 finding 2: falsy-but-present tool metadata is refused ----------
+
+FALSY_TOOL_CASES = [
+    ("tools-empty-list", {"tools": []}, None),
+    ("tools-empty-dict", {"tools": {}}, None),
+    ("tools-empty-string", {"tools": ""}, None),
+    ("tool-calls-empty", {}, {"role": "assistant", "content": "x", "tool_calls": []}),
+    (
+        "function-call-empty",
+        {},
+        {"role": "assistant", "content": "x", "function_call": {}},
+    ),
+    ("tool-call-id-empty", {}, {"role": "user", "content": "x", "tool_call_id": ""}),
+]
+
+
+def _with_message(
+    base: list[dict[str, Any]], extra: dict[str, Any] | None
+) -> list[dict[str, Any]]:
+    return list(base) + ([extra] if extra is not None else [])
+
+
+@pytest.mark.parametrize(("case", "extra", "message"), FALSY_TOOL_CASES)
+def test_finding_2_falsy_tool_metadata_is_tool_bearing_and_untouched(
+    case: str, extra: dict[str, Any], message: dict[str, Any] | None
+) -> None:
+    messages = _with_message(COMPRESSIBLE, message)
+    tools = extra.get("tools")
+    assert request_is_tool_bearing(messages, tools) is True, case
+    before = canonical_bytes(messages)
+    outcome = run(
+        messages=messages,
+        policy=OptimizationPolicy(
+            enabled=True, strategy="whole_message_removal", max_ratio=0.4
+        ),
+        tools=tools,
+        request_id=f"req-{case}",
+        logger=LOGGER,
+    )
+    assert canonical_bytes(outcome.messages) == before, case
+    assert outcome.bypass.bypassed is True
+    assert outcome.bypass.reason is BypassReason.TOOL_BEARING_ROUTE
+    assert outcome.record is not None
+    assert outcome.record.bypass_reason == "tool_bearing_route"
+    assert transform_usage_record(messages, outcome) is None
+
+
+@pytest.mark.parametrize(("case", "extra", "message"), FALSY_TOOL_CASES)
+def test_finding_2_falsy_tool_metadata_refused_end_to_end(
+    monkeypatch, case: str, extra: dict[str, Any], message: dict[str, Any] | None
+) -> None:
+    monkeypatch.setenv("SABIROUTE_ADMIN_KEY", ADMIN_KEY)
+    messages = _with_message(COMPRESSIBLE, message)
+    before = canonical_bytes(messages)
+    state, stub, store, secret = _gateway(
+        _route_enabled_config(), extra_capabilities=frozenset({"tool_use"})
+    )
+
+    with TestClient(create_app(state=state)) as client:
+        response = _post(client, secret, messages, **extra)
+        preview_response = client.post(
+            "/admin/transform/preview",
+            headers=ADMIN_HEADERS,
+            json={"messages": messages, "route": ROUTE, **extra},
+        )
+
+    assert response.status_code == 200, case
+    # Enabled route, tool-bearing by presence: the provider gets the input
+    # byte for byte.
+    assert stub.sent_bytes == [before], case
+    event = next(iter(store.usage_events.values()))
+    assert _transform_entries(event) == []
+    contribution = compression_contribution(event, TABLE)
+    assert (contribution.micro, contribution.reason) == (Decimal(0), "no_transform")
+
+    assert preview_response.status_code == 200, case
+    body = preview_response.json()
+    assert body["policy"]["enabled"] is True
+    assert body["bypassed"] is True, case
+    assert body["bypass_reason"] == "tool_bearing_route", case
+    assert body["messages_preview"] == messages

@@ -815,14 +815,16 @@ class TransformPreviewRequest(BaseModel):
     policy (global policy + any per-route override) the preview should use;
     without it the global policy applies, as before. ``tools`` carries the
     request's tool definitions so a tool-bearing preview is refused with the
-    same named reason the request path gives.
+    same named reason the request path gives. Typed ``Any``, like the request
+    path's extras: the refusal is structural (presence, not truthiness), so an
+    empty ``tools: []`` is refused here exactly as it is there.
     """
 
     messages: list[dict[str, Any]] = Field(min_length=1, max_length=2000)
     enabled: bool | None = None
     max_ratio: float | None = None
     route: str | None = None
-    tools: list[Any] | None = None
+    tools: Any = None
 
 
 @router.post("/transform/preview")

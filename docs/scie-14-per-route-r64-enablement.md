@@ -21,8 +21,22 @@ confirms the preview endpoint reports honestly, and documents the risk.
   definitions (`tools` parameter) or tool-call history (an assistant message
   with `tool_calls`, a `tool`/`function` message, `tool_call_id`,
   `function_call`) is bypassed with the named reason
-  **`tool_bearing_route`** and sent untouched. Tool pairing is not resolved
+  **`tool_bearing_route`** and sent untouched. Detection is structural: a field
+  counts when its key is present, not when its value is truthy — `tools: []`,
+  `tools: {}`, `tool_calls: []`, `function_call: {}` and an empty `tool_call_id`
+  are all refused exactly as populated values are (a false positive only leaves
+  the request untouched). The preview schema types `tools` as any JSON value,
+  the same range the request path accepts through extras. Tool pairing is not resolved
   until D8; this is a refusal, not a failure — nothing degrades.
+- **The transform is resolved per attempt route.** An attempt runs under the
+  routing policy `choose_deployment` was called with (`policy_name=policy.name`,
+  candidates resolved once for it); the effective optimization policy is
+  resolved from that route name and the transform is cached per route, so a
+  logical request transforms once per route it reaches (I3). A fallback attempt
+  that ever lands on another route (reported in `RouteDecision.metadata["policy"]`)
+  sends that route's own transform and its own memory-injected copy — a route
+  whose effective policy is disabled receives byte-identical input and records
+  no delta — and the `transform` record follows the attempt that served.
 - **Fail closed on unmeasurable requests.** Where `estimate_input_tokens`
   cannot measure the request (multimodal, non-text, custom shapes) compression
   is skipped and the original is sent. The pipeline already did this; it is
@@ -57,7 +71,7 @@ optimization:
 | Surface | What it answers |
 |---|---|
 | `GET /admin/transform/policy` | Global `policy`, configured `routes` overrides, and the `effective` policy each configured route receives. |
-| `POST /admin/transform/preview` `{messages, route, tools?}` | Under the policy that route resolves: `bypassed`, `bypass_reason`, `fallback_reason`, message counts, `tokens` before/after/saved (null when unmeasurable, never zero), `messages_preview` — byte-for-byte what the provider would get. Optional `enabled`/`max_ratio` override the preview only; nothing is written to `state.optimization`. |
+| `POST /admin/transform/preview` `{messages, route, tools?}` | Under the policy that route resolves: `bypassed`, `bypass_reason`, `fallback_reason`, message counts, `tokens` before/after/saved (null when unmeasurable, never zero), `messages_preview` — byte-for-byte what the provider would get. Optional `enabled`/`max_ratio` override the preview only; nothing is written to `state.optimization`. `tools` is any JSON value, as the request extras are; presence, not truthiness, decides. |
 | `GET /admin/usage/savings` (`compression_savings`) | What the enabled route actually saved, priced at the served deployment's input rate (SCIE-13 ledger, read-only). |
 
 `bypass_reason` values a customer will see: `policy_disabled` (no policy for
@@ -104,27 +118,32 @@ usage row's last `routing_decisions` entry carries a `transform` object:
 | Compression rewrites a cached prefix. | Turns the next cache read into a cache write, making compression more expensive. | TE-2 prefix immutability guard: compression may remove only messages after the last `cache_control` breakpoint; a violation fails to the original. |
 | Unmeasurable requests get guessed. | Wrong savings and a promise the estimator cannot keep. | Estimator fail-closed is kept: multimodal/custom shapes skip compression; preview and ledger report null rather than infer. |
 | Silent enablement / misconfiguration. | A mistyped policy hiding behind a working service. | Global default off; invalid config is a startup failure; preview reports the resolved policy (`policy.route`, `enabled`, `max_ratio`) with the exact messages; `GET /admin/transform/policy` lists overrides and effective policies. |
-| Latency / byte regressions. | A slow or expanding transform must never reach the provider. | I2 byte budget, I9 fail-to-original, latency ceiling (`latency_budget_ms`); the transform runs once per logical request (I3). |
-| Tool-bearing traffic accidentally compressed after an estimator change. | Today the estimator happens to fail closed on `tool_calls` (non-scalar message values); that is an accident, not a guarantee. | The refusal does not rely on the estimator: `request_is_tool_bearing` checks the `tools` parameter and message history directly, before freezing or counting. |
+| Latency / byte regressions. | A slow or expanding transform must never reach the provider. | I2 byte budget, I9 fail-to-original, latency ceiling (`latency_budget_ms`); the transform runs once per route per logical request (I3). |
+| Tool-bearing traffic accidentally compressed after an estimator change. | Today the estimator happens to fail closed on `tool_calls` (non-scalar message values); that is an accident, not a guarantee. | The refusal does not rely on the estimator: `request_is_tool_bearing` checks the `tools` parameter and message history directly, before freezing or counting, and by key presence rather than truthiness. |
+| A fallback attempt runs under another route's policy. | Per-route enablement would not govern the serving route and a disabled route would receive compressed bytes. | The transform is resolved and cached per attempt route (`transform_for_route`); an attempt on a route with a different or disabled policy sends that route's own output (byte-identical when disabled) and the recorded delta follows the served attempt (`test_finding_1_*`). |
 
 ## What changed in the code
 
 - `request_transform/bypass.py` — `BypassReason.TOOL_BEARING_ROUTE`.
-- `request_transform/pipeline.py` — `request_is_tool_bearing`, `count_message_tokens`,
+- `request_transform/pipeline.py` — `request_is_tool_bearing` (structural presence: key present, value irrelevant), `count_message_tokens`,
   `measure_transform_tokens`, `transform_usage_record`; `run(..., tools=None)` refuses
   tool-bearing requests after the bypass check (so a disabled policy still reports
   `policy_disabled`).
 - `request_transform/preview.py` — accepts `tools` and `route`, uses the shared
   measurement, reports the resolved policy, documents `tool_bearing_route`.
 - `api/completions.py` — passes `tools` from the request extras, computes the
-  transform record once per request, attaches it to the last routing decision.
-- `api/admin.py` — preview accepts `route`/`tools` and resolves the route policy
+  transform per attempt route (cached per route, so once for the normal single-route
+  case), rebuilds the memory injection per base list, attaches the served attempt's
+  record to the last routing decision.
+- `api/admin.py` — preview accepts `route`/`tools` (`tools` is `Any`, matching the request extras) and resolves the route policy
   through `resolve_optimization_policy`; `/transform/policy` adds `effective`.
 - `tests/test_scie_14_r64_routes.py` — the four acceptance criteria, including a
   property test enumerating inputs across size, tool scenario and cache
   breakpoints; `tests/test_r6_request_transform.py` E3 now asserts the named
   refusal for the tool-exchange corpus (the pinned bytes sent to the provider are
-  unchanged).
+  unchanged); review-r1 regression tests (`test_finding_1_*`, `test_finding_2_*`):
+enabled-route-to-disabled-fallback byte identity, per-route transform for an
+enabled fallback, and falsy-but-present tool metadata end to end and in preview.
 
 ## Evidence
 

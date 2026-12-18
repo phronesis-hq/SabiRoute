@@ -133,20 +133,25 @@ def transform_usage_record(
 def request_is_tool_bearing(messages: list[dict[str, Any]], tools: Any = None) -> bool:
     """True when the request carries tool definitions or tool-call history.
 
-    SCIE-14: a tool-bearing route is never compressed until D8 (tool pairing) is
-    resolved. Detection is deliberately broad — a false positive only leaves the
-    request untouched; a false negative would compress a tool exchange.
+    SCIE-14: a tool-bearing route is never compressed until D8 (tool pairing is
+    resolved). Detection is deliberately broad and structural — a field counts
+    when its key is present, whatever its value: a false positive only leaves
+    the request untouched (byte-identical); a false negative would compress a
+    tool exchange.
     """
-    if tools:
+    # Review-r1 finding 2: presence, never truthiness. ``tools: []``, ``tools: {}``,
+    # ``tool_calls: []``, ``function_call: {}`` and ``tool_call_id: ""`` are all
+    # present in the request and are all refused, exactly as populated values are.
+    if tools is not None:
         return True
     for message in messages:
         if not isinstance(message, dict):
             continue
         if message.get("role") in ("tool", "function"):
             return True
-        if message.get("tool_call_id") is not None or message.get("function_call"):
+        if "tool_call_id" in message or "function_call" in message:
             return True
-        if message.get("tool_calls"):
+        if "tool_calls" in message:
             return True
     return False
 
@@ -206,7 +211,8 @@ def run(
 
     Never raises. Returns the original messages on any failure, with the reason recorded.
 
-    ``tools`` is the request's tool-definition parameter (``None`` when absent).
+    ``tools`` is the request's tool-definition parameter (``None`` when absent;
+    any other value — an empty list included — is present and refuses).
     Together with tool-call history in ``messages`` it makes the request
     tool-bearing, which is refused with the named ``tool_bearing_route`` bypass
     until D8 (tool pairing) is resolved (SCIE-14).
