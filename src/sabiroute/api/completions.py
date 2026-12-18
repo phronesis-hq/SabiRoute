@@ -34,6 +34,7 @@ from ..cache.semantic_cache import (
 )
 from ..capabilities import RequestType, classify_request
 from ..config.validation import resolve_optimization_policy
+from ..context_intelligence.cache import align as align_cache_prefix
 from ..context_intelligence.token_accounting import CacheUsage, summarize_cache_usage
 from ..conversations.store import CONVERSATION_HEADER
 from ..cost import (
@@ -2537,8 +2538,45 @@ async def chat_completions(
     # policy is disabled and a disabled policy returns the message list untouched, so
     # the bytes reaching the provider are those that always reached it. The guard
     # wraps the whole transform, so no failure here can become a client 4xx.
+    # TE-2 (phase 66): prompt-cache alignment runs before the transform
+    # pipeline so the protected prefix it emits is the one compression sees.
+    # Disabled by default: while off, messages reach run_transform unchanged.
+    alignment_config = getattr(state.config, "cache_alignment", None)
+    effective_messages = payload.messages
+    if alignment_config is not None and alignment_config.enabled:
+        alignment_provider: str | None = None
+        if candidates and state.registry.has_deployment(candidates[0]):
+            alignment_provider = getattr(
+                state.registry.get(candidates[0]), "provider", None
+            )
+        alignment_volatile: frozenset[int] = frozenset()
+        if memory_cap > 0 and not memory_opt_out:
+            # Memory injection appends volatile content to the final system
+            # message: never place a cache breakpoint on it.
+            # These are payload-order indices; align() remaps them
+            # through any canonical reorder.
+            last_system = max(
+                (
+                    index
+                    for index, message in enumerate(payload.messages)
+                    if isinstance(message, dict) and message.get("role") == "system"
+                ),
+                default=None,
+            )
+            if last_system is not None:
+                alignment_volatile = frozenset({last_system})
+        alignment_result = align_cache_prefix(
+            payload.messages,
+            config=alignment_config,
+            provider=alignment_provider,
+            tools=extras.get("tools"),
+            key=identity.key_id,
+            route=policy.name,
+            volatile_indices=alignment_volatile,
+        )
+        effective_messages = alignment_result.messages
     transform_outcome = run_transform(
-        messages=payload.messages,
+        messages=effective_messages,
         policy=resolve_optimization_policy(state.optimization, policy.name),
         required_capabilities=classification.required_capabilities,
         request_id=request_id,
