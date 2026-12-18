@@ -61,25 +61,57 @@ def content_is_multimodal(message: dict[str, Any]) -> bool:
     return False
 
 
+def tool_breakpoint_count(tools: Any) -> int:
+    """Number of client-placed ``cache_control`` markers in a tools array."""
+    if not isinstance(tools, list):
+        return 0
+    return sum(
+        1
+        for item in tools
+        if isinstance(item, dict) and "cache_control" in item
+    )
+
+
 def canonicalize_order(
     messages: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], bool]:
-    """Move system messages to the front when they provably trail a turn.
+    """Move stable messages (system, then developer context) to the front.
 
-    Returns ``(messages, reordered)``. A list that is already in canonical
-    order is returned as a fresh list with ``reordered=False``; any other
-    arrangement is left exactly as supplied.
+    Returns ``(messages, reordered)``. TE-2 canonical order is
+    system -> tools -> static context (developer) -> conversation. A list
+    already in canonical order is returned as a fresh list with
+    ``reordered=False``; any other arrangement is left exactly as supplied.
     """
-    first_non_system = next(
-        (i for i, m in enumerate(messages) if m.get("role") != "system"), None
+    ordered, reordered, _ = canonicalize_order_with_map(messages)
+    return ordered, reordered
+
+
+def canonicalize_order_with_map(
+    messages: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], bool, tuple[int, ...]]:
+    """Canonicalize order and return ``new_index -> original_index``.
+
+    All system messages keep their relative order, then all developer
+    (static context) messages keep theirs, then conversation. The mapping
+    lets callers carry per-message attributes (volatile indices) through
+    the reorder — review-r1 HIGH on PR #286.
+    """
+    roles = [m.get("role") for m in messages]
+    stable_indices = [i for i, role in enumerate(roles) if role in STABLE_ROLES]
+    if not stable_indices:
+        return list(messages), False, tuple(range(len(messages)))
+    first_conversation = next(
+        (i for i, role in enumerate(roles) if role not in STABLE_ROLES),
+        len(messages),
     )
-    if first_non_system is None:
-        return list(messages), False
-    if not any(m.get("role") == "system" for m in messages[first_non_system:]):
-        return list(messages), False
-    systems = [m for m in messages if m.get("role") == "system"]
-    rest = [m for m in messages if m.get("role") != "system"]
-    return systems + rest, True
+    if not any(i > first_conversation for i in stable_indices):
+        return list(messages), False, tuple(range(len(messages)))
+    stable_set = set(stable_indices)
+    systems = [i for i in stable_indices if roles[i] == "system"]
+    context = [i for i in stable_indices if roles[i] == "developer"]
+    conversation = [i for i in range(len(messages)) if i not in stable_set]
+    order = tuple(systems + context + conversation)
+    return [messages[i] for i in order], True, order
 
 
 def stable_block_ends(

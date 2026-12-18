@@ -25,11 +25,13 @@ from .prefix import (
     PrefixSnapshot,
     attach_breakpoint,
     canonicalize_order,
+    canonicalize_order_with_map,
     has_cache_control,
     prefix_snapshot,
     protected_prefix_end,
     stable_block_ends,
     strip_breakpoints,
+    tool_breakpoint_count,
 )
 from .provider_profiles import (
     ANTHROPIC_PROFILE,
@@ -58,6 +60,7 @@ __all__ = [
     "align",
     "attach_breakpoint",
     "canonicalize_order",
+    "canonicalize_order_with_map",
     "classify_drift",
     "guard_prefix_immutability",
     "has_cache_control",
@@ -69,4 +72,5 @@ __all__ = [
     "reset_drift_cache",
     "stable_block_ends",
     "strip_breakpoints",
+    "tool_breakpoint_count",
 ]

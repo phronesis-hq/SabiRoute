@@ -45,16 +45,18 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .prefix import (
     CANONICAL_ORDER,
+    STABLE_ROLES,
     PrefixSnapshot,
     attach_breakpoint,
-    canonicalize_order,
+    canonicalize_order_with_map,
     content_is_multimodal,
     has_cache_control,
     prefix_snapshot,
     protected_prefix_end,
     stable_block_ends,
+    tool_breakpoint_count,
 )
-from .provider_profiles import profile_for
+from .provider_profiles import CacheCapabilityProfile, profile_for
 
 _logger = logging.getLogger(__name__)
 
@@ -257,6 +259,15 @@ def _prefix_tokens(messages: list[dict[str, Any]]) -> int:
     return int(estimate_input_tokens(_measurable(messages)))
 
 
+def _message_breakpoint_budget(
+    profile: CacheCapabilityProfile, tool_markers: int
+) -> int | None:
+    """How many message breakpoints may be added; None means unlimited."""
+    if profile.max_breakpoints is None:
+        return None
+    return max(0, profile.max_breakpoints - tool_markers)
+
+
 def align(
     messages: list[dict[str, Any]],
     *,
@@ -269,10 +280,14 @@ def align(
 ) -> AlignmentResult:
     """Align one request's messages for provider prompt caching (TE-2).
 
-    Never raises for caller-shaped input: an unsafe or unknown shape is
-    returned untouched as ``aligned=False`` with a stable reason. Content is
-    never changed — only out-of-order system messages are moved to the front
-    and ``cache_control`` metadata is attached at stable block ends.
+    ``volatile_indices`` are indices into ``messages`` as supplied; they are
+    carried through any canonical reorder so a volatile message never gets a
+    breakpoint (review-r1 HIGH on PR #286). Never raises for caller-shaped
+    input: an unsafe or unknown shape is returned untouched as
+    ``aligned=False`` with a stable reason. Content is never changed — only
+    out-of-order stable messages are moved to the front and ``cache_control``
+    metadata is attached at stable block ends within the provider's
+    breakpoint budget (client tool-level markers count against it).
     """
     if not config.enabled:
         return _untouched(messages, "disabled")
@@ -291,15 +306,24 @@ def align(
         return _untouched(messages, "unknown_provider")
 
     existing = [i for i, m in enumerate(messages) if has_cache_control(m)]
-    ordered, reordered = canonicalize_order(messages)
+    ordered, reordered, order_map = canonicalize_order_with_map(messages)
+    # Carry volatility across the reorder (new index -> original index).
+    volatile_ordered = frozenset(
+        new_index
+        for new_index, original_index in enumerate(order_map)
+        if original_index in volatile_indices
+    )
+    tool_markers = tool_breakpoint_count(tools)
+    budget = _message_breakpoint_budget(profile, tool_markers)
 
     if existing:
         if reordered:
             # The client placed breakpoints in a non-canonical order:
             # their placement wins, nothing is moved or re-tagged.
             return _untouched(messages, "existing_cache_control")
-        ends = stable_block_ends(ordered, volatile_indices)
-        if tuple(existing) == tuple(ends) and ends:
+        ends = stable_block_ends(ordered, volatile_ordered)
+        selected = tuple(ends if budget is None else ends[:budget])
+        if selected and tuple(existing) == selected:
             snapshot = prefix_snapshot(ordered, tools=tools)
             drift: tuple[str, ...] = ()
             if config.drift_detection and key is not None:
@@ -317,35 +341,38 @@ def align(
                 aligned=True,
                 reason="already_aligned",
                 prefix_digest=snapshot.digest,
-                breakpoints=tuple(ends),
+                breakpoints=selected,
                 drift=drift,
             )
         return _untouched(messages, "existing_cache_control")
 
-    if not any(m.get("role") == "system" for m in ordered):
+    if not any(m.get("role") in STABLE_ROLES for m in ordered):
         return _untouched(messages, "no_stable_prefix")
-    ends = stable_block_ends(ordered, volatile_indices)
+    ends = stable_block_ends(ordered, volatile_ordered)
     if not ends:
         return _untouched(messages, "no_stable_block")
 
     aligned_messages = list(ordered)
     breakpoints: tuple[int, ...] = ()
+    budget_note: str | None = None
     if profile.supports_breakpoints and config.breakpoints == "per_stable_block":
-        threshold = max(
-            config.min_prefix_tokens, profile.min_cacheable_prefix_tokens or 0
-        )
-        try:
-            tokens = _prefix_tokens(ordered[: ends[-1] + 1])
-        except Exception:
-            return _untouched(messages, "unmeasurable_prefix")
-        if tokens < threshold:
-            return _untouched(messages, "prefix_below_min_tokens")
-        selected = ends
-        if profile.max_breakpoints is not None:
-            selected = ends[: profile.max_breakpoints]
-        for index in selected:
-            aligned_messages[index] = attach_breakpoint(aligned_messages[index])
-        breakpoints = tuple(selected)
+        chosen: list[int] = ends if budget is None else ends[:budget]
+        if chosen:
+            threshold = max(
+                config.min_prefix_tokens, profile.min_cacheable_prefix_tokens or 0
+            )
+            try:
+                tokens = _prefix_tokens(ordered[: ends[-1] + 1])
+            except Exception:
+                return _untouched(messages, "unmeasurable_prefix")
+            if tokens < threshold:
+                return _untouched(messages, "prefix_below_min_tokens")
+            for index in chosen:
+                aligned_messages[index] = attach_breakpoint(aligned_messages[index])
+            breakpoints = tuple(chosen)
+        else:
+            # Client tool-level breakpoints already use the provider budget.
+            budget_note = "breakpoint_budget_exhausted"
 
     snapshot = prefix_snapshot(aligned_messages, tools=tools)
     drift = ()
@@ -363,6 +390,8 @@ def align(
         reason = "reordered"
     elif breakpoints:
         reason = "aligned"
+    elif budget_note is not None:
+        reason = budget_note
     else:
         reason = "automatic_prefix"
     return AlignmentResult(

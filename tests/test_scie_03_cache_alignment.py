@@ -289,6 +289,150 @@ def test_existing_cache_control_is_not_destructively_reordered():
     assert result.messages == partial
 
 
+# --- review-r1 PR #286 fixes: volatility across reorder ------------------------------
+
+
+def test_volatile_trailing_system_never_gets_breakpoint_after_reorder():
+    # HIGH: volatile indices are payload-order; the reorder moves the volatile
+    # system, so the volatile flag must move with it.
+    messages = [
+        {"role": "user", "content": "hello"},
+        {"role": "system", "content": "stable system prompt " * 500},
+        {"role": "system", "content": "volatile injected tail " * 500},
+    ]
+    result = align(
+        messages,
+        config=ENABLED,
+        provider="anthropic",
+        volatile_indices=frozenset({2}),
+    )
+    assert result.aligned is True
+    assert result.reason == "reordered"
+    assert [m["role"] for m in result.messages] == ["system", "system", "user"]
+    assert result.breakpoints == (0,)
+    assert result.messages[0]["cache_control"] == {"type": "ephemeral"}
+    assert "cache_control" not in result.messages[1]
+    assert protected_prefix_end(result.messages) == 0
+
+
+def test_reordered_sole_volatile_system_message_is_never_breakpointed():
+    messages = [
+        {"role": "user", "content": "hello"},
+        {"role": "system", "content": "volatile tail " * 1000},
+    ]
+    result = align(
+        messages,
+        config=ENABLED,
+        provider="anthropic",
+        volatile_indices=frozenset({1}),
+    )
+    assert result.aligned is False
+    assert result.reason == "no_stable_block"
+    assert protected_prefix_end(result.messages) == -1
+
+
+# --- review-r1 PR #286 fixes: developer static context canonicalisation --------------
+
+
+def test_developer_context_after_conversation_is_canonicalised():
+    messages = [
+        {"role": "system", "content": "stable system prompt " * 500},
+        {"role": "user", "content": "hello"},
+        {"role": "developer", "content": "static context block " * 500},
+        {"role": "user", "content": "again"},
+    ]
+    result = align(messages, config=ENABLED, provider="anthropic")
+    assert result.aligned is True
+    assert result.reason == "reordered"
+    assert [m["role"] for m in result.messages] == [
+        "system",
+        "developer",
+        "user",
+        "user",
+    ]
+    assert result.breakpoints == (0, 1)
+    assert result.messages[0]["cache_control"] == {"type": "ephemeral"}
+    assert result.messages[1]["cache_control"] == {"type": "ephemeral"}
+    assert "cache_control" not in result.messages[2]
+
+
+def test_developer_only_request_is_aligned_without_system_message():
+    tools = [{"name": "lookup"}]
+    messages = [
+        {"role": "developer", "content": "static context block " * 500},
+        {"role": "user", "content": "hello"},
+    ]
+    result = align(
+        messages,
+        config=ENABLED,
+        provider="anthropic",
+        tools=tools,
+        key="dev-key",
+        route="r",
+    )
+    assert result.aligned is True
+    assert result.reason == "aligned"
+    assert result.breakpoints == (0,)
+    assert result.messages[0]["cache_control"] == {"type": "ephemeral"}
+    first_digest = result.prefix_digest
+    assert first_digest is not None
+
+    changed = [
+        {"role": "developer", "content": "different context block " * 500},
+        {"role": "user", "content": "hello"},
+    ]
+    second = align(
+        changed,
+        config=ENABLED,
+        provider="anthropic",
+        tools=tools,
+        key="dev-key",
+        route="r",
+    )
+    assert second.prefix_digest != first_digest
+    assert "context_changed" in second.drift
+
+
+# --- review-r1 PR #286 fixes: tool-level cache_control budget ------------------------
+
+
+def test_tool_level_cache_control_markers_count_against_breakpoint_budget():
+    messages = _stable_messages()  # stable ends (0, 1)
+    four_tools = [
+        {"name": f"tool{i}", "cache_control": {"type": "ephemeral"}}
+        for i in range(4)
+    ]
+    exhausted = align(messages, config=ENABLED, provider="anthropic", tools=four_tools)
+    assert exhausted.aligned is True
+    assert exhausted.reason == "breakpoint_budget_exhausted"
+    assert exhausted.breakpoints == ()
+    assert protected_prefix_end(exhausted.messages) == -1
+    assert all("cache_control" not in m for m in exhausted.messages)
+
+    three_tools = four_tools[:3]
+    limited = align(messages, config=ENABLED, provider="anthropic", tools=three_tools)
+    assert limited.breakpoints == (0,)
+    assert limited.messages[0]["cache_control"] == {"type": "ephemeral"}
+    assert "cache_control" not in limited.messages[1]
+
+
+def test_mixed_tool_and_message_breakpoints_are_idempotent_within_budget():
+    messages = _stable_messages()
+    three_tools = [
+        {"name": f"tool{i}", "cache_control": {"type": "ephemeral"}}
+        for i in range(3)
+    ]
+    first = align(messages, config=ENABLED, provider="anthropic", tools=three_tools)
+    assert first.breakpoints == (0,)
+    second = align(
+        first.messages, config=ENABLED, provider="anthropic", tools=three_tools
+    )
+    assert second.aligned is True
+    assert second.reason == "already_aligned"
+    assert second.messages == first.messages
+    assert second.prefix_digest == first.prefix_digest
+
+
 # --- idempotence and drift ---------------------------------------------------------
 
 
