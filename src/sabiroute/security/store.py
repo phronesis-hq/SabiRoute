@@ -22,6 +22,8 @@ from sqlalchemy import (
     Numeric,
     String,
     Table,
+    and_,
+    case,
     create_engine,
     delete,
     func,
@@ -1902,6 +1904,25 @@ class PostgresApiKeyStore:
                     "completion_tokens"
                 ),
                 func.sum(_REQUEST_USAGE.c.total_tokens).label("total_tokens"),
+                func.sum(_REQUEST_USAGE.c.cached_tokens).label("cached_tokens"),
+                # TE-1 (review-r1 HIGH on PR #285): row-wise — only rows
+                # where both figures are known and prompt >= cached
+                # contribute; a NULL total means no qualifying row that day.
+                func.sum(
+                    case(
+                        (
+                            and_(
+                                _REQUEST_USAGE.c.prompt_tokens.isnot(None),
+                                _REQUEST_USAGE.c.cached_tokens.isnot(None),
+                                _REQUEST_USAGE.c.prompt_tokens
+                                >= _REQUEST_USAGE.c.cached_tokens,
+                            ),
+                            _REQUEST_USAGE.c.prompt_tokens
+                            - _REQUEST_USAGE.c.cached_tokens,
+                        ),
+                        else_=None,
+                    )
+                ).label("uncached_input_tokens"),
                 func.count()
                 .filter(_REQUEST_USAGE.c.total_tokens.isnot(None))
                 .label("requests_with_token_usage"),
@@ -1915,7 +1936,10 @@ class PostgresApiKeyStore:
             rows = connection.execute(statement).mappings().all()
         return [
             {
-                "day": row["day"].isoformat(),
+                # Postgres date() → date (.isoformat); SQLite date() → str.
+                "day": row["day"].isoformat()
+                if hasattr(row["day"], "isoformat")
+                else str(row["day"]),
                 "requests": int(row["requests"]),
                 "succeeded": int(row["succeeded"]),
                 "failed": int(row["failed"]),
@@ -1923,6 +1947,8 @@ class PostgresApiKeyStore:
                 "prompt_tokens": row["prompt_tokens"],
                 "completion_tokens": row["completion_tokens"],
                 "total_tokens": row["total_tokens"],
+                "cached_tokens": row["cached_tokens"],
+                "uncached_input_tokens": row["uncached_input_tokens"],
                 "requests_with_token_usage": int(row["requests_with_token_usage"]),
             }
             for row in rows

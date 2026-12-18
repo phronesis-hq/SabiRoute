@@ -149,7 +149,10 @@ class RequestUsageEvent:
     #: hit is never inferred from a hash, latency or prompt equality.
     cached_tokens: int | None = None
     cache_write_tokens: int | None = None
-    cache_source: str | None = None
+    #: Plan default is "unknown" (review-r1 LOW on PR #285): a row with no
+    #: provider usage at all is unknown; the event layer only ever writes
+    #: a concrete provider name or "none". Legacy NULL rows read back as NULL.
+    cache_source: str | None = "unknown"
 
 
 class UsageEventValidationError(ValueError):

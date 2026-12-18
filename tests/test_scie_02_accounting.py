@@ -111,22 +111,32 @@ def test_unknown_price_is_none_not_zero():
 
 
 def test_profile_from_config_reads_existing_prices():
+    # Real config shape (review-r1 MEDIUM on PR #285): per-million prices,
+    # per-deployment currency and price_version; one profile = one version.
     config = SabiRouteConfig.from_mapping(
         {
+            "currency": "USD",
             "model_list": [
                 {
                     "model_name": "primary",
-                    "litellm_params": {
-                        "model": "openai/x",
-                        "input_cost_per_token": "0.000002",
-                    },
-                }
-            ]
+                    "litellm_params": {"model": "openai/x"},
+                    "input_cost_per_million_tokens": "2",
+                    "price_version": "v1",
+                },
+                {
+                    "model_name": "secondary",
+                    "litellm_params": {"model": "openai/y"},
+                    "input_cost_per_million_tokens": "4",
+                    "price_version": "v2",
+                },
+            ],
         }
     )
     profile = profile_from_config(config)
     assert profile is not None
+    assert profile.version == "v1" # the majority group; never merged
     assert profile.price_per_token("primary") == Decimal("0.000002")
+    assert profile.price_per_token("secondary") is None
     assert profile.price_per_token("absent") is None
 
 
@@ -201,3 +211,77 @@ def test_replay_records_fail_closed_estimates_as_errors(tmp_path: Path):
     assert row["estimated_input_tokens"] is None
     assert row["estimate_error"] == "UnsupportedBudgetRequest"
     assert report["estimated_input_tokens_total"] is None
+
+
+def test_tokenizer_estimator_counts_with_tiktoken():
+    # SCIE-02 deliverable (review-r1 MEDIUM on PR #285): provider tokenizer
+    # when available; unknown model falls back to cl100k_base, never a guess.
+    from sabiroute.context_intelligence.token_accounting import (
+        TokenizerTokenEstimator,
+    )
+
+    messages = [{"role": "user", "content": "hello world " * 50}]
+    known = TokenizerTokenEstimator("gpt-4o").estimate(messages)
+    unknown = TokenizerTokenEstimator("not-a-real-model-xyz").estimate(messages)
+    assert isinstance(known, int) and known > 10
+    assert isinstance(unknown, int) and unknown > 10
+    # Unsupported shape: None, so the caller falls back (never a number).
+    assert (
+        TokenizerTokenEstimator("gpt-4o").estimate(
+            [{"role": "user", "content": [{"type": "image_url", "image_url": {}}]}]
+        )
+        is None
+    )
+
+
+def test_cascading_estimator_prefers_tokenizer_then_falls_back():
+    from types import SimpleNamespace
+
+    from sabiroute.context_intelligence.token_accounting import (
+        CascadingTokenEstimator,
+        ConservativeTokenEstimator,
+    )
+
+    messages = [{"role": "user", "content": "hello world"}]
+    cfg = SimpleNamespace(estimator="provider_tokenizer_when_available")
+    with_model = CascadingTokenEstimator.from_config(cfg, "gpt-4o")
+    assert with_model.name == "provider_tokenizer"
+    assert isinstance(with_model.estimate(messages), int)
+    no_model = CascadingTokenEstimator.from_config(cfg, None)
+    assert no_model.name == "conservative"
+    # Multimodal: tokenizer says None, conservative raises (fail-closed kept).
+    with pytest.raises(UnsupportedBudgetRequest):
+        no_model.estimate(
+            [{"role": "user", "content": [{"type": "image_url", "image_url": {}}]}]
+        )
+    conservative_cfg = SimpleNamespace(estimator="conservative")
+    assert (
+        CascadingTokenEstimator.from_config(conservative_cfg, "gpt-4o").name
+        == "conservative"
+    )
+    assert conservative_cfg is not None
+    assert isinstance(ConservativeTokenEstimator().name, str)
+
+
+def test_nested_tool_result_text_measured_in_bytes():
+    # review-r1 LOW on PR #285: nested tool_result text measure real bytes.
+    from sabiroute.context_intelligence.config import ContextIntelligenceSettings
+    from sabiroute.context_intelligence.inspector import inspect_request
+
+    cfg = ContextIntelligenceSettings.model_validate({"enabled": True})
+    report = inspect_request(
+        cfg,
+        [
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "tool_result",
+                        "content": [{"type": "text", "text": "y" * 500}],
+                    }
+                ],
+            }
+        ],
+        request_id="nested",
+    )
+    assert report.segments[0].size_bytes == 500

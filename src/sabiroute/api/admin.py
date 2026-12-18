@@ -86,6 +86,15 @@ USAGE_DEFINITIONS: dict[str, str] = {
         "Skip-null sums, per column. null means no request that day recorded that "
         "column — an unknown, not a zero."
     ),
+    "cached_tokens": (
+        "Skip-null sum of provider-reported cached input tokens (TE-1). null means "
+        "no request that day recorded a cache figure — an unknown, not zero. Never "
+        "inferred from a hash or a duplicate prompt."
+    ),
+    "uncached_input_tokens": (
+        "Sum of prompt_tokens - cached_tokens over requests where both figures are "
+        "known and the result is non-negative (TE-1). null means no qualifying row."
+    ),
     "requests_with_token_usage": (
         "How many requests that day recorded a total_tokens value. Compare with "
         "'requests' to judge coverage."

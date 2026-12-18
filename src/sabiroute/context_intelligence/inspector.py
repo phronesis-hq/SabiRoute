@@ -46,6 +46,27 @@ class InspectionReport:
 NON_TEXT_PART_SIZE_BYTES = 64
 
 
+def _part_size(part: Any) -> int:
+    """Bounded per-part size: text measure real bytes; nested tool_result
+    content recurses; everything else is the fixed estimate (never repr)."""
+
+    if isinstance(part, str):
+        return len(part.encode("utf-8"))
+    if not isinstance(part, dict):
+        return NON_TEXT_PART_SIZE_BYTES
+    text = part.get("text")
+    if isinstance(text, str):
+        # Phase-64 carry-forward (review-r1 LOW on PR #284).
+        return len(text.encode("utf-8"))
+    if part.get("type") == "tool_result":
+        body = part.get("content")
+        if isinstance(body, str):
+            return len(body.encode("utf-8"))
+        if isinstance(body, list):
+            return sum(_part_size(block) for block in body)
+    return NON_TEXT_PART_SIZE_BYTES
+
+
 def _content_size(content: Any) -> int:
     """Bounded size estimate: exact for text, fixed for non-text parts."""
 
@@ -54,19 +75,7 @@ def _content_size(content: Any) -> int:
     if isinstance(content, str):
         return len(content.encode("utf-8"))
     if isinstance(content, list):
-        total = 0
-        for part in content:
-            if isinstance(part, str):
-                total += len(part.encode("utf-8"))
-            elif isinstance(part, dict) and isinstance(part.get("text"), str):
-                # Phase-64 follow-up carry-forward (review-r1 LOW on PR #284,
-                # orch-lead 09:02Z): text fields measure real bytes — still
-                # bounded, no repr — so the 8MB request budget compares
-                # actual bytes before any gate reads total_bytes.
-                total += len(part["text"].encode("utf-8"))
-            else:
-                total += NON_TEXT_PART_SIZE_BYTES
-        return total
+        return sum(_part_size(part) for part in content)
     # shortcut: one fixed estimate per non-text value, exact bytes when
     # reported by the caller; upgrade if reports need exact bytes.
     return NON_TEXT_PART_SIZE_BYTES

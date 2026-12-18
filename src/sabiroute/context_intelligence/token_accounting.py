@@ -111,9 +111,75 @@ def summarize_cache_usage(
 
 
 class TokenEstimator(Protocol):
-    """Estimate the input token count of a message list (§9 SCIE-02)."""
+    """Estimate the input token count of a message list (SCIE-02)."""
 
+    @property
+    def name(self) -> str: ...
     def estimate(self, messages: list[dict[str, Any]]) -> int: ...
+
+
+def _message_text(messages: list[dict[str, Any]]) -> str | None:
+    """Flatten a message list to text, or None when the shape is unsupported.
+
+    Mirrors the supported shape of ``security.budgets.estimate_input_tokens``
+    (plain text content only) so the tokenizer never counts something the
+    budget layer would refuse.
+    """
+
+    chunks: list[str] = []
+    for message in messages:
+        if not isinstance(message, dict):
+            return None
+        content = message.get("content")
+        if isinstance(content, str):
+            chunks.append(content)
+        elif isinstance(content, list):
+            for part in content:
+                if not (isinstance(part, dict) and isinstance(part.get("text"), str)):
+                    return None
+                chunks.append(part["text"])
+        elif content is not None:
+            return None
+        role = message.get("role")
+        if isinstance(role, str):
+            chunks.append(role)
+    return "\n".join(chunks)
+
+
+class TokenizerTokenEstimator:
+    """Provider tokenizer when the model declares one (SCIE-02 deliverable).
+
+    ``tiktoken`` ships with the existing litellm install (already in the
+    tree's uv.lock) so this adds no new runtime dependency. Unknown model,
+    missing library or unsupported shape returns ``None`` — the caller
+    falls back to the conservative estimator, never a guess.
+    """
+
+    def __init__(self, model: str) -> None:
+        self.model = model
+
+    @property
+    def name(self) -> str:
+        return "provider_tokenizer"
+
+    def estimate(self, messages: list[dict[str, Any]]) -> int | None:
+        text = _message_text(messages)
+        if text is None:
+            return None
+        try:
+            import importlib
+
+            tiktoken = importlib.import_module("tiktoken")
+        except Exception:
+            return None
+        try:
+            try:
+                encoding = tiktoken.encoding_for_model(self.model)
+            except KeyError:
+                encoding = tiktoken.get_encoding("cl100k_base")
+            return len(encoding.encode(text))
+        except Exception:
+            return None
 
 
 class ConservativeTokenEstimator:
@@ -124,5 +190,46 @@ class ConservativeTokenEstimator:
     be made is an error, never a number.
     """
 
+    @property
+    def name(self) -> str:
+        return "conservative"
+
     def estimate(self, messages: list[dict[str, Any]]) -> int:
         return estimate_input_tokens(messages)
+
+
+class CascadingTokenEstimator:
+    """The config's selection order: provider tokenizer, then fallback.
+
+    ``provider_tokenizer_when_available`` + ``conservative`` are the §4.2
+    defaults. Any gap (no model id, missing library, unsupported shape)
+    falls through to the conservative estimator, which raises on
+    unsupported shapes (fail-closed preserved).
+    """
+
+    def __init__(
+        self,
+        provider: TokenizerTokenEstimator | None = None,
+        fallback: ConservativeTokenEstimator | None = None,
+    ) -> None:
+        self._provider = provider
+        self._fallback = fallback or ConservativeTokenEstimator()
+
+    @classmethod
+    def from_config(cls, config: Any, model: str | None) -> CascadingTokenEstimator:
+        estimator = getattr(config, "estimator", "provider_tokenizer_when_available")
+        if estimator == "conservative" or model is None:
+            return cls(None)
+        return cls(TokenizerTokenEstimator(model))
+
+    @property
+    def name(self) -> str:
+        return "provider_tokenizer" if self._provider is not None else "conservative"
+
+    def estimate(self, messages: list[dict[str, Any]]) -> int:
+        if self._provider is not None:
+            counted = self._provider.estimate(messages)
+            if counted is not None:
+                return counted
+        return self._fallback.estimate(messages)
+

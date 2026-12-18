@@ -36,36 +36,55 @@ class PricingProfile:
         return price
 
 
+_MILLION = Decimal(1_000_000)
+
+
 def profile_from_config(config: Any) -> PricingProfile | None:
     """Build a profile from an existing SabiRoute config, or None.
 
-    Reads only what the deployment already carries: each ``model_list``
-    entry's ``input_cost_per_token``/``price_version``/currency. A config
-    without prices yields None rather than an empty-but-confident profile.
+    Reads the repo price table: ``DeploymentConfig.input_cost_per_million_tokens``
+    with each deployment's own ``currency`` and ``price_version``
+    (review-r1 MEDIUM on PR #285 — the earlier litellm_params read never
+    matched a real config.yaml and merged mixed price versions). A profile
+    is ONE price generation: deployments are grouped by ``price_version``,
+    the most common label wins and only its deployments are included. A
+    config without prices yields None rather than an empty-but-confident
+    profile.
     """
 
     entries = getattr(config, "model_list", None) or ()
-    prices: dict[str, Decimal] = {}
-    version: str | None = None
-    currency: str | None = getattr(config, "currency", None)
+    config_currency: str | None = getattr(config, "currency", None)
+    by_version: dict[str | None, dict[str, Decimal]] = {}
     for entry in entries:
         name = getattr(entry, "model_name", None)
-        params = getattr(entry, "litellm_params", None)
-        raw: Any = None
-        if isinstance(params, dict):
-            raw = params.get("input_cost_per_token")
-        else:
-            dump = getattr(params, "model_dump", None)
-            if callable(dump):
-                # LiteLLMParams is extra="allow"; the price rides in extra.
-                raw = dump().get("input_cost_per_token")
+        raw = getattr(entry, "input_cost_per_million_tokens", None)
         if name is None or raw is None:
             continue
+        currency = getattr(entry, "currency", None) or config_currency
+        if currency is None:
+            # No unit known: the price cannot be attributed to a currency.
+            continue
         try:
-            prices[str(name)] = Decimal(str(raw))
+            price = Decimal(str(raw)) / _MILLION
         except Exception:
             continue
-        version = version or getattr(entry, "price_version", None)
-    if not prices:
+        if price < 0:
+            continue
+        version = getattr(entry, "price_version", None)
+        by_version.setdefault(version, {})[str(name)] = price
+    if not by_version:
         return None
+    # Deterministic: the largest group, ties broken by the label itself
+    # (None last). One profile never merges two price versions.
+    version, prices = sorted(
+        by_version.items(),
+        key=lambda item: (-len(item[1]), item[0] is None, item[0] or ""),
+    )[0]
+    currencies = {
+        getattr(entry, "currency", None) or config_currency
+        for entry in entries
+        if getattr(entry, "price_version", None) == version
+        and getattr(entry, "input_cost_per_million_tokens", None) is not None
+    }
+    currency = currencies.pop() if len(currencies) == 1 else None
     return PricingProfile(version=version, currency=currency, prices=prices)
