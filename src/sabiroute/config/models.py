@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from ..agent_protocols.a2a import A2ASettings
 from ..agent_protocols.acp import AcpSettings
 from ..capabilities import Capability, CapabilityDeclaration
+from ..context_intelligence.cache import CacheAlignmentConfig
 from ..context_intelligence.config import ContextIntelligenceSettings
 from ..security.audit import AuditConfig
 from ..security.oidc import OidcSettings
@@ -1023,6 +1024,9 @@ class SabiRouteConfig(BaseModel):
     # TE-1 (phase 65): cache-hit accounting. Off by default; while off the
     # cache columns stay NULL and no cache field is recorded (never zero).
     telemetry: TelemetrySettings = Field(default_factory=TelemetrySettings)
+    # TE-2 (phase 66): prompt-cache alignment. Off by default; while off the
+    # request path is byte-identical to a deployment without TE-2.
+    cache_alignment: CacheAlignmentConfig = Field(default_factory=CacheAlignmentConfig)
     model_config = ConfigDict(extra="allow", frozen=True)
 
     @classmethod
