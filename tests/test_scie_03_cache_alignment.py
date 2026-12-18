@@ -433,6 +433,88 @@ def test_mixed_tool_and_message_breakpoints_are_idempotent_within_budget():
     assert second.prefix_digest == first.prefix_digest
 
 
+# --- review-r1 PR #286 re-review fixes ------------------------------------------------
+
+
+def test_later_block_breakpoint_never_covers_an_earlier_volatile_message():
+    messages = [
+        {"role": "system", "content": "stable system prompt " * 500},
+        {"role": "system", "content": "volatile injected tail " * 500},
+        {"role": "developer", "content": "static context block " * 500},
+        {"role": "user", "content": "hello"},
+    ]
+    result = align(
+        messages,
+        config=ENABLED,
+        provider="anthropic",
+        volatile_indices=frozenset({1}),
+    )
+    assert result.aligned is True
+    assert result.breakpoints == (0,)
+    assert "cache_control" not in result.messages[1]
+    assert "cache_control" not in result.messages[2]
+    assert protected_prefix_end(result.messages) == 0
+
+
+def test_volatile_system_before_developer_drops_every_breakpoint():
+    messages = [
+        {"role": "system", "content": "volatile system " * 500},
+        {"role": "developer", "content": "static context block " * 500},
+        {"role": "user", "content": "hello"},
+    ]
+    result = align(
+        messages,
+        config=ENABLED,
+        provider="anthropic",
+        volatile_indices=frozenset({0}),
+    )
+    assert result.aligned is False
+    assert result.reason == "no_stable_block"
+    assert protected_prefix_end(result.messages) == -1
+
+
+def test_developer_before_system_is_reordered_and_system_enters_digest():
+    inverted = [
+        {"role": "developer", "content": "static context block " * 500},
+        {"role": "system", "content": "stable system prompt " * 500},
+        {"role": "user", "content": "hello"},
+    ]
+    canonical = [
+        {"role": "system", "content": "stable system prompt " * 500},
+        {"role": "developer", "content": "static context block " * 500},
+        {"role": "user", "content": "hello"},
+    ]
+    result = align(inverted, config=ENABLED, provider="anthropic")
+    assert result.aligned is True
+    assert result.reason == "reordered"
+    assert [m["role"] for m in result.messages] == ["system", "developer", "user"]
+    assert result.breakpoints == (0, 1)
+    assert result.messages[0]["cache_control"] == {"type": "ephemeral"}
+    assert result.messages[1]["cache_control"] == {"type": "ephemeral"}
+    # The system message is part of the prefix digest.
+    expected = align(canonical, config=ENABLED, provider="anthropic")
+    assert result.prefix_digest == expected.prefix_digest
+
+
+def test_volatile_developer_remapped_through_system_developer_reorder():
+    messages = [
+        {"role": "developer", "content": "volatile context " * 500},
+        {"role": "system", "content": "stable system prompt " * 500},
+        {"role": "user", "content": "hello"},
+    ]
+    result = align(
+        messages,
+        config=ENABLED,
+        provider="anthropic",
+        volatile_indices=frozenset({0}),
+    )
+    assert result.aligned is True
+    assert [m["role"] for m in result.messages] == ["system", "developer", "user"]
+    assert result.breakpoints == (0,)
+    assert result.messages[0]["cache_control"] == {"type": "ephemeral"}
+    assert "cache_control" not in result.messages[1]
+
+
 # --- idempotence and drift ---------------------------------------------------------
 
 

@@ -91,26 +91,21 @@ def canonicalize_order_with_map(
 ) -> tuple[list[dict[str, Any]], bool, tuple[int, ...]]:
     """Canonicalize order and return ``new_index -> original_index``.
 
-    All system messages keep their relative order, then all developer
-    (static context) messages keep theirs, then conversation. The mapping
-    lets callers carry per-message attributes (volatile indices) through
-    the reorder — review-r1 HIGH on PR #286.
+    Canonical order is: all system messages (relative order kept), then all
+    developer / static-context messages (relative order kept), then the
+    conversation. A list is reordered whenever that order differs — including
+    a developer message that precedes a system message (review-r1 MEDIUM on
+    PR #286 re-review). The mapping lets callers carry per-message attributes
+    (volatile indices) through the reorder.
     """
     roles = [m.get("role") for m in messages]
-    stable_indices = [i for i, role in enumerate(roles) if role in STABLE_ROLES]
-    if not stable_indices:
-        return list(messages), False, tuple(range(len(messages)))
-    first_conversation = next(
-        (i for i, role in enumerate(roles) if role not in STABLE_ROLES),
-        len(messages),
-    )
-    if not any(i > first_conversation for i in stable_indices):
-        return list(messages), False, tuple(range(len(messages)))
-    stable_set = set(stable_indices)
-    systems = [i for i in stable_indices if roles[i] == "system"]
-    context = [i for i in stable_indices if roles[i] == "developer"]
-    conversation = [i for i in range(len(messages)) if i not in stable_set]
+    systems = [i for i, role in enumerate(roles) if role == "system"]
+    context = [i for i, role in enumerate(roles) if role == "developer"]
+    conversation = [i for i, role in enumerate(roles) if role not in STABLE_ROLES]
     order = tuple(systems + context + conversation)
+    identity = tuple(range(len(messages)))
+    if order == identity:
+        return list(messages), False, identity
     return [messages[i] for i in order], True, order
 
 
@@ -120,10 +115,17 @@ def stable_block_ends(
 ) -> list[int]:
     """End indices of the leading stable blocks (system run, then context run).
 
-    A breakpoint sits on the last message of each block, backing off any
-    volatile index (e.g. a system message whose content is about to receive
-    injected memory) so a breakpoint never covers volatile content.
+    A breakpoint at index ``e`` caches every message at or before ``e``.
+    Therefore no end may be ``>=`` the first volatile index: a volatile
+    message (e.g. a system message about to receive injected memory) is
+    never covered, directly or by a later block's breakpoint (review-r1 HIGH
+    on PR #286 re-review). If the only stable message is volatile, no end
+    survives.
     """
+    first_volatile = min(
+        (i for i in volatile_indices if isinstance(i, int) and i >= 0),
+        default=None,
+    )
     ends: list[int] = []
     cursor = 0
     for role in STABLE_ROLES:
@@ -133,8 +135,10 @@ def stable_block_ends(
         end = cursor - 1
         while end >= start and end in volatile_indices:
             end -= 1
-        if end >= start and not any(
-            content_is_multimodal(messages[i]) for i in range(start, cursor)
+        if (
+            end >= start
+            and (first_volatile is None or end < first_volatile)
+            and not any(content_is_multimodal(messages[i]) for i in range(start, cursor))
         ):
             ends.append(end)
     return ends
