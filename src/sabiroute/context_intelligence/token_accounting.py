@@ -13,6 +13,7 @@ Rules (spec §9 SCIE-02, TE-1):
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, Protocol
 
 from ..security.budgets import estimate_input_tokens
@@ -146,37 +147,58 @@ def _message_text(messages: list[dict[str, Any]]) -> str | None:
     return "\n".join(chunks)
 
 
+@lru_cache(maxsize=256)
+def _resolve_encoding(model_id: str) -> Any | None:
+    """The tiktoken encoding mapped to ``model_id``, or None — never a guess."""
+    try:
+        import importlib
+
+        tiktoken = importlib.import_module("tiktoken")
+        return tiktoken.encoding_for_model(model_id)
+    except Exception:
+        return None
+
+
+def _tokenizer_model_id(model: str) -> str:
+    """``provider/model`` (the litellm form) -> the model id a tokenizer maps."""
+    candidate = model.strip()
+    if "/" in candidate:
+        candidate = candidate.rsplit("/", 1)[-1]
+    return candidate
+
+
 class TokenizerTokenEstimator:
     """Provider tokenizer when the model declares one (SCIE-02 deliverable).
 
     ``tiktoken`` ships with the existing litellm install (already in the
-    tree's uv.lock) so this adds no new runtime dependency. Unknown model,
-    missing library or unsupported shape returns ``None`` — the caller
-    falls back to the conservative estimator, never a guess.
+    tree's uv.lock) so this adds no new runtime dependency. The litellm
+    ``provider/model`` form is reduced to the model id before lookup. A
+    model with no tokenizer mapping (or a missing library, or an
+    unsupported shape) returns ``None`` so the caller falls back to the
+    conservative estimator — never a guessed encoding (review-r1 MEDIUM
+    on PR #285 re-review).
     """
 
     def __init__(self, model: str) -> None:
         self.model = model
+        self._model_id = _tokenizer_model_id(model)
 
     @property
     def name(self) -> str:
         return "provider_tokenizer"
 
+    @property
+    def available(self) -> bool:
+        return _resolve_encoding(self._model_id) is not None
+
     def estimate(self, messages: list[dict[str, Any]]) -> int | None:
         text = _message_text(messages)
         if text is None:
             return None
-        try:
-            import importlib
-
-            tiktoken = importlib.import_module("tiktoken")
-        except Exception:
+        encoding = _resolve_encoding(self._model_id)
+        if encoding is None:
             return None
         try:
-            try:
-                encoding = tiktoken.encoding_for_model(self.model)
-            except KeyError:
-                encoding = tiktoken.get_encoding("cl100k_base")
             return len(encoding.encode(text))
         except Exception:
             return None
@@ -220,7 +242,12 @@ class CascadingTokenEstimator:
         estimator = getattr(config, "estimator", "provider_tokenizer_when_available")
         if estimator == "conservative" or model is None:
             return cls(None)
-        return cls(TokenizerTokenEstimator(model))
+        provider = TokenizerTokenEstimator(model)
+        if not provider.available:
+            # No tokenizer mapping for this model: report conservative so
+            # ``name`` never claims a tokenizer counted a fallback number.
+            return cls(None)
+        return cls(provider)
 
     @property
     def name(self) -> str:

@@ -47,24 +47,35 @@ NON_TEXT_PART_SIZE_BYTES = 64
 
 
 def _part_size(part: Any) -> int:
-    """Bounded per-part size: text measure real bytes; nested tool_result
-    content recurses; everything else is the fixed estimate (never repr)."""
+    """Bounded per-part size: text measures real bytes; nested tool_result
+    content is walked iteratively (review-r1 LOW on PR #285 re-review: no
+    recursion, so any nesting depth is safe); everything else is the fixed
+    estimate (never repr)."""
 
-    if isinstance(part, str):
-        return len(part.encode("utf-8"))
-    if not isinstance(part, dict):
-        return NON_TEXT_PART_SIZE_BYTES
-    text = part.get("text")
-    if isinstance(text, str):
-        # Phase-64 carry-forward (review-r1 LOW on PR #284).
-        return len(text.encode("utf-8"))
-    if part.get("type") == "tool_result":
-        body = part.get("content")
-        if isinstance(body, str):
-            return len(body.encode("utf-8"))
-        if isinstance(body, list):
-            return sum(_part_size(block) for block in body)
-    return NON_TEXT_PART_SIZE_BYTES
+    total = 0
+    stack: list[Any] = [part]
+    while stack:
+        current = stack.pop()
+        if isinstance(current, str):
+            total += len(current.encode("utf-8"))
+        elif isinstance(current, dict):
+            text = current.get("text")
+            if isinstance(text, str):
+                # Phase-64 carry-forward (review-r1 LOW on PR #284).
+                total += len(text.encode("utf-8"))
+            elif current.get("type") == "tool_result":
+                body = current.get("content")
+                if isinstance(body, str):
+                    total += len(body.encode("utf-8"))
+                elif isinstance(body, list):
+                    stack.extend(body)
+                else:
+                    total += NON_TEXT_PART_SIZE_BYTES
+            else:
+                total += NON_TEXT_PART_SIZE_BYTES
+        else:
+            total += NON_TEXT_PART_SIZE_BYTES
+    return total
 
 
 def _content_size(content: Any) -> int:

@@ -581,6 +581,19 @@ def test_nested_tool_result_blocks_respect_budget():
     assert report.over_budget is True
 
 
+def test_deeply_nested_tool_result_does_not_recurse():
+    # review-r1 LOW on PR #285 re-review: the size pass walks nested
+    # tool_result content iteratively; depth 1200 must not RecursionError.
+    cfg = settings()
+    part: dict[str, Any] = {"type": "text", "text": "leaf"}
+    for _ in range(1200):
+        part = {"type": "tool_result", "content": [part]}
+    report = inspect_request(
+        cfg, [{"role": "user", "content": [part]}], request_id="deep"
+    )
+    assert report.segments[0].size_bytes == 4
+    assert report.total_bytes == 4
+
 def test_semantic_default_does_not_mutate_caller_dict():
     # review-r1 LOW on re-review 2: the before-validator copies.
     raw: dict[str, Any] = {

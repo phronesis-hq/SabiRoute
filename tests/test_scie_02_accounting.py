@@ -214,8 +214,9 @@ def test_replay_records_fail_closed_estimates_as_errors(tmp_path: Path):
 
 
 def test_tokenizer_estimator_counts_with_tiktoken():
-    # SCIE-02 deliverable (review-r1 MEDIUM on PR #285): provider tokenizer
-    # when available; unknown model falls back to cl100k_base, never a guess.
+    # SCIE-02 deliverable (review-r1 MEDIUM on PR #285 re-review): provider
+    # tokenizer only where a mapping exists; unknown model returns None so
+    # the cascade falls back to conservative -- never a guessed encoding.
     from sabiroute.context_intelligence.token_accounting import (
         TokenizerTokenEstimator,
     )
@@ -224,7 +225,7 @@ def test_tokenizer_estimator_counts_with_tiktoken():
     known = TokenizerTokenEstimator("gpt-4o").estimate(messages)
     unknown = TokenizerTokenEstimator("not-a-real-model-xyz").estimate(messages)
     assert isinstance(known, int) and known > 10
-    assert isinstance(unknown, int) and unknown > 10
+    assert unknown is None
     # Unsupported shape: None, so the caller falls back (never a number).
     assert (
         TokenizerTokenEstimator("gpt-4o").estimate(
@@ -232,6 +233,32 @@ def test_tokenizer_estimator_counts_with_tiktoken():
         )
         is None
     )
+
+
+def test_tokenizer_estimator_resolves_prefixed_and_rejects_non_openai_ids():
+    # review-r1 MEDIUM on PR #285 re-review: litellm ``provider/model`` ids
+    # resolve to the real model id; non-OpenAI ids have no tiktoken mapping
+    # and return None instead of silently counting with cl100k_base.
+    from sabiroute.context_intelligence.token_accounting import (
+        TokenizerTokenEstimator,
+    )
+
+    messages = [{"role": "user", "content": "hello world " * 50}]
+    bare = TokenizerTokenEstimator("gpt-4o")
+    prefixed = TokenizerTokenEstimator("openai/gpt-4o")
+    assert prefixed._model_id == "gpt-4o"
+    assert prefixed.available is True
+    counted = prefixed.estimate(messages)
+    assert counted == bare.estimate(messages)
+    for model in (
+        "claude-3-7-sonnet-20250219",
+        "anthropic/claude-3-7-sonnet-20250219",
+        "gemini-2.0-flash",
+        "google/gemini-2.0-flash",
+    ):
+        estimator = TokenizerTokenEstimator(model)
+        assert estimator.available is False
+        assert estimator.estimate(messages) is None
 
 
 def test_cascading_estimator_prefers_tokenizer_then_falls_back():
@@ -247,8 +274,16 @@ def test_cascading_estimator_prefers_tokenizer_then_falls_back():
     with_model = CascadingTokenEstimator.from_config(cfg, "gpt-4o")
     assert with_model.name == "provider_tokenizer"
     assert isinstance(with_model.estimate(messages), int)
+    prefixed = CascadingTokenEstimator.from_config(cfg, "openai/gpt-4o")
+    assert prefixed.name == "provider_tokenizer"
+    assert prefixed.estimate(messages) == with_model.estimate(messages)
     no_model = CascadingTokenEstimator.from_config(cfg, None)
     assert no_model.name == "conservative"
+    # Non-OpenAI model: no tokenizer mapping -> cascade is conservative and
+    # reports that honestly (review-r1 MEDIUM on PR #285 re-review).
+    claude = CascadingTokenEstimator.from_config(cfg, "claude-3-7-sonnet-20250219")
+    assert claude.name == "conservative"
+    assert claude.estimate(messages) == ConservativeTokenEstimator().estimate(messages)
     # Multimodal: tokenizer says None, conservative raises (fail-closed kept).
     with pytest.raises(UnsupportedBudgetRequest):
         no_model.estimate(
