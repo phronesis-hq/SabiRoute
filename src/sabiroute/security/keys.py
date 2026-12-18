@@ -143,6 +143,13 @@ class RequestUsageEvent:
     #: FS-006 phase 35: ``{"ids": [...], "tokens": N}`` for requests that
     #: injected memory; null for every non-memory request. Additive column.
     memory_injected: dict[str, Any] | None = None
+    #: TE-1 (phase 65): provider-reported cache accounting. Additive,
+    #: nullable, no backfill: NULL means unknown — a provider that reports
+    #: nothing records ``cache_source="none"`` with NULL counts, and a cache
+    #: hit is never inferred from a hash, latency or prompt equality.
+    cached_tokens: int | None = None
+    cache_write_tokens: int | None = None
+    cache_source: str | None = None
 
 
 class UsageEventValidationError(ValueError):

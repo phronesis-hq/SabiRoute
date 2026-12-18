@@ -17,6 +17,7 @@ from typing import Any
 
 from fastapi.responses import JSONResponse
 
+from ..context_intelligence.token_accounting import CacheUsage, parse_provider_cache_usage
 from ..cost import CostProvenance, resolve_actual_cost
 from ..gateway import GatewayState
 from ..providers.protocol import EngineError
@@ -96,6 +97,19 @@ def _safe_token_count(value: Any) -> int | None:
     if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
         return value
     return None
+
+
+def _cache_usage(body: Any) -> CacheUsage | None:
+    """TE-1: the provider-reported cache fields of one response body.
+
+    ``None`` when the body carries no usage object; otherwise exactly what
+    the provider reported — missing fields stay ``None``, never ``0``.
+    """
+
+    usage = _usage_object(body)
+    if usage is None:
+        return None
+    return parse_provider_cache_usage(usage)
 
 
 def _actual_tokens(body: Any) -> tuple[int | None, int | None, int | None] | None:

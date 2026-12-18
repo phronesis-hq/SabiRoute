@@ -56,11 +56,16 @@ def _content_size(content: Any) -> int:
     if isinstance(content, list):
         total = 0
         for part in content:
-            total += (
-                len(part.encode("utf-8"))
-                if isinstance(part, str)
-                else NON_TEXT_PART_SIZE_BYTES
-            )
+            if isinstance(part, str):
+                total += len(part.encode("utf-8"))
+            elif isinstance(part, dict) and isinstance(part.get("text"), str):
+                # Phase-64 follow-up carry-forward (review-r1 LOW on PR #284,
+                # orch-lead 09:02Z): text fields measure real bytes — still
+                # bounded, no repr — so the 8MB request budget compares
+                # actual bytes before any gate reads total_bytes.
+                total += len(part["text"].encode("utf-8"))
+            else:
+                total += NON_TEXT_PART_SIZE_BYTES
         return total
     # shortcut: one fixed estimate per non-text value, exact bytes when
     # reported by the caller; upgrade if reports need exact bytes.

@@ -556,6 +556,18 @@ def test_size_pass_never_reprs_arbitrary_objects():
     assert report.segments[0].size_bytes == 64  # NON_TEXT_PART_SIZE_BYTES
 
 
+def test_text_parts_measure_real_bytes():
+    # Phase-64 carry-forward (review-r1 LOW on PR #284): a dict text part
+    # measures its actual UTF-8 bytes, not the fixed estimate.
+    cfg = settings()
+    report = inspect_request(
+        cfg,
+        [{"role": "user", "content": [{"type": "text", "text": "x" * 1000}]}],
+        request_id="bytes",
+    )
+    assert report.segments[0].size_bytes == 1000
+
+
 def test_nested_tool_result_blocks_respect_budget():
     # review-r1 MED on re-review 2: the nested block loop is checked too.
     cfg = settings(budgets={"max_inspection_ms": 1})

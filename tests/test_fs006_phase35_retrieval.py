@@ -687,7 +687,13 @@ def test_migration_additive_empty_and_populated(engine) -> None:
     assert changed == {"sabiroute_request_usage"}
     assert (
         after["sabiroute_request_usage"] - before["sabiroute_request_usage"]
-        == {"memory_injected"}
+        == {
+            "memory_injected",
+            # TE-1 (phase 65): additive cache-accounting columns.
+            "cached_tokens",
+            "cache_write_tokens",
+            "cache_source",
+        }
     )
     # Existing rows read back with a null record.
     rows = usage_rows(engine)

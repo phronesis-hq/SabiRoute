@@ -34,6 +34,7 @@ from ..cache.semantic_cache import (
 )
 from ..capabilities import RequestType, classify_request
 from ..config.validation import resolve_optimization_policy
+from ..context_intelligence.token_accounting import CacheUsage, summarize_cache_usage
 from ..conversations.store import CONVERSATION_HEADER
 from ..cost import (
     COST_SOURCE_LOCAL,
@@ -116,6 +117,7 @@ from ..security.tool_policy import (
 from .completion_helpers import (
     _actual_cost,
     _actual_tokens,
+    _cache_usage,
     _cost_fields,
     _cost_provenance,
     _error_category,
@@ -1054,6 +1056,10 @@ async def chat_completions(
     actual_usage_parts: list[tuple[int | None, int | None, int | None]] = []
     cost_usage_parts: list[tuple[str, tuple[int | None, int | None, int | None]]] = []
     provider_usage_unknown = False
+    # TE-1 (phase 65): provider-reported cache usage per attempt. Recorded
+    # only from the provider's own usage object; never inferred. Summarised
+    # onto the final event only when telemetry.cache_accounting is enabled.
+    cache_usage_parts: list[CacheUsage] = []
     # Request-local accounting ledger: a record of every reservation this
     # request actually holds, appended only after the worker reports success
     # so it never names work that did not commit. It is currently write-only:
@@ -1329,6 +1335,25 @@ async def chat_completions(
         # unknown, still record the sum of the known attempt parts rather than
         # None, so the usage event reflects what was actually observed.
         telemetry_tokens = _sum_actual_tokens(actual_usage_parts) if tokens[2] is None else tokens
+        # TE-1 (phase 65): cache accounting is opt-in. While the block is
+        # off (the default) all three fields stay NULL. With it on: a stream
+        # that ended without usage records NULL; a provider that reported no
+        # cache fields records cache_source="none". Never inferred.
+        _cache_accounting = getattr(
+            getattr(getattr(state, "config", None), "telemetry", None),
+            "cache_accounting",
+            None,
+        )
+        if _cache_accounting is not None and _cache_accounting.enabled and cache_usage_parts:
+            _cache_summary = summarize_cache_usage(
+                cache_usage_parts,
+                allowed_sources=frozenset(_cache_accounting.sources),
+            )
+            _cached_tokens: int | None = _cache_summary.cached_tokens
+            _cache_write: int | None = _cache_summary.cache_write_tokens
+            _cache_src: str | None = _cache_summary.cache_source
+        else:
+            _cached_tokens = _cache_write = _cache_src = None
         # Ensure feature/outcome count consistency to prevent integrity-check
         # mismatches (feature_outcome_count_mismatch, outcome_without_feature_snapshot).
         # Use nonlocal-shadowing local variables so we don't create new locals
@@ -1401,6 +1426,9 @@ async def chat_completions(
             feature_schema_version=FEATURE_SCHEMA_VERSION if _prf else None,
             pre_routing_features=tuple(_prf),
             memory_injected=_memory_record,
+            cached_tokens=_cached_tokens,
+            cache_write_tokens=_cache_write,
+            cache_source=_cache_src,
         )
         validation_failed = False
         try:
@@ -2297,6 +2325,9 @@ async def chat_completions(
                 if success_usage is not None:
                     actual_usage_parts.append(success_usage)
                     cost_usage_parts.append((cached.deployment, success_usage))
+                _cache_part = _cache_usage(body)
+                if _cache_part is not None:
+                    cache_usage_parts.append(_cache_part)
                 if success_usage is None or success_usage[2] is None:
                     provider_usage_unknown = True
                 hit_cost = _actual_cost(
@@ -2880,6 +2911,9 @@ async def chat_completions(
             state.latency.record(route_decision.deployment, elapsed_ms)
             last_error_category = _error_category(exc)
             failure_usage = _actual_tokens(exc.response_body)
+            _cache_part = _cache_usage(exc.response_body)
+            if _cache_part is not None:
+                cache_usage_parts.append(_cache_part)
             if failure_usage is not None:
                 actual_usage_parts.append(failure_usage)
                 cost_usage_parts.append((route_decision.deployment, failure_usage))
@@ -3124,6 +3158,11 @@ async def chat_completions(
                     if usage is not None:
                         actual_usage_parts.append(usage)
                         cost_usage_parts.append((decision.deployment, usage))
+                    _cache_part = (
+                        _cache_usage(streamed_usage) if streamed_usage else None
+                    )
+                    if _cache_part is not None:
+                        cache_usage_parts.append(_cache_part)
                     if usage is None or usage[2] is None:
                         # Missing/underivable usage makes the request unknown
                         # for settlement (B5), matching the non-streaming path.
@@ -3254,6 +3293,9 @@ async def chat_completions(
         if success_usage is not None:
             actual_usage_parts.append(success_usage)
             cost_usage_parts.append((route_decision.deployment, success_usage))
+        _cache_part = _cache_usage(body)
+        if _cache_part is not None:
+            cache_usage_parts.append(_cache_part)
         if success_usage is None or success_usage[2] is None:
             # A missing usage object, or a total that cannot be derived from
             # prompt+completion, makes the whole logical request unknown for

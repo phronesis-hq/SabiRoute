@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -916,6 +916,33 @@ class CloudAccountSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class CacheAccountingSettings(BaseModel):
+    """TE-1: provider-reported cache accounting. Off unless enabled.
+
+    ``sources`` restricts which providers' cache numbers are recorded; a
+    provider outside the list counts as not reported (NULL, source "none").
+    Absent block = off = the cache columns stay NULL.
+    """
+
+    enabled: bool = False
+    sources: list[Literal["anthropic", "openai", "google"]] = Field(
+        default_factory=lambda: cast(
+            list[Literal["anthropic", "openai", "google"]],
+            ["anthropic", "openai", "google"],
+        )
+    )
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class TelemetrySettings(BaseModel):
+    """TE-1+ telemetry blocks. Every sub-block is opt-in; absent = off."""
+
+    cache_accounting: CacheAccountingSettings = Field(
+        default_factory=CacheAccountingSettings
+    )
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
 class SabiRouteConfig(BaseModel):
     """The full configuration shape used by SabiRoute."""
 
@@ -993,6 +1020,9 @@ class SabiRouteConfig(BaseModel):
     context_intelligence: ContextIntelligenceSettings = Field(
         default_factory=ContextIntelligenceSettings
     )
+    # TE-1 (phase 65): cache-hit accounting. Off by default; while off the
+    # cache columns stay NULL and no cache field is recorded (never zero).
+    telemetry: TelemetrySettings = Field(default_factory=TelemetrySettings)
     model_config = ConfigDict(extra="allow", frozen=True)
 
     @classmethod
