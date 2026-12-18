@@ -78,6 +78,12 @@ def inspect_request(
         if classification.truncated:
             truncated = True
             break
+        # Review-r1 MED on re-review 2: the deadline is also checked before
+        # the (potentially expensive) size pass, so one huge message cannot
+        # run the budget over in repr() alone.
+        if (_clock() - started) > budget_seconds:
+            truncated = True
+            break
         size = _content_size(content)
         total += size
         segments.append(

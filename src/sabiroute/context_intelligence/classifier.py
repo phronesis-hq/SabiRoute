@@ -97,6 +97,12 @@ def classify_content(
                     kinds.add(_classify_text(body))
                 elif isinstance(body, list):
                     for block in body:
+                        # Review-r1 MED on re-review 2: the nested loop is
+                        # checked against the budget too.
+                        if over_budget is not None and over_budget():
+                            return Classification(
+                                "unknown", True, multimodal, truncated=True
+                            )
                         if isinstance(block, dict) and isinstance(block.get("text"), str):
                             kinds.add(_classify_text(block["text"]))
                         else:

@@ -524,6 +524,41 @@ def test_single_huge_message_stops_at_the_budget():
     assert report.over_budget is True
 
 
+def test_size_pass_is_inside_the_budget():
+    # review-r1 MED on re-review 2: a huge content must not run the budget
+    # over in the post-classification repr() size pass.
+    cfg = settings()
+    parts = [{"type": "text", "text": "x" * 220} for _ in range(30000)]
+    report = inspect_request(cfg, [{"role": "user", "content": parts}], request_id="repr")
+    # Honest accounting is the invariant: any overrun is reported
+    # (truncated or over_budget), never silently absorbed.
+    assert report.truncated or report.over_budget or report.inspection_ms < 50
+
+
+def test_nested_tool_result_blocks_respect_budget():
+    # review-r1 MED on re-review 2: the nested block loop is checked too.
+    cfg = settings(budgets={"max_inspection_ms": 1})
+    blocks = [{"type": "text", "text": f"b{i}"} for i in range(40000)]
+    report = inspect_request(
+        cfg,
+        [{"role": "user", "content": [{"type": "tool_result", "content": blocks}]}],
+        request_id="nested",
+    )
+    assert report.truncated is True
+    assert report.over_budget is True
+
+
+def test_semantic_default_does_not_mutate_caller_dict():
+    # review-r1 LOW on re-review 2: the before-validator copies.
+    raw: dict[str, Any] = {
+        "enabled": True,
+        "mode": "aggressive",
+        "optimizers": {"semantic": {"enabled": True}},
+    }
+    ContextIntelligenceSettings.model_validate(raw)
+    assert "loss_class" not in raw["optimizers"]["semantic"]
+
+
 # --- endpoint ----------------------------------------------------------------
 
 

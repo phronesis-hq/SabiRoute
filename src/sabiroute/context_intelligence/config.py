@@ -190,6 +190,10 @@ class ContextIntelligenceSettings(BaseModel):
             return data
         optimizers = data.get("optimizers")
         if isinstance(optimizers, dict):
+            # Review-r1 LOW on re-review 2: never mutate the caller's
+            # mapping — copy before any write.
+            patched = False
+            result: dict[str, Any] = {}
             for name, entry in optimizers.items():
                 if (
                     name == "semantic"
@@ -197,11 +201,11 @@ class ContextIntelligenceSettings(BaseModel):
                     and "loss_class" not in entry
                     and "mode" not in entry
                 ):
-                    entry = dict(entry)
-                    entry["loss_class"] = "irreversible_lossy"
-                    optimizers[name] = entry
-                    data = dict(data)
-                    data["optimizers"] = optimizers
+                    entry = {**entry, "loss_class": "irreversible_lossy"}
+                    patched = True
+                result[name] = entry
+            if patched:
+                data = {**data, "optimizers": result}
         return data
 
     @model_validator(mode="after")
