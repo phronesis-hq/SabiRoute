@@ -11,10 +11,13 @@ admin-authenticated recovery routes.
 from __future__ import annotations
 
 import base64
+import fcntl
 import hashlib
 import importlib.util
 import json
+import os
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
@@ -34,6 +37,7 @@ from sabiroute.context_intelligence.recovery import (
     RETRIEVED,
     STORED,
     AesGcmCipher,
+    FileRecoveryAuditSink,
     FileRecoveryStore,
     HmacCtrCipher,
     LocalRecoveryStore,
@@ -590,7 +594,13 @@ class _FakePipeline:
 
 
 class _FakeRedis:
-    """Thread-safe synchronous subset of redis.Redis used by the tests."""
+    """Thread-safe synchronous subset of redis.Redis used by the tests.
+
+    Supports keys with PX expiry, hashes, sets, lists, strings, a
+    MULTI/EXEC pipeline, the three EVAL scripts used by ``RedisRecoveryStore``
+    (release, renew, guarded insert) and one-shot per-command stalls/failures
+    for deterministic concurrency tests.
+    """
 
     pipeline_enabled = True
 
@@ -600,11 +610,32 @@ class _FakeRedis:
         self.sets: dict[str, set[str]] = {}
         self.lists: dict[str, list[str]] = {}
         self.strings: dict[str, str] = {}
+        self.expiries: dict[str, float] = {}
         self.fail_on: set[str] = set()
+        self.stall: dict[str, tuple[float, threading.Event | None]] = {}
 
     def _fail_if_configured(self, name: str) -> None:
         if name in self.fail_on:
             raise ConnectionError(f"redis {name} failed")
+
+    def _maybe_stall(self, name: str) -> None:
+        entry = self.stall.pop(name, None)
+        if entry is None:
+            return
+        seconds, started = entry
+        if started is not None:
+            started.set()
+        time.sleep(seconds)
+
+    def _live_get(self, key: str) -> str | None:
+        """Caller holds ``_lock``."""
+
+        deadline = self.expiries.get(key)
+        if deadline is not None and time.monotonic() >= deadline:
+            self.strings.pop(key, None)
+            self.expiries.pop(key, None)
+            return None
+        return self.strings.get(key)
 
     def hset(self, key: str, mapping: dict[str, str] | None = None) -> None:
         self._fail_if_configured("hset")
@@ -625,6 +656,7 @@ class _FakeRedis:
             self.sets.get(key, set()).discard(value)
 
     def smembers(self, key: str) -> set[str]:
+        self._maybe_stall("smembers")
         with self._lock:
             return set(self.sets.get(key, set()))
 
@@ -645,6 +677,9 @@ class _FakeRedis:
                 if key in self.strings:
                     del self.strings[key]
                     hit = True
+                if key in self.expiries:
+                    del self.expiries[key]
+                    hit = True
                 if hit:
                     removed += 1
         return removed
@@ -652,17 +687,27 @@ class _FakeRedis:
     def set(
         self, key: str, value: str, nx: bool = False, px: int | None = None
     ) -> bool | None:
-        del px
         self._fail_if_configured("set")
         with self._lock:
-            if nx and key in self.strings:
+            if nx and self._live_get(key) is not None:
                 return None
             self.strings[key] = value
+            if px is not None:
+                self.expiries[key] = time.monotonic() + px / 1000.0
+            else:
+                self.expiries.pop(key, None)
             return True
 
     def get(self, key: str) -> str | None:
         with self._lock:
-            return self.strings.get(key)
+            return self._live_get(key)
+
+    def pexpire(self, key: str, milliseconds: int) -> bool:
+        with self._lock:
+            if self._live_get(key) is None:
+                return False
+            self.expiries[key] = time.monotonic() + milliseconds / 1000.0
+            return True
 
     def lpush(self, key: str, value: str) -> int:
         self._fail_if_configured("lpush")
@@ -689,11 +734,46 @@ class _FakeRedis:
             return None
         return _FakePipeline(self)
 
+    def eval(self, script: str, numkeys: int, *keys_and_args: Any) -> Any:
+        keys = list(keys_and_args[:numkeys])
+        args = list(keys_and_args[numkeys:])
+        if "PEXPIRE" in script:
+            token, ttl = str(args[0]), int(args[1])
+            with self._lock:
+                if self._live_get(keys[0]) != token:
+                    return 0
+                self.expiries[keys[0]] = time.monotonic() + ttl / 1000.0
+                return 1
+        if "SADD" in script and "HSET" in script:
+            # Guards: lock key, index key, object key; args: token, ref, pairs.
+            token, reference = str(args[0]), str(args[1])
+            self._maybe_stall("guarded_insert")
+            with self._lock:
+                if self._live_get(keys[0]) != token:
+                    return 0
+            self.sadd(keys[1], reference)
+            mapping = {
+                str(args[index]): str(args[index + 1])
+                for index in range(2, len(args), 2)
+            }
+            self.hset(keys[2], mapping=mapping)
+            return 1
+        if "DEL" in script:
+            token = str(args[0])
+            with self._lock:
+                if self._live_get(keys[0]) != token:
+                    return 0
+                self.strings.pop(keys[0], None)
+                self.expiries.pop(keys[0], None)
+                return 1
+        raise NotImplementedError(script)
+
 
 class _NoPipelineRedis(_FakeRedis):
-    """Client without MULTI/EXEC support: exercises the rollback path."""
+    """Client without MULTI/EXEC or EVAL: exercises the rollback fallback."""
 
     pipeline_enabled = False
+    eval = None  # type: ignore[assignment]
 
 
 def test_file_store_persists_objects_with_strict_permissions(tmp_path):
@@ -1193,3 +1273,176 @@ def test_objects_stay_readable_when_cipher_selection_changes(tmp_path, monkeypat
         with pytest.raises(RecoveryCorrupt) as excinfo:
             disabled.decrypt(aes_blob, aad=b"aad")
         assert "aes-256-gcm" in str(excinfo.value)
+
+
+def _slow_put_race(
+    client: _FakeRedis, store_a: Any, store_b: Any
+) -> dict[str, Any]:
+    """A's quota read stalls past the lease; B starts once A is stalled."""
+
+    started = threading.Event()
+    client.stall["smembers"] = (0.15, started)
+    results: dict[str, Any] = {}
+
+    def run(name: str, store: Any) -> None:
+        try:
+            results[name] = store.put(
+                "tenant-a",
+                f"payload-{name}",
+                optimizer="diffs",
+                optimizer_version="1.0.0",
+                compatibility_version="1.0.0",
+            )
+        except Exception as exc:  # noqa: BLE001 - recorded for assertions
+            results[name] = exc
+
+    def run_b() -> None:
+        started.wait(2.0)
+        time.sleep(0.02)
+        run("b", store_b)
+
+    thread_a = threading.Thread(target=run, args=("a", store_a))
+    thread_b = threading.Thread(target=run_b)
+    thread_a.start()
+    thread_b.start()
+    thread_a.join(5.0)
+    thread_b.join(5.0)
+    assert not thread_a.is_alive() and not thread_b.is_alive()
+    return results
+
+
+def test_redis_put_lease_is_renewed_while_a_slow_put_is_in_flight():
+    client = _FakeRedis()
+    cipher = cipher_for_key(KEY, prefer="hmac")
+    options = {"max_entries": 100, "max_tenant_entries": 1, "put_lock_ttl_ms": 50}
+    store_a = RedisRecoveryStore(client, cipher, **options)
+    store_b = RedisRecoveryStore(client, cipher, **options)
+
+    results = _slow_put_race(client, store_a, store_b)
+
+    # A's 50 ms lease was renewed across its 150 ms stall, so B waited and
+    # was refused by the quota: exactly one object exists.
+    assert not isinstance(results.get("a"), Exception)
+    assert isinstance(results.get("b"), RecoveryTenantQuotaExceeded)
+    assert store_a.stats()["live"] == 1
+    assert f"{DEFAULT_PREFIX}putlock" not in client.strings
+
+
+def test_redis_put_fences_a_holder_whose_lease_expired():
+    client = _FakeRedis()
+    cipher = cipher_for_key(KEY, prefer="hmac")
+    store_a = RedisRecoveryStore(
+        client,
+        cipher,
+        max_entries=100,
+        max_tenant_entries=1,
+        put_lock_ttl_ms=50,
+        put_lock_renew=False,
+    )
+    store_b = RedisRecoveryStore(
+        client, cipher, max_entries=100, max_tenant_entries=1
+    )
+
+    results = _slow_put_race(client, store_a, store_b)
+
+    # B took over A's expired lease and legitimately inserted; A's stale
+    # lease cannot insert behind it (fenced), re-checks the quota and is
+    # refused. Exactly one object exists and it is B's.
+    assert not isinstance(results.get("b"), Exception)
+    assert isinstance(results.get("a"), RecoveryTenantQuotaExceeded)
+    stats = store_b.stats()
+    assert stats["live"] == 1
+    rows = store_b._rows()
+    assert len(rows) == 1
+    assert store_b.get("tenant-a", rows[0].ref.reference).content == "payload-b"
+    assert f"{DEFAULT_PREFIX}putlock" not in client.strings
+
+
+def test_file_audit_sink_serializes_append_and_trim_across_instances(tmp_path):
+    directory = tmp_path / "recovery"
+    sink_a = FileRecoveryAuditSink(directory, max_events=2)
+    sink_b = FileRecoveryAuditSink(directory, max_events=2)
+    # Prefill past the trim threshold so the next record trims.
+    for index in range(6):
+        sink_a.record(STORED, tenant_id=f"prefill-{index}", outcome="ok")
+    assert len(sink_a.events()) == 2
+
+    # Simulate another worker being mid-append+trim by holding the shared
+    # audit lock: a sibling instance's record must block, not lose its event.
+    lock_fd = os.open(directory / ".audit.lock", os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        done = threading.Event()
+        recorded: list[Any] = []
+
+        def sibling_record() -> None:
+            recorded.append(
+                sink_b.record(STORED, tenant_id="sibling-concurrent", outcome="ok")
+            )
+            done.set()
+
+        thread = threading.Thread(target=sibling_record)
+        thread.start()
+        time.sleep(0.15)
+        assert not done.is_set()  # blocked on the cross-process audit lock
+        # Reading the file directly (not via the sink, which would block on
+        # the lock this test is holding) shows the sibling event is not yet
+        # appended.
+        raw = (directory / "audit.jsonl").read_text(encoding="utf-8")
+        assert "sibling-concurrent" not in raw
+        fcntl.flock(lock_fd, fcntl.LOCK_UN)
+    finally:
+        os.close(lock_fd)
+    thread.join(2.0)
+    assert done.is_set()
+    sink_a.record(STORED, tenant_id="after-trim", outcome="ok")
+    final = sink_b.events()
+    assert [e.tenant_id for e in final] == ["sibling-concurrent", "after-trim"]
+    assert recorded[0].tenant_id == "sibling-concurrent"
+
+
+def test_file_audit_sink_concurrent_records_are_never_lost_in_trim(tmp_path):
+    directory = tmp_path / "recovery"
+    sinks = [FileRecoveryAuditSink(directory, max_events=4) for _ in range(4)]
+    acknowledged: list[Any] = []
+    lock = threading.Lock()
+    errors: list[BaseException] = []
+
+    def worker(worker_id: int) -> None:
+        sink = sinks[worker_id % 4]
+        try:
+            for index in range(12):
+                entry = sink.record(
+                    STORED,
+                    tenant_id=f"w{worker_id}-{index}",
+                    outcome="ok",
+                )
+                with lock:
+                    acknowledged.append(entry)
+        except BaseException as exc:  # noqa: BLE001 - surfaced below
+            with lock:
+                errors.append(exc)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = [pool.submit(worker, worker_id) for worker_id in range(8)]
+        for future in futures:
+            future.result()
+    assert not errors
+    assert len(acknowledged) == 96
+    final = sinks[0].events()
+    assert len(final) == 4
+    assert len({e.tenant_id for e in final}) == 4
+    known = {(e.tenant_id, e.recorded_at) for e in acknowledged}
+    assert all((e.tenant_id, e.recorded_at) in known for e in final)
+    # Records made after the concurrent phase are never lost by a late trim:
+    # the newest max_events (4) are exactly the four sequential final records.
+    sinks[1].record(STORED, tenant_id="final-0", outcome="ok")
+    sinks[2].record(STORED, tenant_id="final-1", outcome="ok")
+    sinks[0].record(STORED, tenant_id="final-2", outcome="ok")
+    sinks[3].record(STORED, tenant_id="final-3", outcome="ok")
+    assert [e.tenant_id for e in sinks[3].events()] == [
+        "final-0",
+        "final-1",
+        "final-2",
+        "final-3",
+    ]

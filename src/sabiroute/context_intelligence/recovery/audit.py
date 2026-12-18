@@ -15,13 +15,15 @@ backend: :class:`FileRecoveryAuditSink` (JSON lines beside the objects),
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
@@ -273,6 +275,28 @@ class FileRecoveryAuditSink:
     def path(self) -> Path:
         return self._directory / AUDIT_FILE_NAME
 
+    @contextmanager
+    def _file_lock(self) -> Iterator[None]:
+        """Cross-process advisory lock shared by every sink on this dir.
+
+        Held across append + trim (and reads/clear) so concurrent workers
+        cannot interleave an append with another worker's whole-file
+        replacement, which would silently drop the appended event.
+        """
+
+        self._directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        lock_path = self._directory / ".audit.lock"
+        fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            os.chmod(lock_path, 0o600)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
     def record(
         self,
         event: str,
@@ -297,8 +321,7 @@ class FileRecoveryAuditSink:
             clock=self._clock,
         )
         line = json.dumps(entry.as_dict(), separators=_JSON_SEPARATORS, sort_keys=True)
-        with self._lock:
-            self._directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with self._lock, self._file_lock():
             fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
             try:
                 os.write(fd, (line + "\n").encode("utf-8"))
@@ -352,15 +375,15 @@ class FileRecoveryAuditSink:
         return events[-self._max :]
 
     def events(self) -> tuple[RecoveryAuditEvent, ...]:
-        with self._lock:
+        with self._lock, self._file_lock():
             return tuple(self._load())
 
     def summarise(self) -> dict[str, Any]:
-        with self._lock:
+        with self._lock, self._file_lock():
             return _summarise(self._load(), self._max)
 
     def clear(self) -> None:
-        with self._lock:
+        with self._lock, self._file_lock():
             try:
                 self.path.unlink()
             except FileNotFoundError:
