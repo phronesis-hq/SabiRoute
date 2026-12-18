@@ -9,6 +9,7 @@ checks live here so they fire at config load, never at request time.
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -173,6 +174,35 @@ class ContextIntelligenceSettings(BaseModel):
     safety: SafetyConfig = Field(default_factory=SafetyConfig)
     optimizers: dict[str, OptimizerConfig] = Field(default_factory=dict)
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _default_semantic_loss_class(cls, data: Any) -> Any:
+        """One authority for loss classes (review-r1 HIGH on re-review).
+
+        §4.2's semantic entry carries ``require_recovery`` and no loss-class
+        key; §6.5 rule 1 forbids lossy work without recovery. So ``semantic``
+        defaults to irreversible when the block does not say otherwise —
+        the default cannot silently be lossless.
+        """
+
+        if not isinstance(data, dict):
+            return data
+        optimizers = data.get("optimizers")
+        if isinstance(optimizers, dict):
+            for name, entry in optimizers.items():
+                if (
+                    name == "semantic"
+                    and isinstance(entry, dict)
+                    and "loss_class" not in entry
+                    and "mode" not in entry
+                ):
+                    entry = dict(entry)
+                    entry["loss_class"] = "irreversible_lossy"
+                    optimizers[name] = entry
+                    data = dict(data)
+                    data["optimizers"] = optimizers
+        return data
 
     @model_validator(mode="after")
     def _validate_intelligence(self) -> ContextIntelligenceSettings:

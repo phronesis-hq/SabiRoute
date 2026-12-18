@@ -71,7 +71,13 @@ def inspect_request(
             break
         content = message.get("content") if isinstance(message, dict) else None
         role = message.get("role") if isinstance(message, dict) else None
-        classification = classify_content(content)
+        classification = classify_content(
+            content,
+            over_budget=lambda: (_clock() - started) > budget_seconds,
+        )
+        if classification.truncated:
+            truncated = True
+            break
         size = _content_size(content)
         total += size
         segments.append(

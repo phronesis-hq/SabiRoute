@@ -99,14 +99,25 @@ def select(
     banned = tenant.disallowed_loss_classes if tenant else frozenset()
     reasons: list[str] = [f"mode={mode.value}"]
 
-    eligible = [
-        d
-        for d in candidates
-        if d.loss_class in allowed
-        and d.loss_class not in banned
-        and context.content_type in d.supported_content_types
-        and optimizer_enabled(settings, d.name)
-    ]
+    eligible: list[OptimizerDescriptor] = []
+    for d in candidates:
+        entry = settings.optimizers.get(d.name)
+        if entry is not None and d.loss_class is not entry.effective_loss_class():
+            # One authority for loss classes (review-r1 HIGH on re-review):
+            # config and descriptor must agree, otherwise the descriptor is
+            # refused instead of overriding the config.
+            reasons.append(
+                f"{d.name} skipped: descriptor class {d.loss_class.value} "
+                f"differs from config class {entry.effective_loss_class().value}"
+            )
+            continue
+        if (
+            d.loss_class in allowed
+            and d.loss_class not in banned
+            and context.content_type in d.supported_content_types
+            and optimizer_enabled(settings, d.name)
+        ):
+            eligible.append(d)
 
 
     lossless = sorted(

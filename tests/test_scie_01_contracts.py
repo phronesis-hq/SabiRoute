@@ -76,11 +76,13 @@ def context(content_type: str = "natural_language") -> OptimizationContext:
 
 def settings(**overrides: Any) -> ContextIntelligenceSettings:
     # §4.2 default: an optimizer absent from the block is not enabled, so
-    # the tests name the ones they exercise explicitly.
+    # the tests name the ones they exercise explicitly. ``semantic`` is
+    # absent here: config defaults it to irreversible_lossy, and the tests
+    # that use a semantic descriptor declare the matching class.
     raw: dict[str, Any] = {
         "enabled": True,
         "mode": "balanced",
-        "optimizers": {name: {} for name in ("json", "logs", "terminal", "diffs", "semantic")},
+        "optimizers": {name: {} for name in ("json", "logs", "terminal", "diffs")},
     }
     raw.update(overrides)
     return ContextIntelligenceSettings.model_validate(raw)
@@ -304,13 +306,49 @@ def test_mode_safe_allows_only_lossless():
 
 def test_mode_balanced_allows_reversible_but_not_irreversible():
     ok = select(
-        settings(mode="balanced"), context(), [descriptor("semantic", LossClass.REVERSIBLE_LOSSY)]
+        settings(
+            mode="balanced",
+            optimizers={"semantic": {"loss_class": "reversible_lossy"}},
+        ),
+        context(),
+        [descriptor("semantic", LossClass.REVERSIBLE_LOSSY)],
     )
     assert ok.primary_lossy is not None
     refused = select(
-        settings(mode="balanced"), context(), [descriptor("semantic", LossClass.IRREVERSIBLE_LOSSY)]
+        settings(
+            mode="balanced",
+            optimizers={"semantic": {"loss_class": "irreversible_lossy"}},
+        ),
+        context(),
+        [descriptor("semantic", LossClass.IRREVERSIBLE_LOSSY)],
     )
     assert refused.primary_lossy is None
+
+
+def test_semantic_defaults_to_irreversible_and_probe_refused():
+    # review-r1 HIGH on re-review: the config's semantic entry is the
+    # authority, and §6.5 rule 1 refuses lossy-without-recovery at load.
+    with pytest.raises(ValidationError):
+        ContextIntelligenceSettings.model_validate(
+            {
+                "enabled": True,
+                "mode": "aggressive",
+                "optimizers": {"semantic": {"enabled": True}},
+                "recovery": {"enabled": False},
+            }
+        )
+    cfg = ContextIntelligenceSettings.model_validate(
+        {"enabled": True, "mode": "aggressive", "optimizers": {"semantic": {"enabled": True}}}
+    )
+    assert cfg.optimizers["semantic"].effective_loss_class() is LossClass.IRREVERSIBLE_LOSSY
+
+
+def test_descriptor_must_match_config_loss_class():
+    cfg = settings(optimizers={"semantic": {"loss_class": "reversible_lossy"}})
+    ok = select(cfg, context(), [descriptor("semantic", LossClass.REVERSIBLE_LOSSY)])
+    assert ok.primary_lossy is not None
+    mismatch = select(cfg, context(), [descriptor("semantic", LossClass.LOSSLESS)])
+    assert mismatch.primary_lossy is None
 
 
 def test_most_restrictive_wins_when_tenant_conflicts():
@@ -336,7 +374,12 @@ def test_most_restrictive_wins_when_tenant_conflicts():
 
 def test_at_most_one_primary_lossy_per_segment():
     decision = select(
-        settings(),
+        settings(
+            optimizers={
+                "logs": {"loss_class": "reversible_lossy"},
+                "terminal": {"loss_class": "reversible_lossy"},
+            }
+        ),
         context(),
         [
             descriptor("logs", LossClass.REVERSIBLE_LOSSY),
@@ -412,6 +455,16 @@ def test_tool_results_are_not_schemas():
     assert schema.content_type == "tool_schema"
 
 
+def test_tool_result_unreadable_content_is_unknown():
+    # review-r1 LOW on re-review: missing or non-string content is unknown.
+    assert classify_content([{"type": "tool_result"}]).content_type == "unknown"
+    assert classify_content([{"type": "tool_result", "content": 5}]).content_type == "unknown"
+    nested = classify_content(
+        [{"type": "tool_result", "content": [{"type": "text", "text": "hello"}]}]
+    )
+    assert nested.content_type == "natural_language"
+
+
 def _generated_corpus(size: int) -> list[dict[str, Any]]:
     """A deterministic generated corpus for the no-mutation property test."""
 
@@ -459,6 +512,16 @@ def test_inspection_stops_early_at_the_time_budget():
     assert report.truncated is True
     assert report.over_budget is True
     assert len(report.segments) < 20000
+
+
+def test_single_huge_message_stops_at_the_budget():
+    # review-r1 MED on re-review: the deadline is checked inside the
+    # per-part classification loop, not only between messages.
+    cfg = settings(budgets={"max_inspection_ms": 1})
+    parts = [{"type": "text", "text": f"p{i}"} for i in range(30000)]
+    report = inspect_request(cfg, [{"role": "user", "content": parts}], request_id="one")
+    assert report.truncated is True
+    assert report.over_budget is True
 
 
 # --- endpoint ----------------------------------------------------------------

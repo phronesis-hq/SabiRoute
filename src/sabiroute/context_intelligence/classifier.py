@@ -6,6 +6,7 @@ shape only — never content semantics — and never mutates anything.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -33,6 +34,9 @@ class Classification:
     cache_sensitive: bool
     #: True when any non-text part (image, file) forces pass-through.
     multimodal: bool
+    #: True when the scan stopped at the inspection budget mid-content;
+    #: the reported type then covers only the parts that were read.
+    truncated: bool = False
 
 
 def _looks_like_json(text: str) -> bool:
@@ -53,10 +57,18 @@ def _classify_text(text: str) -> str:
     return "natural_language"
 
 
-def classify_content(content: Any) -> Classification:
-    """Classify one message ``content`` value. Never mutates its input."""
+def classify_content(
+    content: Any, *, over_budget: Callable[[], bool] | None = None
+) -> Classification:
+    """Classify one message ``content`` value. Never mutates its input.
+
+    ``over_budget`` is checked inside the per-part loop (review-r1 MED on
+    re-review): one huge message must not run past the inspection budget.
+    """
 
     if isinstance(content, str):
+        if over_budget is not None and over_budget():
+            return Classification("unknown", True, False, truncated=True)
         return Classification(
             content_type=_classify_text(content), cache_sensitive=False, multimodal=False
         )
@@ -66,6 +78,8 @@ def classify_content(content: Any) -> Classification:
         multimodal = False
         kinds: set[str] = set()
         for part in content:
+            if over_budget is not None and over_budget():
+                return Classification("unknown", True, multimodal, truncated=True)
             if not isinstance(part, dict):
                 continue
             ptype = part.get("type")
@@ -76,10 +90,19 @@ def classify_content(content: Any) -> Classification:
                 # (review-r1 MED 6 on PR #284) and classify like their text.
                 kinds.add("tool_schema")
             elif ptype == "tool_result":
+                # Review-r1 LOW on re-review: nested blocks classify by
+                # their text; unreadable shapes stay unknown, not logs.
                 body = part.get("content")
-                kinds.add(
-                    _classify_text(body) if isinstance(body, str) else "logs"
-                )
+                if isinstance(body, str):
+                    kinds.add(_classify_text(body))
+                elif isinstance(body, list):
+                    for block in body:
+                        if isinstance(block, dict) and isinstance(block.get("text"), str):
+                            kinds.add(_classify_text(block["text"]))
+                        else:
+                            kinds.add("unknown")
+                else:
+                    kinds.add("unknown")
             elif isinstance(part.get("text"), str):
                 kinds.add(_classify_text(part["text"]))
         if multimodal:
