@@ -13,6 +13,7 @@ import hashlib
 import json
 import logging
 import time
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
 
@@ -30,6 +31,7 @@ from sabiroute.config.validation import (
 )
 from sabiroute.gateway import build_gateway_state
 from sabiroute.main import create_app
+from sabiroute.monitoring.savings_ledger import PriceTable, compression_contribution
 from sabiroute.request_transform import (
     BypassReason,
     CanonicalisationError,
@@ -45,9 +47,11 @@ from sabiroute.request_transform import (
     evaluate_bypass,
     fail_to_original,
     is_canonical,
+    measure_transform_tokens,
     protected_indices,
     run,
     tool_spans,
+    transform_usage_record,
     validate_effective,
     within_budget,
     within_byte_budget,
@@ -455,6 +459,37 @@ def test_r64_failing_estimator_skips_compression():
     result = compress(messages, max_ratio=0.1, count_tokens=lambda m: None)
 
     assert result == messages
+
+
+def test_transform_usage_record_is_measured_and_absent_when_untouched():
+    messages = _messages()
+    disabled = run(
+        messages=messages,
+        policy=OptimizationPolicy(enabled=False),
+        request_id="req-usage-off",
+        logger=LOGGER,
+    )
+    assert transform_usage_record(messages, disabled) is None
+
+    compressible = [
+        {"role": "system", "content": "s"},
+        {"role": "user", "content": "a" * 400},
+        {"role": "user", "content": "b" * 400},
+        {"role": "user", "content": "c" * 400},
+        {"role": "user", "content": "d" * 400},
+    ]
+    enabled = run(
+        messages=compressible,
+        policy=OptimizationPolicy(enabled=True, max_ratio=0.4),
+        request_id="req-usage-on",
+        logger=LOGGER,
+    )
+    record = transform_usage_record(compressible, enabled)
+    assert record is not None
+    measured = measure_transform_tokens(compressible, enabled)
+    assert measured["saved"] is not None and measured["saved"] > 0
+    assert record["tokens_saved"] == measured["saved"]
+    assert record["engine"] == "scie-04"
 
 def test_r64_never_empties_the_request():
     messages = [{"role": "user", "content": "only"}]
@@ -905,6 +940,130 @@ def test_transform_runs_once_for_a_request_that_falls_back(
     assert len(stub.sent) == 2, "expected a failed attempt then a fallback"
     assert len(calls) == 1, "the transform ran once per attempt, not once per request"
     assert stub.sent[0] == stub.sent[1], "attempts saw different effective requests"
+
+
+def _transform_entries(event: Any) -> list[dict[str, Any]]:
+    return [
+        entry["transform"]
+        for entry in event.routing_decisions
+        if isinstance(entry, dict) and "transform" in entry
+    ]
+
+
+def test_compressed_request_records_transform_tokens_for_the_savings_ledger(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """End to end through /v1/chat/completions: the real transform writer runs
+    before usage finalization and the ledger prices the recorded delta."""
+    monkeypatch.setenv("SABIROUTE_ADMIN_KEY", "r6-admin")
+    state, stub, secret = _gateway({"policy": {"enabled": True, "max_ratio": 0.4}})
+    messages = [
+        {"role": "system", "content": "s"},
+        {"role": "user", "content": "a" * 400},
+        {"role": "user", "content": "b" * 400},
+        {"role": "user", "content": "c" * 400},
+        {"role": "user", "content": "d" * 400},
+    ]
+
+    with TestClient(create_app(state=state)) as client:
+        response = client.post(
+            "/v1/chat/completions",
+            json={"model": "fast", "messages": messages},
+            headers={"Authorization": f"Bearer {secret}"},
+        )
+
+    assert response.status_code == 200
+    assert len(stub.sent) == 1
+    assert len(stub.sent[0]) < len(messages)
+
+    event = next(iter(state.key_store.usage_events.values()))
+    entries = _transform_entries(event)
+    assert len(entries) == 1
+    outcome = run(
+        messages=messages,
+        policy=OptimizationPolicy(enabled=True, max_ratio=0.4),
+        request_id="req-direct",
+        logger=LOGGER,
+    )
+    measured = measure_transform_tokens(messages, outcome)
+    assert entries[0]["tokens_saved"] == measured["saved"]
+    assert entries[0]["tokens_saved"] > 0
+
+    table = PriceTable.from_mapping(
+        {
+            "primary": {
+                "input_per_million": Decimal("10"),
+                "output_per_million": Decimal("20"),
+                "currency": "USD",
+            }
+        }
+    )
+    contribution = compression_contribution(event, table)
+    assert contribution.currency == "USD"
+    assert contribution.micro == Decimal(entries[0]["tokens_saved"]) * Decimal(10)
+
+
+def test_routed_cheaper_deployment_prices_compression_at_the_served_rate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Requested alias is priced at $10/M; routing serves the cheaper
+    `secondary` at $1/M. The transform entry must carry the serving deployment
+    so compression savings are priced at the rate actually used."""
+    monkeypatch.setenv("SABIROUTE_ADMIN_KEY", "r6-admin")
+    state, stub, secret = _gateway({"policy": {"enabled": True, "max_ratio": 0.4}})
+    # A route file maps the requested alias `primary` (declared at $10/M) to a
+    # policy whose configured order puts the cheaper `secondary` ($1/M) first:
+    # the alias itself names a deployment, so only the route mapping can
+    # divert it (completions._resolve_target, FS-005).
+    state.policies.register(
+        RoutingPolicy(
+            name="cheap-route",
+            deployments=["secondary", "primary"],
+            strategy="priority",
+            max_attempts=2,
+        )
+    )
+    state.policy_names["primary"] = "cheap-route"
+    messages = [
+        {"role": "system", "content": "s"},
+        {"role": "user", "content": "a" * 400},
+        {"role": "user", "content": "b" * 400},
+        {"role": "user", "content": "c" * 400},
+        {"role": "user", "content": "d" * 400},
+    ]
+
+    with TestClient(create_app(state=state)) as client:
+        response = client.post(
+            "/v1/chat/completions",
+            json={"model": "primary", "messages": messages},
+            headers={"Authorization": f"Bearer {secret}"},
+        )
+
+    assert response.status_code == 200
+    event = next(iter(state.key_store.usage_events.values()))
+    assert event.final_deployment == "secondary"
+    entries = _transform_entries(event)
+    assert len(entries) == 1
+    assert entries[0]["priced_deployment"] == "secondary"
+    assert entries[0]["tokens_saved"] > 0
+
+    table = PriceTable.from_mapping(
+        {
+            "primary": {
+                "input_per_million": Decimal("10"),
+                "output_per_million": Decimal("20"),
+                "currency": "USD",
+            },
+            "secondary": {
+                "input_per_million": Decimal("1"),
+                "output_per_million": Decimal("2"),
+                "currency": "USD",
+            },
+        }
+    )
+    contribution = compression_contribution(event, table)
+    assert contribution.currency == "USD"
+    assert contribution.micro == Decimal(entries[0]["tokens_saved"]) * Decimal(1)
 
 # --- R7 D1: pinned controlled replay through the stub provider --------------
 #
