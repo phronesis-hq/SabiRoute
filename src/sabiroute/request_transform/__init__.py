@@ -23,7 +23,14 @@ from .errors import (
 )
 from .frozen import FrozenOriginal
 from .guard import fail_to_original
-from .pipeline import TransformOutcome, default_token_counter, run
+from .pipeline import (
+    TransformOutcome,
+    count_message_tokens,
+    default_token_counter,
+    measure_transform_tokens,
+    run,
+    transform_usage_record,
+)
 from .record import TransformationRecord
 from .validation import MAX_BYTES, MAX_CHARS, MAX_MESSAGES, validate_effective
 
@@ -45,14 +52,17 @@ __all__ = [
     "canonical_bytes",
     "check_capability_preservation",
     "compress",
+    "count_message_tokens",
     "default_token_counter",
     "derive_effective",
     "evaluate_bypass",
     "fail_to_original",
     "is_canonical",
+    "measure_transform_tokens",
     "protected_indices",
     "run",
     "tool_spans",
+    "transform_usage_record",
     "validate_effective",
     "within_budget",
     "within_byte_budget",
