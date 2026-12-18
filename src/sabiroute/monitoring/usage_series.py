@@ -72,6 +72,12 @@ class DailyUsageBucket:
     completion_tokens: int | None
     total_tokens: int | None
     requests_with_token_usage: int
+    #: TE-1 (phase 65): provider-reported cache figures. NULL means unknown —
+    #: a day whose rows carry no cache reporting shows None, never zero.
+    cached_tokens: int | None = None
+    #: prompt_tokens - cached_tokens, summed only over rows where BOTH are
+    #: known and the result is non-negative. Otherwise None.
+    uncached_input_tokens: int | None = None
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -84,6 +90,8 @@ class DailyUsageBucket:
             "completion_tokens": self.completion_tokens,
             "total_tokens": self.total_tokens,
             "requests_with_token_usage": self.requests_with_token_usage,
+            "cached_tokens": self.cached_tokens,
+            "uncached_input_tokens": self.uncached_input_tokens,
         }
 
 
@@ -161,6 +169,17 @@ def aggregate_daily_usage(
                 succeeded += 1
             else:
                 failed += 1
+        # TE-1: cached vs uncached input. Uncached = prompt - cached only
+        # when both are known and the result is non-negative; otherwise the
+        # row contributes nothing and the day stays None when no row does.
+        uncached_values: list[int] = []
+        for row in rows:
+            if (
+                row.prompt_tokens is not None
+                and row.cached_tokens is not None
+                and row.prompt_tokens - row.cached_tokens >= 0
+            ):
+                uncached_values.append(row.prompt_tokens - row.cached_tokens)
         buckets.append(
             DailyUsageBucket(
                 day=day,
@@ -173,6 +192,10 @@ def aggregate_daily_usage(
                 total_tokens=_sum_or_none(row.total_tokens for row in rows),
                 requests_with_token_usage=sum(
                     1 for row in rows if row.total_tokens is not None
+                ),
+                cached_tokens=_sum_or_none(row.cached_tokens for row in rows),
+                uncached_input_tokens=(
+                    sum(uncached_values) if uncached_values else None
                 ),
             )
         )

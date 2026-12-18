@@ -556,6 +556,18 @@ def test_size_pass_never_reprs_arbitrary_objects():
     assert report.segments[0].size_bytes == 64  # NON_TEXT_PART_SIZE_BYTES
 
 
+def test_text_parts_measure_real_bytes():
+    # Phase-64 carry-forward (review-r1 LOW on PR #284): a dict text part
+    # measures its actual UTF-8 bytes, not the fixed estimate.
+    cfg = settings()
+    report = inspect_request(
+        cfg,
+        [{"role": "user", "content": [{"type": "text", "text": "x" * 1000}]}],
+        request_id="bytes",
+    )
+    assert report.segments[0].size_bytes == 1000
+
+
 def test_nested_tool_result_blocks_respect_budget():
     # review-r1 MED on re-review 2: the nested block loop is checked too.
     cfg = settings(budgets={"max_inspection_ms": 1})
@@ -568,6 +580,19 @@ def test_nested_tool_result_blocks_respect_budget():
     assert report.truncated is True
     assert report.over_budget is True
 
+
+def test_deeply_nested_tool_result_does_not_recurse():
+    # review-r1 LOW on PR #285 re-review: the size pass walks nested
+    # tool_result content iteratively; depth 1200 must not RecursionError.
+    cfg = settings()
+    part: dict[str, Any] = {"type": "text", "text": "leaf"}
+    for _ in range(1200):
+        part = {"type": "tool_result", "content": [part]}
+    report = inspect_request(
+        cfg, [{"role": "user", "content": [part]}], request_id="deep"
+    )
+    assert report.segments[0].size_bytes == 4
+    assert report.total_bytes == 4
 
 def test_semantic_default_does_not_mutate_caller_dict():
     # review-r1 LOW on re-review 2: the before-validator copies.

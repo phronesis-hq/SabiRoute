@@ -22,6 +22,8 @@ from sqlalchemy import (
     Numeric,
     String,
     Table,
+    and_,
+    case,
     create_engine,
     delete,
     func,
@@ -95,6 +97,11 @@ _REQUEST_USAGE = Table(
     Column("provider_reported_cost_usd", Numeric(18, 8), nullable=True),
     # FS-006 phase 35: additive, nullable. Null for every non-memory request.
     Column("memory_injected", JSON, nullable=True),
+    # TE-1 (phase 65): additive, nullable cache accounting. NULL means
+    # unknown; existing rows read back unchanged (no backfill).
+    Column("cached_tokens", Integer, nullable=True),
+    Column("cache_write_tokens", Integer, nullable=True),
+    Column("cache_source", String(16), nullable=True),
 )
 Index(
     "ix_sabiroute_request_usage_created_cost_source",
@@ -445,6 +452,11 @@ def _migrate_usage_columns(connection: Any, engine: Engine) -> None:
         "provider_reported_cost_usd": "NUMERIC(18, 8)",
         # FS-006 phase 35: additive, nullable; existing rows read NULL.
         "memory_injected": "JSON",
+        # TE-1 (phase 65): additive, nullable; existing rows read NULL and
+        # are never backfilled. NULL stays unknown, never zero.
+        "cached_tokens": "INTEGER",
+        "cache_write_tokens": "INTEGER",
+        "cache_source": "VARCHAR(16)",
     }
     # FS-003 backfill runs exactly once: at the moment cost_source is created.
     # Re-running it on every startup would relabel rows written after this
@@ -1892,6 +1904,25 @@ class PostgresApiKeyStore:
                     "completion_tokens"
                 ),
                 func.sum(_REQUEST_USAGE.c.total_tokens).label("total_tokens"),
+                func.sum(_REQUEST_USAGE.c.cached_tokens).label("cached_tokens"),
+                # TE-1 (review-r1 HIGH on PR #285): row-wise — only rows
+                # where both figures are known and prompt >= cached
+                # contribute; a NULL total means no qualifying row that day.
+                func.sum(
+                    case(
+                        (
+                            and_(
+                                _REQUEST_USAGE.c.prompt_tokens.isnot(None),
+                                _REQUEST_USAGE.c.cached_tokens.isnot(None),
+                                _REQUEST_USAGE.c.prompt_tokens
+                                >= _REQUEST_USAGE.c.cached_tokens,
+                            ),
+                            _REQUEST_USAGE.c.prompt_tokens
+                            - _REQUEST_USAGE.c.cached_tokens,
+                        ),
+                        else_=None,
+                    )
+                ).label("uncached_input_tokens"),
                 func.count()
                 .filter(_REQUEST_USAGE.c.total_tokens.isnot(None))
                 .label("requests_with_token_usage"),
@@ -1905,7 +1936,10 @@ class PostgresApiKeyStore:
             rows = connection.execute(statement).mappings().all()
         return [
             {
-                "day": row["day"].isoformat(),
+                # Postgres date() → date (.isoformat); SQLite date() → str.
+                "day": row["day"].isoformat()
+                if hasattr(row["day"], "isoformat")
+                else str(row["day"]),
                 "requests": int(row["requests"]),
                 "succeeded": int(row["succeeded"]),
                 "failed": int(row["failed"]),
@@ -1913,6 +1947,8 @@ class PostgresApiKeyStore:
                 "prompt_tokens": row["prompt_tokens"],
                 "completion_tokens": row["completion_tokens"],
                 "total_tokens": row["total_tokens"],
+                "cached_tokens": row["cached_tokens"],
+                "uncached_input_tokens": row["uncached_input_tokens"],
                 "requests_with_token_usage": int(row["requests_with_token_usage"]),
             }
             for row in rows
@@ -1995,6 +2031,9 @@ def _usage_values(event: RequestUsageEvent) -> dict[str, Any]:
         "price_version": event.price_version,
         "provider_reported_cost_usd": event.provider_reported_cost_usd,
         "memory_injected": event.memory_injected,
+        "cached_tokens": event.cached_tokens,
+        "cache_write_tokens": event.cache_write_tokens,
+        "cache_source": event.cache_source,
     }
 
 
@@ -2026,6 +2065,11 @@ def _usage_from_row(row: Any) -> RequestUsageEvent:
         price_version=row.get("price_version"),
         provider_reported_cost_usd=row.get("provider_reported_cost_usd"),
         memory_injected=row.get("memory_injected"),
+        # TE-1: legacy rows predate the columns (NULL); they stay NULL.
+        # Attribution is never backfilled or invented.
+        cached_tokens=row.get("cached_tokens"),
+        cache_write_tokens=row.get("cache_write_tokens"),
+        cache_source=row.get("cache_source"),
     )
 
 

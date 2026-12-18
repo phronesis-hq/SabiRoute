@@ -46,6 +46,38 @@ class InspectionReport:
 NON_TEXT_PART_SIZE_BYTES = 64
 
 
+def _part_size(part: Any) -> int:
+    """Bounded per-part size: text measures real bytes; nested tool_result
+    content is walked iteratively (review-r1 LOW on PR #285 re-review: no
+    recursion, so any nesting depth is safe); everything else is the fixed
+    estimate (never repr)."""
+
+    total = 0
+    stack: list[Any] = [part]
+    while stack:
+        current = stack.pop()
+        if isinstance(current, str):
+            total += len(current.encode("utf-8"))
+        elif isinstance(current, dict):
+            text = current.get("text")
+            if isinstance(text, str):
+                # Phase-64 carry-forward (review-r1 LOW on PR #284).
+                total += len(text.encode("utf-8"))
+            elif current.get("type") == "tool_result":
+                body = current.get("content")
+                if isinstance(body, str):
+                    total += len(body.encode("utf-8"))
+                elif isinstance(body, list):
+                    stack.extend(body)
+                else:
+                    total += NON_TEXT_PART_SIZE_BYTES
+            else:
+                total += NON_TEXT_PART_SIZE_BYTES
+        else:
+            total += NON_TEXT_PART_SIZE_BYTES
+    return total
+
+
 def _content_size(content: Any) -> int:
     """Bounded size estimate: exact for text, fixed for non-text parts."""
 
@@ -54,14 +86,7 @@ def _content_size(content: Any) -> int:
     if isinstance(content, str):
         return len(content.encode("utf-8"))
     if isinstance(content, list):
-        total = 0
-        for part in content:
-            total += (
-                len(part.encode("utf-8"))
-                if isinstance(part, str)
-                else NON_TEXT_PART_SIZE_BYTES
-            )
-        return total
+        return sum(_part_size(part) for part in content)
     # shortcut: one fixed estimate per non-text value, exact bytes when
     # reported by the caller; upgrade if reports need exact bytes.
     return NON_TEXT_PART_SIZE_BYTES

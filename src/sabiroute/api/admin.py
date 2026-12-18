@@ -86,6 +86,15 @@ USAGE_DEFINITIONS: dict[str, str] = {
         "Skip-null sums, per column. null means no request that day recorded that "
         "column — an unknown, not a zero."
     ),
+    "cached_tokens": (
+        "Skip-null sum of provider-reported cached input tokens (TE-1). null means "
+        "no request that day recorded a cache figure — an unknown, not zero. Never "
+        "inferred from a hash or a duplicate prompt."
+    ),
+    "uncached_input_tokens": (
+        "Sum of prompt_tokens - cached_tokens over requests where both figures are "
+        "known and the result is non-negative (TE-1). null means no qualifying row."
+    ),
     "requests_with_token_usage": (
         "How many requests that day recorded a total_tokens value. Compare with "
         "'requests' to judge coverage."
@@ -1634,6 +1643,19 @@ async def client_usage_events(
                 "pre_routing_features": list(event.pre_routing_features),
                 "routing_decisions": list(event.routing_decisions),
                 "usage_source": event.usage_source,
+                # TE-1 (phase 65): cache-hit accounting. NULL means unknown;
+                # uncached is prompt - cached only when both are known and
+                # the result is non-negative — never fabricated.
+                "cached_tokens": event.cached_tokens,
+                "cache_write_tokens": event.cache_write_tokens,
+                "cache_source": event.cache_source,
+                "uncached_input_tokens": (
+                    event.prompt_tokens - event.cached_tokens
+                    if event.prompt_tokens is not None
+                    and event.cached_tokens is not None
+                    and event.prompt_tokens - event.cached_tokens >= 0
+                    else None
+                ),
             }
             for event in events
         ],
