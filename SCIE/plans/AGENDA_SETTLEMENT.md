@@ -3,6 +3,21 @@
 Topics 1–4 and Parts B–C filled 2026-12-19 by `orch-advisor@factory`. Topics 5–8
 settled 2026-12-18 and carried over verbatim.
 
+**Evidence-label key, applied consistently below.** Nothing in this file was
+executed: no tests, no linters, no type checker, no benchmark, no browser. Per
+`CLAUDE.md` §2 that bounds every claim here, so the two labels are used for two
+different things and not interchangeably:
+
+| Label | Used for | Scope |
+|---|---|---|
+| **VERIFIED BY INSPECTION** | existence, location and counting facts — does this file exist at this ref, how many files have this extension, is this document committed | read directly from the repository at `75abf3a` |
+| **STATIC-ANALYSIS FINDING** | any claim about what code *does* — what a function returns, what a probe stamps, what a regex matches | code fact confirmed by reading; runtime consequence **not** proven |
+
+Every conclusion about behaviour is a `STATIC-ANALYSIS FINDING`, never an
+inspection claim. Where an earlier revision of this file used `VERIFIED BY
+INSPECTION` for a behavioural claim, that was an overstatement and has been
+corrected.
+
 **Supersedes:** nothing — the agenda items were "to define" in the operator session
 notes. **Linked from:** nothing, yet. VERIFIED BY INSPECTION at `75abf3a`: no
 tracked file mentions `AGENDA_SETTLEMENT`. The claim originally written here — that
@@ -68,7 +83,7 @@ idea source and is not merged. Authorised by the owner on 2026-12-17 (approval
 recorded in the spec's §1.3), and restated in every wave build plan's *Authority*
 line (`WAVE_A_B_BUILD_PLAN.md`, `WAVE_C_BUILD_PLAN.md`, `WAVE_D_BUILD_PLAN.md`).
 
-**Verification (VERIFIED BY INSPECTION, `origin/main` @ `75abf3a`, 2026-12-19).**
+**Verification (`origin/main` @ `75abf3a`, 2026-12-19). Existence and commit-status claims are VERIFIED BY INSPECTION; the blob-identity and link claims below are STATIC-ANALYSIS FINDINGS.**
 
 - The spec exists at **two paths**: `SCIE/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md`
   and `docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md`. Both are the
@@ -346,7 +361,8 @@ bottleneck is not CPU.** Every reason below is in that order of importance.
    component between two Python ones and add a build, packaging and FFI boundary
    for no measured gain. Spec §10: "Do not rewrite the gateway in Rust to obtain
    compression performance before profiling proves Python is the bottleneck."
-   **VERIFIED BY INSPECTION.**
+   **VERIFIED BY INSPECTION** of the quoted spec text; the claim that Python is not
+   the bottleneck is D04's analysis and is **INFERRED**, not measured here.
 3. **The one defensible asset is the decision layer.** Policy, health, budgets,
    fallback and the future scoring code are Python-friendly and cannot be rewritten
    cheaply or safely (D04 §0). A rewrite would invalidate every live-verified
@@ -370,7 +386,7 @@ worth being blunt about.
   Spec §1 lists it among "architectural references, not a recommendation to install
   every tool or chain their compressors together": *RTK (Rust Token Killer):
   developer-command and terminal-output compaction.* Its Rust-ness is a fact about
-  somebody else's project. **VERIFIED BY INSPECTION.**
+  somebody else's project. **VERIFIED BY INSPECTION** of the quoted spec text.
 - **What we actually built is a Python compaction library plus a benchmark that
   only *probes for the presence* of an `rtk` binary. It never produces RTK
   comparison numbers, whether or not the binary is installed.**
@@ -387,7 +403,8 @@ worth being blunt about.
   **STATIC-ANALYSIS FINDING** — the code was read; it was not executed.
 - **There is no Rust dependency, and every `cargo`/Rust-shaped hit in `src/` is
   either the word "trust" or a command name the compaction adapters recognise —
-  none is a Rust toolchain.** VERIFIED BY INSPECTION at `75abf3a`. Exact command
+  none is a Rust toolchain.** **STATIC-ANALYSIS FINDING** at `75abf3a` (the grep
+  commands were run, but nothing under test was executed). Exact command
   and its real output, so this is checkable rather than asserted:
 
   ```
@@ -396,23 +413,45 @@ worth being blunt about.
   $ grep -rniE "cargo|rust|pyo3" src/ | grep -cviE "trust" -> 14    (the only candidates)
   ```
 
-  Those 14 are output-parsing or adapter-registry entries:
-  `compression/terminal_compactor.py:16,23,83,250` (recognising `cargo test` /
-  `cargo build` output), `developer_output/adapters.py:7,9,12,60,74,88` (naming
-  `cargo` as a supported CLI), `developer_output/fields.py:53,73` (a `_CARGO_FAILED`
-  regex) and `developer_output/summarizer.py:47` (a "Rust panic" diagnostic
-  comment). **STATIC-ANALYSIS FINDING.**
+  Those 14 are output-parsing or adapter-registry entries. The complete list, one
+  per hit, so it can be checked against the command above — paths under
+  `src/sabiroute/`:
 
-  Two earlier revisions of this bullet were wrong and are corrected here. The first
-  said the only such hits were the word "trusted". The second said there were "13
-  hits" — that number was measured with a *different* pattern
-  (`cargo|\brust\b|pyo3`, word-boundary on `rust`, which also matches
-  `RustToken`/`rustc` in comments) and was then presented as the output of the
-  unbounded pattern actually quoted. The pattern quoted here returns **170**, of
-  which 156 are `trust`/`trustworthy`. The conclusion is unchanged and was never in
-  doubt — no `Cargo.toml`, no `Cargo.lock`, no PyO3, no Rust source on `main` — but
-  the evidence sentence now names its own command, its own raw count, and its own
-  filter, because a count that cannot be reproduced is not evidence.
+  | # | File:line | What it is |
+  |---|---|---|
+  | 1 | `context_intelligence/developer_output/summarizer.py:47` | `# Rust panic / assertion` diagnostic comment |
+  | 2 | `context_intelligence/developer_output/fields.py:53` | `_CARGO_FAILED` regex |
+  | 3 | `context_intelligence/developer_output/fields.py:73` | `_CARGO_FAILED` referenced |
+  | 4 | `context_intelligence/developer_output/adapters.py:7` | docstring naming `cargo` |
+  | 5 | `context_intelligence/developer_output/adapters.py:9` | docstring naming `cargo` |
+  | 6 | `context_intelligence/developer_output/adapters.py:12` | docstring naming `cargo` |
+  | 7 | `context_intelligence/developer_output/adapters.py:60` | `"cargo": frozenset({"test", ...})` |
+  | 8 | `context_intelligence/developer_output/adapters.py:74` | `"cargo": frozenset({"build", ...})` |
+  | 9 | `context_intelligence/developer_output/adapters.py:88` | CLI list containing `cargo` |
+  | 10 | `context_intelligence/developer_output/adapters.py:97` | CLI list containing `rustc` |
+  | 11 | `context_intelligence/compression/terminal_compactor.py:16` | docstring naming `cargo` |
+  | 12 | `context_intelligence/compression/terminal_compactor.py:23` | docstring naming `cargo` |
+  | 13 | `context_intelligence/compression/terminal_compactor.py:83` | `cargo` test-runner regex |
+  | 14 | `context_intelligence/compression/terminal_compactor.py:250` | `return "cargo"` |
+
+  None is a Rust toolchain, a Rust source file or a Rust build dependency.
+  **STATIC-ANALYSIS FINDING.**
+
+  Three earlier revisions of this bullet were wrong and are corrected here. The
+  first said the only such hits were the word "trusted". The second said there were
+  "13 hits" and attributed that to a word-boundary pattern
+  (`cargo|\brust\b|pyo3`); that number is in fact what the *same* pattern returns
+  once `trust` hits are filtered out (14 minus the one `rustc` hit that the
+  word-boundary form does not match), and the second revision also claimed that
+  pattern "matches `RustToken`/`rustc` in comments", which is false — VERIFIED BY
+  INSPECTION, `grep -rniE "cargo|\brust\b|pyo3" src/ | grep -cviE "trust" |
+  grep -icE "rusttoken|rustc"` returns **0**. The third revision fixed the count but
+  listed only 13 of the 14 hits, omitting `adapters.py:97`. The pattern quoted here
+  returns **170**, of which 156 are `trust`/`trustworthy`. The conclusion was never
+  in doubt — no `Cargo.toml`, no `Cargo.lock`, no PyO3, no Rust source on `main` —
+  but each revision was corrected only after being checked, because a count that
+  cannot be reproduced, or a list that does not match its own count, is not
+  evidence.
 - **The spec keeps an RTK-compatible adapter as optional and gated.** SCIE-06 lists
   "Optional RTK-compatible adapter, subject to license/API review"; spec §7's
   candidate table marks RTK "Optional CLI and integration/reference" with the
@@ -575,3 +614,17 @@ needs one to ship.
   own line 4 still carries the false "Linked from" claim. Two failed tests in a
   competing draft is a gate matter, not a docs matter, and it belongs to whoever
   owns that draft. I have not vouched for any of it.
+- **2026-12-19 17:29Z** — third review at `04dfaf8` returned CHANGES REQUESTED
+  (1 MEDIUM, 1 LOW); both confirmed and fixed in this commit:
+  (1) **Labels were overstated.** VERIFIED BY INSPECTION was being used for claims
+  about what code does, which `CLAUDE.md` §2 reserves for reading the repository,
+  while runtime consequences were unproven throughout. A label key is now at the top
+  of this file, and every behavioural claim is a `STATIC-ANALYSIS FINDING`: the
+  blob-identity comparison, the RTK-probe behaviour, the grep-and-filter results and
+  the two spec quotations. No claim in this file was executed — no tests, linters,
+  type checker, benchmark or browser.
+  (2) The 14-hit count did not match its own list: 13 paths were enumerated, and
+  `developer_output/adapters.py:97` (`rustc` in a CLI list) was missing. The list is
+  now one row per hit. The related claim that the older word-boundary pattern
+  "matches `RustToken`/`rustc` in comments" was also false — that grep returns **0**
+  — and is corrected.
