@@ -401,7 +401,7 @@ commit lands on:
 > 75abf3a:<path>` fails for each). They are cited because they carry the reasoning,
 > not as repository evidence. Only the spec sections, `SCIE/OPERATION_PRAXIS.md` and
 > the shipped code are on `main`. Nothing in Part B is quotable to a reader on
-> `main` unless those four land too. Individual `UNVERIFIED-ON-MAIN` marks below
+> `main` unless those five land too. Individual `UNVERIFIED-ON-MAIN` marks below
 > flag the load-bearing claims; they are **not** an exhaustive list of citations —
 > this caveat is.
 
@@ -531,8 +531,8 @@ worth being blunt about.
   (`cargo|\brust\b|pyo3`); that number is in fact what the *same* pattern returns
   once `trust` hits are filtered out (14 minus the one `rustc` hit that the
   word-boundary form does not match), and the second revision also claimed that
-  pattern "matches `RustToken`/`rustc` in comments", which is false — VERIFIED BY
-  INSPECTION, `grep -rniE "cargo|\brust\b|pyo3" src/ | grep -cviE "trust" |
+  pattern "matches `RustToken`/`rustc` in comments", which is false —
+  **STATIC-ANALYSIS FINDING**, `grep -rniE "cargo|\brust\b|pyo3" src/ | grep -cviE "trust" |
   grep -icE "rusttoken|rustc"` returns **0**. The third revision fixed the count but
   listed only 13 of the 14 hits, omitting `adapters.py:97`. The pattern quoted here
   returns **170**, of which 156 are `trust`/`trustworthy`. The conclusion was never
@@ -621,7 +621,7 @@ believing any performance claim.
 *Scan sources on main: `SCIE/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md`, `SCIE/OPERATION_PRAXIS.md`, `docs/planning/PHASE_MAP.md`, `docs/planning/APPROVALS.md`, `docs/business/D13-plugin-skill-blueprint-and-phase-register.md`, `CLAUDE.md`, the root `README.md`, and the `origin/main` tree at `75abf3a`; uncommitted sources are named inline and marked **UNVERIFIED-ON-MAIN**.*
 
 > **BLANKET CAVEAT FOR PART C.** As in Part B, every reference to **D04**,
-> **ADR-002**, **PL-8** or **PL-2** here is **UNVERIFIED-ON-MAIN** — all four are
+> **ADR-002**, **PL-8**, **PL-2** or the product strategy spec here is **UNVERIFIED-ON-MAIN** — all five are
 > uncommitted and absent from `origin/main` @ `75abf3a`. In this part they appear
 > only in the "where mentioned" column and in C.2's recommendations; no "built?"
 > verdict depends on any of them. The individual `UNVERIFIED-ON-MAIN` marks are not
