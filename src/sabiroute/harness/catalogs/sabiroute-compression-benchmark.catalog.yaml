@@ -1,0 +1,8 @@
+format: 1
+id: sabiroute-compression-benchmark
+kind: skill
+name: SabiRoute compression benchmark
+maintainer: SabiRoute project
+skill:
+  path_ref: skills/sabiroute-compression-benchmark
+  format: markdown

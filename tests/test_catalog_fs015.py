@@ -110,9 +110,13 @@ def test_config_key_default_and_validation():
         HarnessPlaneSettings(catalog_paths=[""])
     # SC-T5-01: the builtin catalog now ships skill entries, so the
     # default (no user paths) loads exactly those — still no user entries.
+    # Phase 69 (SCIE-06) adds the two portable SCIE skill packs to the
+    # builtin catalog alongside the three harness packs.
     assert catalog_from_config(HarnessPlaneSettings(catalog_paths=[])).ids() == (
         "evidence-first",
         "review-discipline",
+        "sabiroute-compression-benchmark",
+        "sabiroute-context-optimizer",
         "safe-change",
     )
 

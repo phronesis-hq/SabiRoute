@@ -175,6 +175,22 @@ KNOWN_OPTIMIZER_NAMES: frozenset[str] = frozenset(
 )
 
 
+class DeveloperOutputSettings(BaseModel):
+    """SCIE-06 Developer Output Optimizer settings (phase 69, spec §6.3).
+
+    Off by default and local to the developer integration: the gateway request
+    path never reads this block. ``lossy_enabled`` opts in to the reversible
+    lossy test-output summariser, which only runs through the SCIE-05
+    recovery store and falls back to the original when the store is
+    unavailable.
+    """
+
+    enabled: bool = False
+    lossy_enabled: bool = False
+    #: Recovery-object TTL for lossy summaries; None -> recovery default.
+    ttl_seconds: int | None = Field(default=None, gt=0)
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
 class ContextIntelligenceSettings(BaseModel):
     """The root ``context_intelligence`` block (spec §4.2). Off by default."""
 
@@ -187,6 +203,9 @@ class ContextIntelligenceSettings(BaseModel):
     recovery: RecoveryConfig = Field(default_factory=RecoveryConfig)
     safety: SafetyConfig = Field(default_factory=SafetyConfig)
     optimizers: dict[str, OptimizerConfig] = Field(default_factory=dict)
+    developer_output: DeveloperOutputSettings = Field(
+        default_factory=DeveloperOutputSettings
+    )
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     @model_validator(mode="before")

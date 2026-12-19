@@ -1,0 +1,100 @@
+{
+ "schema": 1,
+ "scrubbed": true,
+ "note": "Synthetic fixtures; no credentials. The ghp_ value in git_log args is a fake sentinel used to test redaction.",
+ "cases": [
+  {
+   "name": "git_status",
+   "command": "git",
+   "args": [
+    "status"
+   ],
+   "exit_status": 0,
+   "stdout": "On branch main\nYour branch is up to date with 'origin/main'.\n\nChanges not staged for commit:\n  (use \"git add <file>...\" to update what will be committed)\n\tmodified:   src/sabiroute/module_00.py\n\tmodified:   src/sabiroute/module_01.py\n\tmodified:   src/sabiroute/module_02.py\n\tmodified:   src/sabiroute/module_03.py\n\tmodified:   src/sabiroute/module_04.py\n\tmodified:   src/sabiroute/module_05.py\n\tmodified:   src/sabiroute/module_06.py\n\tmodified:   src/sabiroute/module_07.py\n\tmodified:   src/sabiroute/module_08.py\n\tmodified:   src/sabiroute/module_09.py\n\tmodified:   src/sabiroute/module_10.py\n\tmodified:   src/sabiroute/module_11.py\n\tmodified:   src/sabiroute/module_12.py\n\tmodified:   src/sabiroute/module_13.py\n\tmodified:   src/sabiroute/module_14.py\n\tmodified:   src/sabiroute/module_15.py\n\tmodified:   src/sabiroute/module_16.py\n\tmodified:   src/sabiroute/module_17.py\n\tmodified:   src/sabiroute/module_18.py\n\tmodified:   src/sabiroute/module_19.py\n\tmodified:   src/sabiroute/module_20.py\n\tmodified:   src/sabiroute/module_21.py\n\tmodified:   src/sabiroute/module_22.py\n\tmodified:   src/sabiroute/module_23.py\n\tmodified:   src/sabiroute/module_24.py\n\tmodified:   src/sabiroute/module_25.py\n\tmodified:   src/sabiroute/module_26.py\n\tmodified:   src/sabiroute/module_27.py\n\tmodified:   src/sabiroute/module_28.py\n\tmodified:   src/sabiroute/module_29.py\n\nUntracked files:\n  (use \"git add <file>...\" to include in what will be committed)\n\tdocs/note_00.md\n\tdocs/note_01.md\n\tdocs/note_02.md\n\tdocs/note_03.md\n\tdocs/note_04.md\n\tdocs/note_05.md\n\tdocs/note_06.md\n\tdocs/note_07.md\n\tdocs/note_08.md\n\tdocs/note_09.md\n\tdocs/note_10.md\n\tdocs/note_11.md\n\tdocs/note_12.md\n\tdocs/note_13.md\n\tdocs/note_14.md\n\tdocs/note_15.md\n\tdocs/note_16.md\n\tdocs/note_17.md\n\tdocs/note_18.md\n\tdocs/note_19.md\n\nno changes added to commit (use \"git add\" and/or \"git commit -a\")\n",
+   "stderr": ""
+  },
+  {
+   "name": "git_log",
+   "command": "git",
+   "args": [
+    "log",
+    "--oneline",
+    "--token=ghp_AAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+   ],
+   "exit_status": 0,
+   "stdout": "0000000 feat: scrub fixture commit 0\n0000001 feat: scrub fixture commit 1\n0000002 feat: scrub fixture commit 2\n0000003 feat: scrub fixture commit 3\n0000004 feat: scrub fixture commit 4\n0000005 feat: scrub fixture commit 5\n0000006 feat: scrub fixture commit 6\n0000007 feat: scrub fixture commit 7\n0000008 feat: scrub fixture commit 8\n0000009 feat: scrub fixture commit 9\n000000a feat: scrub fixture commit 10\n000000b feat: scrub fixture commit 11\n000000c feat: scrub fixture commit 12\n000000d feat: scrub fixture commit 13\n000000e feat: scrub fixture commit 14\n000000f feat: scrub fixture commit 15\n0000010 feat: scrub fixture commit 16\n0000011 feat: scrub fixture commit 17\n0000012 feat: scrub fixture commit 18\n0000013 feat: scrub fixture commit 19\n0000014 feat: scrub fixture commit 20\n0000015 feat: scrub fixture commit 21\n0000016 feat: scrub fixture commit 22\n0000017 feat: scrub fixture commit 23\n0000018 feat: scrub fixture commit 24\n0000019 feat: scrub fixture commit 25\n000001a feat: scrub fixture commit 26\n000001b feat: scrub fixture commit 27\n000001c feat: scrub fixture commit 28\n000001d feat: scrub fixture commit 29\n000001e feat: scrub fixture commit 30\n000001f feat: scrub fixture commit 31\n0000020 feat: scrub fixture commit 32\n0000021 feat: scrub fixture commit 33\n0000022 feat: scrub fixture commit 34\n0000023 feat: scrub fixture commit 35\n0000024 feat: scrub fixture commit 36\n0000025 feat: scrub fixture commit 37\n0000026 feat: scrub fixture commit 38\n0000027 feat: scrub fixture commit 39\n",
+   "stderr": ""
+  },
+  {
+   "name": "pytest_failed",
+   "command": "pytest",
+   "args": [
+    "-q"
+   ],
+   "exit_status": 1,
+   "stdout": "============================= test session starts ==============================\ncollected 62 items\ntests/test_alpha.py::test_case_00 PASSED [   0%]\ntests/test_alpha.py::test_case_01 PASSED [   1%]\ntests/test_alpha.py::test_case_02 PASSED [   2%]\ntests/test_alpha.py::test_case_03 PASSED [   3%]\ntests/test_alpha.py::test_case_04 PASSED [   4%]\ntests/test_alpha.py::test_case_05 PASSED [   5%]\ntests/test_alpha.py::test_case_06 PASSED [   6%]\ntests/test_alpha.py::test_case_07 PASSED [   7%]\ntests/test_alpha.py::test_case_08 PASSED [   8%]\ntests/test_alpha.py::test_case_09 PASSED [   9%]\ntests/test_alpha.py::test_case_10 PASSED [  10%]\ntests/test_alpha.py::test_case_11 PASSED [  11%]\ntests/test_alpha.py::test_case_12 PASSED [  12%]\ntests/test_alpha.py::test_case_13 PASSED [  13%]\ntests/test_alpha.py::test_case_14 PASSED [  14%]\ntests/test_alpha.py::test_case_15 PASSED [  15%]\ntests/test_alpha.py::test_case_16 PASSED [  16%]\ntests/test_alpha.py::test_case_17 PASSED [  17%]\ntests/test_alpha.py::test_case_18 PASSED [  18%]\ntests/test_alpha.py::test_case_19 PASSED [  19%]\ntests/test_alpha.py::test_case_20 PASSED [  20%]\ntests/test_alpha.py::test_case_21 PASSED [  21%]\ntests/test_alpha.py::test_case_22 PASSED [  22%]\ntests/test_alpha.py::test_case_23 PASSED [  23%]\ntests/test_alpha.py::test_case_24 PASSED [  24%]\ntests/test_alpha.py::test_case_25 PASSED [  25%]\ntests/test_alpha.py::test_case_26 PASSED [  26%]\ntests/test_alpha.py::test_case_27 PASSED [  27%]\ntests/test_alpha.py::test_case_28 PASSED [  28%]\ntests/test_alpha.py::test_case_29 PASSED [  29%]\ntests/test_alpha.py::test_case_30 PASSED [  30%]\ntests/test_alpha.py::test_case_31 PASSED [  31%]\ntests/test_alpha.py::test_case_32 PASSED [  32%]\ntests/test_alpha.py::test_case_33 PASSED [  33%]\ntests/test_alpha.py::test_case_34 PASSED [  34%]\ntests/test_alpha.py::test_case_35 PASSED [  35%]\ntests/test_alpha.py::test_case_36 PASSED [  36%]\ntests/test_alpha.py::test_case_37 PASSED [  37%]\ntests/test_alpha.py::test_case_38 PASSED [  38%]\ntests/test_alpha.py::test_case_39 PASSED [  39%]\ntests/test_alpha.py::test_case_40 PASSED [  40%]\ntests/test_alpha.py::test_case_41 PASSED [  41%]\ntests/test_alpha.py::test_case_42 PASSED [  42%]\ntests/test_alpha.py::test_case_43 PASSED [  43%]\ntests/test_alpha.py::test_case_44 PASSED [  44%]\ntests/test_alpha.py::test_case_45 PASSED [  45%]\ntests/test_alpha.py::test_case_46 PASSED [  46%]\ntests/test_alpha.py::test_case_47 PASSED [  47%]\ntests/test_alpha.py::test_case_48 PASSED [  48%]\ntests/test_alpha.py::test_case_49 PASSED [  49%]\ntests/test_alpha.py::test_case_50 PASSED [  50%]\ntests/test_alpha.py::test_case_51 PASSED [  51%]\ntests/test_alpha.py::test_case_52 PASSED [  52%]\ntests/test_alpha.py::test_case_53 PASSED [  53%]\ntests/test_alpha.py::test_case_54 PASSED [  54%]\ntests/test_alpha.py::test_case_55 PASSED [  55%]\ntests/test_alpha.py::test_case_56 PASSED [  56%]\ntests/test_alpha.py::test_case_57 PASSED [  57%]\ntests/test_alpha.py::test_case_58 PASSED [  58%]\ntests/test_alpha.py::test_case_59 PASSED [  59%]\ntests/test_alpha.py::test_one FAILED\nFAILED tests/test_alpha.py::test_one - AssertionError: expected 1, got 2\nFAILED tests/test_beta.py::test_two - AssertionError: missing key\n_____________________________ Captured traceback _______________________________\nTraceback (most recent call last):\n  File \"tests/test_gamma.py\", line 22, in helper\n    raise ValueError(\"boom\")\nValueError: boom\n=========================== 2 failed, 60 passed in 1.23s ============================\n",
+   "stderr": "warning: SABIROUTE_FIXTURE_NOTE stderr must stay distinct\n"
+  },
+  {
+   "name": "jest_run",
+   "command": "jest",
+   "args": [],
+   "exit_status": 1,
+   "stdout": "PASS src/unit/a00.test.js\n  \u2713 works 0\nPASS src/unit/a01.test.js\n  \u2713 works 1\nPASS src/unit/a02.test.js\n  \u2713 works 2\nPASS src/unit/a03.test.js\n  \u2713 works 3\nPASS src/unit/a04.test.js\n  \u2713 works 4\nPASS src/unit/a05.test.js\n  \u2713 works 5\nPASS src/unit/a06.test.js\n  \u2713 works 6\nPASS src/unit/a07.test.js\n  \u2713 works 7\nPASS src/unit/a08.test.js\n  \u2713 works 8\nPASS src/unit/a09.test.js\n  \u2713 works 9\nPASS src/unit/a10.test.js\n  \u2713 works 10\nPASS src/unit/a11.test.js\n  \u2713 works 11\nPASS src/unit/a12.test.js\n  \u2713 works 12\nPASS src/unit/a13.test.js\n  \u2713 works 13\nPASS src/unit/a14.test.js\n  \u2713 works 14\nPASS src/unit/a15.test.js\n  \u2713 works 15\nPASS src/unit/a16.test.js\n  \u2713 works 16\nPASS src/unit/a17.test.js\n  \u2713 works 17\nPASS src/unit/a18.test.js\n  \u2713 works 18\nPASS src/unit/a19.test.js\n  \u2713 works 19\nFAIL src/unit/b.test.js\n  \u2715 breaks\n\nTest Suites: 1 failed, 20 passed, 21 total\nTests:       1 failed, 20 passed, 21 total\n",
+   "stderr": ""
+  },
+  {
+   "name": "go_test",
+   "command": "go",
+   "args": [
+    "test",
+    "./..."
+   ],
+   "exit_status": 1,
+   "stdout": "ok  \tpkg/a00\t0.10s\nok  \tpkg/a01\t0.10s\nok  \tpkg/a02\t0.10s\nok  \tpkg/a03\t0.10s\nok  \tpkg/a04\t0.10s\nok  \tpkg/a05\t0.10s\nok  \tpkg/a06\t0.10s\nok  \tpkg/a07\t0.10s\nok  \tpkg/a08\t0.10s\nok  \tpkg/a09\t0.10s\nok  \tpkg/a10\t0.10s\nok  \tpkg/a11\t0.10s\nok  \tpkg/a12\t0.10s\nok  \tpkg/a13\t0.10s\nok  \tpkg/a14\t0.10s\nok  \tpkg/a15\t0.10s\nok  \tpkg/a16\t0.10s\nok  \tpkg/a17\t0.10s\nok  \tpkg/a18\t0.10s\nok  \tpkg/a19\t0.10s\n--- FAIL: TestBroken (0.01s)\n    a_test.go:42: expected 1 got 2\nFAIL\tpkg/a00\t0.20s\n",
+   "stderr": ""
+  },
+  {
+   "name": "cargo_build",
+   "command": "cargo",
+   "args": [
+    "build"
+   ],
+   "exit_status": 101,
+   "stdout": "   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\n   Compiling foo v0.1.0\nerror[E0308]: mismatched types\n  --> src/lib.rs:10:5\n",
+   "stderr": ""
+  },
+  {
+   "name": "pip_install",
+   "command": "pip",
+   "args": [
+    "install",
+    "requests"
+   ],
+   "exit_status": 0,
+   "stdout": "WARNING: Retrying (Retry(total=4, connect=None, read=None)) after connection broken by 'NewConnectionError'\nWARNING: Retrying (Retry(total=4, connect=None, read=None)) after connection broken by 'NewConnectionError'\nWARNING: Retrying (Retry(total=4, connect=None, read=None)) after connection broken by 'NewConnectionError'\nWARNING: Retrying (Retry(total=4, connect=None, read=None)) after connection broken by 'NewConnectionError'\nWARNING: Retrying (Retry(total=4, connect=None, read=None)) after connection broken by 'NewConnectionError'\nWARNING: Retrying (Retry(total=4, connect=None, read=None)) after connection broken by 'NewConnectionError'\nWARNING: Retrying (Retry(total=4, connect=None, read=None)) after connection broken by 'NewConnectionError'\nWARNING: Retrying (Retry(total=4, connect=None, read=None)) after connection broken by 'NewConnectionError'\nWARNING: Retrying (Retry(total=4, connect=None, read=None)) after connection broken by 'NewConnectionError'\nWARNING: Retrying (Retry(total=4, connect=None, read=None)) after connection broken by 'NewConnectionError'\nWARNING: Retrying (Retry(total=4, connect=None, read=None)) after connection broken by 'NewConnectionError'\nWARNING: Retrying (Retry(total=4, connect=None, read=None)) after connection broken by 'NewConnectionError'\nCollecting requests\nDownloading requests-2.31.0-py3-none-any.whl (62 kB)\nSuccessfully installed requests-2.31.0\n",
+   "stderr": ""
+  },
+  {
+   "name": "make_build",
+   "command": "make",
+   "args": [
+    "all"
+   ],
+   "exit_status": 2,
+   "stdout": "gcc -O2 -c src/a.c -o build/a.o\ngcc -O2 -c src/a.c -o build/a.o\ngcc -O2 -c src/a.c -o build/a.o\ngcc -O2 -c src/a.c -o build/a.o\ngcc -O2 -c src/a.c -o build/a.o\ngcc -O2 -c src/a.c -o build/a.o\ngcc -O2 -c src/a.c -o build/a.o\ngcc -O2 -c src/a.c -o build/a.o\ngcc -O2 -c src/a.c -o build/a.o\ngcc -O2 -c src/a.c -o build/a.o\ngcc -O2 -c src/a.c -o build/a.o\ngcc -O2 -c src/a.c -o build/a.o\nsrc/a.c:10:5: error: expected ';' before '}' token\nmake: *** [Makefile:4: all] Error 1\n",
+   "stderr": "make: warning: jobserver unavailable\n"
+  },
+  {
+   "name": "go_panic",
+   "command": "go",
+   "args": [
+    "test",
+    "./..."
+   ],
+   "exit_status": 2,
+   "stdout": "ok  \tpkg/b00\t0.10s\nok  \tpkg/b01\t0.10s\nok  \tpkg/b02\t0.10s\nok  \tpkg/b03\t0.10s\nok  \tpkg/b04\t0.10s\nok  \tpkg/b05\t0.10s\nok  \tpkg/b06\t0.10s\nok  \tpkg/b07\t0.10s\nok  \tpkg/b08\t0.10s\nok  \tpkg/b09\t0.10s\nok  \tpkg/b10\t0.10s\nok  \tpkg/b11\t0.10s\ntests\npanic: runtime error: index out of range [5] with length 3\n\ngoroutine 7 [running]:\npkg/a.List(0xc000)\n\t/src/pkg/a.go:42 +0x1d\n",
+   "stderr": ""
+  }
+ ]
+}
