@@ -213,14 +213,23 @@ def project_response(
                 _refresh()
                 continue
             candidates = [k for k in projected if k != key]
-            if not candidates:
+            if not candidates or len(projected) == 1:
+                # Never drop the last remaining field: pass through instead.
                 break
             victim = candidates[-1]
             del projected[victim]
             size_dropped.append(victim)
             _refresh()
+        if _size(projected, metadata) > policy.max_chars:
+            # The limit cannot be met without cutting a value (one oversized
+            # scalar). Pass the original through rather than returning an
+            # oversized or empty projection; nothing was omitted, so no
+            # recovery object is needed and the bypass is flagged.
+            fallback = truncation_metadata(total=total)
+            fallback["size_limit_exceeded"] = True
+            return ProjectionResult(content=data, metadata=fallback, omitted_data=False)
     _refresh()
     if not metadata["truncated"]:
-        # Even the smallest flagged form did not fit: nothing was omitted.
+        # Nothing was omitted (budget already met): no recovery object.
         return ProjectionResult(content=projected, metadata=metadata, omitted_data=False)
     return ProjectionResult(content=projected, metadata=metadata, omitted_data=True)

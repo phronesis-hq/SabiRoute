@@ -97,7 +97,9 @@ class ToolRecord:
     name: str
     version: str | None
     schema_hash: str
+    contract_hash: str
     short_description: str
+    description: str
     description_truncated: bool
     parameters: tuple[str, ...]
     required: tuple[str, ...]
@@ -145,14 +147,19 @@ def _record(server: str, tool: dict[str, Any]) -> ToolRecord:
     required = tuple(
         r for r in (tool.get("required") or schema.get("required") or []) if isinstance(r, str)
     )
-    short, cut = short_description(str(tool.get("description") or ""))
+    description = str(tool.get("description") or "")
+    short, cut = short_description(description)
     version = tool.get("version") or tool.get("schema_version")
+    declared = {k: v for k, v in tool.items() if k != "server"}
+    contract = hashlib.sha256(canonical_schema(declared).encode("utf-8")).hexdigest()
     return ToolRecord(
         server=server,
         name=str(tool["name"]),
         version=str(version) if version is not None else None,
         schema_hash=schema_hash(schema),
+        contract_hash=contract,
         short_description=short,
+        description=description,
         description_truncated=cut,
         parameters=params,
         required=required,
@@ -169,6 +176,8 @@ class ToolIndex:
     last_changes: dict[str, list[str]] = field(
         default_factory=lambda: {"added": [], "changed": [], "removed": []}
     )
+    #: Structured (server, name) pairs removed by the last update.
+    last_removed: list[tuple[str, str]] = field(default_factory=list)
 
     @staticmethod
     def _key(server: str, name: str) -> str:
@@ -177,47 +186,58 @@ class ToolIndex:
     def update(self, payload: Any, *, server: str | None = None) -> dict[str, list[str]]:
         """Apply a declared tools/list payload for one server.
 
-        Returns the change set. Any tool of that server not present in the
-        payload is marked ``removed`` — its stored entry is invalidated.
+        Returns the change set. Any tool of the declaring server(s) not
+        present in the payload is marked ``removed`` — its stored entry is
+        invalidated. Structured ``(server, name)`` pairs of this update's
+        removals are kept in :attr:`last_removed` (keys alone are ambiguous
+        when a server name contains ``/``). A tool that comes back is
+        re-added as ``active``; any change to the declared contract
+        (schema, version, description, ...) is reported as ``changed``.
         """
 
         tools = declared_tools(payload, server=server)
-        servers = {t["server"] for t in tools}
-        if isinstance(payload, dict) and isinstance(payload.get("server"), dict):
-            servers.add(str(payload["server"].get("name") or server or ""))
-        elif server is not None:
-            servers.add(server)
-        if not tools and server is None:
-            # Empty bare list with no server scope: cannot know which
-            # server's tools went away; change nothing.
-            return {"added": [], "changed": [], "removed": []}
-        changes: dict[str, list[str]] = {"added": [], "changed": [], "removed": []}
-        # A tool already marked removed is reported once; declaring the same
-        # contract again is not a second change.
-        explicit = server is not None or (
-            isinstance(payload, dict) and isinstance(payload.get("server"), dict)
+        envelope = (
+            payload.get("server")
+            if isinstance(payload, dict) and isinstance(payload.get("server"), dict)
+            else None
         )
-        if not explicit:
+        explicit = server is not None or envelope is not None
+        if not explicit and not tools:
+            # Bare list with no server scope: cannot know which server's
+            # tools went away; change nothing.
+            return {"added": [], "changed": [], "removed": []}
+        servers = {t["server"] for t in tools}
+        if explicit:
+            servers.add(
+                str(envelope.get("name") or server or "")
+                if envelope is not None
+                else str(server or "")
+            )
+        else:
             # Bare list: every server that declared through the index is in scope.
             servers |= {s for s, _ in self.records}
+        changes: dict[str, list[str]] = {"added": [], "changed": [], "removed": []}
         seen: set[tuple[str, str]] = set()
         for tool in tools:
             record = _record(tool["server"], tool)
             key = (record.server, record.name)
             seen.add(key)
             previous = self.records.get(key)
-            if previous is None:
+            if previous is None or previous.state == "removed":
                 changes["added"].append(self._key(*key))
-            elif previous.schema_hash != record.schema_hash:
+            elif previous.contract_hash != record.contract_hash:
                 changes["changed"].append(self._key(*key))
             else:
-                # Same contract: keep the record (and its state) as is.
+                # Same declared contract: keep the record as is.
                 continue
             self.records[key] = record
+        removed: list[tuple[str, str]] = []
         for key in list(self.records):
             if key[0] in servers and key not in seen and self.records[key].state != "removed":
                 changes["removed"].append(self._key(*key))
+                removed.append(key)
                 self.records[key].state = "removed"
+        self.last_removed = removed
         self.last_changes = changes
         return changes
 

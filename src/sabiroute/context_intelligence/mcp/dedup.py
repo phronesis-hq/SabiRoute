@@ -49,11 +49,17 @@ class SchemaCatalog:
             self._schemas[sid] = json.loads(canonical)
             self._hashes[sid] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
         version = tool.get("version") or tool.get("schema_version")
+        # Per-binding contract metadata: the full declared description stays
+        # with the tool, so two tools that share a schema never share (or
+        # lose) each other's description.
         self._bindings[(str(tool.get("server") or ""), str(tool["name"]))] = {
             "schema_id": sid,
             "schema_hash": schema_hash(schema),
             "version": str(version) if version is not None else None,
+            "description": str(tool.get("description") or ""),
         }
+        # A changed tool's previous schema copy is pruned once unreferenced.
+        self.prune()
         return sid
 
     def bind_tools(self, payload: Any, *, server: str | None = None) -> None:
@@ -103,5 +109,6 @@ class SchemaCatalog:
         return {
             "schemas": len(self._schemas),
             "bindings": refs,
-            "deduplicated": refs - len(self._schemas),
+            # Stored copies saved by sharing: never negative.
+            "deduplicated": max(0, refs - len(self._schemas)),
         }

@@ -101,7 +101,7 @@ class McpContextOptimizer:
         if not self.settings.enabled:
             return {"enabled": False, "applied": False, "changes": {}}
         changes = self.index.update(payload, server=server)
-        for server_name, name in (tuple(c.split("/", 1)) for c in changes["removed"]):
+        for server_name, name in self.index.last_removed:
             self.catalog.unbind(server_name, name)
         self.catalog.bind_tools(payload, server=server)
         return {"enabled": True, "applied": True, "changes": changes}
@@ -120,8 +120,9 @@ class McpContextOptimizer:
         record = self.index.lookup(server, name)
         if record is None:
             return None
+        binding = self.catalog.binding(server, name)
         found = self.catalog.schema_for(server, name)
-        if found is None:
+        if binding is None or found is None:
             return None
         schema_id, schema = found
         return {
@@ -130,6 +131,7 @@ class McpContextOptimizer:
             "version": record.version,
             "schema_hash": record.schema_hash,
             "schema_id": schema_id,
+            "description": binding["description"],
             "inputSchema": schema,
         }
 

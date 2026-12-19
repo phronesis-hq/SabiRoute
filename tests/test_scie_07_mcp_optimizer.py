@@ -655,3 +655,122 @@ def test_portable_mcp_skill_and_docs_present():
         "tool_firewall_proxy",
     ):
         assert needle in doc
+
+
+# --- r1 review regressions --------------------------------------------------
+
+
+def test_empty_server_envelope_removes_that_servers_last_tools():
+    opt = McpContextOptimizer(_enabled())
+    opt.ingest_declaration({"server": {"name": "a"}, "tools": [DECLARATION["tools"][1]]})
+    result = opt.ingest_declaration({"server": {"name": "a"}, "tools": []})
+    assert result["changes"]["removed"] == ["a/list_spaces"]
+    assert opt.compact_index() == []
+    assert opt.full_schema("a", "list_spaces") is None
+    assert opt.catalog.stats()["bindings"] == 0
+    # A bare empty list with no scope still changes nothing.
+    assert opt.ingest_declaration([])["changes"] == {"added": [], "changed": [], "removed": []}
+
+
+def test_version_and_description_changes_are_detected_as_changed():
+    opt = McpContextOptimizer(_enabled())
+    base = {"server": {"name": "a"}, "tools": [DECLARATION["tools"][1]]}
+    opt.ingest_declaration(base)
+    bumped = {"server": {"name": "a"}, "tools": [dict(DECLARATION["tools"][1], version="9")]}
+    assert opt.ingest_declaration(bumped)["changes"]["changed"] == ["a/list_spaces"]
+    assert opt.compact_index()[0]["version"] == "9"
+    reworded = {
+        "server": {"name": "a"},
+        "tools": [dict(DECLARATION["tools"][1], version="9", description="Lists every space.")],
+    }
+    assert opt.ingest_declaration(reworded)["changes"]["changed"] == ["a/list_spaces"]
+    assert opt.compact_index()[0]["description"] == "Lists every space."
+    assert opt.full_schema("a", "list_spaces")["description"] == "Lists every space."
+
+
+def test_removed_tool_is_reactivated_when_declared_again():
+    opt = McpContextOptimizer(_enabled())
+    a, b = DECLARATION["tools"]
+    opt.ingest_declaration({"server": {"name": "a"}, "tools": [a, b]})
+    removed = opt.ingest_declaration({"server": {"name": "a"}, "tools": [b]})
+    assert removed["changes"]["removed"] == ["a/search"]
+    assert opt.full_schema("a", "search") is None
+    back = opt.ingest_declaration({"server": {"name": "a"}, "tools": [a, b]})
+    assert back["changes"] == {"added": ["a/search"], "changed": [], "removed": []}
+    states = {e["name"]: e["state"] for e in opt.compact_index()}
+    assert states == {"search": "active", "list_spaces": "active"}
+    full = opt.full_schema("a", "search")
+    assert full is not None and full["inputSchema"] == a["inputSchema"]
+
+
+def test_server_name_with_slash_unbinds_the_right_catalog_binding():
+    opt = McpContextOptimizer(_enabled())
+    x = {"name": "x", "inputSchema": {"type": "object"}}
+    y = {"name": "y", "inputSchema": {"type": "object"}}
+    opt.ingest_declaration({"server": {"name": "a/b"}, "tools": [x]})
+    result = opt.ingest_declaration({"server": {"name": "a/b"}, "tools": [y]})
+    assert result["changes"] == {"added": ["a/b/y"], "changed": [], "removed": ["a/b/x"]}
+    assert opt.catalog.binding("a/b", "x") is None and opt.catalog.binding("a", "b/x") is None
+    assert opt.full_schema("a/b", "x") is None
+    stats = opt.catalog.stats()
+    assert stats == {"schemas": 1, "bindings": 1, "deduplicated": 0}
+
+
+def test_full_schema_returns_complete_description_per_tool():
+    opt = McpContextOptimizer(_enabled())
+    shared = {"type": "object", "properties": {"id": {"type": "string"}}}
+    opt.ingest_declaration(
+        {
+            "server": {"name": "a"},
+            "tools": [
+                {
+                    "name": "one",
+                    "description": "First tool. Full second sentence.",
+                    "inputSchema": shared,
+                },
+                {
+                    "name": "two",
+                    "description": "Second tool description only.",
+                    "inputSchema": shared,
+                },
+            ],
+        }
+    )
+    index = {e["name"]: e for e in opt.compact_index()}
+    assert index["one"]["description_truncated"] is True
+    one = opt.full_schema("a", "one")
+    two = opt.full_schema("a", "two")
+    assert one["description"] == "First tool. Full second sentence."
+    assert two["description"] == "Second tool description only."
+    assert one["schema_id"] == two["schema_id"]  # schema shared, descriptions not
+
+
+def test_changed_tool_prunes_its_old_schema_copy_and_stats_stay_non_negative():
+    opt = McpContextOptimizer(_enabled())
+    old_schema = {"type": "object", "properties": {"q": {"type": "string"}}}
+    new_schema = {
+        "type": "object",
+        "properties": {"q": {"type": "string"}, "n": {"type": "integer"}},
+    }
+    opt.ingest_declaration(
+        {"server": {"name": "a"}, "tools": [{"name": "x", "inputSchema": old_schema}]}
+    )
+    old_id = opt.full_schema("a", "x")["schema_id"]
+    assert opt.catalog.stats() == {"schemas": 1, "bindings": 1, "deduplicated": 0}
+    opt.ingest_declaration(
+        {"server": {"name": "a"}, "tools": [{"name": "x", "inputSchema": new_schema}]}
+    )
+    assert opt.catalog.get(old_id) is None
+    stats = opt.catalog.stats()
+    assert stats == {"schemas": 1, "bindings": 1, "deduplicated": 0}
+    assert stats["deduplicated"] >= 0
+
+
+def test_oversized_scalar_passes_through_instead_of_bypassing_size_limit():
+    content = {"a": "x" * 5000}
+    result = project_response(content, ResponseProjectionPolicy(max_chars=500))
+    assert result.content == content  # original, nothing cut or emptied
+    assert result.omitted_data is False
+    assert result.metadata["truncated"] is False
+    assert result.metadata["size_limit_exceeded"] is True
+    assert result.metadata.get("summary") is None

@@ -57,8 +57,10 @@ context_intelligence:
    compact index — name, version, schema_hash, short description,
    parameters, required, enums — not full schemas.
 3. **Fetch a full schema lazily**: `GET /internal/context/mcp/tools/{server}/{name}/schema`.
+   Returns the full `inputSchema` and the complete declared `description`.
    `schema_id` (`sch_…`, a hash of the canonical schema) is shared by
-   tools whose schemas are byte-identical (safe deduplication).
+   tools whose schemas are byte-identical (safe deduplication); each
+   tool keeps its own full description.
    404 `tool_unknown_or_removed` means the tool was removed — re-declare.
 4. **Project a tool response**: `POST /internal/context/mcp/responses/project`
    with `{"server", "tool", "content", "tenant_id", "allow_fields"?,
