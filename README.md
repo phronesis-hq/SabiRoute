@@ -79,6 +79,8 @@ These labels are not interchangeable. *Implemented* is not *Complete*, and a gre
 
 **Suite count (reconciled 2026-12-16).** The full suite at `5a1784c` collects **4402 tests**. On a machine with the pinned harness binaries installed it returns **4385 passed / 17 skipped / 0 failed**, which is the operator's figure. On a machine without them it returns **4381 passed / 21 skipped / 0 failed**, because four harness-conformance tests skip instead of running. The audit's "4353 passed" does not reproduce: a clean worktree at `8a1cdc5` collects the same 4402 tests and returns 4383 passed / 2 failed / 17 skipped, the two failures being the Claude Code pin (2.1.347) against a locally installed 2.1.350. Treat 4402 collected as the baseline and quote passed/failed/skipped separately.
 
+**Suite count (2026-12-19, `75abf3a`).** The full suite on `origin/main` at `75abf3a` returns **4813 passed / 2 failed / 18 skipped** (192 s). The two failures are the known `tests/test_harness_conformance_r2b.py` pin drift (installed harness 2.1.350 vs pinned 2.1.347), not product failures; 17 skips are the environment-gated PostgreSQL/Redis integration tests (`SABIROUTE_TEST_PG_URL` / `SABIROUTE_TEST_REDIS_URL` unset) and 1 is awaiting an authorised ledger instantiation. This supersedes the 4402-collected figure as the current baseline.
+
 | Phase | Focus | Status | Evidence / notes |
 |---:|---|---|---|
 | 00 | Architecture and environment | Complete | Typed configuration and validation, app factory; full suite green (866 passed / 10 skipped baseline; 875 passed / 1 skipped with disposable services, T0/T1) |
@@ -96,12 +98,12 @@ These labels are not interchangeable. *Implemented* is not *Complete*, and a gre
 | 12 | Measured deterministic scoring | Complete | `deterministic-v1` arithmetic demonstrated on measured signals, and the signals now **persist**: `HealthRegistry`/`LatencyTracker` write through to Redis with a TTL of `max_signal_age_seconds`, hydrate on startup, and degrade to in-memory if the store fails. Live-verified 2026-11-23: three real provider requests through the real gateway wrote six signal keys, and a fresh process hydrated them and scored from them. `minimum_samples` and both weights are unchanged. |
 | 13 | ML-assisted routing | In progress | 13.1 committed; documentary live sub-gate passed and aggregate integrity failed; fresh re-audit found no dataset, its diagnostic invocation failed before querying, and all five fresh checks are UNVERIFIED; 13.3 BLOCKED (`ML NOT DONE`) — see [below](#-ml-readiness-status-phase-13) 13.2 closed by its exclusion rule as of 2026-12-03, with scoped and unscoped audits recorded; 13.3 training stays blocked, `training_authorized` false. |
 | 14 | Benchmarking | Implemented | `scripts/benchmark.py` is reproducible and provenance-labelled: seeded, byte-identical repeats, SYNTHETIC by default, zero spend. A measured run over **30 real observations** (5 per working alias) is recorded, with genuine per-alias latency and reliability percentiles rather than one replicated sample ([docs/benchmarking.md](docs/benchmarking.md)). Still not Complete, because the comparison is **degenerate** — `sabiroute-groq` is both the earliest healthy deployment in configured order and the highest scorer (5/5, 630ms mean, score 1.0000), so priority and measured cannot differ. Closing it needs `sabiroute-openai` or `sabiroute-gemini` — both configured ahead of groq, both account-blocked — to become reachable. On 2026-12-03 the harness compared four strategies - priority, measured, latency, cost - over one measured set of 72 calls ([artifacts/phase14-nondegenerate-2026-12-03.md](artifacts/phase14-nondegenerate-2026-12-03.md)). All four still pick `sabiroute-groq` first because it is genuinely first in order, fastest and 12/12 reliable; rankings diverge at 2 of 6 positions and cost cannot rank until prices are declared. |
-| 15 | Admin dashboard | Complete | Read-only page at `/admin/dashboard` over the five existing admin endpoints, mounted beside the admin router so it cannot shadow it. **Browser-verified 2026-11-23 in a real Chrome:** unauthenticated shows a key prompt, a correct admin key populates all five panels, and a wrong key returns "rejected (401)" with zero rows. Admin auth unchanged — client keys are refused, and the endpoints fail closed with 503 when the secret is unconfigured. 53 tests ([docs/admin-dashboard.md](docs/admin-dashboard.md)). Console v2 (2026-11-28) merges health and latency into one routing table with two tbodies, replaces the four tiles and every sparkline with a flat ribbon and a display-size verdict, and adds a dark-only orbit field; its DOM behaviour is asserted by executing `dashboard.js` in Node, and it was rendered in headless Chrome on 2026-12-03 for a 14-check accessibility-tree pass ([record](artifacts/dashboard-expansion/PHASE-15-A11Y-TREE-2026-12-03.md)), accepted by the owner as the substitute for a human screen-reader pass — the visual judgement is the owner's. |
-| 16 | Private remote access / Tailscale | Complete | Loopback-only bind enforced in `config/remote_access.py` and wired into the `sabiroute` entry point; tailnet-only `tailscale serve` runbook, ACL guidance and rollback in [docs/remote-access.md](docs/remote-access.md); read-only posture check in `scripts/phase16_remote_access_check.py`. On 2026-12-04 the node macbook-pro-1.tail31754a.ts.net was attached and the posture check passed 5/5: loopback listener, tailnet-only serve of `127.0.0.1:8000`, no Funnel, Let's Encrypt certificate valid to 2027-03-03 ([artifacts/phase16-tailnet-attached-2026-12-04.md](artifacts/phase16-tailnet-attached-2026-12-04.md)). |
+| 15 | Admin dashboard | Complete | Read-only page at `/admin/dashboard` over the five existing admin endpoints, mounted beside the admin router so it cannot shadow it. **Browser-verified 2026-11-23 in a real Chrome:** unauthenticated shows a key prompt, a correct admin key populates all five panels, and a wrong key returns "rejected (401)" with zero rows. Admin auth unchanged — client keys are refused, and the endpoints fail closed with 503 when the secret is unconfigured. 53 tests ([docs/admin-dashboard.md](docs/admin-dashboard.md)). Console v2 (2026-11-28) merges health and latency into one routing table with two tbodies, replaces the four tiles and every sparkline with a flat ribbon and a display-size verdict, and adds a dark-only orbit field; its DOM behaviour is asserted by executing `dashboard.js` in Node, and it was rendered in headless Chrome on 2026-12-03 for a 14-check accessibility-tree pass ([record](artifacts/dashboard-expansion/PHASE-15-A11Y-TREE-2026-12-03.md)), accepted by the owner as the substitute for a human screen-reader pass — the visual judgement is the owner's. Re-verified live on 2026-12-19 against `75abf3a` on a real `sabiroute.main:app` in headless Chrome: 19/19 checks — key prompt, wrong key → 401 on every admin read with zero deployment rows, correct key → 200 on `/admin/health`, `/admin/metrics`, `/admin/latency`, `/admin/errors`, `/admin/usage` with all panels populated ([artifacts/phase-sweep-00-70-2026-12-19.md](artifacts/phase-sweep-00-70-2026-12-19.md), evidence in `artifacts/phase-sweep-00-70-2026-12-19/`). |
+| 16 | Private remote access / Tailscale | Implemented | Loopback-only bind enforced in `config/remote_access.py` and wired into the `sabiroute` entry point; tailnet-only `tailscale serve` runbook, ACL guidance and rollback in [docs/remote-access.md](docs/remote-access.md); read-only posture check in `scripts/phase16_remote_access_check.py`. On 2026-12-04 the node macbook-pro-1.tail31754a.ts.net was attached and the posture check passed 5/5: loopback listener, tailnet-only serve of `127.0.0.1:8000`, no Funnel, Let's Encrypt certificate valid to 2027-03-03 (2026-12-04 record; the cited artifact is not present in this repository. A fresh posture check on 2026-12-19 returned 3/5 — bind, cli, funnel PASS; tailscale backend Stopped and serve failed — so the 5/5 live result is not reproducible today). |
 | 17 | Security hardening | In progress | Independent scans recorded, and four findings remediated with tests: **F-07** redaction now masks `hf_`, `AIza` and JWT shapes before provider error text is persisted; **F-08** `/health/ready` returns a bare verdict so component names and rate-limit configuration are no longer disclosed to anonymous callers; **F-09** the readiness schema re-check is cached for 5s so probe loops cannot become database-query loops; **F-13** CSP, `X-Content-Type-Options` and HSTS are emitted on the app, both UIs and static assets. The current-main reconciliation also found F-10/F-11/F-12 absent despite their earlier closure report; they are now implemented with focused tests: trusted-proxy-only client IP resolution (including disabling Uvicorn's implicit proxy rewriting), SabiChat service-key revocation on shutdown, and a reusable bounded store thread pool with orderly shutdown. These changes have not been verified against a deployed instance. The 2026-12-03 report records F-01..F-13 closed, with credential refs deleted and workflows pinned to commit SHAs; current owner actions remain credential rotation and an external penetration test. |
 | 18 | Testing and regression | Complete | 101 new regression tests, all passing, covering surface that had none: `Router.route()`, `HealthRegistry.scoring_observation`, `DeploymentHealth.is_available()`, and 14 `api/completions.py` helpers. Suite 967 passed / 10 skipped. As of 2026-12-03 the suite runs 1642 passed / 1 skipped with PostgreSQL and Redis live, 5693 statements at 99% coverage, with Ruff, mypy, `git diff --check` and `node --check` clean. |
 | 19 | CI/CD | Complete | Hosted Actions verified green on `main` at `117082f` (run 45214417046, 2026-11-23): all five check steps passed on the runner — test suite with the Redis service container, Ruff, mypy, frontend syntax check, and the application container build. Supersedes the earlier note that the local docker build failed for lack of a daemon; the hosted runner builds the container. |
-| 20 | Production architecture | Complete | — A local Compose stack was proven end to end on 2026-12-03 - five services, fresh migrations `0001`-`0006`, ready health, one 200 completion through Groq recorded in the usage ledger, then teardown ([artifacts/phase20-compose-e2e-2026-12-03.md](artifacts/phase20-compose-e2e-2026-12-03.md)). Public exposure remains gated behind the owner's review. |
+| 20 | Production architecture | Complete | — A local Compose stack was proven end to end on 2026-12-03 - five services, fresh migrations `0001`-`0006`, ready health, one 200 completion through Groq recorded in the usage ledger, then teardown (2026-12-03 record; the cited artifact is not present in this repository). Public exposure remains gated behind the owner's review. |
 
 Phase 11 note: unknown capabilities are never treated as verified support; only the deployment-specific evidence in [docs/capabilities.md](docs/capabilities.md) is enabled. Phase 12 note: `scripts/benchmark.py` is now the benchmarking entry point and supersedes `scripts/benchmark_routing.py`; its default output is SYNTHETIC and is a methodology check, **not** proof of warm live-routing performance against real providers.
 
@@ -115,30 +117,30 @@ Every phase below is built and merged. The status column records the evidence le
 
 | Phase | Focus | Status | Notes |
 |---:|---|---|---|
-| 21 | Supply-chain and CI hygiene | Complete (2026-12-05) | Hardening; merged #62; report `reports/SLICE0-2026-12-05.md` |
-| 22 | Protocol discovery | Complete (2026-12-05) | Read-only spike; merged #62; report `reports/D1-PROTOCOL-DISCOVERY-2026-12-05.md` |
-| 23 | Capability evidence and an explainable route-decision record | Implemented | Merged #55, #62; report `reports/FS-002-2026-12-05.md` |
-| 24 | Cost provenance and budget reconciliation | Implemented | Merged #62; report `reports/PHASE24-2026-12-05.md` |
-| 25 | Failure drills and circuit-breaker state | Implemented | Merged #62; report `reports/PHASE25-2026-12-05.md` |
-| 26 | Agent-protocol compatibility (`/v1/models`, Anthropic Messages, OpenAI Responses, streaming tool calls) | Implemented | Merged #58, #62; report `reports/PHASE26-2026-12-05.md` |
-| 27 | Config-as-code policies and a setup CLI | Implemented | Merged #61, #62; report `reports/PHASE27-2026-12-05.md` |
+| 21 | Supply-chain and CI hygiene | Implemented (2026-12-05) | Hardening; merged #62; report cited (not present in this repository); no live evidence |
+| 22 | Protocol discovery | Complete (2026-12-05) | Read-only spike; merged #62; report cited (not present in this repository) |
+| 23 | Capability evidence and an explainable route-decision record | Implemented | Merged #55, #62; report cited (not present in this repository) |
+| 24 | Cost provenance and budget reconciliation | Implemented | Merged #62; report cited (not present in this repository) |
+| 25 | Failure drills and circuit-breaker state | Implemented | Merged #62; report cited (not present in this repository) |
+| 26 | Agent-protocol compatibility (`/v1/models`, Anthropic Messages, OpenAI Responses, streaming tool calls) | Implemented | Merged #58, #62; report cited (not present in this repository) |
+| 27 | Config-as-code policies and a setup CLI | Implemented | Merged #61, #62; report cited (not present in this repository) |
 | 28 | Prompt-cache passthrough and OpenTelemetry export | Implemented | Merged #59, #60 |
-| 29 | Harness discovery | Complete (2026-12-05) | Read-only spike; merged #62; report `reports/R-0-HARNESS-DISCOVERY-2026-12-05.md` |
-| 30 | SabiCrew: harness manifest v1 | Implemented | Merged #62, #70; reports `PHASE29`, `PHASE30` |
+| 29 | Harness discovery | Complete (2026-12-05) | Read-only spike; merged #62; report cited (not present in this repository) |
+| 30 | SabiCrew: harness manifest v1 | Implemented | Merged #62, #70; reports PHASE29, PHASE30 cited in the build record (not present in this repository) |
 | 31 | SabiCrew: seats (keys, budgets, capability gate, telemetry, per-seat ledger) | Implemented | Merged #65, #70 |
 | 32 | SabiCrew: Claude Code and Codex manifests | Implemented | Manifests in `src/sabiroute/harness/manifests/`; merged #62 |
 | 33 | Memory trust boundary and poisoning defence | Implemented | ADR-001 primitives #63; TBR-10 #71; `memory/trust.py` |
-| 34 | Memory lifecycle controls | Implemented | Merged #77; report `reports/PHASE34-2026-12-07.md` |
+| 34 | Memory lifecycle controls | Implemented | Merged #77; report cited (not present in this repository) |
 | 35 | Opt-in cross-client memory MVP | Implemented | Merged #88 |
-| 36 | SabiCrew: seat supervisor, isolated homes, journal and undo | Implemented | Merged #87; report `reports/PHASE36-2026-12-08.md` |
-| 37 | SabiCrew: team spec, role guidance, shared memory | Implemented | Merged #87; report `reports/PHASE37-2026-12-08.md` |
-| 38 | SabiCrew: OpenRig interoperability | Implemented | Merged #87; report `reports/PHASE38-2026-12-08.md` |
-| 39 | SabiCrew: community registry and conformance badges | Implemented | Merged #87; report `reports/PHASE39-2026-12-08.md` |
-| 40 | Tool-call firewall (controlled MCP proxy) | Implemented | Merged #87; report `reports/PHASE40-2026-12-08.md` |
+| 36 | SabiCrew: seat supervisor, isolated homes, journal and undo | Implemented | Merged #87; report cited (not present in this repository) |
+| 37 | SabiCrew: team spec, role guidance, shared memory | Implemented | Merged #87; report cited (not present in this repository) |
+| 38 | SabiCrew: OpenRig interoperability | Implemented | Merged #87; report cited (not present in this repository) |
+| 39 | SabiCrew: community registry and conformance badges | Implemented | Merged #87; report cited (not present in this repository) |
+| 40 | Tool-call firewall (controlled MCP proxy) | Implemented | Merged #87; report cited (not present in this repository) |
 | 41 | Local-model fallback | Implemented | Merged #96; streaming fallback fails closed (recorded gap) |
-| 42 | Outcome capture API | Implemented | Merged #94; report `reports/PHASE42-2026-12-09.md` |
-| 43 | Shadow evaluation, synthetic harness only | Implemented | Merged #95; report `reports/PHASE43-2026-12-09.md` |
-| 44 | Durable offline queue | Implemented | Merged #96; report `reports/PHASE44-2026-12-09.md` |
+| 42 | Outcome capture API | Implemented | Merged #94; report cited (not present in this repository) |
+| 43 | Shadow evaluation, synthetic harness only | Implemented | Merged #95; report cited (not present in this repository) |
+| 44 | Durable offline queue | Implemented | Merged #96; report cited (not present in this repository) |
 | 45 | SabiCrew: seat messaging and queues, or integrate OpenRig | Implemented | SabiCrew; spans 17, 20. FileTransport reference; OpenRig fail-closed |
 | 46 | SabiCrew: seat TUI or dashboard | Implemented | SabiCrew; spans 15. Read-only web dashboard extension |
 | 47 | SabiCrew: sandboxed execution platforms | Implemented | SabiCrew; spans 17, 20. Declare-and-refuse isolation |
@@ -179,22 +181,26 @@ Every phase below is built and merged. The status column records the evidence le
 
 ### Phases 64–77 — SabiRoute Context Intelligence Engine (SCIE)
 
-Owner-authorised for full build 2026-12-16. Additive: phases 00–63 are unchanged. Spec: [docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md](docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md).
+Owner-authorised for full build 2026-12-16. Additive: phases 00–63 are unchanged. Spec: [SCIE/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md](SCIE/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md) (sole build authority; an identical copy sits at docs/planning/).
 
 | Phase | Focus | Status | Evidence / notes |
 |---:|---|---|---|
-| 64 | SCIE-01 Contracts, interfaces and policy skeleton | Planned (proposed) | Typed contracts, optimizer registry, config schema, feature flags, observe-only mode |
-| 65 | SCIE-02 Token accounting and baseline benchmark harness | Planned (proposed) | Token estimator, provider usage parser, pricing profiles, benchmark dataset |
-| 66 | SCIE-03 Prompt-cache intelligence | Planned (proposed) | Stable prefix ordering, breakpoint placement, prefix immutability guard, drift detection |
-| 67 | SCIE-04 Deterministic compression engine | Planned (proposed) | JSON lossless, log, terminal, diff compactors; content-type detection; transformation explanations |
-| 68 | SCIE-05 CCR and recovery infrastructure | Planned (proposed) | Recovery store, local/production backends, content hashes, opaque refs, TTL, tenant isolation, encryption |
-| 69 | SCIE-06 Developer Output Optimizer | Planned (proposed) | RTK-style CLI/agent output integration |
-| 70 | SCIE-07 MCP Context Optimizer | Planned (proposed) | Progressive tool discovery, schema handling, response projection |
-| 71 | SCIE-08 Query-aware context retrieval | Planned (proposed) | Query extraction, lexical retrieval baseline, source-span provenance |
-| 72 | SCIE-09 Codebase intelligence | Planned (proposed) | AST parser adapter, symbol index, repository map, dependency edges, incremental updates |
-| 73 | SCIE-10 Conversation context management | Planned (proposed) | Duplicate detection, session summary format, important-fact preservation, original-turn retrieval |
-| 74 | SCIE-11 Semantic compression backend | Planned (proposed) | Optional LLMLingua-2 adapter, quality gate, latency/resource budget, allowlist |
-| 75 | SCIE-12 Cloud optimization control plane | Planned (proposed) | Tenant policy, tenant-isolated recovery, verified savings reports, analytics, quotas |
+| 64 | SCIE-01 Contracts, interfaces and policy skeleton | Completed (Wave A gate, 2026-12-18; #284, `7d9793c`) | Typed contracts, optimizer registry, config schema, feature flags, observe-only mode; disabled by default (`context_intelligence.enabled=False`, `mode=OBSERVE`); 38 tests in `tests/test_scie_01_contracts.py`; merged #284 |
+| 65 | SCIE-02 Token accounting and baseline benchmark harness (TE-1) | Completed (Wave A gate, 2026-12-18; #285, `077a186`) | Token estimator, provider usage parser, cached/uncached SQL columns + daily view, benchmark harness `benchmarks/scie/`; cache accounting off unless enabled; 17 tests |
+| 66 | SCIE-03 Prompt-cache intelligence (TE-2) | Completed (Wave A gate, 2026-12-18; #287, `119572c`) | Stable prefix ordering, breakpoint placement, prefix immutability guard, drift detection; cache alignment disabled by default; 38 tests |
+| 67 | SCIE-04 Deterministic compression engine | Completed (Wave B gate, 2026-12-19; #289, `429b422`) | JSON lossless, log, terminal, diff compactors; content-type detection; transformation explanations; disabled by default; 46 tests |
+| 68 | SCIE-05 CCR and recovery infrastructure | Completed (Wave B gate, 2026-12-19; #290/#293, `9dd0046`) | Recovery store, local backend, ciphers, audit, lossy runner, admin routes; 33 tests |
+| 69 | SCIE-06 Developer Output Optimizer | Implemented (#297, `75abf3a`, 2026-12-19) | Developer-command output compaction as a local developer integration (not the gateway request path): adapters, redaction, summarizer, benchmark; disabled by default (`developer_output.enabled=False`, `lossy_enabled=False`); 44 tests; RTK comparison records `rtk_not_available` (no RTK numbers invented; adapter pending license/API review); no live end-to-end run recorded yet |
+| 70 | SCIE-07 MCP Context Optimizer | Planned | Progressive tool discovery, schema handling, response projection |
+| 71 | SCIE-08 Query-aware context retrieval | Planned | Query extraction, lexical retrieval baseline, source-span provenance |
+| 72 | SCIE-09 Codebase intelligence | Planned | AST parser adapter, symbol index, repository map, dependency edges, incremental updates |
+| 73 | SCIE-10 Conversation context management | Planned | Duplicate detection, session summary format, important-fact preservation, original-turn retrieval |
+| 74 | SCIE-11 Semantic compression backend | Planned | Optional LLMLingua-2 adapter, quality gate, latency/resource budget, allowlist |
+| 75 | SCIE-12 Cloud optimization control plane | Planned | Tenant policy, tenant-isolated recovery, verified savings reports, analytics, quotas |
+| 76 | SCIE-13 Savings ledger (TE-3) | Completed (Wave B gate, 2026-12-19; #291/#294, `bae09b1`) | Three separate buckets (routing, cache, compression) never summed; `GET /admin/usage/savings`; unknown price → `null`; 14 tests |
+| 77 | SCIE-14 Per-route R6.4 enablement (TE-4) | Completed (Wave B gate, 2026-12-19; #292/#295, `cf1e720`) | Per-route enablement of the existing R6.4 whole-message removal; global default off; tool-bearing routes refused until D8; 14 tests |
+
+Evidence for the SCIE completions is the Wave A/B gate reports recorded in [docs/planning/APPROVALS.md](docs/planning/APPROVALS.md) (Wave A COMPLETED 2026-12-18; Wave B COMPLETED 2026-12-19 on clean archive of `cf1e720`) and `SCIE/OPERATION_PRAXIS.md`; the independent sweep is [artifacts/phase-sweep-00-70-2026-12-19.md](artifacts/phase-sweep-00-70-2026-12-19.md).
 
 ### SCIE waves A–E (separate from remediation waves 0–9)
 
@@ -203,12 +209,14 @@ These are the SCIE build waves. They are **not** part of the remediation waves 0
 | SCIE wave | Phases | Work packages | Goal |
 |---|---|---|---|
 | **A — Observe** | 64–66 | SCIE-01, SCIE-02, SCIE-03 | Inspect and classify context, record token distribution and provider cache usage, establish the baseline; never modify requests |
-| **B — Safe deterministic optimization** | 67, 68 | SCIE-04, SCIE-05 | JSON lossless, log, terminal and diff compaction; CCR recovery; safe mode default |
+| **B — Safe deterministic optimization** | 67, 68, 76, 77 | SCIE-04, SCIE-05, SCIE-13, SCIE-14 | JSON lossless, log, terminal and diff compaction; CCR recovery; savings ledger (three buckets, never summed); per-route R6.4 enablement; safe mode default |
 | **C — Agent and MCP integrations** | 69, 70 | SCIE-06, SCIE-07 | Developer Output Optimizer, MCP Context Optimizer, portable agent skills; benchmark against RTK and MCP alternatives |
 | **D — Retrieval intelligence** | 71–73 | SCIE-08, SCIE-09, SCIE-10 | Query-aware evidence extraction, AST symbol retrieval, repository maps, conversation context management |
 | **E — Advanced and Cloud** | 74, 75 | SCIE-11, SCIE-12 | Optional LLMLingua-2, adaptive policy, tenant-level controls, verified savings reports, organization analytics |
 
 Wave order: A → B → C → D → E.
+
+**Wave status (2026-12-19).** Wave A (64–66) **COMPLETED** 2026-12-18 (#284, #285, #287). Wave B (67, 68, 76, 77) **COMPLETED** 2026-12-19 (#289, #290/#293, #291/#294, #292/#295; gate report PASSED on clean archive of `cf1e720`). Wave C **in progress** — phase 69 (SCIE-06) merged #297 `75abf3a` on 2026-12-19; phase 70 (SCIE-07) not started. Waves D–E not started. See [artifacts/phase-sweep-00-70-2026-12-19.md](artifacts/phase-sweep-00-70-2026-12-19.md).
 
 The ordering above follows decision **D-07** (accepted 2026-12-09; SabiCrew Harness Connect before memory). The seven former parking-lot candidates were approved by the owner on 2026-12-11 ("Approve all") and numbered 50-56 above; the MCP/skills registry was numbered phase 49 and built. A parked item gets a number only after an owner decision, a written spec, and a threat review.
 
@@ -398,7 +406,7 @@ The compression pass is the R6.4 reimplementation of two ideas from `litellm.com
 
 SCIE is the planned context-optimization subsystem: it inspects incoming context, classifies it, decides whether optimization is worthwhile, applies at most one deterministic or reversible transformation, preserves the original where information is removed, and measures the real economic and quality impact. It is additive to the existing gateway — **SabiRoute decides. LiteLLM executes. Evidence guides the path.**
 
-- **Spec:** [docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md](docs/planning/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md).
+- **Spec:** [SCIE/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md](SCIE/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md) (sole build authority; an identical copy sits at docs/planning/).
 - **Phases:** 64–77 (see the roadmap table below).
 - **Waves:** SCIE Waves A–E, separate from the remediation waves 0–9.
 - **Hard rules:** no stacked lossy compressors; no compression inside a cached prefix; no model-assisted rewriting on the hot path; no inferred cache hits; no silent tool-result rewriting in core; no "tokens saved" number that mixes buckets.

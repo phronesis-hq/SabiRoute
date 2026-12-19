@@ -1,0 +1,612 @@
+{
+  "log": [
+    {
+      "name": "page title is SabiRoute Console",
+      "pass": true,
+      "extra": "SabiRoute Console"
+    },
+    {
+      "name": "key prompt affordance present on first load (Set key button or credential prompt)",
+      "pass": true,
+      "extra": {
+        "hasSetKey": 1,
+        "promptText": "SabiRoute\nCONSOLE · READ\nCONSOLE\nOverview\nVerdict and totals\nRouting\nDeployment table\nLatency\nSorted by average\nOBSERVE\nErrors\nClassified failures\nTokens\nUsage by model\nTIER A\nChains\nCombo cascade\nTra"
+      }
+    },
+    {
+      "name": "sanity",
+      "pass": true,
+      "extra": {}
+    },
+    {
+      "name": "with no key, panels show unknown rather than zero rows",
+      "pass": true,
+      "extra": "unknown, not zero"
+    },
+    {
+      "name": "inline key form #auth-form opened",
+      "pass": true,
+      "extra": {
+        "visible": true
+      }
+    },
+    {
+      "name": "key input is a password field",
+      "pass": true,
+      "extra": {
+        "type": "password"
+      }
+    },
+    {
+      "name": "key input is labelled \"Admin credential\"",
+      "pass": true,
+      "extra": "Admin credential"
+    },
+    {
+      "name": "requests fired after wrong key (>=5 admin reads)",
+      "pass": true,
+      "extra": {
+        "count": 42
+      }
+    },
+    {
+      "name": "every admin read returned 401 with the wrong key",
+      "pass": true,
+      "extra": [
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401
+      ]
+    },
+    {
+      "name": "console shows the rejected-credential message",
+      "pass": true,
+      "extra": "401/403"
+    },
+    {
+      "name": "with wrong key the console renders ZERO deployment rows (401 body not rendered as data)",
+      "pass": true,
+      "extra": {
+        "tableRows": 0,
+        "stateWords": 0
+      }
+    },
+    {
+      "name": "rejected key is kept in sessionStorage (DSH-04)",
+      "pass": true,
+      "extra": {
+        "len": 45
+      }
+    },
+    {
+      "name": "correct key: /admin/health -> 200",
+      "pass": true,
+      "extra": [
+        200
+      ]
+    },
+    {
+      "name": "correct key: /admin/metrics -> 200",
+      "pass": true,
+      "extra": [
+        200
+      ]
+    },
+    {
+      "name": "correct key: /admin/latency -> 200",
+      "pass": true,
+      "extra": [
+        200
+      ]
+    },
+    {
+      "name": "correct key: /admin/errors -> 200",
+      "pass": true,
+      "extra": [
+        200
+      ]
+    },
+    {
+      "name": "correct key: /admin/usage -> 200",
+      "pass": true,
+      "extra": [
+        200
+      ]
+    },
+    {
+      "name": "no rejected-credential message after correct key",
+      "pass": true,
+      "extra": null
+    },
+    {
+      "name": "correct key: deployment rows rendered (not zero)",
+      "pass": true,
+      "extra": {
+        "rows": 8
+      }
+    }
+  ],
+  "responses": [
+    {
+      "url": "/admin/health",
+      "status": 401
+    },
+    {
+      "url": "/admin/metrics",
+      "status": 401
+    },
+    {
+      "url": "/admin/latency",
+      "status": 401
+    },
+    {
+      "url": "/admin/api-keys",
+      "status": 401
+    },
+    {
+      "url": "/admin/errors",
+      "status": 401
+    },
+    {
+      "url": "/admin/console",
+      "status": 401
+    },
+    {
+      "url": "/admin/api-endpoints",
+      "status": 401
+    },
+    {
+      "url": "/admin/usage",
+      "status": 401
+    },
+    {
+      "url": "/admin/requests/recent?limit=10",
+      "status": 401
+    },
+    {
+      "url": "/admin/webhooks",
+      "status": 401
+    },
+    {
+      "url": "/admin/combos",
+      "status": 401
+    },
+    {
+      "url": "/admin/requests?limit=50",
+      "status": 401
+    },
+    {
+      "url": "/admin/pricing",
+      "status": 401
+    },
+    {
+      "url": "/admin/costs",
+      "status": 401
+    },
+    {
+      "url": "/admin/routing/health",
+      "status": 401
+    },
+    {
+      "url": "/admin/transform/policy",
+      "status": 401
+    },
+    {
+      "url": "/admin/translate/scenarios",
+      "status": 401
+    },
+    {
+      "url": "/admin/radar",
+      "status": 401
+    },
+    {
+      "url": "/admin/tool-catalog",
+      "status": 401
+    },
+    {
+      "url": "/admin/feature-flags",
+      "status": 401
+    },
+    {
+      "url": "/admin/usage/daily?from=2026-11-22&to=2026-12-20&tz=Africa%2FLagos",
+      "status": 401
+    },
+    {
+      "url": "/admin/health",
+      "status": 401
+    },
+    {
+      "url": "/admin/usage",
+      "status": 401
+    },
+    {
+      "url": "/admin/webhooks",
+      "status": 401
+    },
+    {
+      "url": "/admin/errors",
+      "status": 401
+    },
+    {
+      "url": "/admin/latency",
+      "status": 401
+    },
+    {
+      "url": "/admin/metrics",
+      "status": 401
+    },
+    {
+      "url": "/admin/api-keys",
+      "status": 401
+    },
+    {
+      "url": "/admin/console",
+      "status": 401
+    },
+    {
+      "url": "/admin/api-endpoints",
+      "status": 401
+    },
+    {
+      "url": "/admin/requests/recent?limit=10",
+      "status": 401
+    },
+    {
+      "url": "/admin/combos",
+      "status": 401
+    },
+    {
+      "url": "/admin/requests?limit=50",
+      "status": 401
+    },
+    {
+      "url": "/admin/pricing",
+      "status": 401
+    },
+    {
+      "url": "/admin/costs",
+      "status": 401
+    },
+    {
+      "url": "/admin/routing/health",
+      "status": 401
+    },
+    {
+      "url": "/admin/translate/scenarios",
+      "status": 401
+    },
+    {
+      "url": "/admin/feature-flags",
+      "status": 401
+    },
+    {
+      "url": "/admin/transform/policy",
+      "status": 401
+    },
+    {
+      "url": "/admin/radar",
+      "status": 401
+    },
+    {
+      "url": "/admin/tool-catalog",
+      "status": 401
+    },
+    {
+      "url": "/admin/usage/daily?from=2026-11-22&to=2026-12-20&tz=Africa%2FLagos",
+      "status": 401
+    },
+    {
+      "url": "/admin/health",
+      "status": 200
+    },
+    {
+      "url": "/admin/metrics",
+      "status": 200
+    },
+    {
+      "url": "/admin/latency",
+      "status": 200
+    },
+    {
+      "url": "/admin/errors",
+      "status": 200
+    },
+    {
+      "url": "/admin/webhooks",
+      "status": 200
+    },
+    {
+      "url": "/admin/usage",
+      "status": 200
+    },
+    {
+      "url": "/admin/api-keys",
+      "status": 503
+    },
+    {
+      "url": "/admin/api-endpoints",
+      "status": 200
+    },
+    {
+      "url": "/admin/requests/recent?limit=10",
+      "status": 503
+    },
+    {
+      "url": "/admin/pricing",
+      "status": 200
+    },
+    {
+      "url": "/admin/combos",
+      "status": 200
+    },
+    {
+      "url": "/admin/requests?limit=50",
+      "status": 200
+    },
+    {
+      "url": "/admin/costs",
+      "status": 503
+    },
+    {
+      "url": "/admin/routing/health",
+      "status": 200
+    },
+    {
+      "url": "/admin/console",
+      "status": 200
+    },
+    {
+      "url": "/admin/translate/scenarios",
+      "status": 200
+    },
+    {
+      "url": "/admin/transform/policy",
+      "status": 200
+    },
+    {
+      "url": "/admin/radar",
+      "status": 200
+    },
+    {
+      "url": "/admin/tool-catalog",
+      "status": 200
+    },
+    {
+      "url": "/admin/feature-flags",
+      "status": 200
+    },
+    {
+      "url": "/admin/usage/daily?from=2026-11-22&to=2026-12-20&tz=Africa%2FLagos",
+      "status": 503
+    },
+    {
+      "url": "/admin/health",
+      "status": 200
+    },
+    {
+      "url": "/admin/metrics",
+      "status": 200
+    },
+    {
+      "url": "/admin/latency",
+      "status": 200
+    },
+    {
+      "url": "/admin/errors",
+      "status": 200
+    },
+    {
+      "url": "/admin/api-keys",
+      "status": 503
+    },
+    {
+      "url": "/admin/usage",
+      "status": 200
+    },
+    {
+      "url": "/admin/api-endpoints",
+      "status": 200
+    },
+    {
+      "url": "/admin/webhooks",
+      "status": 200
+    },
+    {
+      "url": "/admin/requests/recent?limit=10",
+      "status": 503
+    },
+    {
+      "url": "/admin/combos",
+      "status": 200
+    },
+    {
+      "url": "/admin/requests?limit=50",
+      "status": 200
+    },
+    {
+      "url": "/admin/pricing",
+      "status": 200
+    },
+    {
+      "url": "/admin/costs",
+      "status": 503
+    },
+    {
+      "url": "/admin/routing/health",
+      "status": 200
+    },
+    {
+      "url": "/admin/translate/scenarios",
+      "status": 200
+    },
+    {
+      "url": "/admin/transform/policy",
+      "status": 200
+    },
+    {
+      "url": "/admin/radar",
+      "status": 200
+    },
+    {
+      "url": "/admin/tool-catalog",
+      "status": 200
+    },
+    {
+      "url": "/admin/feature-flags",
+      "status": 200
+    },
+    {
+      "url": "/admin/usage/daily?from=2026-11-22&to=2026-12-20&tz=Africa%2FLagos",
+      "status": 503
+    },
+    {
+      "url": "/admin/console",
+      "status": 200
+    }
+  ],
+  "consoleErrors": [
+    "Executing inline script violates the following Content Security Policy directive 'script-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-QFE+4Gn939tLLvZjgRxd8raYYu4hcBwcbznio5/IR48='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked.",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    "Executing inline script violates the following Content Security Policy directive 'script-src 'self''. Either the 'unsafe-inline' keyword, a hash ('sha256-QFE+4Gn939tLLvZjgRxd8raYYu4hcBwcbznio5/IR48='), or a nonce ('nonce-...') is required to enable inline execution. The action has been blocked.",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+  ],
+  "viewReports": {
+    "overview": {
+      "chars": 4423,
+      "sample": "SabiRoute CONSOLE · READ CONSOLE Overview Verdict and totals Routing Deployment table 14 Latency Sorted by average OBSER"
+    },
+    "routes": {
+      "chars": 4423,
+      "sample": "SabiRoute CONSOLE · READ CONSOLE Overview Verdict and totals Routing Deployment table 14 Latency Sorted by average OBSER"
+    },
+    "errors": {
+      "chars": 1193,
+      "sample": "SabiRoute CONSOLE · READ CONSOLE Overview Verdict and totals Routing Deployment table 14 Latency Sorted by average OBSER"
+    },
+    "tokens": {
+      "chars": 1232,
+      "sample": "SabiRoute CONSOLE · READ CONSOLE Overview Verdict and totals Routing Deployment table 14 Latency Sorted by average OBSER"
+    },
+    "traffic": {
+      "chars": 4423,
+      "sample": "SabiRoute CONSOLE · READ CONSOLE Overview Verdict and totals Routing Deployment table 14 Latency Sorted by average OBSER"
+    }
+  },
+  "railLinks": [
+    "Overview\nVerdict and totals",
+    "Routing\nDeployment table\n14",
+    "Latency\nSorted by average",
+    "Errors\nClassified failures\n0",
+    "Tokens\nUsage by model\n0",
+    "Chains\nCombo cascade",
+    "Traces\nPer-request routing",
+    "Spend\nPrice and cost",
+    "Cooldowns\nExclusion reasons",
+    "Protocol\nTranslation score",
+    "Webhooks\nEvent delivery",
+    "Keys\nModel allowlists",
+    "Endpoints\nPer-protocol aliases",
+    "Compare\nParallel branches",
+    "Radar\nEvery route, one read",
+    "Providers\nGrouped by provider",
+    "Flags\nRestart-scoped switches",
+    "Tool catalog\nWhat each route can do",
+    "Playground\nOne metered test call",
+    "Plugins\nInstalled and available",
+    "Refresh",
+    "Forget key"
+  ],
+  "finalTextSample": "SabiRoute CONSOLE · READ CONSOLE Overview Verdict and totals Routing Deployment table 14 Latency Sorted by average OBSERVE Errors Classified failures 0 Tokens Usage by model 0 TIER A Chains Combo cascade Traces Per-request routing Spend Price and cost Cooldowns Exclusion reasons Protocol Translation score Webhooks Event delivery Keys Model allowlists Endpoints Per-protocol aliases Compare Parallel branches Radar Every route, one read Providers Grouped by provider Flags Restart-scoped switches Tool catalog What each route can do Playground One metered test call Plugins Installed and available Requests 0 Failed 0 Deployments 14 THEME System Light Dark Refresh Forget key Overview Verdict and totals costs HTTP 503 daily usage HTTP 503 api-keys HTTP 503 plugins HTTP 404 recent requests HTTP 503 — need attention Poll failed 1 time Poll failing Updated 17:39:34 5 of 23 admin reads failed no failures since start 14 configured. Request count unknown. As of 17:39:34 Provider topology 0 up · 14 not up · names read from /admin/health up held down unknown As of 17:39:34 MAP FILTER All routes ( 14 ) Serving now ( 0 ) Needs attention ( 0 ) This filters what the map draws. It does not start, stop, or reroute traffic. 14 routes never measured — shown as unknown, not counted as serving or failing. CE cerebras CL cloudflare CO cohere DE deepinfra GE gemini GR groq HU huggingface KI kimi MI minimax NV nvidia AI openai RO openrouter PO pollinations TO together SABIROUTE 14 routes No route selected. Tab into the map, or click a node. Recent requests Telemetry only. No prompt text, no response text, no client address. As of — Can't reach the gateway. This panel is unknown, not zero. Retry Requests per day From the durable ledger. Every admitted request, including denied and unfinished ones. As of — Can't reach the gateway. This panel is unknown, not zero. Retry Quick start A first request, in under a minute. http://127.0.0.1:8765 Copy # one request, one decision curl -s http://127.0.0.1:8"
+}
