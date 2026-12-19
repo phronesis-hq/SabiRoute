@@ -67,6 +67,33 @@ deadline; a 17-message corpus occasionally overruns on a loaded machine - the
 file passes alone and the full suite passes). Fix belongs to a phase-64
 follow-up, not Wave B scope.
 
+## Wave B status (phases 67, 68, 76, 77)
+
+Wave B is **Complete** on `main` at `cf1e720` (2026-12-19); gate report
+`SCIE-WaveB-gate-report-main-cf1e720-orchlead-2026-12-19.md` PASSED.
+
+| Phase | Work package | PR -> merge SHA | Tests |
+|---|---|---|---|
+| 67 | SCIE-04 deterministic compression engine | #289 -> `429b422` | `tests/test_scie_04_compression.py` |
+| 68 | SCIE-05 CCR and recovery infrastructure | #290/#293 -> `9dd0046` | `tests/test_scie_05_recovery.py` |
+| 76 | SCIE-13 savings ledger (TE-3) | #291/#294 -> `bae09b1` | `tests/test_scie_13_savings_ledger.py` |
+| 77 | SCIE-14 per-route R6.4 enablement (TE-4) | #292/#295 -> `cf1e720` | `tests/test_scie_14_r64_routes.py` |
+
+Evidence (clean archive of `cf1e720`): ruff clean, mypy `src` clean (304 files),
+full suite 4710 passed / 18 skipped excluding the pre-existing
+`tests/test_harness_conformance_r2b.py` pin-drift, `tests/test_scie_*.py` 223
+passed, zero new runtime dependencies (`pyproject.toml` / `uv.lock` unchanged
+since `773fa73`).
+
+Gate items: every lossy transform has a recovery object; savings are reported
+per bucket and never summed; safe mode is the default (`enabled=False`,
+`mode=OBSERVE`; SAFE allows only lossless optimizers; per-route enablement is
+owner-approved; tool-bearing routes refused until D8).
+
+Note: #290/#291/#292 were first merged into their stacked bases; the re-open PRs
+#293/#294/#295 carried the same reviewed trees onto `main` (tree equality
+confirmed by review-r1).
+
 ## Sequencing
 
 SCIE does **not** start until remediation waves 0–9 are declared COMPLETED.

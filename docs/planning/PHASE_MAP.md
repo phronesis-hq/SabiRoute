@@ -160,8 +160,10 @@ their own rows.
 | 64 | SCIE-01 Contracts, interfaces and policy skeleton | Completed (#284, 7d9793c) | SCIE Wave A — observe-only inspector, policy skeleton; disabled by default |
 | 65 | SCIE-02 Token accounting and baseline benchmark harness | Completed (#285, 077a186) | SCIE Wave A — TE-1 cache-hit accounting; cached/uncached SQL + daily view; tokenizer only where tiktoken maps the model |
 | 66 | SCIE-03 Prompt-cache intelligence | Completed (#287, 119572c) | SCIE Wave A — TE-2 cache alignment (disabled by default), provider profiles, drift registry, prefix guard |
-| 67 | SCIE-04 Deterministic compression engine | Planned (proposed) | SCIE Wave B |
-| 68 | SCIE-05 CCR and recovery infrastructure | Planned (proposed) | SCIE Wave B |
+| 67 | SCIE-04 Deterministic compression engine | Completed (#289, 429b422) | SCIE Wave B — deterministic compression optimizers; disabled by default |
+| 68 | SCIE-05 CCR and recovery infrastructure | Completed (#290/#293, 9dd0046) | SCIE Wave B — recovery store, ciphers, audit, lossy runner, admin routes |
+| 76 | SCIE-13 Savings ledger (TE-3) | Completed (#291/#294, bae09b1) | SCIE Wave B — three separate buckets, never summed; GET /admin/usage/savings |
+| 77 | SCIE-14 Per-route R6.4 enablement (TE-4) | Completed (#292/#295, cf1e720) | SCIE Wave B — per-route enablement owner-approved; tool-bearing routes refused until D8 |
 | 69 | SCIE-06 Developer Output Optimizer | Planned (proposed) | SCIE Wave C |
 | 70 | SCIE-07 MCP Context Optimizer | Planned (proposed) | SCIE Wave C |
 | 71 | SCIE-08 Query-aware context retrieval | Planned (proposed) | SCIE Wave D |
