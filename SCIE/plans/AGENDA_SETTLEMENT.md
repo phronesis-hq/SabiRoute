@@ -12,6 +12,8 @@ different things and not interchangeably:
 |---|---|---|
 | **VERIFIED BY INSPECTION** | existence, location and counting facts — does this file exist at this ref, how many files have this extension, is this document committed | read directly from the repository at `75abf3a` |
 | **STATIC-ANALYSIS FINDING** | any claim about what code *does* — what a function returns, what a probe stamps, what a regex matches | code fact confirmed by reading; runtime consequence **not** proven |
+| **INFERRED** | a conclusion reasoned from structure or from a document, never from execution | reasoned from structure; **not** executed |
+| **UNVERIFIED-ON-MAIN** | a claim whose only support is a document that is **not committed** | cited as reasoning, not as repository evidence; a reader on `main` cannot open the source |
 
 Every conclusion about behaviour is a `STATIC-ANALYSIS FINDING`, never an
 inspection claim. Where an earlier revision of this file used `VERIFIED BY
@@ -342,8 +344,8 @@ INSPECTION at `75abf3a`: those four documents exist only as **untracked files in
 operator checkout** and are absent from `main`. They are quoted here because they
 carry the reasoning, but a reader on `main` cannot open them, and their content is
 not yet under version control. Landing them is a separate owner decision, not part
-of this docs PR. Any claim that rests *only* on one of them is marked
-**UNVERIFIED-ON-MAIN** where it appears.
+of this docs PR. Any claim that rests *only* on one of them is **UNVERIFIED-ON-MAIN**
+— see the blanket caveat immediately below for the rule that applies to all of them.
 
 ## B.1 Why the SCIE build chose Python, not Rust
 
@@ -371,11 +373,15 @@ bottleneck is not CPU.** Every reason below is in that order of importance.
 4. **Wave A and Wave B carry a zero-new-runtime-dependency constraint**
    (`WAVE_A_B_BUILD_PLAN.md` §0). Rust would break it immediately: a crate means a
    `Cargo.toml`, a toolchain, a build step in CI, and a wheel per platform.
+   **VERIFIED BY INSPECTION** of the constraint text (`WAVE_A_B_BUILD_PLAN.md` §0
+   is tracked at `75abf3a`); the consequence is **INFERRED**.
 5. **What we lose by not using Rust** — stated plainly, not minimised: tail latency
    under high concurrency and per-connection memory are Python's real weak points
    (D04 §1). At solo-founder traffic those are not binding, and ADR-002.2 ranks the
    signals that would make them binding (A–D) as *capacity* problems to be solved by
-   capacity, not by a language.
+   capacity, not by a language. **UNVERIFIED-ON-MAIN** (D04 §1, ADR-002.2 — both
+   uncommitted); **INFERRED** — no benchmark was run here. **UNVERIFIED-ON-MAIN** (ADR-002.2, D04 §1 — both
+   uncommitted); **INFERRED**.
 
 ## B.2 RTK: is it the component that needs Rust?
 
@@ -443,8 +449,8 @@ worth being blunt about.
   (`cargo|\brust\b|pyo3`); that number is in fact what the *same* pattern returns
   once `trust` hits are filtered out (14 minus the one `rustc` hit that the
   word-boundary form does not match), and the second revision also claimed that
-  pattern "matches `RustToken`/`rustc` in comments", which is false — VERIFIED BY
-  INSPECTION, `grep -rniE "cargo|\brust\b|pyo3" src/ | grep -cviE "trust" |
+  pattern "matches `RustToken`/`rustc` in comments", which is false —
+  **STATIC-ANALYSIS FINDING**, `grep -rniE "cargo|\brust\b|pyo3" src/ | grep -cviE "trust" |
   grep -icE "rusttoken|rustc"` returns **0**. The third revision fixed the count but
   listed only 13 of the 14 hits, omitting `adapters.py:97`. The pattern quoted here
   returns **170**, of which 156 are `trust`/`trustworthy`. The conclusion was never
@@ -458,6 +464,7 @@ worth being blunt about.
   caution "Not a universal terminal-output gateway optimizer". The skill pack
   `sabiroute-compression-benchmark/SKILL.md:33-35` enforces it: never invent RTK
   numbers; report `adapter_not_reviewed` until the compatibility review is done.
+  **STATIC-ANALYSIS FINDING** — spec text and skill file read, not executed.
 
 **So what would a Rust version of *our* compaction give, and cost?** A Rust
 implementation of the same deterministic compaction (JSON/log/terminal/diff) would
@@ -628,3 +635,16 @@ needs one to ship.
   now one row per hit. The related claim that the older word-boundary pattern
   "matches `RustToken`/`rustc` in comments" was also false — that grep returns **0**
   — and is corrected.
+- **2026-12-19 17:37Z** — fourth review at `0ab1251` returned CHANGES REQUESTED
+  (2 LOW); both confirmed and fixed in this commit:
+  (1) The Part B sentence "marked `UNVERIFIED-ON-MAIN` where it appears" contradicted
+  the blanket caveat two lines below it, and `UNVERIFIED-ON-MAIN` was used 11 times
+  as a label while being absent from the key that claims to cover every label. The
+  key now defines **INFERRED** and **UNVERIFIED-ON-MAIN**, and the sentence points at
+  the blanket rule rather than implying exhaustive per-claim marking. B.1 bullets 3,
+  4 and 5 now carry labels: bullets 3 and 5 are `UNVERIFIED-ON-MAIN` + `INFERRED`
+  (D04 and ADR-002 are uncommitted), bullet 4 is `VERIFIED BY INSPECTION` of a
+  constraint that *is* tracked, with the consequence marked `INFERRED`. One further
+  overstatement was found while labelling and is corrected: a grep result had been
+  labelled `VERIFIED BY INSPECTION`; running a command is not reading the
+  repository, so it is now `STATIC-ANALYSIS FINDING`.
