@@ -185,15 +185,27 @@ def project_response(
     base_list = list(projected.get(list_key, [])) if list_key is not None else None
     page_omitted = omitted_items
     size_dropped: list[str] = []
+    key = list_key if base_list is not None else None
+
+    def _page_dropped() -> int:
+        return (
+            len(base_list) - len(projected.get(list_key or "", [])) if base_list is not None else 0
+        )
 
     def _refresh() -> None:
         # Counts are always for the payload the caller receives (this page),
         # never inflated by the offset of earlier pages.
         metadata["omitted"] = base_omitted + size_dropped
-        metadata["omitted_items"] = page_omitted + (
-            len(base_list) - len(projected.get(list_key or "", [])) if base_list is not None else 0
-        )
+        metadata["omitted_items"] = page_omitted + _page_dropped()
         metadata["truncated"] = bool(metadata["omitted"] or metadata["omitted_items"])
+        if base_list is not None and key is not None:
+            # Cursor follows the items actually shown; if the size pass
+            # emptied this page there is no deliverable next page (the
+            # original is in the recovery object).
+            kept = len(projected.get(key, []))
+            metadata["next_cursor"] = (
+                encode_cursor(offset + kept) if kept > 0 and offset + kept < (total or 0) else None
+            )
         metadata.pop("summary", None)
         if metadata["truncated"]:
             metadata["summary"] = (
@@ -204,7 +216,6 @@ def project_response(
     # Size limit: keep fields whole; shrink the list tail first, then drop
     # trailing fields, always flagging exactly what was left out. The
     # summary is added before measuring so the budget includes it.
-    key = list_key if base_list is not None else None
     _refresh()
     if policy.max_chars:
         while _size(projected, metadata) > policy.max_chars:
@@ -222,12 +233,21 @@ def project_response(
             _refresh()
         if _size(projected, metadata) > policy.max_chars:
             # The limit cannot be met without cutting a value (one oversized
-            # scalar). Pass the original through rather than returning an
-            # oversized or empty projection; nothing was omitted, so no
-            # recovery object is needed and the bypass is flagged.
-            fallback = truncation_metadata(total=total)
-            fallback["size_limit_exceeded"] = True
-            return ProjectionResult(content=data, metadata=fallback, omitted_data=False)
+            # scalar left). Only a projection that restricted nothing may fall
+            # back to the untouched original (nothing was omitted, so no
+            # recovery object). When an allowlist, paging or size pass already
+            # omitted something, keep that projected result — never widen it
+            # back to the original — flag the budget miss, and let the service
+            # store the original for recovery.
+            lossy = bool(base_omitted or size_dropped or page_omitted or _page_dropped())
+            if not lossy:
+                fallback = truncation_metadata(total=total)
+                fallback["size_limit_exceeded"] = True
+                return ProjectionResult(content=data, metadata=fallback, omitted_data=False)
+            _refresh()
+            metadata["size_limit_exceeded"] = True
+            metadata["truncated"] = True
+            return ProjectionResult(content=projected, metadata=metadata, omitted_data=True)
     _refresh()
     if not metadata["truncated"]:
         # Nothing was omitted (budget already met): no recovery object.

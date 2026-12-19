@@ -774,3 +774,36 @@ def test_oversized_scalar_passes_through_instead_of_bypassing_size_limit():
     assert result.metadata["truncated"] is False
     assert result.metadata["size_limit_exceeded"] is True
     assert result.metadata.get("summary") is None
+
+
+def test_size_fallback_never_widens_allowlisted_or_paged_projection():
+    sensitive = {"secret": "SENSITIVE", "huge": "x" * 5000}
+    # Allowlist + oversized scalar: disallowed field must not come back.
+    r = project_response(sensitive, ResponseProjectionPolicy(allow_fields=("huge",), max_chars=500))
+    assert "secret" not in r.content and set(r.content) == {"huge"}
+    assert r.metadata["omitted"] == ["secret"]
+    assert r.metadata["truncated"] is True and r.metadata["size_limit_exceeded"] is True
+    assert r.omitted_data is True
+    # Paging + size limit: paged items and the disallowed sibling stay out.
+    paged = {"items": [1, 2, 3], "sibling": "S"}
+    p = project_response(paged, ResponseProjectionPolicy(max_fields=1, max_chars=50), page_size=1)
+    assert "sibling" not in p.content
+    assert p.content["items"] in ([], [1])
+    assert p.metadata["omitted"] == ["sibling"]
+    assert p.metadata["truncated"] is True and p.metadata["size_limit_exceeded"] is True
+    assert p.omitted_data is True
+    # Never a cursor that skips an item the budget dropped.
+    assert p.metadata["next_cursor"] is None or p.content["items"] == [1]
+
+
+def test_service_size_fallback_returns_recovery_ref_and_original():
+    store = _store()
+    opt = McpContextOptimizer(_enabled(), store=store, tenant_id="t")
+    sensitive = {"secret": "SENSITIVE", "huge": "x" * 5000}
+    outcome = opt.project_tool_response(
+        "a", "t", sensitive, policy=ResponseProjectionPolicy(allow_fields=("huge",), max_chars=500)
+    )
+    assert outcome.applied is True and outcome.reason == "applied_projected"
+    assert "secret" not in outcome.content
+    assert outcome.recovery_ref and outcome.metadata["recovery_ref"] == outcome.recovery_ref
+    assert json.loads(store.get("t", outcome.recovery_ref).content) == sensitive
