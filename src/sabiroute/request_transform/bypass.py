@@ -19,6 +19,11 @@ class BypassReason(StrEnum):
     POLICY_DISABLED = "policy_disabled"
     CALLER_SIGNAL = "caller_signal"
     MALFORMED_SIGNAL = "malformed_signal"
+    # SCIE-14 (phase 77): a route that carries tool calls (tool definitions or
+    # tool-call history) is never compressed until D8 (tool pairing) is
+    # resolved. The refusal is a bypass with this named reason, reported by the
+    # preview endpoint and recorded on the transform record.
+    TOOL_BEARING_ROUTE = "tool_bearing_route"
     CAPABILITY_LOSS = "capability_loss"
     VALIDATION_FAILURE = "validation_failure"
     TRANSFORM_ERROR = "transform_error"

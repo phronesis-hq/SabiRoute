@@ -4,6 +4,10 @@ Ships **dark**: ``OptimizationPolicy.enabled`` defaults to ``False``, so ``run``
 original request untouched. Nothing in this package is imported by the request path until
 that flag is flipped by the owner.
 
+SCIE-14 (phase 77): the owner may enable compression per route through the existing
+``optimization.routes`` overrides. A route that carries tool calls is refused with the
+named ``tool_bearing_route`` bypass until D8 (tool pairing) is resolved.
+
 See ``artifacts/sprint-phoenix/R6.1-FOUNDATION-CONTRACT.md`` for the I1-I9 contracts.
 """
 
@@ -28,6 +32,7 @@ from .pipeline import (
     count_message_tokens,
     default_token_counter,
     measure_transform_tokens,
+    request_is_tool_bearing,
     run,
     transform_usage_record,
 )
@@ -60,6 +65,7 @@ __all__ = [
     "is_canonical",
     "measure_transform_tokens",
     "protected_indices",
+    "request_is_tool_bearing",
     "run",
     "tool_spans",
     "transform_usage_record",

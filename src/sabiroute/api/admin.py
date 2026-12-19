@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..benchmarks.chaos import MAX_BRANCHES, run_branches
 from ..config.models import SavingsLedgerSettings
-from ..config.validation import OptimizationPolicy
+from ..config.validation import OptimizationPolicy, resolve_optimization_policy
 from ..gateway import GatewayState
 from ..monitoring.request_log import REQUEST_LOG, serialise
 from ..monitoring.savings_ledger import PriceTable, aggregate_savings
@@ -810,11 +810,21 @@ class TransformPreviewRequest(BaseModel):
     The override is validated through the same pydantic model the config
     loader uses, so an out-of-range ``max_ratio`` is a 422 here — never a
     value that silently reaches the pipeline.
+
+    SCIE-14 (phase 77): ``route`` names the routing policy whose resolved
+    policy (global policy + any per-route override) the preview should use;
+    without it the global policy applies, as before. ``tools`` carries the
+    request's tool definitions so a tool-bearing preview is refused with the
+    same named reason the request path gives. Typed ``Any``, like the request
+    path's extras: the refusal is structural (presence, not truthiness), so an
+    empty ``tools: []`` is refused here exactly as it is there.
     """
 
     messages: list[dict[str, Any]] = Field(min_length=1, max_length=2000)
     enabled: bool | None = None
     max_ratio: float | None = None
+    route: str | None = None
+    tools: Any = None
 
 
 @router.post("/transform/preview")
@@ -827,9 +837,15 @@ async def transform_preview(
     policy is disabled, so the answer is "bypassed, nothing changed". Pass
     ``enabled: true`` to see the measured effect without switching it on for
     any real request.
+
+    SCIE-14: pass ``route`` to preview the exact policy a request to that route
+    receives (global policy with the route's override applied). The preview
+    runs the same pipeline the request path runs, so an enabled route that
+    would compress reports the messages the provider would receive, and a
+    tool-bearing request reports ``bypassed`` with ``tool_bearing_route``.
     """
     state = _state(request)
-    base = state.optimization.policy
+    base = resolve_optimization_policy(state.optimization, payload.route)
     updates: dict[str, Any] = {}
     if payload.enabled is not None:
         updates["enabled"] = payload.enabled
@@ -855,7 +871,12 @@ async def transform_preview(
         ) from exc
 
     declare_freshness(response, CAPABILITIES_MAX_AGE_SECONDS)
-    return preview(payload.messages, policy=policy)
+    return preview(
+        payload.messages,
+        policy=policy,
+        tools=payload.tools,
+        route=payload.route,
+    )
 
 
 @router.get("/transform/policy")
@@ -870,10 +891,24 @@ async def transform_policy(request: Request, response: Response) -> dict[str, An
             name: override.model_dump()
             for name, override in state.optimization.routes.items()
         },
+        # SCIE-14: what a request to each configured route actually receives.
+        "effective": {
+            name: resolve_optimization_policy(state.optimization, name).model_dump()
+            for name in state.optimization.routes
+        },
         "definitions": {
             "enabled": (
                 "False means the pipeline is bypassed for every request: the "
                 "provider sees the original messages byte for byte."
+            ),
+            "routes": (
+                "Per-route overrides of the global policy (SCIE-14 enable "
+                "path). The global default stays off; enablement is per route "
+                "and owner-approved."
+            ),
+            "effective": (
+                "The policy each configured route receives: policy with the "
+                "route's override applied."
             ),
         },
     }
