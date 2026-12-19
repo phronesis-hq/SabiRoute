@@ -101,7 +101,9 @@ def _record(
             "stderr_sha256": _digest(output.stderr),
             "stderr_verbatim": True,
             **extracted,
-            "recovery_reference": result.recovery_ref if result is not None else None,
+            "recovery_reference": (
+                None if preview or result is None else result.recovery_ref
+            ),
         },
     }
     if result is not None:
@@ -113,7 +115,7 @@ def _record(
                 "loss_class": meta.get("loss_class"),
                 "failure": meta.get("failure"),
                 "reversible": result.reversible,
-                "recovery_ref": result.recovery_ref,
+                "recovery_ref": None if preview else result.recovery_ref,
                 "original_token_estimate": result.original_token_estimate,
                 "optimized_token_estimate": result.optimized_token_estimate,
                 "tokens_saved": (
@@ -129,7 +131,9 @@ def _record(
             record["recovery_failure"] = meta["recovery_failure"]
         if "recovery_reason" in meta:
             record["recovery_reason"] = meta["recovery_reason"]
-        if result.applied and result.recovery_ref is not None:
+        if result.applied and result.recovery_ref is not None and preview:
+            record["recovery_pending"] = True
+        if result.applied and result.recovery_ref is not None and not preview:
             record["recovery"] = meta.get("recovery")
         # Content hash equality proves a lossless result is recoverable as-is.
         if applied and result.recovery_ref is None:
@@ -146,7 +150,6 @@ def _run(
     store: RecoveryStore | None,
     tenant_id: str | None,
     request_id: str | None,
-    allow_lossy: bool,
     preview: bool,
 ) -> DeveloperOutputResult:
     family = detect_family(output.command, output.args, output.runner)
@@ -181,30 +184,49 @@ def _run(
         store=store,
         tenant_id=tenant_id,
     )
-    chosen = lossless
-    lossy_requested = bool(allow_lossy and settings.lossy_enabled and adapter.lossy_supported)
+    lossy_requested = bool(settings.lossy_enabled and adapter.lossy_supported)
     lossy_attempt: dict[str, Any] | None = None
+    chosen: OptimizationResult | None
     if lossy_requested:
-        lossy = run_with_recovery(
-            TestOutputSummarizer(),
-            context,
-            output.stdout,
-            store=store,
-            tenant_id=tenant_id,
-            ttl_seconds=settings.ttl_seconds,
-        )
+        # The lossy summary is the planned transform for this command: preview
+        # computes the same text without storing; the live path stores first
+        # via run_with_recovery. When recovery is unavailable the pass-through
+        # original is returned — never the lossless compaction, never a
+        # summary without a recovery object.
+        if preview:
+            lossy = TestOutputSummarizer().optimize_sync(
+                context, output.stdout, recovery_ref="rec_preview"
+            )
+        else:
+            lossy = run_with_recovery(
+                TestOutputSummarizer(),
+                context,
+                output.stdout,
+                store=store,
+                tenant_id=tenant_id,
+                ttl_seconds=settings.ttl_seconds,
+            )
         lossy_attempt = {
             "applied": lossy.applied,
             "reason": lossy.metadata.get("reason"),
             "failure": lossy.metadata.get("failure"),
             "recovery_failure": lossy.metadata.get("recovery_failure"),
             "recovery_reason": lossy.metadata.get("recovery_reason"),
+            "preview": preview,
         }
         if lossy.applied:
             chosen = lossy
-    stdout_after = str(chosen.content) if chosen.applied else output.stdout
-    applied = bool(chosen.applied)
-    reason = "applied" if applied else str(chosen.metadata.get("reason", "unchanged"))
+            applied = True
+            reason = "applied"
+        else:
+            chosen = None
+            applied = False
+            reason = "lossy_fallback_original"
+    else:
+        chosen = lossless
+        applied = bool(chosen.applied)
+        reason = "applied" if applied else str(chosen.metadata.get("reason", "unchanged"))
+    stdout_after = str(chosen.content) if (chosen is not None and chosen.applied) else output.stdout
     record = _record(
         output,
         family=family,
@@ -250,7 +272,6 @@ class DeveloperOutputOptimizer:
             store=self.store,
             tenant_id=self.tenant_id,
             request_id=self.request_id,
-            allow_lossy=True,
             preview=False,
         )
 
@@ -263,7 +284,6 @@ class DeveloperOutputOptimizer:
             store=None,
             tenant_id=self.tenant_id,
             request_id=self.request_id,
-            allow_lossy=False,
             preview=True,
         )
 
@@ -296,7 +316,6 @@ def preview_command_output(
         store=None,
         tenant_id=tenant_id,
         request_id=request_id,
-        allow_lossy=False,
         preview=True,
     )
 

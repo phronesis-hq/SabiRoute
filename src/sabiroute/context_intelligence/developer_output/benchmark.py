@@ -20,7 +20,6 @@ is absent the report records ``available: false`` and no RTK numbers.
 from __future__ import annotations
 
 import json
-import re
 import shutil
 import statistics
 import subprocess
@@ -35,6 +34,7 @@ from ..recovery.store import RecoveryStore
 from .contract import CommandOutput
 from .redaction import redact_command
 from .service import optimize_command_output
+from .summarizer import required_diagnostic_lines
 
 __all__ = [
     "BenchmarkCase",
@@ -44,16 +44,6 @@ __all__ = [
     "run_benchmark",
     "run_case",
 ]
-
-_FAILING_MARKER = re.compile(
-    r"^(?:FAILED|ERROR|FAIL|XFAIL|XPASS)\b"
-    r"|^\s*--- FAIL\b"
-    r"|^\s+\S+_test\.go:\d+:"
-    r"|^={3,}.*(?:FAILURES|ERRORS).*={3,}$"
-    r"|^test\s+.*\.\.\.\s+FAILED"
-    r"|^FAIL\s+\S+\s+[\d.]+s\b",
-    re.M,
-)
 
 @dataclass(frozen=True)
 class BenchmarkCase:
@@ -67,9 +57,9 @@ class BenchmarkCase:
     stderr: str = ""
 
 def failing_marker_lines(stdout: str) -> list[str]:
-    """Every failing-test / error marker line present in ``stdout``."""
+    """Every failing-test / error / traceback diagnostic line in ``stdout``."""
 
-    return [line for line in stdout.splitlines() if _FAILING_MARKER.match(line)]
+    return required_diagnostic_lines(stdout)
 
 def load_cases(path: str | Path) -> list[BenchmarkCase]:
     """Load the recorded fixture set (``{"cases": [...]}``)."""

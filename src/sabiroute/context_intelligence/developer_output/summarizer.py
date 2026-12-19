@@ -36,8 +36,24 @@ _FAILING_TEST = re.compile(
     r"|^={3,}.*(?:FAILURES|ERRORS).*={3,}$"
     r"|^test\s+.*\.\.\.\s+FAILED"
     r"|^\s*--- FAIL\b"
-    r"|^\s+\S+_test\.go:\d+:"
+    r"|^\s+\S+\.go:\d+"
     r"|^FAIL\s+\S+\s+[\d.]+s\b"
+    # pytest node line: ``path/to/test_x.py::test_name FAILED [ 80%]``
+    r"|^\S+::\S+\s+FAILED\b"
+    # jest / vitest failure bullets (``✕``, ``×``, ``●``) — never passing ``✓``
+    r"|^\s*[✕×✗●]\s"
+    # Go panic / goroutine dump
+    r"|^panic:|^\s*goroutine \d+"
+    # Rust panic / assertion diagnostics
+    r"|^thread '.*' panicked at"
+    r"|^assertion .* failed"
+    r"|^left:|^right:"
+    r"|^note: run with"
+    r"|^stack backtrace"
+    # GoogleTest failure blocks
+    r"|^\[\s*(?:FAILED|RUN)\s*\]"
+    r"|:\s*Failure$"
+    r"|^Expected:|^Actual:|^Which is:|^Value of:"
 )
 _TOTALS = re.compile(
     r"=+ .*\b(?:\d+ (?:passed|failed|errors?|skipped|xfailed|xpassed))"
@@ -47,9 +63,18 @@ _TOTALS = re.compile(
     r"|^test result: "
 )
 _ERROR_LINE = re.compile(
-    r"\b(?:ERROR|FATAL|CRITICAL)\b|\b(?:Exception|Error)\b\s*:|^Traceback\b|^Caused by:"
+    r"\b(?:ERROR|FATAL|CRITICAL)\b|\b\w*(?:Error|Exception)\b\s*:|^Traceback\b|^Caused by:"
+    r"|^thread '.*' panicked"
 )
 _ASSERTION_DETAIL = re.compile(r"^(?:E\s+\S|>\s|^\s+assert\b)")
+#: Traceback / stack frames: Python ``File "...", line N`` and the indented
+#: source/caret lines under it, ``at ...`` stack lines, and Node ``at`` frames.
+_TRACEBACK_LINE = re.compile(
+    r'^\s*File ".*", line \d+'
+    r"|^Traceback \(most recent call last\)"
+    r"|^\s{4,}\S"
+    r"|^\s+at\s+\S"
+)
 
 def _preserved(line: str) -> bool:
     return bool(
@@ -58,7 +83,17 @@ def _preserved(line: str) -> bool:
         or _TOTALS.search(line)
         or _ERROR_LINE.search(line)
         or _ASSERTION_DETAIL.search(line)
+        or _TRACEBACK_LINE.search(line)
     )
+
+def required_diagnostic_lines(text: str) -> list[str]:
+    """Every line a lossy summary must keep verbatim.
+
+    Shared with the benchmark's correctness check so the summary and the
+    check can never disagree about what is a diagnostic.
+    """
+
+    return [line for line in text.splitlines() if _preserved(line)]
 
 class TestOutputSummarizer(DeterministicOptimizer):
     name = "developer_output_summary"

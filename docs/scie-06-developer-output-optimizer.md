@@ -77,21 +77,28 @@ or not):
 | `stdout_sha256`, `stderr_sha256`, `stderr_verbatim` | the stdout/stderr distinction |
 | `errors` | error lines (the matching lines, capped at 40) |
 | `warnings` | warning lines (capped at 40) |
-| `file_references` | `{path, line}` pairs found in the output (capped at 40) |
+| `file_references` | `{path, line}` pairs found in the output — `path:line`, `path:line:col`, and Python traceback `File "…", line N` frames (capped at 40) |
 | `test_totals` | test summary lines (passed/failed/skipped totals) |
 | `failing_tests` | failing test names, individually identifiable |
 | `recovery_reference` | the `rec_…` reference for omitted content, or `null` on the lossless path |
 
 Only these extracted details are carried in the record — never the whole
-output text.
+output text — and the extracted lines are secret-redacted.
 
 ## Lossy path and recovery
 
 The one lossy transform is `TestOutputSummarizer` (`reversible_lossy`,
 compatibility version `1.0.0`). It drops non-failing lines and appends
 `[developer_output: N non-failing lines omitted; original recoverable through
-the recovery reference]`, while preserving exit-code lines, error lines,
-failing test names, tracebacks and totals verbatim.
+the recovery reference]`. Every diagnostic line is preserved verbatim:
+exit-code lines, error/exception lines (`ValueError: …`, `Error: …`),
+warning lines, pytest `path::test FAILED` node lines and `FAILED …` summary
+lines, jest/vitest failure bullets (`✕`, `×`, `●`), Python traceback frames
+(`File "…", line N`) and their source lines, Go `panic:` / goroutine frames
+(`.go:N`), Rust `panicked at` / assertion blocks, GoogleTest `[  FAILED  ]`
+blocks, and test totals. The same line set (`required_diagnostic_lines`) is
+the benchmark's correctness check, so the summary and the check cannot
+disagree.
 
 * It only runs when `lossy_enabled: true` and only for the `tests` family.
 * It only runs through
@@ -99,8 +106,15 @@ failing test names, tracebacks and totals verbatim.
   original stdout is stored first (encrypted, tenant-scoped, TTL-bound) and
   the summary carries a `rec_…` `recovery_ref` in the transform record.
 * If the store is missing, disabled, failing, or no `tenant_id` is supplied,
-  the summary does not run and the lossless result (or the original) is
-  returned with `lossy_attempt.recovery_failure` naming the reason.
+  the summary does not run and the **pass-through original** stdout is
+  returned (`reason: "lossy_fallback_original"`) with
+  `lossy_attempt.recovery_failure` naming the reason — never the lossless
+  compaction and never a summary without a recovery object.
+* `preview_command_output` / `DeveloperOutputOptimizer.preview` produce the
+  same stdout/stderr/exit status as the live transform (including the lossy
+  summary when `lossy_enabled`) without touching the store: the preview
+  record has `recovery_ref: null`, `recovery_pending: true` and
+  `preview: true`.
 * The original stdout is recovered through the admin-authenticated
   `POST /internal/context/recovery/retrieve` route with the reference and the
   same tenant.
@@ -121,10 +135,14 @@ effect on gateway request handling.
 
 ## Permissions and security
 
-* The record carries metadata only: redacted command line, byte counts,
-  SHA-256 digests, token estimates, adapter/optimizer names, recovery
-  reference. It never contains output content (the record's
-  `stdout_sha256` is a digest).
+* The record carries metadata and the extracted §6.3 detail lines only:
+  redacted command line, byte counts, SHA-256 digests, token estimates,
+  adapter/optimizer names, recovery reference, errors, warnings, file
+  references, totals, failing test names. It never contains the whole output
+  text (the record's `stdout_sha256` is a digest), and every extracted
+  error/warning/total/failing-test line is secret-redacted (token shapes,
+  URL credentials, secret-named `KEY=value` / `--flag=value` values become
+  `[REDACTED]`).
 * The recorded command line is secret-redacted: secret-named flags
   (`--token`, `--password`, `--api-key`, …) and their values, `KEY=value`
   assignments, URL credentials and well-known token shapes become
@@ -165,17 +183,17 @@ for the gateway it is the standard `context_intelligence` config and
 
 ## RTK comparison benchmark
 
-* Fixtures: `tests/fixtures/scie06/rtk_benchmark_cases.json` — 8 recorded,
-  scrubbed command outputs (git status/log, pytest, jest, go test, cargo
-  build, pip install, make build). The one `ghp_…` value is a fake sentinel
-  used to test redaction.
+* Fixtures: `tests/fixtures/scie06/rtk_benchmark_cases.json` — 9 recorded,
+  scrubbed command outputs (git status/log, pytest with traceback, jest,
+  go test, go panic, cargo build, pip install, make build). The one `ghp_…`
+  value is a fake sentinel used to test redaction.
 * Runner: `sabiroute.context_intelligence.developer_output.benchmark`
   (`run_benchmark`) reports per fixture: baseline tokens, optimized tokens,
   tokens saved, wall-clock (median of repeats) and correctness checks (exit
   status equal, stderr byte-equal, failing names present, streams not
   merged, output recoverable).
-* Recorded result: `docs/benchmarks/scie-06-rtk-comparison.json` — all 8
-  cases correct; 10945 → 4597 tokens (6348 saved) with the lossless default
+* Recorded result: `docs/benchmarks/scie-06-rtk-comparison.json` — all 9
+  cases correct; 11516 → 4985 tokens (6531 saved) with the lossless default
   settings. Token reduction alone is not a result: a case only counts when
   every correctness check passes.
 * RTK: the `rtk` binary is not present on the build host, so the report
@@ -188,7 +206,7 @@ for the gateway it is the standard `context_intelligence` config and
 
 ## Tests
 
-`tests/test_scie_06_developer_output.py` — config defaults and
+`tests/test_scie_06_developer_output.py` — 83 tests: config defaults and
 rejection, disabled byte-identity, exit-status pass-through (including signal
 codes), stderr verbatim/distinct, failing-test identifiability, adapter family
 detection, unknown-command refusal, git/build/package compaction, lossless
@@ -197,5 +215,9 @@ isolation, lossy fallback on missing/failing store, preview == actual,
 record content-freedom, secret redaction, immutability, spec §6.3 record
 fields (errors/warnings, file paths and line numbers, totals, failing tests,
 recovery reference), linter/container families, deployment-CLI refusal,
-exact git-diff hunks, portable skills and agent configuration docs, and the
-recorded benchmark matching a fresh run.
+exact git-diff hunks, portable skills and agent configuration docs, the
+recorded benchmark matching a fresh run, and review-r1 regressions (pytest
+node FAILED lines, jest `✕` bullets, Go panic, traceback frames preserved by
+the summariser; redaction of extracted error/warning lines; traceback
+`File …, line N` file references; lossy-enabled preview == actual without
+storing; store failure → pass-through original).

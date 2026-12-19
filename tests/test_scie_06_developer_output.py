@@ -29,12 +29,15 @@ from sabiroute.context_intelligence.developer_output import (
     TestOutputSummarizer,
     adapter_for,
     detect_family,
+    extract_fields,
     load_cases,
     optimize_command_output,
     preview_command_output,
     redact_argument,
     redact_arguments,
     redact_command,
+    redact_text,
+    required_diagnostic_lines,
     run_benchmark,
 )
 from sabiroute.context_intelligence.recovery import (
@@ -312,13 +315,19 @@ def test_lossy_summary_requires_recovery_store():
     attempt = result.transform_record["lossy_attempt"]
     assert attempt["applied"] is False
     assert attempt["recovery_failure"] == "disabled"
-    assert result.transform_record["loss_class"] == LossClass.LOSSLESS.value
+    # Planned fallback: the pass-through original, not a summary and not the
+    # lossless compaction.
+    assert result.transform_record["applied"] is False
+    assert result.transform_record["reason"] == "lossy_fallback_original"
+    assert result.stdout == PYTEST_STDOUT
     # No tenant: also refused, and nothing stored.
     store = _store()
     no_tenant = optimize_command_output(
         _test_output(), settings=_enabled(lossy_enabled=True), store=store, tenant_id=None
     )
     assert no_tenant.transform_record["lossy_attempt"]["recovery_failure"] == "tenant_required"
+    assert no_tenant.stdout == PYTEST_STDOUT
+    assert no_tenant.transform_record["reason"] == "lossy_fallback_original"
     assert store.stats()["entries"] == 0
 
 def test_lossy_summary_stores_original_and_carries_recovery_ref():
@@ -362,10 +371,13 @@ def test_lossy_summary_falls_back_when_store_fails():
     attempt = result.transform_record["lossy_attempt"]
     assert attempt["applied"] is False
     assert attempt["recovery_failure"] == "storage"
-    # Falls back to the lossless result, not the raw original.
-    assert result.transform_record["loss_class"] == LossClass.LOSSLESS.value
-    assert result.transform_record["applied"] is True
-    assert result.stdout == optimize_command_output(_test_output(), settings=_enabled()).stdout
+    # Falls back to the pass-through original, never to a summary without a
+    # recovery object and never to the lossless compaction.
+    assert result.transform_record["applied"] is False
+    assert result.transform_record["reason"] == "lossy_fallback_original"
+    assert result.stdout == PYTEST_STDOUT
+    assert result.stderr == ""
+    assert result.transform_record["fields"]["recovery_reference"] is None
 
 def test_summarizer_declares_reversible_lossy_and_needs_recovery_ref():
     summarizer = TestOutputSummarizer()
@@ -663,3 +675,149 @@ def test_agent_config_and_docs_are_present():
         "## Permissions and security", "## Lossy path and recovery",
     ):
         assert needle in doc, needle
+
+
+# --- review-r1 regressions on PR #297 (phase 69) ------------------------------
+
+def _summarize(stdout: str):
+    from sabiroute.context_intelligence.contracts import OptimizationContext
+
+    context = OptimizationContext(
+        tenant_id="tenant-a", request_id="r", provider=None, model=None,
+        workload="developer_output:tests", query=None, token_budget=None,
+        cache_sensitive=False, content_type="terminal",
+    )
+    return TestOutputSummarizer().optimize_sync(context, stdout, recovery_ref="rec_reg")
+
+PYTEST_TRACEBACK_STDOUT = (
+    "tests/test_alpha.py::test_a PASSED [ 25%]\n"
+    "tests/test_alpha.py::test_one FAILED [ 50%]\n"
+    "tests/test_beta.py::test_two FAILED [ 75%]\n"
+    "tests/test_gamma.py::test_three PASSED [100%]\n"
+    "=================================== FAILURES ===================================\n"
+    "_________________________________ test_one _____________________________________\n"
+    "def test_one():\n"
+    ">       assert value == 1\n"
+    "E       assert 2 == 1\n"
+    "tests/test_alpha.py:10: AssertionError\n"
+    "_____________________________ Captured traceback _______________________________\n"
+    "Traceback (most recent call last):\n"
+    '  File "tests/test_gamma.py", line 22, in helper\n'
+    "    raise ValueError(\"boom\")\n"
+    "ValueError: boom\n"
+    "FAILED tests/test_alpha.py::test_one - AssertionError: assert 2 == 1\n"
+    "FAILED tests/test_beta.py::test_two - AssertionError: missing key\n"
+    "=========================== 2 failed, 2 passed in 0.12s ============================\n"
+)
+
+def test_summarizer_preserves_pytest_node_failed_lines_and_traceback():
+    result = _summarize(PYTEST_TRACEBACK_STDOUT)
+    assert result.applied is True
+    assert len(result.content) < len(PYTEST_TRACEBACK_STDOUT)
+    # pytest node lines with FAILED keep failing test names individually.
+    assert "tests/test_alpha.py::test_one FAILED [ 50%]" in result.content
+    assert "tests/test_beta.py::test_two FAILED [ 75%]" in result.content
+    # Passing node lines may be omitted, failing diagnostics never.
+    for line in required_diagnostic_lines(PYTEST_TRACEBACK_STDOUT):
+        assert line in result.content, line
+    # The traceback frame keeps path + line and its source/diagnostic lines.
+    assert '  File "tests/test_gamma.py", line 22, in helper' in result.content
+    assert '    raise ValueError("boom")' in result.content
+    assert "ValueError: boom" in result.content
+    assert "E       assert 2 == 1" in result.content
+
+def test_summarizer_preserves_jest_cross_bullets_and_go_panic():
+    jest = (
+        "PASS src/a.test.js\n"
+        "  \u2713 passes\n" * 12
+        + "FAIL src/b.test.js\n"
+        "  \u2715 breaks on input\n"
+        "  \u25cf test suite failed\n"
+        "Tests:       1 failed, 12 passed, 13 total\n"
+    )
+    res_jest = _summarize(jest)
+    assert res_jest.applied is True
+    assert "  \u2715 breaks on input" in res_jest.content
+    assert "  \u25cf test suite failed" in res_jest.content
+    assert "Tests:       1 failed, 12 passed, 13 total" in res_jest.content
+
+    go_panic = (
+        "ok  \tpkg/a\t0.10s\n" * 12
+        + "panic: runtime error: index out of range\n\n"
+        "goroutine 7 [running]:\n"
+        "pkg/a.List(0xc000)\n"
+        "\t/src/pkg/a.go:42 +0x1d\n"
+    )
+    res_go = _summarize(go_panic)
+    assert res_go.applied is True
+    assert "panic: runtime error: index out of range" in res_go.content
+    assert "goroutine 7 [running]:" in res_go.content
+    assert "\t/src/pkg/a.go:42 +0x1d" in res_go.content
+
+def test_required_diagnostics_agree_between_summarizer_and_benchmark():
+    for stdout in (PYTEST_TRACEBACK_STDOUT, PYTEST_STDOUT):
+        result = _summarize(stdout)
+        assert result.applied is True
+        for line in required_diagnostic_lines(stdout):
+            assert line in result.content, line
+    # The benchmark marker list is the same shared list.
+    from sabiroute.context_intelligence.developer_output.benchmark import (
+        failing_marker_lines,
+    )
+
+    markers = failing_marker_lines(PYTEST_TRACEBACK_STDOUT)
+    assert "tests/test_alpha.py::test_one FAILED [ 50%]" in markers
+    assert any(line.startswith('  File "tests/test_gamma.py", line 22') for line in markers)
+
+def test_record_fields_redact_secrets_in_error_and_warning_lines():
+    token = "ghp_BBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+    stdout = (
+        "src/a/b.py:12: error: request failed with token " + token + "\n"
+        "warning: Authorization: Bearer sk-1234567890abcdefghijklmnop\n"
+        "src/a/b.py:13: warning: API_SECRET=" + token + " leaked in env\n"
+    )
+    output = CommandOutput(command="ruff", args=("check", "src"), exit_status=1, stdout=stdout)
+    result = optimize_command_output(output, settings=_enabled())
+    fields = result.transform_record["fields"]
+    dumped = json.dumps(fields)
+    assert token not in dumped
+    assert "sk-1234" not in dumped
+    assert REDACTED in dumped
+    assert fields["errors"] and "error: request failed with token" in fields["errors"][0]
+    assert any("warning: API_SECRET=" in line for line in fields["warnings"])
+    assert redact_text("x --token=" + token) == f"x --token={REDACTED}"
+
+def test_file_references_parse_python_traceback_file_line():
+    stdout = (
+        "Traceback (most recent call last):\n"
+        '  File "tests/test_gamma.py", line 22, in helper\n'
+        '  File "/src/pkg/mod.py", line 7, in run\n'
+        "ValueError: boom\n"
+    )
+    fields = extract_fields(stdout, "")
+    refs = fields["file_references"]
+    assert {"path": "tests/test_gamma.py", "line": 22} in refs
+    assert {"path": "/src/pkg/mod.py", "line": 7} in refs
+    assert all(ref["line"] is not None for ref in refs)
+
+def test_preview_equals_actual_with_lossy_enabled_and_stores_nothing():
+    store = _store()
+    settings = _enabled(lossy_enabled=True, ttl_seconds=600)
+    output = _test_output()
+    actual = optimize_command_output(output, settings=settings, store=store, tenant_id="tenant-a")
+    entries_after_actual = store.stats()["entries"]
+    preview = preview_command_output(output, settings=settings)
+    assert preview.exit_status == actual.exit_status
+    assert preview.stdout == actual.stdout
+    assert preview.stderr == actual.stderr
+    assert preview.transform_record["preview"] is True
+    assert preview.transform_record["applied"] is True
+    assert preview.transform_record["loss_class"] == LossClass.REVERSIBLE_LOSSY.value
+    # A preview has no recovery object yet, and creates none.
+    assert preview.transform_record["recovery_ref"] is None
+    assert preview.transform_record["fields"]["recovery_reference"] is None
+    assert preview.transform_record["recovery_pending"] is True
+    assert store.stats()["entries"] == entries_after_actual
+    # The live path carries the real reference.
+    assert actual.transform_record["recovery_ref"].startswith("rec_")
+    assert "recovery_pending" not in actual.transform_record

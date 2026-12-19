@@ -17,13 +17,19 @@ from .adapters import FAMILIES, Adapter, adapter_for, detect_family
 from .benchmark import BenchmarkCase, load_cases, rtk_probe, run_benchmark, run_case
 from .contract import CommandOutput, DeveloperOutputResult
 from .fields import extract_fields
-from .redaction import REDACTED, redact_argument, redact_arguments, redact_command
+from .redaction import (
+    REDACTED,
+    redact_argument,
+    redact_arguments,
+    redact_command,
+    redact_text,
+)
 from .service import (
     DeveloperOutputOptimizer,
     optimize_command_output,
     preview_command_output,
 )
-from .summarizer import TestOutputSummarizer
+from .summarizer import TestOutputSummarizer, required_diagnostic_lines
 
 __all__ = [
     "FAMILIES",
@@ -44,6 +50,8 @@ __all__ = [
     "redact_argument",
     "redact_arguments",
     "redact_command",
+    "redact_text",
+    "required_diagnostic_lines",
     "rtk_probe",
     "run_benchmark",
     "run_case",

@@ -14,7 +14,13 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
-__all__ = ["REDACTED", "redact_argument", "redact_arguments", "redact_command"]
+__all__ = [
+    "REDACTED",
+    "redact_argument",
+    "redact_arguments",
+    "redact_command",
+    "redact_text",
+]
 
 REDACTED = "[REDACTED]"
 
@@ -30,6 +36,11 @@ _SECRET_FLAG_BARE = re.compile(rf"(?i)^--?{_SECRET_NAME}$")
 _SECRET_ASSIGN = re.compile(rf"(?i)^({_SECRET_NAME})=(.*)$")
 #: ``scheme://user:password@host`` embedded in a URL argument.
 _URL_CREDENTIALS = re.compile(r"([a-z][a-z0-9+.-]*://)([^/\s:@]+):([^/\s@]+)@", re.I)
+#: Inline ``--flag=value`` and ``KEY=value`` anywhere in a text line.
+_INLINE_FLAG_VALUE = re.compile(rf"(?i)(--?{_SECRET_NAME})=(?!\[REDACTED\])([^\s\"']+)")
+_INLINE_ASSIGN_VALUE = re.compile(
+    rf"(?i)(?<![\w-])({_SECRET_NAME})=(?!\[REDACTED\])([^\s\"']+)"
+)
 #: Well-known provider token shapes.
 _TOKEN_SHAPE = re.compile(
     r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
@@ -72,3 +83,12 @@ def redact_command(command: str, args: Iterable[str] = ()) -> str:
     """The redacted command line recorded in the transform record."""
 
     return " ".join([redact_argument(command), *redact_arguments(args)])
+
+def redact_text(text: str) -> str:
+    """Redact secrets inside a free-form text line (error/warning details)."""
+
+    text = _URL_CREDENTIALS.sub(lambda m: f"{m.group(1)}{m.group(2)}:{REDACTED}@", text)
+    text = _TOKEN_SHAPE.sub(REDACTED, text)
+    text = _INLINE_FLAG_VALUE.sub(lambda m: f"{m.group(1)}={REDACTED}", text)
+    text = _INLINE_ASSIGN_VALUE.sub(lambda m: f"{m.group(1)}={REDACTED}", text)
+    return text
