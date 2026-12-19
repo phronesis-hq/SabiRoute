@@ -4,8 +4,11 @@ Topics 1–4 and Parts B–C filled 2026-12-19 by `orch-advisor@factory`. Topics
 settled 2026-12-18 and carried over verbatim.
 
 **Supersedes:** nothing — the agenda items were "to define" in the operator session
-notes. **Linked from:** `SCIE/plans/WAVE_A_B_BUILD_PLAN.md` §1; parent qitem
-`qitem-scie-full-build-20261216`.
+notes. **Linked from:** nothing, yet. VERIFIED BY INSPECTION at `75abf3a`: no
+tracked file mentions `AGENDA_SETTLEMENT`. The claim originally written here — that
+`SCIE/plans/WAVE_A_B_BUILD_PLAN.md` §1 links this file — was **wrong**; §1 is the
+seam map and does not cite it. A follow-up docs PR should add the back-link. Parent
+qitem `qitem-scie-full-build-20261216`.
 
 **Provenance of this file (read this first).** Topics 5–8 were written 2026-12-18
 into the *working tree* of the operator checkout and were never committed: on
@@ -296,9 +299,25 @@ live call, or any change to request payloads.
 
 # Part B — the no-Rust / Python decision, explained for a reader who knows nothing about Rust
 
-Sources for everything below: spec §10 and §10.2, `docs/business/D04-production-technology-decision.md`,
-`docs/planning/ADR-002_performance_language_and_engine_boundary.md`, `SCIE/OPERATION_PRAXIS.md`,
-and the shipped code on `origin/main` @ `75abf3a`.
+Sources for everything below, split by whether they are in the repository this
+commit lands on:
+
+| Source | In `75abf3a`? | What it is used for here |
+|---|---|---|
+| `SCIE/SCIE_ARCHITECTURE_AND_BUILD_SPECIFICATION.md` §10, §10.2 | **Yes** (VERIFIED BY INSPECTION) | the stack table and the Rust sequence |
+| `SCIE/OPERATION_PRAXIS.md` | **Yes** (VERIFIED BY INSPECTION) | "what is NOT in the first release" |
+| shipped code on `origin/main` @ `75abf3a` | **Yes** (VERIFIED BY INSPECTION) | what RTK actually is in our tree |
+| `docs/business/D04-production-technology-decision.md` | **No — uncommitted** | business analysis quoted in B.1, B.3, B.4 |
+| `docs/planning/ADR-002_performance_language_and_engine_boundary.md` | **No — uncommitted** | the trigger table quoted in B.1, B.3, B.4 |
+| `docs/planning/plugins/PL-8_TYPESCRIPT_SDK_BUILD_SPEC.md`, `PL-2_ROUTE_PACKS_BUILD_SPEC.md` | **No — uncommitted** | the "Go/Rust only on a measured trigger" stack rule in B.4 |
+
+**Read this before trusting any D04, ADR-002 or PL citation below.** VERIFIED BY
+INSPECTION at `75abf3a`: those four documents exist only as **untracked files in the
+operator checkout** and are absent from `main`. They are quoted here because they
+carry the reasoning, but a reader on `main` cannot open them, and their content is
+not yet under version control. Landing them is a separate owner decision, not part
+of this docs PR. Any claim that rests *only* on one of them is marked
+**UNVERIFIED-ON-MAIN** where it appears.
 
 ## B.1 Why the SCIE build chose Python, not Rust
 
@@ -342,15 +361,31 @@ worth being blunt about.
   developer-command and terminal-output compaction.* Its Rust-ness is a fact about
   somebody else's project. **VERIFIED BY INSPECTION.**
 - **What we actually built is a Python compaction library plus a benchmark that
-  *probes* for an `rtk` binary if one happens to be installed.**
-  `src/sabiroute/context_intelligence/developer_output/benchmark.py:14-17` says:
-  when an `rtk` binary is on PATH the report records comparison numbers; otherwise it
-  records `available: false` and **no RTK numbers at all** — never invented. The
-  fixtures are `tests/fixtures/scie06/rtk_benchmark_cases.json`, synthetic and
-  scrubbed. **VERIFIED BY INSPECTION.**
-- **A grep for Rust, PyO3 or cargo across `src/` returns no Rust dependency.** The
-  only `rust`/`cargo`-shaped hits in the tree are the word "trusted" in unrelated
-  modules. **VERIFIED BY INSPECTION.**
+  only *probes for the presence* of an `rtk` binary. It never produces RTK
+  comparison numbers, whether or not the binary is installed.**
+  VERIFIED BY INSPECTION at `75abf3a`, `src/sabiroute/context_intelligence/
+  developer_output/benchmark.py`: `rtk_probe()` (lines 82-101) runs
+  `[path, "--version"]` and returns only `available`, `path` and `version`. At
+  lines 192-195 the result is stamped `comparison = "adapter_not_reviewed"` when
+  `rtk` is available and `"rtk_not_available"` when it is not — **in both cases a
+  status string, never a measured number.** An earlier revision of this section
+  claimed the report "records comparison numbers" when `rtk` is on PATH. That was
+  wrong and is corrected here; the module docstring at lines 14-17 states the
+  accurate rule. The fixtures are
+  `tests/fixtures/scie06/rtk_benchmark_cases.json`, synthetic and scrubbed.
+  **STATIC-ANALYSIS FINDING** — the code was read; it was not executed.
+- **There is no Rust dependency, and the `cargo`/Rust-shaped hits are command names
+  the compaction adapters recognise, not a Rust toolchain.** VERIFIED BY
+  INSPECTION at `75abf3a`: `grep -rniE "cargo|rust|pyo3" src/` returns 13 hits, all
+  of them output-parsing or adapter-registry entries —
+  `compression/terminal_compactor.py:16,23,83,250` (recognising `cargo test` /
+  `cargo build` output), `developer_output/adapters.py:7,9,12,60,74,88` (naming
+  `cargo` as a supported CLI), `developer_output/fields.py:53,73` (a `_CARGO_FAILED`
+  regex) and `developer_output/summarizer.py:47` (a "Rust panic" diagnostic
+  comment). **STATIC-ANALYSIS FINDING.** An earlier revision of this section said
+  the only such hits were the word "trusted"; that was wrong. The conclusion
+  survives — no `Cargo.toml`, no `Cargo.lock`, no PyO3, no Rust source — but the
+  evidence sentence had to be corrected to match the tree.
 - **The spec keeps an RTK-compatible adapter as optional and gated.** SCIE-06 lists
   "Optional RTK-compatible adapter, subject to license/API review"; spec §7's
   candidate table marks RTK "Optional CLI and integration/reference" with the
@@ -400,8 +435,8 @@ and §1, which state this directly.
 |---|---|---|
 | **Hot-path accelerator behind an optimizer contract** | Spec §10.2: implement the contract in Python first, benchmark, name one or two proven hot paths, then reimplement *only those* in Rust behind PyO3 or a local service | Lowest. Needs identical golden fixtures (§10.2 step 6) — double test surface |
 | **Optional sidecar / local service** | A separate process reached over a local interface; SCIE keeps a Python fallback when it is absent | Medium. Process supervision, packaging, failure mode design |
-| **Plugin boundary** | D13's fixed stack rule already permits "Go/Rust only on a measured trigger" (`PL-8_TYPESCRIPT_SDK_BUILD_SPEC.md:16`, `PL-2_ROUTE_PACKS_BUILD_SPEC.md:16`) | Low architecturally; the trigger must exist first |
-| **WASM policy evaluator** | D04 §3.4's one defensible Rust case: something shipped to every self-host user that cannot be gotten wrong | High for today; not justified |
+| **Plugin boundary** | D13's fixed stack rule already permits "Go/Rust only on a measured trigger" (`PL-8_TYPESCRIPT_SDK_BUILD_SPEC.md:16`, `PL-2_ROUTE_PACKS_BUILD_SPEC.md:16`) — **UNVERIFIED-ON-MAIN**: both PL specs are uncommitted | Low architecturally; the trigger must exist first |
+| **WASM policy evaluator** | D04 §3.4's one defensible Rust case: something shipped to every self-host user that cannot be gotten wrong — **UNVERIFIED-ON-MAIN**: D04 is uncommitted | High for today; not justified |
 
 **What blocks all four, and what to do instead now:** ADR-002.2's triggers must
 fire, and ADR-002.3's versioned plane↔engine envelope is the prerequisite that makes
@@ -414,9 +449,13 @@ believing any performance claim.
 # Part C — the "skipped languages" concern, investigated
 
 **Method.** Every tracked file on `origin/main` @ `75abf3a` was inventoried by
-extension, and the stack documents (spec, `PHASE_MAP.md`, D04, ADR-002, the PL
-specs) were grepped for each language, runtime and tool. Nothing below is inferred
-from a planning document alone; the "built?" column was checked against the tree.
+extension (`git ls-tree -r --name-only`, VERIFIED BY INSPECTION), and each language
+was then checked against the tree rather than against a document. The stack
+documents were grepped too, but with one caveat stated in the Part B sources table:
+**D04, ADR-002 and the PL-8/PL-2 specs are uncommitted** and are cited as
+"where mentioned" only. The "built?" column never depends on them — every row is
+decided by files present on `main`. **STATIC-ANALYSIS FINDING** overall: the tree
+was read, nothing was executed.
 
 ## C.1 What is actually in the stack
 
@@ -428,10 +467,10 @@ from a planning document alone; the "built?" column was checked against the tree
 | **GitHub Actions YAML** | Phase 19 CI/CD | **Yes** | `.github/workflows/{ci,claude,plugin-publish}.yml` |
 | **Shell** | operator tooling | **Yes, two scripts only** | `scripts/owner-reminder.sh`, `artifacts/sprint-phoenix-2/R7-D2-backup_restore.sh` |
 | **JavaScript (plain, no TS)** | ADR-002.1: "TypeScript is the frontend only (`web/`, `web/dashboard/`)" | **Partly — the frontend exists, in plain JS, not TypeScript** | `web/{app.js,index.html,styles.css}`, `web/dashboard/{dashboard,landing}.{js,html,css}`; **no** `package.json`, **no** `tsconfig.json` anywhere on `main` |
-| **Node.js (`.mjs`)** | Phase 15 verification tooling | **Yes, as test scripts only** | 5 files: `scripts/phase15_{a11y_states,a11y_tree,console_table_probe,sr_surface,verdict_measure}.mjs`. These are verification harnesses, not product code |
-| **TypeScript (product SDK)** | `PL-8_TYPESCRIPT_SDK_BUILD_SPEC.md`, phase 55 | **No — spec only, and explicitly not authorised** | PL-8 status line: "PROPOSED (D13) — awaiting owner acceptance … No implementation is authorised by this file" |
-| **Rust** | spec §10.2, D04 §3.4, ADR-002.2, agenda 8 | **No — deliberate** | No `Cargo.toml` / `Cargo.lock` on `main`; agenda 8 and Part B above |
-| **Go** | D04 (evaluated, rejected); CLAUDE.md §10 "do not build the Go rewrite" | **No — deliberate** | No `go.mod` / `go.sum` on `main` |
+| **Node.js (`.mjs`)** | Phase 15 verification tooling | **Yes, as test scripts only** | 5 files (VERIFIED BY INSPECTION): `scripts/phase15_a11y_states_verify.mjs`, `scripts/phase15_a11y_tree_verify.mjs`, `scripts/phase15_console_table_probe.mjs`, `scripts/phase15_sr_surface.mjs`, `scripts/phase15_verdict_measure.mjs`. Verification harnesses, not product code |
+| **TypeScript (product SDK)** | `PL-8_TYPESCRIPT_SDK_BUILD_SPEC.md`, phase 55 | **No — spec only, and explicitly not authorised** | PL-8 status line: "PROPOSED (D13) — awaiting owner acceptance … No implementation is authorised by this file". **UNVERIFIED-ON-MAIN**: PL-8 is uncommitted, so a reader on `main` cannot check this |
+| | **Rust** | spec §10.2 (**on main**), D04 §3.4 / ADR-002.2 (**uncommitted**), agenda 8 | **No — deliberate** | VERIFIED BY INSPECTION at `75abf3a`: no `Cargo.toml`, no `Cargo.lock`, no Rust source on `main`. The 13 `cargo`/Rust-shaped hits in `src/` are CLI names and output regexes — see the corrected list in Part B.2 |
+| **Go** | D04 (**uncommitted**); `CLAUDE.md` §10 "do not build the Go rewrite" | **No — deliberate** | VERIFIED BY INSPECTION at `75abf3a`: no `go.mod` / `go.sum` on `main` |
 | **Terraform / Helm / Kubernetes** | only as *names of CLIs whose output SCIE can compact* | **No, and correctly so** | `src/sabiroute/context_intelligence/developer_output/adapters.py:115` lists `kubectl, helm, terraform, tofu, pulumi, ansible` as output-compaction targets; `docs/scie-06-developer-output-optimizer.md:60` same. There is **no** IaC, chart or manifest anywhere in the tree |
 | **Tree-sitter** | spec §6.8 / §10 parsing recommendation | **No — deferred with SCIE-09 (phase 72, Wave D)** | spec §6.8 "add TypeScript/JavaScript, Rust and other languages through parser adapters" |
 | **LLMLingua-2** | spec §6.10, SCIE-11 | **No — deferred, and stays off by default** | `OPERATION_PRAXIS.md` "What is NOT in the first release" |
@@ -440,7 +479,7 @@ from a planning document alone; the "built?" column was checked against the tree
 
 | Item | Verdict | Recommendation |
 |---|---|---|
-| **TypeScript frontend** | **Gap, low severity.** ADR-002.1 names TypeScript as the frontend language, but `web/` is plain JS. Nothing is broken; the decision is simply unfulfilled | Either fulfil it when the dashboard becomes a real product surface (Phase 15), or **amend ADR-002.1 to say plain JS for now**. Do not add a TS toolchain just to satisfy a sentence. Cheapest honest fix: amend the ADR |
+| **TypeScript frontend** | **Gap, low severity — UNVERIFIED-ON-MAIN.** ADR-002.1 names TypeScript as the frontend language, but ADR-002 is uncommitted, so the "gap" is a gap against a document a reader on `main` cannot open. The JS half is verified: `web/` is plain JS with no `package.json` or `tsconfig.json` on `main`. Nothing is broken; the decision is simply unfulfilled | Either fulfil it when the dashboard becomes a real product surface (Phase 15), or **amend ADR-002.1 to say plain JS for now**. Do not add a TS toolchain just to satisfy a sentence. Cheapest honest fix: amend the ADR |
 | **PL-8 TypeScript SDK (phase 55)** | **Not a gap.** Explicitly gated behind Phase 26 freezing the wire format | Leave it. Building it early would test a format that is still moving |
 | **Terraform / Helm / Kubernetes** | **Not a gap, and a misreading.** These appear only as CLI names SCIE can compact. No strategy document specifies IaC for this project | Nothing to do. If deployment infrastructure is ever wanted, it belongs to **Phase 20 (Production Architecture)**, which is *Planned*, not to SCIE |
 | **Rust** | **Not a gap.** Deliberate, trigger-gated, and documented in three places | Nothing to do now. See Part B.4 for the four places it could enter later |
@@ -471,3 +510,14 @@ needs one to ship.
   provenance note above). Inspection of `origin/main` @ `75abf3a` during agenda 3
   found three registration defects in `README.md` and `PHASE_MAP.md`; they are
   recorded in agenda 3 and **not** repaired by this docs change.
+- **2026-12-19 17:11Z** — review-r1 returned CHANGES REQUESTED on head `1337158`
+  (3 MEDIUM, 3 LOW); all six confirmed against the tree and fixed in this commit:
+  (1) the benchmark never produces RTK comparison numbers, in either probe
+  branch — `benchmark.py:82-101,192-195`; (2) `D04`, `ADR-002` and the PL-8/PL-2
+  specs are uncommitted and absent from `main`, so their citations are now marked
+  `UNVERIFIED-ON-MAIN` and listed in the Part B sources table; (3) the
+  `cargo`/Rust grep evidence was wrong — 13 real hits, all CLI names and output
+  regexes, now listed; (4) the "Linked from: WAVE_A_B_BUILD_PLAN.md §1" claim was
+  false — nothing tracked links this file; (5) the Node script names were wrong;
+  (6) conclusions are now labelled per `CLAUDE.md` §2. review-r1 confirmed the two
+  hardest claims: no invented owner decisions, and topics 5–8 verbatim.
