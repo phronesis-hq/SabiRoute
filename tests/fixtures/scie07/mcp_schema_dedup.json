@@ -1,0 +1,48 @@
+{
+ "atlas_space_get": {
+  "name": "get_space",
+  "description": "Get one space.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "Resource id."
+    },
+    "expand": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Relations to expand."
+    }
+   },
+   "required": [
+    "id"
+   ]
+  }
+ },
+ "billing_invoice_get": {
+  "name": "get_invoice",
+  "description": "Get one invoice.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "Resource id."
+    },
+    "expand": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Relations to expand."
+    }
+   },
+   "required": [
+    "id"
+   ]
+  }
+ }
+}

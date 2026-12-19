@@ -53,6 +53,7 @@ def effective_policy(settings: ContextIntelligenceSettings) -> dict[str, Any]:
             name: entry.model_dump()
             for name, entry in sorted(settings.optimizers.items())
         },
+        "mcp_optimizer": settings.mcp_optimizer.model_dump(),
         "known_optimizer_names": sorted(KNOWN_OPTIMIZER_NAMES),
     }
 

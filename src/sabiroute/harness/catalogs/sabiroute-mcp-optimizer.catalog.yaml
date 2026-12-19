@@ -1,0 +1,8 @@
+format: 1
+id: sabiroute-mcp-optimizer
+kind: skill
+name: SabiRoute MCP optimizer
+maintainer: SabiRoute project
+skill:
+  path_ref: skills/sabiroute-mcp-optimizer
+  format: markdown

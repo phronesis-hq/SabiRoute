@@ -228,3 +228,7 @@ storing and == live pass-through when no store/tenant/store-stats is
 available; store failure → pass-through original; Jest `●` bullet and
 Vitest `FAIL file > suite > test` failing-test names in record fields; Go
 column-zero panic frames preserved).
+
+## Related
+
+- Phase 70 MCP optimizer: `docs/scie-07-mcp-optimizer.md`.

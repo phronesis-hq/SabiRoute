@@ -1,0 +1,2196 @@
+{
+ "note": "Recorded scrubbed MCP declarations and responses; no credentials. Synthetic realistic schemas.",
+ "cases": [
+  {
+   "name": "atlas_search_projected",
+   "server": "atlas",
+   "call_tool": "search",
+   "allow_fields": [
+    "results",
+    "total"
+   ],
+   "max_chars": 2400,
+   "declaration": {
+    "server": {
+     "name": "atlas",
+     "version": "1.4.2"
+    },
+    "tools": [
+     {
+      "name": "search",
+      "version": "3",
+      "description": "Search Atlas documents by full-text query. Returns ranked matches with highlights; supports pagination and field filters. Use this before fetch_document when you do not know a document id.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Full-text query string.",
+         "minLength": 1
+        },
+        "space": {
+         "type": "string",
+         "description": "Space key to restrict the search.",
+         "enum": [
+          "ENG",
+          "OPS",
+          "FIN",
+          "HR"
+         ]
+        },
+        "limit": {
+         "type": "integer",
+         "description": "Maximum number of results.",
+         "default": 10
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     },
+     {
+      "name": "fetch_document",
+      "version": "3",
+      "description": "Fetch one document by id, optionally selecting fields.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "description": "Document id (ATL-123)."
+        },
+        "fields": {
+         "type": "array",
+         "items": {
+          "type": "string",
+          "enum": [
+           "title",
+           "body",
+           "owner",
+           "updated_at",
+           "labels"
+          ]
+         },
+         "description": "Fields to return."
+        }
+       },
+       "required": [
+        "id"
+       ]
+      }
+     },
+     {
+      "name": "list_spaces",
+      "version": "1",
+      "description": "List spaces visible to the caller.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {},
+       "required": []
+      }
+     },
+     {
+      "name": "add_comment",
+      "version": "2",
+      "description": "Add a comment to a document.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "document_id": {
+         "type": "string",
+         "description": "Document id."
+        },
+        "body": {
+         "type": "string",
+         "description": "Comment body (markdown)."
+        },
+        "visibility": {
+         "type": "string",
+         "description": "Who sees the comment.",
+         "enum": [
+          "public",
+          "internal"
+         ]
+        }
+       },
+       "required": [
+        "document_id",
+        "body"
+       ]
+      }
+     },
+     {
+      "name": "update_document",
+      "version": "2",
+      "description": "Update a document.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "description": "Document id."
+        },
+        "title": {
+         "type": "string",
+         "description": "New title."
+        },
+        "body": {
+         "type": "string",
+         "description": "New body."
+        }
+       },
+       "required": [
+        "id"
+       ]
+      }
+     },
+     {
+      "name": "delete_document",
+      "version": "2",
+      "description": "Delete a document.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "description": "Document id."
+        }
+       },
+       "required": [
+        "id"
+       ]
+      }
+     }
+    ]
+   },
+   "response": {
+    "results": [
+     {
+      "id": "ATL-000",
+      "title": "Runbook 0: restarting the gateway",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-1",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-001",
+      "title": "Runbook 1: restarting the ledger",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-2",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-002",
+      "title": "Runbook 2: restarting the scheduler",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-3",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-003",
+      "title": "Runbook 3: restarting the vault",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-4",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-004",
+      "title": "Runbook 4: restarting the proxy",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-1",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-005",
+      "title": "Runbook 5: restarting the gateway",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-2",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-006",
+      "title": "Runbook 6: restarting the ledger",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-3",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-007",
+      "title": "Runbook 7: restarting the scheduler",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-4",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-008",
+      "title": "Runbook 8: restarting the vault",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-1",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-009",
+      "title": "Runbook 9: restarting the proxy",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-2",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-010",
+      "title": "Runbook 10: restarting the gateway",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-3",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-011",
+      "title": "Runbook 11: restarting the ledger",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-4",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-012",
+      "title": "Runbook 12: restarting the scheduler",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-1",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-013",
+      "title": "Runbook 13: restarting the vault",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-2",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-014",
+      "title": "Runbook 14: restarting the proxy",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-3",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-015",
+      "title": "Runbook 15: restarting the gateway",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-4",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-016",
+      "title": "Runbook 16: restarting the ledger",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-1",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-017",
+      "title": "Runbook 17: restarting the scheduler",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-2",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-018",
+      "title": "Runbook 18: restarting the vault",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-3",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-019",
+      "title": "Runbook 19: restarting the proxy",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-4",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-020",
+      "title": "Runbook 20: restarting the gateway",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-1",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-021",
+      "title": "Runbook 21: restarting the ledger",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-2",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-022",
+      "title": "Runbook 22: restarting the scheduler",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-3",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-023",
+      "title": "Runbook 23: restarting the vault",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-4",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-024",
+      "title": "Runbook 24: restarting the proxy",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-1",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-025",
+      "title": "Runbook 25: restarting the gateway",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-2",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-026",
+      "title": "Runbook 26: restarting the ledger",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-3",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-027",
+      "title": "Runbook 27: restarting the scheduler",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-4",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-028",
+      "title": "Runbook 28: restarting the vault",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-1",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     },
+     {
+      "id": "ATL-029",
+      "title": "Runbook 29: restarting the proxy",
+      "body": "This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. This runbook describes the step-by-step procedure for restarting the service. ",
+      "owner": "team-2",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "labels": [
+       "ops",
+       "restarting"
+      ],
+      "internal_notes": "do not expose"
+     }
+    ],
+    "total": 30,
+    "cursor_debug": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "trace_id": "tr-9f2",
+    "raw_query": {
+     "query": "restart gateway",
+     "space": "OPS"
+    }
+   }
+  },
+  {
+   "name": "atlas_fetch_document",
+   "server": "atlas",
+   "call_tool": "fetch_document",
+   "allow_fields": null,
+   "max_chars": 1600,
+   "declaration": {
+    "server": {
+     "name": "atlas",
+     "version": "1.4.2"
+    },
+    "tools": [
+     {
+      "name": "search",
+      "version": "3",
+      "description": "Search Atlas documents by full-text query. Returns ranked matches with highlights; supports pagination and field filters. Use this before fetch_document when you do not know a document id.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Full-text query string.",
+         "minLength": 1
+        },
+        "space": {
+         "type": "string",
+         "description": "Space key to restrict the search.",
+         "enum": [
+          "ENG",
+          "OPS",
+          "FIN",
+          "HR"
+         ]
+        },
+        "limit": {
+         "type": "integer",
+         "description": "Maximum number of results.",
+         "default": 10
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     },
+     {
+      "name": "fetch_document",
+      "version": "3",
+      "description": "Fetch one document by id, optionally selecting fields.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "description": "Document id (ATL-123)."
+        },
+        "fields": {
+         "type": "array",
+         "items": {
+          "type": "string",
+          "enum": [
+           "title",
+           "body",
+           "owner",
+           "updated_at",
+           "labels"
+          ]
+         },
+         "description": "Fields to return."
+        }
+       },
+       "required": [
+        "id"
+       ]
+      }
+     },
+     {
+      "name": "list_spaces",
+      "version": "1",
+      "description": "List spaces visible to the caller.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {},
+       "required": []
+      }
+     },
+     {
+      "name": "add_comment",
+      "version": "2",
+      "description": "Add a comment to a document.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "document_id": {
+         "type": "string",
+         "description": "Document id."
+        },
+        "body": {
+         "type": "string",
+         "description": "Comment body (markdown)."
+        },
+        "visibility": {
+         "type": "string",
+         "description": "Who sees the comment.",
+         "enum": [
+          "public",
+          "internal"
+         ]
+        }
+       },
+       "required": [
+        "document_id",
+        "body"
+       ]
+      }
+     },
+     {
+      "name": "update_document",
+      "version": "2",
+      "description": "Update a document.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "description": "Document id."
+        },
+        "title": {
+         "type": "string",
+         "description": "New title."
+        },
+        "body": {
+         "type": "string",
+         "description": "New body."
+        }
+       },
+       "required": [
+        "id"
+       ]
+      }
+     },
+     {
+      "name": "delete_document",
+      "version": "2",
+      "description": "Delete a document.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "description": "Document id."
+        }
+       },
+       "required": [
+        "id"
+       ]
+      }
+     }
+    ]
+   },
+   "response": {
+    "id": "ATL-123",
+    "title": "Runbook 123",
+    "body": "paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. paragraph. ",
+    "owner": "team-2",
+    "updated_at": "2026-12-01T10:00:00Z",
+    "labels": [
+     "ops"
+    ]
+   }
+  },
+  {
+   "name": "billing_search_invoices_paged",
+   "server": "billing",
+   "call_tool": "search_invoices",
+   "allow_fields": [
+    "items",
+    "total"
+   ],
+   "max_chars": 6000,
+   "declaration": {
+    "server": {
+     "name": "billing",
+     "version": "0.9"
+    },
+    "tools": [
+     {
+      "name": "get_invoice",
+      "version": "5",
+      "description": "Get one invoice by id.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "description": "Resource id."
+        },
+        "expand": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         },
+         "description": "Relations to expand."
+        }
+       },
+       "required": [
+        "id"
+       ]
+      }
+     },
+     {
+      "name": "list_disputes",
+      "version": "2",
+      "description": "List open disputes for an account.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "account_id": {
+         "type": "string",
+         "description": "Account id."
+        },
+        "status": {
+         "type": "string",
+         "description": "Dispute status filter.",
+         "enum": [
+          "open",
+          "won",
+          "lost"
+         ]
+        }
+       },
+       "required": [
+        "account_id"
+       ]
+      }
+     },
+     {
+      "name": "search_invoices",
+      "version": "5",
+      "description": "Search invoices.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string",
+         "description": "Invoice search query."
+        },
+        "status": {
+         "type": "string",
+         "enum": [
+          "paid",
+          "open",
+          "void",
+          "draft"
+         ],
+         "description": "Status filter."
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    ]
+   },
+   "response": {
+    "items": [
+     {
+      "invoice_id": "INV-0000",
+      "amount_cents": 1000,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0001",
+      "amount_cents": 1001,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0002",
+      "amount_cents": 1002,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0003",
+      "amount_cents": 1003,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0004",
+      "amount_cents": 1004,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0005",
+      "amount_cents": 1005,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0006",
+      "amount_cents": 1006,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0007",
+      "amount_cents": 1007,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0008",
+      "amount_cents": 1008,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0009",
+      "amount_cents": 1009,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0010",
+      "amount_cents": 1010,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0011",
+      "amount_cents": 1011,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0012",
+      "amount_cents": 1012,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0013",
+      "amount_cents": 1013,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0014",
+      "amount_cents": 1014,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0015",
+      "amount_cents": 1015,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0016",
+      "amount_cents": 1016,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0017",
+      "amount_cents": 1017,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0018",
+      "amount_cents": 1018,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0019",
+      "amount_cents": 1019,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0020",
+      "amount_cents": 1020,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0021",
+      "amount_cents": 1021,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0022",
+      "amount_cents": 1022,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0023",
+      "amount_cents": 1023,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0024",
+      "amount_cents": 1024,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0025",
+      "amount_cents": 1025,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0026",
+      "amount_cents": 1026,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0027",
+      "amount_cents": 1027,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0028",
+      "amount_cents": 1028,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0029",
+      "amount_cents": 1029,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0030",
+      "amount_cents": 1030,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0031",
+      "amount_cents": 1031,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0032",
+      "amount_cents": 1032,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0033",
+      "amount_cents": 1033,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0034",
+      "amount_cents": 1034,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0035",
+      "amount_cents": 1035,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0036",
+      "amount_cents": 1036,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0037",
+      "amount_cents": 1037,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0038",
+      "amount_cents": 1038,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0039",
+      "amount_cents": 1039,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0040",
+      "amount_cents": 1040,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0041",
+      "amount_cents": 1041,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0042",
+      "amount_cents": 1042,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0043",
+      "amount_cents": 1043,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0044",
+      "amount_cents": 1044,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0045",
+      "amount_cents": 1045,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0046",
+      "amount_cents": 1046,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0047",
+      "amount_cents": 1047,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0048",
+      "amount_cents": 1048,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0049",
+      "amount_cents": 1049,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0050",
+      "amount_cents": 1050,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0051",
+      "amount_cents": 1051,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0052",
+      "amount_cents": 1052,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0053",
+      "amount_cents": 1053,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0054",
+      "amount_cents": 1054,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0055",
+      "amount_cents": 1055,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0056",
+      "amount_cents": 1056,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0057",
+      "amount_cents": 1057,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0058",
+      "amount_cents": 1058,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     },
+     {
+      "invoice_id": "INV-0059",
+      "amount_cents": 1059,
+      "status": "open",
+      "account_id": "acc-7",
+      "memo": "memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text memo text "
+     }
+    ],
+    "total": 60,
+    "audit": {
+     "who": "svc"
+    }
+   }
+  },
+  {
+   "name": "notionlike_blocks_projected",
+   "server": "notionlike",
+   "call_tool": "block_3",
+   "allow_fields": [
+    "blocks",
+    "has_more"
+   ],
+   "max_chars": 2000,
+   "declaration": {
+    "server": {
+     "name": "notionlike",
+     "version": "2.0"
+    },
+    "tools": [
+     {
+      "name": "block_0",
+      "version": "1",
+      "description": "Manipulate block type 0 in a page.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "page_id": {
+         "type": "string",
+         "description": "Page id."
+        },
+        "mode": {
+         "type": "string",
+         "description": "Mode.",
+         "enum": [
+          "append",
+          "replace",
+          "delete"
+         ]
+        },
+        "payload": {
+         "type": "object",
+         "description": "Block 0 payload.",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "description": "Block kind."
+          },
+          "text": {
+           "type": "string",
+           "description": "Text."
+          }
+         }
+        }
+       },
+       "required": [
+        "page_id",
+        "mode"
+       ]
+      }
+     },
+     {
+      "name": "block_1",
+      "version": "1",
+      "description": "Manipulate block type 1 in a page.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "page_id": {
+         "type": "string",
+         "description": "Page id."
+        },
+        "mode": {
+         "type": "string",
+         "description": "Mode.",
+         "enum": [
+          "append",
+          "replace",
+          "delete"
+         ]
+        },
+        "payload": {
+         "type": "object",
+         "description": "Block 1 payload.",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "description": "Block kind."
+          },
+          "text": {
+           "type": "string",
+           "description": "Text."
+          }
+         }
+        }
+       },
+       "required": [
+        "page_id",
+        "mode"
+       ]
+      }
+     },
+     {
+      "name": "block_2",
+      "version": "1",
+      "description": "Manipulate block type 2 in a page.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "page_id": {
+         "type": "string",
+         "description": "Page id."
+        },
+        "mode": {
+         "type": "string",
+         "description": "Mode.",
+         "enum": [
+          "append",
+          "replace",
+          "delete"
+         ]
+        },
+        "payload": {
+         "type": "object",
+         "description": "Block 2 payload.",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "description": "Block kind."
+          },
+          "text": {
+           "type": "string",
+           "description": "Text."
+          }
+         }
+        }
+       },
+       "required": [
+        "page_id",
+        "mode"
+       ]
+      }
+     },
+     {
+      "name": "block_3",
+      "version": "1",
+      "description": "Manipulate block type 3 in a page.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "page_id": {
+         "type": "string",
+         "description": "Page id."
+        },
+        "mode": {
+         "type": "string",
+         "description": "Mode.",
+         "enum": [
+          "append",
+          "replace",
+          "delete"
+         ]
+        },
+        "payload": {
+         "type": "object",
+         "description": "Block 3 payload.",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "description": "Block kind."
+          },
+          "text": {
+           "type": "string",
+           "description": "Text."
+          }
+         }
+        }
+       },
+       "required": [
+        "page_id",
+        "mode"
+       ]
+      }
+     },
+     {
+      "name": "block_4",
+      "version": "1",
+      "description": "Manipulate block type 4 in a page.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "page_id": {
+         "type": "string",
+         "description": "Page id."
+        },
+        "mode": {
+         "type": "string",
+         "description": "Mode.",
+         "enum": [
+          "append",
+          "replace",
+          "delete"
+         ]
+        },
+        "payload": {
+         "type": "object",
+         "description": "Block 4 payload.",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "description": "Block kind."
+          },
+          "text": {
+           "type": "string",
+           "description": "Text."
+          }
+         }
+        }
+       },
+       "required": [
+        "page_id",
+        "mode"
+       ]
+      }
+     },
+     {
+      "name": "block_5",
+      "version": "1",
+      "description": "Manipulate block type 5 in a page.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "page_id": {
+         "type": "string",
+         "description": "Page id."
+        },
+        "mode": {
+         "type": "string",
+         "description": "Mode.",
+         "enum": [
+          "append",
+          "replace",
+          "delete"
+         ]
+        },
+        "payload": {
+         "type": "object",
+         "description": "Block 5 payload.",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "description": "Block kind."
+          },
+          "text": {
+           "type": "string",
+           "description": "Text."
+          }
+         }
+        }
+       },
+       "required": [
+        "page_id",
+        "mode"
+       ]
+      }
+     },
+     {
+      "name": "block_6",
+      "version": "1",
+      "description": "Manipulate block type 6 in a page.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "page_id": {
+         "type": "string",
+         "description": "Page id."
+        },
+        "mode": {
+         "type": "string",
+         "description": "Mode.",
+         "enum": [
+          "append",
+          "replace",
+          "delete"
+         ]
+        },
+        "payload": {
+         "type": "object",
+         "description": "Block 6 payload.",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "description": "Block kind."
+          },
+          "text": {
+           "type": "string",
+           "description": "Text."
+          }
+         }
+        }
+       },
+       "required": [
+        "page_id",
+        "mode"
+       ]
+      }
+     },
+     {
+      "name": "block_7",
+      "version": "1",
+      "description": "Manipulate block type 7 in a page.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "page_id": {
+         "type": "string",
+         "description": "Page id."
+        },
+        "mode": {
+         "type": "string",
+         "description": "Mode.",
+         "enum": [
+          "append",
+          "replace",
+          "delete"
+         ]
+        },
+        "payload": {
+         "type": "object",
+         "description": "Block 7 payload.",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "description": "Block kind."
+          },
+          "text": {
+           "type": "string",
+           "description": "Text."
+          }
+         }
+        }
+       },
+       "required": [
+        "page_id",
+        "mode"
+       ]
+      }
+     },
+     {
+      "name": "block_8",
+      "version": "1",
+      "description": "Manipulate block type 8 in a page.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "page_id": {
+         "type": "string",
+         "description": "Page id."
+        },
+        "mode": {
+         "type": "string",
+         "description": "Mode.",
+         "enum": [
+          "append",
+          "replace",
+          "delete"
+         ]
+        },
+        "payload": {
+         "type": "object",
+         "description": "Block 8 payload.",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "description": "Block kind."
+          },
+          "text": {
+           "type": "string",
+           "description": "Text."
+          }
+         }
+        }
+       },
+       "required": [
+        "page_id",
+        "mode"
+       ]
+      }
+     },
+     {
+      "name": "block_9",
+      "version": "1",
+      "description": "Manipulate block type 9 in a page.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "page_id": {
+         "type": "string",
+         "description": "Page id."
+        },
+        "mode": {
+         "type": "string",
+         "description": "Mode.",
+         "enum": [
+          "append",
+          "replace",
+          "delete"
+         ]
+        },
+        "payload": {
+         "type": "object",
+         "description": "Block 9 payload.",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "description": "Block kind."
+          },
+          "text": {
+           "type": "string",
+           "description": "Text."
+          }
+         }
+        }
+       },
+       "required": [
+        "page_id",
+        "mode"
+       ]
+      }
+     },
+     {
+      "name": "block_10",
+      "version": "1",
+      "description": "Manipulate block type 10 in a page.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "page_id": {
+         "type": "string",
+         "description": "Page id."
+        },
+        "mode": {
+         "type": "string",
+         "description": "Mode.",
+         "enum": [
+          "append",
+          "replace",
+          "delete"
+         ]
+        },
+        "payload": {
+         "type": "object",
+         "description": "Block 10 payload.",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "description": "Block kind."
+          },
+          "text": {
+           "type": "string",
+           "description": "Text."
+          }
+         }
+        }
+       },
+       "required": [
+        "page_id",
+        "mode"
+       ]
+      }
+     },
+     {
+      "name": "block_11",
+      "version": "1",
+      "description": "Manipulate block type 11 in a page.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "page_id": {
+         "type": "string",
+         "description": "Page id."
+        },
+        "mode": {
+         "type": "string",
+         "description": "Mode.",
+         "enum": [
+          "append",
+          "replace",
+          "delete"
+         ]
+        },
+        "payload": {
+         "type": "object",
+         "description": "Block 11 payload.",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "description": "Block kind."
+          },
+          "text": {
+           "type": "string",
+           "description": "Text."
+          }
+         }
+        }
+       },
+       "required": [
+        "page_id",
+        "mode"
+       ]
+      }
+     },
+     {
+      "name": "block_12",
+      "version": "1",
+      "description": "Manipulate block type 12 in a page.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "page_id": {
+         "type": "string",
+         "description": "Page id."
+        },
+        "mode": {
+         "type": "string",
+         "description": "Mode.",
+         "enum": [
+          "append",
+          "replace",
+          "delete"
+         ]
+        },
+        "payload": {
+         "type": "object",
+         "description": "Block 12 payload.",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "description": "Block kind."
+          },
+          "text": {
+           "type": "string",
+           "description": "Text."
+          }
+         }
+        }
+       },
+       "required": [
+        "page_id",
+        "mode"
+       ]
+      }
+     },
+     {
+      "name": "block_13",
+      "version": "1",
+      "description": "Manipulate block type 13 in a page.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "page_id": {
+         "type": "string",
+         "description": "Page id."
+        },
+        "mode": {
+         "type": "string",
+         "description": "Mode.",
+         "enum": [
+          "append",
+          "replace",
+          "delete"
+         ]
+        },
+        "payload": {
+         "type": "object",
+         "description": "Block 13 payload.",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "description": "Block kind."
+          },
+          "text": {
+           "type": "string",
+           "description": "Text."
+          }
+         }
+        }
+       },
+       "required": [
+        "page_id",
+        "mode"
+       ]
+      }
+     },
+     {
+      "name": "block_14",
+      "version": "1",
+      "description": "Manipulate block type 14 in a page.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "page_id": {
+         "type": "string",
+         "description": "Page id."
+        },
+        "mode": {
+         "type": "string",
+         "description": "Mode.",
+         "enum": [
+          "append",
+          "replace",
+          "delete"
+         ]
+        },
+        "payload": {
+         "type": "object",
+         "description": "Block 14 payload.",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "description": "Block kind."
+          },
+          "text": {
+           "type": "string",
+           "description": "Text."
+          }
+         }
+        }
+       },
+       "required": [
+        "page_id",
+        "mode"
+       ]
+      }
+     },
+     {
+      "name": "block_15",
+      "version": "1",
+      "description": "Manipulate block type 15 in a page.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "page_id": {
+         "type": "string",
+         "description": "Page id."
+        },
+        "mode": {
+         "type": "string",
+         "description": "Mode.",
+         "enum": [
+          "append",
+          "replace",
+          "delete"
+         ]
+        },
+        "payload": {
+         "type": "object",
+         "description": "Block 15 payload.",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "description": "Block kind."
+          },
+          "text": {
+           "type": "string",
+           "description": "Text."
+          }
+         }
+        }
+       },
+       "required": [
+        "page_id",
+        "mode"
+       ]
+      }
+     },
+     {
+      "name": "block_16",
+      "version": "1",
+      "description": "Manipulate block type 16 in a page.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "page_id": {
+         "type": "string",
+         "description": "Page id."
+        },
+        "mode": {
+         "type": "string",
+         "description": "Mode.",
+         "enum": [
+          "append",
+          "replace",
+          "delete"
+         ]
+        },
+        "payload": {
+         "type": "object",
+         "description": "Block 16 payload.",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "description": "Block kind."
+          },
+          "text": {
+           "type": "string",
+           "description": "Text."
+          }
+         }
+        }
+       },
+       "required": [
+        "page_id",
+        "mode"
+       ]
+      }
+     },
+     {
+      "name": "block_17",
+      "version": "1",
+      "description": "Manipulate block type 17 in a page.",
+      "inputSchema": {
+       "type": "object",
+       "properties": {
+        "page_id": {
+         "type": "string",
+         "description": "Page id."
+        },
+        "mode": {
+         "type": "string",
+         "description": "Mode.",
+         "enum": [
+          "append",
+          "replace",
+          "delete"
+         ]
+        },
+        "payload": {
+         "type": "object",
+         "description": "Block 17 payload.",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "description": "Block kind."
+          },
+          "text": {
+           "type": "string",
+           "description": "Text."
+          }
+         }
+        }
+       },
+       "required": [
+        "page_id",
+        "mode"
+       ]
+      }
+     }
+    ]
+   },
+   "response": {
+    "blocks": [
+     {
+      "block_id": "b-0",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 0
+      }
+     },
+     {
+      "block_id": "b-1",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 1
+      }
+     },
+     {
+      "block_id": "b-2",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 2
+      }
+     },
+     {
+      "block_id": "b-3",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 3
+      }
+     },
+     {
+      "block_id": "b-4",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 4
+      }
+     },
+     {
+      "block_id": "b-5",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 5
+      }
+     },
+     {
+      "block_id": "b-6",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 6
+      }
+     },
+     {
+      "block_id": "b-7",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 7
+      }
+     },
+     {
+      "block_id": "b-8",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 8
+      }
+     },
+     {
+      "block_id": "b-9",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 9
+      }
+     },
+     {
+      "block_id": "b-10",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 10
+      }
+     },
+     {
+      "block_id": "b-11",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 11
+      }
+     },
+     {
+      "block_id": "b-12",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 12
+      }
+     },
+     {
+      "block_id": "b-13",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 13
+      }
+     },
+     {
+      "block_id": "b-14",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 14
+      }
+     },
+     {
+      "block_id": "b-15",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 15
+      }
+     },
+     {
+      "block_id": "b-16",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 16
+      }
+     },
+     {
+      "block_id": "b-17",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 17
+      }
+     },
+     {
+      "block_id": "b-18",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 18
+      }
+     },
+     {
+      "block_id": "b-19",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 19
+      }
+     },
+     {
+      "block_id": "b-20",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 20
+      }
+     },
+     {
+      "block_id": "b-21",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 21
+      }
+     },
+     {
+      "block_id": "b-22",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 22
+      }
+     },
+     {
+      "block_id": "b-23",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 23
+      }
+     },
+     {
+      "block_id": "b-24",
+      "kind": "paragraph",
+      "text": "block text block text block text block text block text block text block text block text block text block text block text block text block text block text block text ",
+      "meta": {
+       "rev": 24
+      }
+     }
+    ],
+    "has_more": true,
+    "debug": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  }
+ ]
+}

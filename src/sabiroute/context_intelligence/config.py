@@ -169,9 +169,9 @@ class OptimizerConfig(BaseModel):
 #: The optimizer names known to the build (spec §4.2). Any other name fails
 #: validation at config load (spec §9 SCIE-01), never at request time.
 KNOWN_OPTIMIZER_NAMES: frozenset[str] = frozenset(
-           # ``dedup`` is the phase-67 (SCIE-04) lossless exact-content
-        # deduplicator; the other five are the section 4.2 sample names.
-        {"json", "logs", "terminal", "diffs", "dedup", "semantic"}
+    # ``dedup`` is the phase-67 (SCIE-04) lossless exact-content
+    # deduplicator; the other five are the section 4.2 sample names.
+    {"json", "logs", "terminal", "diffs", "dedup", "semantic", "mcp"}
 )
 
 
@@ -191,6 +191,26 @@ class DeveloperOutputSettings(BaseModel):
     ttl_seconds: int | None = Field(default=None, gt=0)
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+
+class McpOptimizerSettings(BaseModel):
+    """SCIE-07 MCP Context Optimizer settings (phase 70, spec §6.6).
+
+    Off by default; an optional integration boundary that never affects the
+    provider request path. ``allow_fields`` is the default response field
+    allowlist (None = every declared field), ``max_response_chars`` caps a
+    projected response (projection lists it in the truncation metadata and
+    stores the original for recovery), ``proxy_enabled`` opts in to the
+    ``security.tool_firewall_proxy`` projection hook.
+    """
+
+    enabled: bool = False
+    proxy_enabled: bool = False
+    allow_fields: list[str] | None = None
+    max_response_chars: int = Field(default=24_000, gt=0)
+    ttl_seconds: int | None = Field(default=None, gt=0)
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
 class ContextIntelligenceSettings(BaseModel):
     """The root ``context_intelligence`` block (spec §4.2). Off by default."""
 
@@ -206,6 +226,7 @@ class ContextIntelligenceSettings(BaseModel):
     developer_output: DeveloperOutputSettings = Field(
         default_factory=DeveloperOutputSettings
     )
+    mcp_optimizer: McpOptimizerSettings = Field(default_factory=McpOptimizerSettings)
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     @model_validator(mode="before")

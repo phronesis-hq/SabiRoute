@@ -1,0 +1,110 @@
+{
+ "benchmark": "scie-07-mcp-alternative",
+ "note": "Token reduction alone is not a result: a case only counts when every correctness check passes (tool names, required fields, enums, lazy schema exactness, omission flag, recovery original exact).",
+ "alternative": {
+  "name": "mcp-compressor-approximation",
+  "available": false,
+  "binary": null,
+  "method": "minimum-size-JSON baseline (all full schemas sent on every call) when Atlassian MCP Compressor is not testable locally"
+ },
+ "cases": [
+  {
+   "name": "atlas_search_projected",
+   "server": "atlas",
+   "call_tool": "search",
+   "tools_declared": 6,
+   "baseline_tokens": 22591,
+   "compact_tokens": 4740,
+   "alternative_tokens": 21973,
+   "tokens_saved_vs_baseline": 17851,
+   "tokens_saved_vs_alternative": 17233,
+   "latency_ms_median": 3.4033,
+   "truncated": true,
+   "recovery_ref_present": true,
+   "correctness": {
+    "tool_names_unchanged": true,
+    "contract_fields_unchanged": true,
+    "lazy_schema_exact": true,
+    "omission_flagged": true,
+    "recovery_original_exact": true
+   },
+   "correct": true
+  },
+  {
+   "name": "atlas_fetch_document",
+   "server": "atlas",
+   "call_tool": "fetch_document",
+   "tools_declared": 6,
+   "baseline_tokens": 6691,
+   "compact_tokens": 2731,
+   "alternative_tokens": 6523,
+   "tokens_saved_vs_baseline": 3960,
+   "tokens_saved_vs_alternative": 3792,
+   "latency_ms_median": 0.6712,
+   "truncated": true,
+   "recovery_ref_present": true,
+   "correctness": {
+    "tool_names_unchanged": true,
+    "contract_fields_unchanged": true,
+    "lazy_schema_exact": true,
+    "omission_flagged": true,
+    "recovery_original_exact": true
+   },
+   "correct": true
+  },
+  {
+   "name": "billing_search_invoices_paged",
+   "server": "billing",
+   "call_tool": "search_invoices",
+   "tools_declared": 3,
+   "baseline_tokens": 19233,
+   "compact_tokens": 7285,
+   "alternative_tokens": 18548,
+   "tokens_saved_vs_baseline": 11948,
+   "tokens_saved_vs_alternative": 11263,
+   "latency_ms_median": 3.2306,
+   "truncated": true,
+   "recovery_ref_present": true,
+   "correctness": {
+    "tool_names_unchanged": true,
+    "contract_fields_unchanged": true,
+    "lazy_schema_exact": true,
+    "omission_flagged": true,
+    "recovery_original_exact": true
+   },
+   "correct": true
+  },
+  {
+   "name": "notionlike_blocks_projected",
+   "server": "notionlike",
+   "call_tool": "block_3",
+   "tools_declared": 18,
+   "baseline_tokens": 15703,
+   "compact_tokens": 8900,
+   "alternative_tokens": 14698,
+   "tokens_saved_vs_baseline": 6803,
+   "tokens_saved_vs_alternative": 5798,
+   "latency_ms_median": 1.5221,
+   "truncated": true,
+   "recovery_ref_present": true,
+   "correctness": {
+    "tool_names_unchanged": true,
+    "contract_fields_unchanged": true,
+    "lazy_schema_exact": true,
+    "omission_flagged": true,
+    "recovery_original_exact": true
+   },
+   "correct": true
+  }
+ ],
+ "totals": {
+  "cases": 4,
+  "all_correct": true,
+  "baseline_tokens": 64218,
+  "compact_tokens": 23656,
+  "alternative_tokens": 61742,
+  "tokens_saved_vs_baseline": 40562,
+  "tokens_saved_vs_alternative": 38086
+ },
+ "recorded_at_utc": "2026-12-19T16:20:00Z"
+}
