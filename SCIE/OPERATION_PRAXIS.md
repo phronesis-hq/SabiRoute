@@ -14,6 +14,22 @@
 | **D — Retrieval intelligence** | 71–73 | SCIE-08 query-aware retrieval, SCIE-09 codebase intelligence, SCIE-10 conversation management | Every extracted span carries provenance; index freshness visible; originals retrievable |
 | **E — Advanced and Cloud** | 74, 75 | SCIE-11 semantic backend, SCIE-12 cloud control plane | Disabled by default; quality gate passes before output is accepted; tenant isolation proven |
 
+
+## Wave status
+
+| Wave | Phases | Status | Evidence |
+|---|---|---|---|
+| A — Observe | 64–66 | **COMPLETED** (2026-12-18) | #284 `7d9793c`, #285 `077a186`, #287 `119572c` |
+| B — Safe deterministic optimization | 67, 68, 76, 77 | **COMPLETED** (2026-12-19) | #289 `429b422`, #290/#293 `9dd0046`, #291/#294 `bae09b1`, #292/#295 `cf1e720`; gate report PASSED on clean archive of `cf1e720` |
+| C — Agent and MCP integrations | 69, 70 | Planned — starts after Wave B COMPLETED | plan: `SCIE/plans/WAVE_C_BUILD_PLAN.md` |
+| D — Retrieval intelligence | 71–73 | Planned — starts after Wave C gate accepted | plan: `SCIE/plans/WAVE_D_BUILD_PLAN.md` |
+| E — Advanced and Cloud | 74, 75 | Planned | — |
+
+Wave B gate evidence (clean archive of `cf1e720`, `SCIE-WaveB-gate-report-main-cf1e720-orchlead-2026-12-19.md`):
+every lossy transform has a recovery object; savings are attributed per bucket
+(routing, cache, compression — never summed); safe mode is the default
+(`enabled=False`, `mode=OBSERVE`; SAFE allows only lossless optimizers).
+
 ## Non-negotiable rules
 
 1. **No lossy transformation without a valid recovery object.** If the recovery

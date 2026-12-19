@@ -1181,3 +1181,14 @@ Basis: the owner's in-session instruction 2026-12-16: "So make this the SabiRout
 Approved by: SabiRoute owner Date: 2026-12-16 Conditions: full SCIE build phases 64–75. D15 is a separate idea source, not part of this spec; any D15 item requires its own owner approval before it enters the build.
 
 *Recording note 2026-12-16: transcribed from the owner's in-session instruction quoted above. The acceptance is the owner's; the agent recorded it and did not author it.*
+
+## SCIE Wave B — Safe deterministic optimization (phases 67, 68, 76, 77): **COMPLETED (2026-12-19)**
+
+- **Declared:** 2026-12-19 by orch-lead@factory after the Wave B gate report PASSED on a clean archive of `origin/main` `cf1e720`.
+- **Merges:** 67 SCIE-04 #289 `429b422`; 68 SCIE-05 #290/#293 `9dd0046`; 76 SCIE-13 #291/#294 `bae09b1`; 77 SCIE-14 #292/#295 `cf1e720`.
+- **Gate (OPERATION_PRAXIS):** every lossy transform has a recovery object; savings attributed per bucket (never summed); safe mode is the default.
+- **Evidence:** ruff clean; mypy `src` 304 files clean; full suite 4710 passed / 18 skipped excluding pre-existing `test_harness_conformance_r2b.py` pin-drift; `tests/test_scie_*.py` 223 passed; zero new runtime deps; `training_authorized` false.
+- **Gate report:** `SCIE-WaveB-gate-report-main-cf1e720-orchlead-2026-12-19.md` (factory state/review).
+- **Next:** Wave C (phases 69-70) starts only after this declaration; plans `SCIE/plans/WAVE_C_BUILD_PLAN.md` and `SCIE/plans/WAVE_D_BUILD_PLAN.md` written 2026-12-19.
+
+*Recording note 2026-12-19: the declaration records the accepted gate result; the owner's merge of #295 at 12:10:19Z completed the phase 77 merge.*
