@@ -117,6 +117,7 @@ def test_config_key_default_and_validation():
         "review-discipline",
         "sabiroute-compression-benchmark",
         "sabiroute-context-optimizer",
+        "sabiroute-mcp-optimizer",
         "safe-change",
     )
 
