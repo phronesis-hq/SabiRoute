@@ -79,7 +79,7 @@ or not):
 | `warnings` | warning lines (capped at 40) |
 | `file_references` | `{path, line}` pairs found in the output — `path:line`, `path:line:col`, and Python traceback `File "…", line N` frames (capped at 40) |
 | `test_totals` | test summary lines (passed/failed/skipped totals) |
-| `failing_tests` | failing test names, individually identifiable |
+| `failing_tests` | failing test names, individually identifiable — `FAILED path::test`, `FAIL path`, `--- FAIL: name`, cargo `test name ... FAILED`, Jest `✕ name` / `● suite › test` bullets, Vitest `FAIL path > suite > test` nodes |
 | `recovery_reference` | the `rec_…` reference for omitted content, or `null` on the lossless path |
 
 Only these extracted details are carried in the record — never the whole
@@ -96,7 +96,8 @@ warning lines, pytest `path::test FAILED` node lines and `FAILED …` summary
 lines, jest/vitest failure bullets (`✕`, `×`, `●`), Python traceback frames
 (`File "…", line N`) and their source lines, Go `panic:` / goroutine frames
 (`.go:N`), Rust `panicked at` / assertion blocks, GoogleTest `[  FAILED  ]`
-blocks, and test totals. The same line set (`required_diagnostic_lines`) is
+blocks, Go column-zero stack frames (`pkg/a.List(0xc000)`) and `created by …`
+lines, and test totals. The same line set (`required_diagnostic_lines`) is
 the benchmark's correctness check, so the summary and the check cannot
 disagree.
 
@@ -111,10 +112,13 @@ disagree.
   `lossy_attempt.recovery_failure` naming the reason — never the lossless
   compaction and never a summary without a recovery object.
 * `preview_command_output` / `DeveloperOutputOptimizer.preview` produce the
-  same stdout/stderr/exit status as the live transform (including the lossy
-  summary when `lossy_enabled`) without touching the store: the preview
-  record has `recovery_ref: null`, `recovery_pending: true` and
-  `preview: true`.
+  same stdout/stderr/exit status as the live transform without touching the
+  store. With `lossy_enabled` and an available store + tenant the preview
+  shows the lossy summary and the record has `recovery_ref: null`,
+  `recovery_pending: true`, `preview: true`. Without a store, without a
+  tenant, or with a store that cannot report stats, the preview returns the
+  same pass-through original as the live path and its `lossy_attempt`
+  carries `recovery_failure` (`disabled` / `tenant_required` / `storage`).
 * The original stdout is recovered through the admin-authenticated
   `POST /internal/context/recovery/retrieve` route with the reference and the
   same tenant.
@@ -206,7 +210,7 @@ for the gateway it is the standard `context_intelligence` config and
 
 ## Tests
 
-`tests/test_scie_06_developer_output.py` — 83 tests: config defaults and
+`tests/test_scie_06_developer_output.py` — 87 tests: config defaults and
 rejection, disabled byte-identity, exit-status pass-through (including signal
 codes), stderr verbatim/distinct, failing-test identifiability, adapter family
 detection, unknown-command refusal, git/build/package compaction, lossless
@@ -220,4 +224,7 @@ recorded benchmark matching a fresh run, and review-r1 regressions (pytest
 node FAILED lines, jest `✕` bullets, Go panic, traceback frames preserved by
 the summariser; redaction of extracted error/warning lines; traceback
 `File …, line N` file references; lossy-enabled preview == actual without
-storing; store failure → pass-through original).
+storing and == live pass-through when no store/tenant/store-stats is
+available; store failure → pass-through original; Jest `●` bullet and
+Vitest `FAIL file > suite > test` failing-test names in record fields; Go
+column-zero panic frames preserved).

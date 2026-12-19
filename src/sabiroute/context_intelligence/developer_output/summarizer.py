@@ -74,6 +74,9 @@ _TRACEBACK_LINE = re.compile(
     r"|^Traceback \(most recent call last\)"
     r"|^\s{4,}\S"
     r"|^\s+at\s+\S"
+    # Go panic stack: column-zero function frames (``pkg/a.List(0xc000)``)
+    r"|^[\w./*()\[\]{}-]+\([^)]*\)$"
+    r"|^created by \S+"
 )
 
 def _preserved(line: str) -> bool:

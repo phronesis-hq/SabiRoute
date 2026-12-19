@@ -806,7 +806,9 @@ def test_preview_equals_actual_with_lossy_enabled_and_stores_nothing():
     output = _test_output()
     actual = optimize_command_output(output, settings=settings, store=store, tenant_id="tenant-a")
     entries_after_actual = store.stats()["entries"]
-    preview = preview_command_output(output, settings=settings)
+    preview = preview_command_output(
+        output, settings=settings, store=store, tenant_id="tenant-a"
+    )
     assert preview.exit_status == actual.exit_status
     assert preview.stdout == actual.stdout
     assert preview.stderr == actual.stderr
@@ -821,3 +823,123 @@ def test_preview_equals_actual_with_lossy_enabled_and_stores_nothing():
     # The live path carries the real reference.
     assert actual.transform_record["recovery_ref"].startswith("rec_")
     assert "recovery_pending" not in actual.transform_record
+
+
+def test_lossy_preview_without_store_or_tenant_matches_live_pass_through():
+    store = _store()
+    settings = _enabled(lossy_enabled=True, ttl_seconds=600)
+    output = _test_output()
+    original = output.stdout
+
+    no_store_actual = optimize_command_output(
+        output, settings=settings, store=None, tenant_id="tenant-a"
+    )
+    no_store_preview = preview_command_output(output, settings=settings, tenant_id="tenant-a")
+    assert no_store_actual.stdout == original
+    assert no_store_preview.stdout == no_store_actual.stdout
+    assert no_store_preview.stderr == no_store_actual.stderr
+    assert no_store_preview.exit_status == no_store_actual.exit_status
+    assert no_store_preview.transform_record["lossy_attempt"]["recovery_failure"] == "disabled"
+    assert no_store_preview.transform_record["reason"] == "lossy_fallback_original"
+
+    no_tenant_actual = optimize_command_output(output, settings=settings, store=store)
+    entries = store.stats()["entries"]
+    no_tenant_preview = preview_command_output(output, settings=settings, store=store)
+    assert no_tenant_actual.stdout == original
+    assert no_tenant_preview.stdout == no_tenant_actual.stdout
+    assert (
+        no_tenant_preview.transform_record["lossy_attempt"]["recovery_failure"]
+        == "tenant_required"
+    )
+    assert store.stats()["entries"] == entries
+
+    # The optimizer object uses its own store/tenant, so its preview matches
+    # its live path too.
+    optimizer = DeveloperOutputOptimizer(
+        settings=settings, store=store, tenant_id="tenant-a", request_id="req-prev"
+    )
+    assert optimizer.preview(output).stdout == optimizer.optimize(output).stdout
+    assert optimizer.preview(output).transform_record["applied"] is True
+
+
+def test_lossy_preview_with_unusable_store_matches_live_pass_through():
+    class _BrokenStore:
+        def stats(self):
+            raise RuntimeError("store offline")
+
+        def put(self, *args, **kwargs):
+            raise RuntimeError("store offline")
+
+    settings = _enabled(lossy_enabled=True, ttl_seconds=600)
+    output = _test_output()
+    preview = preview_command_output(
+        output, settings=settings, store=_BrokenStore(), tenant_id="tenant-a"
+    )
+    assert preview.stdout == output.stdout
+    assert preview.transform_record["applied"] is False
+    assert preview.transform_record["lossy_attempt"]["recovery_failure"] == "storage"
+
+
+def test_fields_extract_jest_default_bullet_and_vitest_fail_node_names():
+    jest_stdout = (
+        "FAIL src/math.test.js\n"
+        "  ● math › adds numbers\n"
+        "\n"
+        "    expect(received).toBe(expected)\n"
+        "\n"
+        "  ● math › divides zero\n"
+        "\n"
+        "Tests:       2 failed, 3 passed, 5 total\n"
+    )
+    jest = optimize_command_output(
+        CommandOutput(command="npx", args=("jest",), exit_status=1, stdout=jest_stdout),
+        settings=_enabled(),
+    )
+    jest_failing = jest.transform_record["fields"]["failing_tests"]
+    assert "math › adds numbers" in jest_failing
+    assert "math › divides zero" in jest_failing
+    jest_errors = jest.transform_record["fields"]["errors"]
+    assert any("● math › adds numbers" in line for line in jest_errors)
+
+    vitest_stdout = (
+        " ❯ test/foo.test.ts (2 tests | 1 failed)\n"
+        " FAIL  test/foo.test.ts > math > adds numbers\n"
+        "AssertionError: expected 1 to be 2\n"
+        " Test Files  1 failed (1)\n"
+        "      Tests  1 failed | 1 passed (2)\n"
+    )
+    vitest = optimize_command_output(
+        CommandOutput(command="npx", args=("vitest", "run"), exit_status=1, stdout=vitest_stdout),
+        settings=_enabled(),
+    )
+    vitest_failing = vitest.transform_record["fields"]["failing_tests"]
+    assert "test/foo.test.ts > math > adds numbers" in vitest_failing
+    fields = extract_fields(jest_stdout, "")
+    assert "src/math.test.js" in fields["failing_tests"]
+
+
+def test_summarizer_preserves_go_panic_column_zero_function_frames():
+    stdout = (
+        "".join(f"ok  \tpkg/b{i:02d}\t0.10s\n" for i in range(12))
+        + "tests\n"
+        "panic: runtime error: index out of range [5] with length 3\n"
+        "goroutine 7 [running]:\n"
+        "pkg/a.List(0xc000, 0x3)\n"
+        "\t/src/pkg/a.go:42 +0x1d\n"
+        "created by main.main in goroutine 1\n"
+        "\t/src/main.go:9 +0x99\n"
+    )
+    res = _summarize(stdout)
+    assert res.applied is True
+    for marker in (
+        "panic: runtime error: index out of range [5] with length 3",
+        "goroutine 7 [running]:",
+        "pkg/a.List(0xc000, 0x3)",
+        "\t/src/pkg/a.go:42 +0x1d",
+        "created by main.main in goroutine 1",
+    ):
+        assert marker in res.content
+    required = required_diagnostic_lines(stdout)
+    assert "pkg/a.List(0xc000, 0x3)" in required
+    lines = res.content.splitlines()
+    assert all(line in lines for line in required)

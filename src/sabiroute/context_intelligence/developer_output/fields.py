@@ -27,9 +27,9 @@ MAX_ITEMS = 40
 
 _ERROR_LINE = re.compile(
     r"\b(?:ERROR|FATAL|CRITICAL)\b|\b\w*(?:Error|Exception)\b\s*:|\berror(?:\[[A-Z0-9]+\])?:"
-    r"|\bError\b|^Traceback\b|^E\s+\S|^FAILED\b|^FAIL\b|^\s*--- FAIL\b|^\s*[✕×]\s"
+    r"|\bError\b|^Traceback\b|^E\s+\S|^\s*FAILED\b|^\s*FAIL\b|^\s*--- FAIL\b|^\s*[✕×]\s"
     r"|\w+\.go:\d+|^test\s+.*\.\.\.\s+FAILED|^Caused by:|^FAILURES?$|\b\d+ errors?\b"
-    r"|^panic:|^\s*goroutine \d+|panicked at"
+    r"|^panic:|^\s*goroutine \d+|panicked at|^\s*[✕×✗●]\s"
 )
 _WARNING_LINE = re.compile(r"\bWARN(?:ING)?\b|\bwarning:|\bWarning\b|^warn\(|^\[warn\]")
 _FILE_REF = re.compile(
@@ -45,8 +45,11 @@ _TRACEBACK_REF = re.compile(r'File "(?P<path>[^"]+)", line (?P<line>\d+)')
 _FAILED_NODE = re.compile(r"^(?:FAILED|ERROR)\s+(\S+)")
 _PYTEST_FAILED_LINE = re.compile(r"^(\S+::\S+)\s+FAILED\b")
 _FAIL_GO = re.compile(r"^--- FAIL:\s*(\S+)")
-_FAIL_JEST = re.compile(r"^FAIL\s+(\S+)")
-_JEST_X = re.compile(r"^\s*[✕×]\s+(.+?)(?:\s+\(\d+\s*m?s\))?$")
+_FAIL_JEST = re.compile(r"^\s*FAIL\s+(\S+)")
+#: Vitest node line: ``FAIL  test/foo.test.ts > suite > test name``.
+_VITEST_FAIL = re.compile(r"^\s*FAIL\s+(\S+)\s+>\s+(.+?)\s*$")
+#: Jest failure bullets: ``✕ name`` (verbose) and ``● suite › test`` (default).
+_JEST_X = re.compile(r"^\s*[✕×✗●]\s+(.+?)(?:\s+\(\d+\s*m?s\))?$")
 _CARGO_FAILED = re.compile(r"^test\s+(.+?)\s+\.\.\.\s+FAILED")
 
 def _capped(items: list[str], limit: int = MAX_ITEMS) -> list[str]:
@@ -59,6 +62,9 @@ def _capped(items: list[str], limit: int = MAX_ITEMS) -> list[str]:
     return out
 
 def _failing_test(line: str) -> str | None:
+    vitest = _VITEST_FAIL.match(line)
+    if vitest is not None:
+        return f"{vitest.group(1)} > {vitest.group(2)}"
     for pattern in (
         _FAILED_NODE,
         _PYTEST_FAILED_LINE,

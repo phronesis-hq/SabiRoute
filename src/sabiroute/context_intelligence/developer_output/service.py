@@ -39,6 +39,7 @@ __all__ = [
     "DeveloperOutputOptimizer",
     "optimize_command_output",
     "preview_command_output",
+    "preview_recovery_failure",
 ]
 
 def _context(
@@ -143,6 +144,25 @@ def _record(
         record["lossy_attempt"] = lossy_attempt
     return record
 
+def preview_recovery_failure(
+    store: RecoveryStore | None, tenant_id: str | None
+) -> str | None:
+    """Why a live lossy transform could not store, or ``None`` if it could.
+
+    Mirrors ``run_with_recovery``'s guard order without writing anything: a
+    preview only shows the summary when the live path would also produce one.
+    """
+
+    if store is None:
+        return "disabled"
+    if tenant_id is None or not str(tenant_id).strip():
+        return "tenant_required"
+    try:
+        store.stats()
+    except Exception:  # noqa: BLE001 - any store failure fails closed
+        return "storage"
+    return None
+
 def _run(
     output: CommandOutput,
     *,
@@ -188,14 +208,23 @@ def _run(
     lossy_attempt: dict[str, Any] | None = None
     chosen: OptimizationResult | None
     if lossy_requested:
-        # The lossy summary is the planned transform for this command: preview
-        # computes the same text without storing; the live path stores first
-        # via run_with_recovery. When recovery is unavailable the pass-through
-        # original is returned — never the lossless compaction, never a
-        # summary without a recovery object.
+        # The lossy summary is the planned transform for this command. The
+        # live path stores first via run_with_recovery; preview computes the
+        # same text without storing, but only when the live path could have
+        # stored (store present, tenant present, store usable). Either way,
+        # when recovery is unavailable the pass-through original is returned —
+        # never the lossless compaction, never a summary without a recovery
+        # object.
+        recovery_failure: str | None = None
+        lossy: OptimizationResult | None
         if preview:
-            lossy = TestOutputSummarizer().optimize_sync(
-                context, output.stdout, recovery_ref="rec_preview"
+            recovery_failure = preview_recovery_failure(store, tenant_id)
+            lossy = (
+                TestOutputSummarizer().optimize_sync(
+                    context, output.stdout, recovery_ref="rec_preview"
+                )
+                if recovery_failure is None
+                else None
             )
         else:
             lossy = run_with_recovery(
@@ -206,15 +235,16 @@ def _run(
                 tenant_id=tenant_id,
                 ttl_seconds=settings.ttl_seconds,
             )
+        meta: dict[str, Any] = lossy.metadata if lossy is not None else {}
         lossy_attempt = {
-            "applied": lossy.applied,
-            "reason": lossy.metadata.get("reason"),
-            "failure": lossy.metadata.get("failure"),
-            "recovery_failure": lossy.metadata.get("recovery_failure"),
-            "recovery_reason": lossy.metadata.get("recovery_reason"),
+            "applied": bool(lossy is not None and lossy.applied),
+            "reason": meta.get("reason") if lossy is not None else "recovery_unavailable",
+            "failure": meta.get("failure"),
+            "recovery_failure": recovery_failure or meta.get("recovery_failure"),
+            "recovery_reason": meta.get("recovery_reason"),
             "preview": preview,
         }
-        if lossy.applied:
+        if lossy is not None and lossy.applied:
             chosen = lossy
             applied = True
             reason = "applied"
@@ -276,12 +306,12 @@ class DeveloperOutputOptimizer:
         )
 
     def preview(self, output: CommandOutput) -> DeveloperOutputResult:
-        """Lossless preview: never touches the recovery store."""
+        """Preview of the live transform: same stdout/stderr/exit, no writes."""
 
         return _run(
             output,
             settings=self.settings,
-            store=None,
+            store=self.store,
             tenant_id=self.tenant_id,
             request_id=self.request_id,
             preview=True,
@@ -305,15 +335,21 @@ def preview_command_output(
     output: CommandOutput,
     *,
     settings: DeveloperOutputSettings | None = None,
+    store: RecoveryStore | None = None,
     tenant_id: str | None = None,
     request_id: str | None = None,
 ) -> DeveloperOutputResult:
-    """Preview of the lossless transform; identical for disabled settings."""
+    """Preview of the live transform; never writes to the recovery store.
+
+    With ``lossy_enabled`` the preview shows the summary only when a store and
+    tenant that could hold the recovery object are supplied; without them it
+    returns the same pass-through original as the live path.
+    """
 
     return _run(
         output,
         settings=settings,
-        store=None,
+        store=store,
         tenant_id=tenant_id,
         request_id=request_id,
         preview=True,
