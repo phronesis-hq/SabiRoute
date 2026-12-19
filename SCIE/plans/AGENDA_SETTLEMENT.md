@@ -311,6 +311,17 @@ commit lands on:
 | `docs/planning/ADR-002_performance_language_and_engine_boundary.md` | **No — uncommitted** | the trigger table quoted in B.1, B.3, B.4 |
 | `docs/planning/plugins/PL-8_TYPESCRIPT_SDK_BUILD_SPEC.md`, `PL-2_ROUTE_PACKS_BUILD_SPEC.md` | **No — uncommitted** | the "Go/Rust only on a measured trigger" stack rule in B.4 |
 
+> **BLANKET CAVEAT FOR PART B — read before every citation below.** Every reference
+> to **D04**, **ADR-002**, **PL-8** or **PL-2** anywhere in this part is
+> **UNVERIFIED-ON-MAIN**: all four are uncommitted and absent from
+> `origin/main` @ `75abf3a` (VERIFIED BY INSPECTION — `git cat-file -e
+> 75abf3a:<path>` fails for each). They are cited because they carry the reasoning,
+> not as repository evidence. Only the spec sections, `SCIE/OPERATION_PRAXIS.md` and
+> the shipped code are on `main`. Nothing in Part B is quotable to a reader on
+> `main` unless those four land too. Individual `UNVERIFIED-ON-MAIN` marks below
+> flag the load-bearing claims; they are **not** an exhaustive list of citations —
+> this caveat is.
+
 **Read this before trusting any D04, ADR-002 or PL citation below.** VERIFIED BY
 INSPECTION at `75abf3a`: those four documents exist only as **untracked files in the
 operator checkout** and are absent from `main`. They are quoted here because they
@@ -374,18 +385,34 @@ worth being blunt about.
   accurate rule. The fixtures are
   `tests/fixtures/scie06/rtk_benchmark_cases.json`, synthetic and scrubbed.
   **STATIC-ANALYSIS FINDING** — the code was read; it was not executed.
-- **There is no Rust dependency, and the `cargo`/Rust-shaped hits are command names
-  the compaction adapters recognise, not a Rust toolchain.** VERIFIED BY
-  INSPECTION at `75abf3a`: `grep -rniE "cargo|rust|pyo3" src/` returns 13 hits, all
-  of them output-parsing or adapter-registry entries —
+- **There is no Rust dependency, and every `cargo`/Rust-shaped hit in `src/` is
+  either the word "trust" or a command name the compaction adapters recognise —
+  none is a Rust toolchain.** VERIFIED BY INSPECTION at `75abf3a`. Exact command
+  and its real output, so this is checkable rather than asserted:
+
+  ```
+  $ grep -rniE "cargo|rust|pyo3" src/ | wc -l     -> 170
+  $ grep -rniE "cargo|rust|pyo3" src/ | grep -ciE "trust"  -> 156   ("trusted", "trustworthy")
+  $ grep -rniE "cargo|rust|pyo3" src/ | grep -cviE "trust" -> 14    (the only candidates)
+  ```
+
+  Those 14 are output-parsing or adapter-registry entries:
   `compression/terminal_compactor.py:16,23,83,250` (recognising `cargo test` /
   `cargo build` output), `developer_output/adapters.py:7,9,12,60,74,88` (naming
   `cargo` as a supported CLI), `developer_output/fields.py:53,73` (a `_CARGO_FAILED`
   regex) and `developer_output/summarizer.py:47` (a "Rust panic" diagnostic
-  comment). **STATIC-ANALYSIS FINDING.** An earlier revision of this section said
-  the only such hits were the word "trusted"; that was wrong. The conclusion
-  survives — no `Cargo.toml`, no `Cargo.lock`, no PyO3, no Rust source — but the
-  evidence sentence had to be corrected to match the tree.
+  comment). **STATIC-ANALYSIS FINDING.**
+
+  Two earlier revisions of this bullet were wrong and are corrected here. The first
+  said the only such hits were the word "trusted". The second said there were "13
+  hits" — that number was measured with a *different* pattern
+  (`cargo|\brust\b|pyo3`, word-boundary on `rust`, which also matches
+  `RustToken`/`rustc` in comments) and was then presented as the output of the
+  unbounded pattern actually quoted. The pattern quoted here returns **170**, of
+  which 156 are `trust`/`trustworthy`. The conclusion is unchanged and was never in
+  doubt — no `Cargo.toml`, no `Cargo.lock`, no PyO3, no Rust source on `main` — but
+  the evidence sentence now names its own command, its own raw count, and its own
+  filter, because a count that cannot be reproduced is not evidence.
 - **The spec keeps an RTK-compatible adapter as optional and gated.** SCIE-06 lists
   "Optional RTK-compatible adapter, subject to license/API review"; spec §7's
   candidate table marks RTK "Optional CLI and integration/reference" with the
@@ -457,6 +484,13 @@ documents were grepped too, but with one caveat stated in the Part B sources tab
 decided by files present on `main`. **STATIC-ANALYSIS FINDING** overall: the tree
 was read, nothing was executed.
 
+> **BLANKET CAVEAT FOR PART C.** As in Part B, every reference to **D04**,
+> **ADR-002**, **PL-8** or **PL-2** here is **UNVERIFIED-ON-MAIN** — all four are
+> uncommitted and absent from `origin/main` @ `75abf3a`. In this part they appear
+> only in the "where mentioned" column and in C.2's recommendations; no "built?"
+> verdict depends on any of them. The individual `UNVERIFIED-ON-MAIN` marks are not
+> exhaustive; this caveat is.
+
 ## C.1 What is actually in the stack
 
 | Language / runtime | Where mentioned | Built on `main`? | Evidence |
@@ -469,7 +503,7 @@ was read, nothing was executed.
 | **JavaScript (plain, no TS)** | ADR-002.1: "TypeScript is the frontend only (`web/`, `web/dashboard/`)" | **Partly — the frontend exists, in plain JS, not TypeScript** | `web/{app.js,index.html,styles.css}`, `web/dashboard/{dashboard,landing}.{js,html,css}`; **no** `package.json`, **no** `tsconfig.json` anywhere on `main` |
 | **Node.js (`.mjs`)** | Phase 15 verification tooling | **Yes, as test scripts only** | 5 files (VERIFIED BY INSPECTION): `scripts/phase15_a11y_states_verify.mjs`, `scripts/phase15_a11y_tree_verify.mjs`, `scripts/phase15_console_table_probe.mjs`, `scripts/phase15_sr_surface.mjs`, `scripts/phase15_verdict_measure.mjs`. Verification harnesses, not product code |
 | **TypeScript (product SDK)** | `PL-8_TYPESCRIPT_SDK_BUILD_SPEC.md`, phase 55 | **No — spec only, and explicitly not authorised** | PL-8 status line: "PROPOSED (D13) — awaiting owner acceptance … No implementation is authorised by this file". **UNVERIFIED-ON-MAIN**: PL-8 is uncommitted, so a reader on `main` cannot check this |
-| | **Rust** | spec §10.2 (**on main**), D04 §3.4 / ADR-002.2 (**uncommitted**), agenda 8 | **No — deliberate** | VERIFIED BY INSPECTION at `75abf3a`: no `Cargo.toml`, no `Cargo.lock`, no Rust source on `main`. The 13 `cargo`/Rust-shaped hits in `src/` are CLI names and output regexes — see the corrected list in Part B.2 |
+| **Rust** | spec §10.2 (**on main**), D04 §3.4 / ADR-002.2 (**uncommitted**), agenda 8 | **No — deliberate** | VERIFIED BY INSPECTION at `75abf3a`: no `Cargo.toml`, no `Cargo.lock`, no Rust source on `main`. `grep -rniE "cargo\|rust\|pyo3" src/` returns 170 hits, 156 of them `trust`/`trustworthy`; the 14 remaining are CLI names and output regexes — see the reproduced command and count in Part B.2 |
 | **Go** | D04 (**uncommitted**); `CLAUDE.md` §10 "do not build the Go rewrite" | **No — deliberate** | VERIFIED BY INSPECTION at `75abf3a`: no `go.mod` / `go.sum` on `main` |
 | **Terraform / Helm / Kubernetes** | only as *names of CLIs whose output SCIE can compact* | **No, and correctly so** | `src/sabiroute/context_intelligence/developer_output/adapters.py:115` lists `kubectl, helm, terraform, tofu, pulumi, ansible` as output-compaction targets; `docs/scie-06-developer-output-optimizer.md:60` same. There is **no** IaC, chart or manifest anywhere in the tree |
 | **Tree-sitter** | spec §6.8 / §10 parsing recommendation | **No — deferred with SCIE-09 (phase 72, Wave D)** | spec §6.8 "add TypeScript/JavaScript, Rust and other languages through parser adapters" |
@@ -521,3 +555,23 @@ needs one to ship.
   false — nothing tracked links this file; (5) the Node script names were wrong;
   (6) conclusions are now labelled per `CLAUDE.md` §2. review-r1 confirmed the two
   hardest claims: no invented owner decisions, and topics 5–8 verbatim.
+- **2026-12-19 17:22Z** — re-review at `e10a4f2` returned CHANGES REQUESTED
+  (2 MEDIUM, 2 LOW); all four confirmed and fixed in this commit:
+  (1) the "13 hits" figure was measured with a *different* pattern than the one
+  quoted — `grep -rniE "cargo|rust|pyo3" src/` really returns **170**, 156 of them
+  `trust`/`trustworthy`, 14 genuine; the command, raw count and filter are now
+  reproduced in place; (2) the six `UNVERIFIED-ON-MAIN` marks did not cover the 31
+  citations to the four uncommitted documents, so both parts now carry a **blanket
+  caveat** stating the marks are not exhaustive and the caveat is; (3) the malformed
+  `| | **Rust** |` table row is fixed; (4) a mis-attribution in my own escalation is
+  corrected below.
+- **Correction to my escalation of 2026-12-19 ~17:20Z.** I told `orch-lead@factory`
+  that review-r1's finding #5 "cites a script name from the on-disk version, so I
+  believe you reviewed theirs, not my PR." **That inference was wrong.** VERIFIED:
+  review-r1 reviewed PR head `1337158`, finding #5 at its line 431. It is right that
+  the on-disk draft is a separate competing version and that its runtime claims are
+  not PR evidence — and it corrected my numbers from that draft: the on-disk report
+  says **4813 passed / 2 failed / 18 skipped**, not the 1935/13/0 I relayed, and its
+  own line 4 still carries the false "Linked from" claim. Two failed tests in a
+  competing draft is a gate matter, not a docs matter, and it belongs to whoever
+  owns that draft. I have not vouched for any of it.
