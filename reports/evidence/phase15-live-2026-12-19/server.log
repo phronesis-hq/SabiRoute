@@ -1,0 +1,123 @@
+INFO:     Started server process [2546]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8765 (Press CTRL+C to quit)
+INFO:     127.0.0.1:52517 - "GET /admin/dashboard/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52533 - "GET /admin/health HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52534 - "GET /admin/metrics HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52535 - "GET /admin/latency HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52536 - "GET /admin/errors HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52537 - "GET /admin/usage HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52538 - "GET /admin/health HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52539 - "GET /admin/metrics HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52540 - "GET /admin/latency HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52541 - "GET /admin/errors HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52542 - "GET /admin/usage HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52543 - "GET /admin/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52544 - "GET /admin/metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52545 - "GET /admin/latency HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52546 - "GET /admin/errors HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52547 - "GET /admin/usage HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52548 - "GET /admin/dashboard/index.html HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52549 - "GET /admin/dashboard/dashboard.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52550 - "GET /admin/dashboard/dashboard.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52800 - "GET /admin/dashboard/ HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52800 - "GET /admin/dashboard/dashboard.css?v=15 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52801 - "GET /admin/dashboard/dashboard.js?v=15 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52802 - "GET /admin/health HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52803 - "GET /admin/metrics HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52804 - "GET /admin/latency HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52802 - "GET /admin/api-keys HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52805 - "GET /admin/errors HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52803 - "GET /admin/console HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52804 - "GET /admin/api-endpoints HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52806 - "GET /admin/usage HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52802 - "GET /admin/requests/recent?limit=10 HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52805 - "GET /admin/combos HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52807 - "GET /admin/webhooks HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52803 - "GET /admin/requests?limit=50 HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52804 - "GET /admin/pricing HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52806 - "GET /admin/costs HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52802 - "GET /admin/routing/health HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52807 - "GET /admin/translate/scenarios HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52805 - "GET /admin/transform/policy HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52803 - "GET /admin/radar HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52804 - "GET /admin/tool-catalog HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52806 - "GET /admin/feature-flags HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52802 - "GET /dashboard/plugins HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:52805 - "GET /admin/usage/daily?from=2026-11-22&to=2026-12-20&tz=Africa%2FLagos HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52801 - "GET /favicon.ico HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:52805 - "GET /admin/health HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52802 - "GET /admin/metrics HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52806 - "GET /admin/latency HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52804 - "GET /admin/errors HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52803 - "GET /admin/usage HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52807 - "GET /admin/webhooks HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52805 - "GET /admin/api-keys HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52803 - "GET /admin/console HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52807 - "GET /admin/api-endpoints HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52804 - "GET /admin/requests/recent?limit=10 HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52806 - "GET /admin/combos HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52802 - "GET /admin/requests?limit=50 HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52805 - "GET /admin/pricing HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52803 - "GET /admin/costs HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52807 - "GET /admin/routing/health HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52804 - "GET /admin/translate/scenarios HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52806 - "GET /admin/transform/policy HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52802 - "GET /admin/radar HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52805 - "GET /admin/tool-catalog HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52803 - "GET /admin/feature-flags HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52807 - "GET /dashboard/plugins HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:52804 - "GET /admin/usage/daily?from=2026-11-22&to=2026-12-20&tz=Africa%2FLagos HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:52804 - "GET /admin/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52807 - "GET /admin/metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52805 - "GET /admin/latency HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52802 - "GET /admin/errors HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52806 - "GET /admin/usage HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52803 - "GET /admin/webhooks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52804 - "GET /admin/api-keys HTTP/1.1" 503 Service Unavailable
+INFO:     127.0.0.1:52805 - "GET /admin/api-endpoints HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52802 - "GET /admin/requests/recent?limit=10 HTTP/1.1" 503 Service Unavailable
+INFO:     127.0.0.1:52803 - "GET /admin/combos HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52806 - "GET /admin/requests?limit=50 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52804 - "GET /admin/pricing HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52805 - "GET /admin/costs HTTP/1.1" 503 Service Unavailable
+INFO:     127.0.0.1:52802 - "GET /admin/routing/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52807 - "GET /admin/console HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52804 - "GET /admin/translate/scenarios HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52803 - "GET /admin/transform/policy HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52806 - "GET /admin/radar HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52805 - "GET /admin/tool-catalog HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52802 - "GET /admin/feature-flags HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52807 - "GET /dashboard/plugins HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:52804 - "GET /admin/usage/daily?from=2026-11-22&to=2026-12-20&tz=Africa%2FLagos HTTP/1.1" 503 Service Unavailable
+INFO:     127.0.0.1:52832 - "GET /admin/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52833 - "GET /admin/metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52834 - "GET /admin/latency HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52835 - "GET /admin/errors HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52832 - "GET /admin/api-keys HTTP/1.1" 503 Service Unavailable
+INFO:     127.0.0.1:52836 - "GET /admin/usage HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52834 - "GET /admin/api-endpoints HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52835 - "GET /admin/requests/recent?limit=10 HTTP/1.1" 503 Service Unavailable
+INFO:     127.0.0.1:52837 - "GET /admin/webhooks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52832 - "GET /admin/combos HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52836 - "GET /admin/requests?limit=50 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52834 - "GET /admin/pricing HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52837 - "GET /admin/costs HTTP/1.1" 503 Service Unavailable
+INFO:     127.0.0.1:52835 - "GET /admin/routing/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52832 - "GET /admin/translate/scenarios HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52836 - "GET /admin/transform/policy HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52834 - "GET /admin/radar HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52837 - "GET /admin/tool-catalog HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52835 - "GET /admin/feature-flags HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52832 - "GET /dashboard/plugins HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:52836 - "GET /admin/usage/daily?from=2026-11-22&to=2026-12-20&tz=Africa%2FLagos HTTP/1.1" 503 Service Unavailable
+INFO:     127.0.0.1:52833 - "GET /admin/console HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52875 - "GET /admin/api-keys HTTP/1.1" 503 Service Unavailable
+INFO:     127.0.0.1:52876 - "GET /admin/requests/recent HTTP/1.1" 503 Service Unavailable
+INFO:     127.0.0.1:52877 - "GET /admin/costs HTTP/1.1" 503 Service Unavailable
+INFO:     127.0.0.1:52878 - "GET /admin/usage/daily HTTP/1.1" 422 Unprocessable Entity
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [2546]
