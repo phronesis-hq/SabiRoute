@@ -1,0 +1,202 @@
+{
+ "benchmark": "scie-06-developer-output-rtk-comparison",
+ "fixture_schema": 1,
+ "token_estimator": "scie04_utf8_byte_upper_bound",
+ "settings": {
+  "enabled": true,
+  "lossy_enabled": false,
+  "ttl_seconds": null
+ },
+ "rtk": {
+  "available": false,
+  "path": null,
+  "version": null,
+  "comparison": "rtk_not_available"
+ },
+ "cases": [
+  {
+   "name": "git_status",
+   "command": "git status",
+   "adapter": "git",
+   "applied": false,
+   "loss_class": "lossless",
+   "baseline_tokens": 1844,
+   "optimized_tokens": 1844,
+   "tokens_saved": 0,
+   "savings_ratio": 0.0,
+   "wall_clock_ms_median": 0.1703,
+   "wall_clock_ms_min": 0.1637,
+   "repeats": 5,
+   "correctness": {
+    "exit_status_preserved": true,
+    "stderr_byte_equal": true,
+    "failing_names_present": true,
+    "recoverable": true,
+    "streams_not_merged": true
+   },
+   "correct": true
+  },
+  {
+   "name": "git_log",
+   "command": "git log --oneline --token=[REDACTED]",
+   "adapter": "git",
+   "applied": false,
+   "loss_class": "lossless",
+   "baseline_tokens": 1510,
+   "optimized_tokens": 1510,
+   "tokens_saved": 0,
+   "savings_ratio": 0.0,
+   "wall_clock_ms_median": 0.0943,
+   "wall_clock_ms_min": 0.0923,
+   "repeats": 5,
+   "correctness": {
+    "exit_status_preserved": true,
+    "stderr_byte_equal": true,
+    "failing_names_present": true,
+    "recoverable": true,
+    "streams_not_merged": true
+   },
+   "correct": true
+  },
+  {
+   "name": "pytest_failed",
+   "command": "pytest -q",
+   "adapter": "tests",
+   "applied": true,
+   "loss_class": "lossless",
+   "baseline_tokens": 3302,
+   "optimized_tokens": 407,
+   "tokens_saved": 2895,
+   "savings_ratio": 0.8767,
+   "wall_clock_ms_median": 0.323,
+   "wall_clock_ms_min": 0.3209,
+   "repeats": 5,
+   "correctness": {
+    "exit_status_preserved": true,
+    "stderr_byte_equal": true,
+    "failing_names_present": true,
+    "recoverable": true,
+    "streams_not_merged": true
+   },
+   "correct": true
+  },
+  {
+   "name": "jest_run",
+   "command": "jest",
+   "adapter": "tests",
+   "applied": true,
+   "loss_class": "lossless",
+   "baseline_tokens": 934,
+   "optimized_tokens": 169,
+   "tokens_saved": 765,
+   "savings_ratio": 0.8191,
+   "wall_clock_ms_median": 0.1435,
+   "wall_clock_ms_min": 0.1416,
+   "repeats": 5,
+   "correctness": {
+    "exit_status_preserved": true,
+    "stderr_byte_equal": true,
+    "failing_names_present": true,
+    "recoverable": true,
+    "streams_not_merged": true
+   },
+   "correct": true
+  },
+  {
+   "name": "go_test",
+   "command": "go test ./...",
+   "adapter": "tests",
+   "applied": true,
+   "loss_class": "lossless",
+   "baseline_tokens": 463,
+   "optimized_tokens": 128,
+   "tokens_saved": 335,
+   "savings_ratio": 0.7235,
+   "wall_clock_ms_median": 0.0758,
+   "wall_clock_ms_min": 0.0745,
+   "repeats": 5,
+   "correctness": {
+    "exit_status_preserved": true,
+    "stderr_byte_equal": true,
+    "failing_names_present": true,
+    "recoverable": true,
+    "streams_not_merged": true
+   },
+   "correct": true
+  },
+  {
+   "name": "cargo_build",
+   "command": "cargo build",
+   "adapter": "build",
+   "applied": true,
+   "loss_class": "lossless",
+   "baseline_tokens": 1013,
+   "optimized_tokens": 118,
+   "tokens_saved": 895,
+   "savings_ratio": 0.8835,
+   "wall_clock_ms_median": 0.1062,
+   "wall_clock_ms_min": 0.1057,
+   "repeats": 5,
+   "correctness": {
+    "exit_status_preserved": true,
+    "stderr_byte_equal": true,
+    "failing_names_present": true,
+    "recoverable": true,
+    "streams_not_merged": true
+   },
+   "correct": true
+  },
+  {
+   "name": "pip_install",
+   "command": "pip install requests",
+   "adapter": "packages",
+   "applied": true,
+   "loss_class": "lossless",
+   "baseline_tokens": 1408,
+   "optimized_tokens": 261,
+   "tokens_saved": 1147,
+   "savings_ratio": 0.8146,
+   "wall_clock_ms_median": 0.1109,
+   "wall_clock_ms_min": 0.1086,
+   "repeats": 5,
+   "correctness": {
+    "exit_status_preserved": true,
+    "stderr_byte_equal": true,
+    "failing_names_present": true,
+    "recoverable": true,
+    "streams_not_merged": true
+   },
+   "correct": true
+  },
+  {
+   "name": "make_build",
+   "command": "make all",
+   "adapter": "build",
+   "applied": true,
+   "loss_class": "lossless",
+   "baseline_tokens": 471,
+   "optimized_tokens": 160,
+   "tokens_saved": 311,
+   "savings_ratio": 0.6603,
+   "wall_clock_ms_median": 0.055,
+   "wall_clock_ms_min": 0.0545,
+   "repeats": 5,
+   "correctness": {
+    "exit_status_preserved": true,
+    "stderr_byte_equal": true,
+    "failing_names_present": true,
+    "recoverable": true,
+    "streams_not_merged": true
+   },
+   "correct": true
+  }
+ ],
+ "totals": {
+  "cases": 8,
+  "all_correct": true,
+  "baseline_tokens": 10945,
+  "optimized_tokens": 4597,
+  "tokens_saved": 6348
+ },
+ "recorded_at_utc": "2026-12-19T13:40:00Z"
+}

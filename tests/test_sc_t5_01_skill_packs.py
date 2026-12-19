@@ -1,7 +1,7 @@
 """SC-T5-01: shipped skill packs projected into seat homes per harness.
 
 Proof gate: seat home contains projected skills; harness smoke test.
-Covers the builtin catalog (three shipped packs), per-harness directory
+Covers the builtin catalog (shipped packs), per-harness directory
 projection, journal/undo behaviour, user-skill disclosure, and the
 no-catalog default (byte-identical prior behaviour).
 """
@@ -27,7 +27,13 @@ from sabiroute.harness.skill_packs import (
 )
 from sabiroute.harness.supervisor import DaemonOptions, SupervisorDaemon
 
-BUILTIN_IDS = ("evidence-first", "review-discipline", "safe-change")
+BUILTIN_IDS = (
+    "evidence-first",
+    "review-discipline",
+    "sabiroute-compression-benchmark",
+    "sabiroute-context-optimizer",
+    "safe-change",
+)
 
 
 def _load_builtin_catalog() -> CatalogRegistry:
@@ -59,7 +65,7 @@ def _harness_with_catalog(tmp_path: Path) -> Harness:
     return h
 
 
-def test_builtin_catalog_ships_three_skill_packs():
+def test_builtin_catalog_ships_shipped_skill_packs():
     catalog = _load_builtin_catalog()
     assert catalog.rejected == []
     entries = builtin_skill_entries(catalog)
