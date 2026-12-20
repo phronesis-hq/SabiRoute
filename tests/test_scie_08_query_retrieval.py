@@ -661,3 +661,115 @@ def test_evidence_escaping_covers_tag_variants_and_header_attributes() -> None:
     header = next(line for line in rendered.split("\n") if line.startswith("<evidence "))
     assert header.startswith('<evidence id="poison#L1-2" path="docs/evil&gt;&lt;evidence&gt;.md"')
     assert "<evidence" not in header[10:]  # angle brackets in attribute values neutralised
+
+
+# --- review-r1 re-review regressions (PR #303, head 843ae22) ------------------
+
+
+def test_evicted_span_never_rescues_its_partner() -> None:
+    # Two independent contradicting pairs under a tight budget: rescuing p1
+    # evicts i2, so i2's partner k must not be appended on its behalf.
+    i1_text = ("alpha is 10 seconds note beta status " + "x" * 60)[:76]
+    i2_text = ("beta is 30 seconds note alpha status " + "y" * 200)[:196]
+    p1_text = ("alpha is 20 seconds " + "z" * 120)[:124]
+    k_text = ("beta is 40 seconds " + "w" * 40)[:36]
+    spans = [
+        segment_document(SourceDocument("i1", "i1.md", i1_text))[0],
+        segment_document(SourceDocument("i2", "i2.md", i2_text))[0],
+        segment_document(SourceDocument("p1", "p1.md", p1_text))[0],
+        segment_document(SourceDocument("k", "k.md", k_text))[0],
+    ]
+    assert [span_tokens(s.text) for s in spans] == [19, 49, 31, 9]
+    result = select_spans(
+        extract_query("alpha beta"), spans, RetrievalPolicy(max_tokens=73, top_k=2)
+    )
+    selected_ids = {s.span_id for s in result.spans}
+    assert result.budget_used <= 73 and result.tokens <= 73
+    assert "i1#L1-1" in selected_ids and "p1#L1-1" in selected_ids
+    assert "k#L1-1" not in selected_ids  # its selected side i2 was evicted
+    rendered = render_evidence(result)
+    assert "20 seconds" in rendered
+    assert "40 seconds" not in rendered and "30 seconds" not in rendered
+    for item in result.unresolved_contradictions:
+        assert item["selected"] in selected_ids
+        assert item["omitted"] not in selected_ids
+
+
+def test_unresolved_contradiction_is_warned_in_delivered_content() -> None:
+    big_a = ("timeout is 10 seconds " + "x" * 180)[:200]  # 50 tokens
+    guide = "timeout policy guide"  # 5 tokens
+    big_b = ("timeout is 20 seconds " + "y" * 170)[:184]  # 46 tokens
+    noise = "\n".join(f"routine heartbeat line {i} ok" for i in range(1, 60))
+    docs = [
+        {"source_id": "a", "path": "a.md", "text": big_a},
+        {"source_id": "g", "path": "g.md", "text": guide},
+        {"source_id": "b", "path": "b.md", "text": big_b},
+        {"source_id": "noise", "path": "noise.log", "text": noise},
+    ]
+    outcome = QueryRetrievalService(_enabled(), store=_store(), tenant_id="t").retrieve(
+        "timeout policy", docs, policy=RetrievalPolicy(max_tokens=55, top_k=3)
+    )
+    assert outcome.applied is True and outcome.reason == "applied_extracted"
+    content = outcome.content
+    assert "10 seconds" in content and "20 seconds" not in content
+    assert "[CONTRADICTION UNRESOLVED" in content
+    assert "omitted b#L1-1" in content
+    assert "unresolved_contradiction" in content  # the affected span is flagged in place
+    assert outcome.metadata["unresolved_contradictions"][0]["why"] == "partner_does_not_fit_budget"
+    assert "[NOT EXHAUSTIVE" in content
+
+
+def test_benchmark_scores_full_source_fallback_as_delivered_recall() -> None:
+    dataset = {
+        "policy": {"max_tokens": 220, "top_k": 4, "max_span_lines": 4},
+        "cases": [
+            {
+                "name": "short_source_fallback",
+                "query": "retry timeout",
+                "sources": [
+                    {
+                        "source_id": "s",
+                        "path": "docs/short.md",
+                        "text": "Retry policy: timeout is 10 seconds.",
+                    }
+                ],
+                "relevant": [{"path": "docs/short.md", "contains": "timeout is 10 seconds"}],
+            }
+        ],
+    }
+    report = run_benchmark(dataset)
+    row = report["cases"][0]
+    assert row["applied"] is False and row["reason"] == "not_smaller_than_sources"
+    assert row["delivered_tokens"] == row["baseline_tokens"]
+    assert row["relevant_selected"] == 1 and row["recall"] == 1.0
+    assert report["totals"]["all_relevant_found"] is True
+    assert report["totals"]["recall_mean"] == 1.0
+
+
+def test_contradiction_scan_scales_with_common_terms() -> None:
+    import time
+
+    spans = [
+        segment_document(
+            SourceDocument(
+                f"d{i}",
+                f"d{i}.md",
+                f"alpha beta gamma delta epsilon item {i} status ok",
+            )
+        )[0]
+        for i in range(300)
+    ]
+    x_text = "alpha beta gamma delta epsilon is 10 seconds"
+    y_text = "alpha beta gamma delta epsilon is 20 seconds"
+    spans.append(segment_document(SourceDocument("x", "x.md", x_text))[0])
+    spans.append(segment_document(SourceDocument("y", "y.md", y_text))[0])
+    started = time.perf_counter()
+    result = select_spans(
+        extract_query("alpha beta gamma delta epsilon"),
+        spans,
+        RetrievalPolicy(max_tokens=10_000, top_k=5),
+    )
+    elapsed = time.perf_counter() - started
+    assert elapsed < 3.0, f"contradiction scan too slow: {elapsed:.2f}s"
+    pairs = [{c["a"], c["b"]} for c in result.contradictions]
+    assert any({"x#L1-1", "y#L1-1"} <= pair for pair in pairs)

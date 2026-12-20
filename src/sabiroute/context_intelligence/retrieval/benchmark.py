@@ -35,10 +35,18 @@ def load_dataset(path: str | Path) -> dict[str, Any]:
     return data
 
 
-def _delivered_hit(item: dict[str, Any], content: str) -> bool:
+def _delivered_hit(item: dict[str, Any], content: str, *, evidence_rendered: bool) -> bool:
+    """Relevant evidence present in the content actually delivered.
+
+    Rendered evidence carries the source path per span; the full-source
+    fallback does not, so there the source text is matched directly.
+    """
+
     needle = str(item.get("contains") or "").lower()
     path = str(item.get("path") or "")
-    return path in content and needle in content.lower()
+    if evidence_rendered:
+        return path in content and needle in content.lower()
+    return needle in content.lower()
 
 
 def run_benchmark(dataset: dict[str, Any], *, repeats: int = 1) -> dict[str, Any]:
@@ -64,7 +72,11 @@ def run_benchmark(dataset: dict[str, Any], *, repeats: int = 1) -> dict[str, Any
         outcome = service.retrieve(case["query"], case["sources"], policy=policy)
         delivered = outcome.content
         relevant = case.get("relevant") or []
-        hits = sum(1 for item in relevant if _delivered_hit(item, delivered))
+        hits = sum(
+            1
+            for item in relevant
+            if _delivered_hit(item, delivered, evidence_rendered=outcome.applied)
+        )
         recall = (hits / len(relevant)) if relevant else 1.0
         baseline_tokens = span_tokens(baseline)
         delivered_tokens = span_tokens(delivered)

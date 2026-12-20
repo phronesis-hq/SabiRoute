@@ -37,10 +37,12 @@ def _attr(value: object) -> str:
     return text
 
 
-def _span_block(span: Span) -> str:
+def _span_block(span: Span, *, unresolved: bool = False) -> str:
     flags: list[str] = []
     if span.contradiction:
         flags.append("contradiction")
+    if unresolved:
+        flags.append("unresolved_contradiction")
     if span.instruction_like:
         flags.append("instruction_like")
     extra = (" " + " ".join(flags)) if flags else ""
@@ -79,8 +81,23 @@ def render_evidence(
             + "; ".join(f"{c['a']} vs {c['b']}" for c in result.contradictions)
             + "]"
         )
+    unresolved_selected: set[str] = set()
+    for item in result.unresolved_contradictions:
+        unresolved_selected.add(str(item.get("selected", "")))
+    if result.unresolved_contradictions:
+        lines.append(
+            "[CONTRADICTION UNRESOLVED — selected span has an omitted contradicting partner "
+            "(does not fit the token budget); do not treat the selected statement as settled: "
+            + "; ".join(
+                f"{_attr(item.get('selected'))} vs omitted {_attr(item.get('omitted'))}"
+                for item in result.unresolved_contradictions
+            )
+            + "]"
+        )
     ordered = sorted(result.spans, key=lambda s: (s.path, s.start_line))
-    lines.extend(_span_block(span) for span in ordered)
+    lines.extend(
+        _span_block(span, unresolved=span.span_id in unresolved_selected) for span in ordered
+    )
     lines.append("[END EVIDENCE]")
     return "\n".join(lines)
 

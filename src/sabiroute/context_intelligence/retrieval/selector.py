@@ -60,50 +60,56 @@ class RetrievalResult:
         }
 
 
-def _polarity(text: str) -> bool:
-    return bool(_NEGATION.search(text))
+def _contradiction_pairs(
+    relevant: Sequence[Span], terms: Sequence[str]
+) -> list[tuple[int, int, str]]:
+    """All contradicting pairs of relevant spans, bucketed by shared term.
 
+    Each span's polarity and number claims are computed once per term, so
+    only spans that contain a term are compared with each other.
+    """
 
-def _negative_claim(text: str, term: str) -> bool:
-    """True when a negation sits just before ``term`` (e.g. "is not capped")."""
-
-    pattern = _NEGATION.pattern + r"(?:\W+\w+){0,3}\W+" + re.escape(term)
-    return bool(re.search(pattern, text, re.I))
-
-
-def _claims_for_term(text: str, term: str) -> dict[str, set[str]]:
-    """Numbers directly bound to ``term`` ("timeout is 10 seconds", "10 months retention")."""
-
-    t = re.escape(term)
-    claims: dict[str, set[str]] = {}
-    bound_after = re.compile(
-        t + r"\b\W*(?:is|are|was|were|of|to|=|:)?\s*(\d+(?:\.\d+)?)\s*([a-z%]*)", re.I
-    )
-    bound_before = re.compile(r"(\d+(?:\.\d+)?)\s*([a-z%]*)\s+(?:of\s+)?" + t + r"\b", re.I)
-    for match in bound_after.finditer(text):
-        claims.setdefault(match.group(2).lower(), set()).add(match.group(1))
-    for match in bound_before.finditer(text):
-        claims.setdefault(match.group(2).lower(), set()).add(match.group(1))
-    return claims
-
-
-def _contradiction_reason(a: Span, b: Span, terms: Sequence[str]) -> str | None:
-    """Deterministic, conservative heuristic: same subject term, opposite
-    polarity next to that term, or conflicting numbers bound to that term."""
-
-    ta, tb = a.text.lower(), b.text.lower()
-    shared = [t for t in terms if t in ta and t in tb]
-    if not shared:
-        return None
-    for term in shared:
-        if _negative_claim(a.text, term) != _negative_claim(b.text, term):
-            return f"opposite polarity on '{term}'"
-        ca, cb = _claims_for_term(a.text, term), _claims_for_term(b.text, term)
-        for unit, values in ca.items():
-            other = cb.get(unit)
-            if other and values != other:
-                return f"conflicting {unit or 'number'} values on '{term}'"
-    return None
+    lower = [s.text.lower() for s in relevant]
+    found: dict[tuple[int, int], str] = {}
+    for term in terms:
+        members = [i for i, text in enumerate(lower) if term in text]
+        if len(members) < 2:
+            continue
+        escaped = re.escape(term)
+        negation = re.compile(_NEGATION.pattern + r"(?:\W+\w+){0,3}\W+" + escaped, re.I)
+        bound_after = re.compile(
+            escaped + r"\b\W*(?:is|are|was|were|of|to|=|:)?\s*(\d+(?:\.\d+)?)\s*([a-z%]*)",
+            re.I,
+        )
+        bound_before = re.compile(
+            r"(\d+(?:\.\d+)?)\s*([a-z%]*)\s+(?:of\s+)?" + escaped + r"\b", re.I
+        )
+        info: dict[int, tuple[bool, dict[str, set[str]]]] = {}
+        for index in members:
+            text = relevant[index].text
+            claims: dict[str, set[str]] = {}
+            for match in bound_after.finditer(text):
+                claims.setdefault(match.group(2).lower(), set()).add(match.group(1))
+            for match in bound_before.finditer(text):
+                claims.setdefault(match.group(2).lower(), set()).add(match.group(1))
+            info[index] = (bool(negation.search(text)), claims)
+        for a_pos, i in enumerate(members):
+            neg_i, claims_i = info[i]
+            for j in members[a_pos + 1 :]:
+                if (i, j) in found:
+                    continue
+                neg_j, claims_j = info[j]
+                if neg_i != neg_j:
+                    found[(i, j)] = f"opposite polarity on '{term}'"
+                    continue
+                if not claims_i and not claims_j:
+                    continue
+                for unit, values in claims_i.items():
+                    other = claims_j.get(unit)
+                    if other and values != other:
+                        found[(i, j)] = f"conflicting {unit or 'number'} values on '{term}'"
+                        break
+    return [(i, j, found[(i, j)]) for i, j in sorted(found)]
 
 
 def select_spans(
@@ -148,12 +154,7 @@ def select_spans(
             used += cost
 
     # Contradiction pairs over every relevant span, not only the top_k slice.
-    pairs: list[tuple[int, int, str]] = []
-    for i in range(len(relevant)):
-        for j in range(i + 1, len(relevant)):
-            reason = _contradiction_reason(relevant[i], relevant[j], query.terms)
-            if reason:
-                pairs.append((i, j, reason))
+    pairs = _contradiction_pairs(relevant, query.terms)
     partner_of: dict[int, set[int]] = {}
     for i, j, _ in pairs:
         partner_of.setdefault(i, set()).add(j)
@@ -170,6 +171,8 @@ def select_spans(
         for c in chosen:
             protected |= partner_of.get(c, set())
         for i in list(chosen):
+            if i not in chosen:  # evicted by an earlier rescue in this round
+                continue
             for partner in sorted(partner_of.get(i, set())):
                 if partner in chosen:
                     continue

@@ -1,7 +1,7 @@
 # SCIE-08 — Query-aware context retrieval (phase 71, Wave D)
 
 Spec: §9 SCIE-08, §6.7 "Query-aware extraction". Plan: `SCIE/plans/WAVE_D_BUILD_PLAN.md` §2 Phase 71.
-Package: `src/sabiroute/context_intelligence/retrieval/`. Tests: `tests/test_scie_08_query_retrieval.py` (28 tests).
+Package: `src/sabiroute/context_intelligence/retrieval/`. Tests: `tests/test_scie_08_query_retrieval.py` (32 tests).
 Benchmark: `docs/benchmarks/scie-08-query-retrieval.json` from `tests/fixtures/scie08/retrieval_dataset.json`.
 
 ## What it does
@@ -15,7 +15,7 @@ provenance instead of the complete sources.
 | `query.py` | `extract_query(request_context, budget_tokens, default_budget)` — pure function, reads the latest user message (or an explicit `query` string), returns a `QueryPlan` (query text, terms without stopwords, quoted phrases, budget). No I/O, no provider calls, no access to the sources. |
 | `bm25.py` | Pure-Python BM25 (k1=1.5, b=0.75) with a phrase bonus. No new dependency. |
 | `spans.py` | `SourceDocument(source_id, path, text, timestamp)`; `segment_document` cuts whole lines into `Span`s (default 12 lines). Every span carries source id, path, line range, timestamp, retrieval score, `representation="verbatim"`, uncertainty markers, `instruction_like` and `contradiction` flags. |
-| `selector.py` | `select_spans(query, spans, RetrievalPolicy(max_tokens, top_k))` ranks by BM25, fills the budget (effective budget = `min(query.budget_tokens, policy.max_tokens)` so the policy always binds), detects contradiction pairs over every relevant span independently of `top_k`, pulls in contradicting partners only when the net cost fits the budget (a pair that cannot fit is listed in `unresolved_contradictions`), and sets `not_exhaustive` whenever any span is omitted. |
+| `selector.py` | `select_spans(query, spans, RetrievalPolicy(max_tokens, top_k))` ranks by BM25, fills the budget (effective budget = `min(query.budget_tokens, policy.max_tokens)` so the policy always binds), detects contradiction pairs over every relevant span independently of `top_k`, pulls in contradicting partners only when the net cost fits the budget and sets `not_exhaustive` whenever any span is omitted. A partner that cannot fit is never forced in: the pair is listed in `unresolved_contradictions`, named in an in-band `[CONTRADICTION UNRESOLVED ...]` line, and the selected span carries the `unresolved_contradiction` flag. Pairs are detected per shared-term bucket after one payload pass per span. |
 | `render.py` | Renders the evidence block (see below). `render_full_text` is the verbatim passthrough. |
 | `adapters.py` | `EmbeddingAdapter` / `RerankerAdapter` protocols, `resolve_adapters`. Default `"none"` → `(None, None)`. Naming an adapter is refused (`AdapterNotApproved`) unless `allow_provider_calls=True`; even then no provider adapter is implemented, so no provider call can happen. |
 | `service.py` | `QueryRetrievalService(settings, store, tenant_id).retrieve(request_context, sources, policy=...)` → `RetrievalOutcome`. |
@@ -100,7 +100,7 @@ small and synthetic — an interface-level relevance check, not a claim about pr
 
 ## Evidence for this phase
 
-* `uv run --offline pytest -q tests/test_scie_08_query_retrieval.py` → 28 passed (VERIFIED BY RUNTIME).
+* `uv run --offline pytest -q tests/test_scie_08_query_retrieval.py` → 32 passed (VERIFIED BY RUNTIME).
 * `uv run --offline ruff check src tests` → clean (VERIFIED BY RUNTIME).
 * `uv run --offline mypy src` → clean (VERIFIED BY RUNTIME; number of files recorded on the PR).
 * No new runtime dependency (`pyproject.toml` and `uv.lock` unchanged).

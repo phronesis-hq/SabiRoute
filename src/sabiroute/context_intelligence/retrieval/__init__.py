@@ -40,7 +40,7 @@ __all__ = [
     "render_full_text",
     "resolve_adapters",
     "segment_document",
- "span_tokens",
+    "span_tokens",
     "select_spans",
     "tokenize",
 ]
