@@ -18,13 +18,34 @@ read-only status.
 | `quota_meter` | `QuotaMeter.check(cost)` | `AllowAllQuotaMeter` | `QuotaDecision(allowed=True, reason="self_host_unmetered")`; nothing enforced or stored |
 | `analytics_sink` | `AnalyticsSink.record(event)` | `NoOpAnalyticsSink` | `None`; event discarded, no metrics store |
 | `audit_trail` | `AuditTrail.append(event)` | `BoundedAuditTrail(256)` | bounded in-memory log for hook wiring only; never persisted |
-| `savings_report` | `SavingsReportSource.report(events, prices, ...)` | `SelfHostSavingsReportSource` | read-only per-bucket view over `monitoring/savings_ledger.aggregate_savings`; three buckets separate, never summed (`combined_total: null`), per-bucket `provenance` (`estimate` for routing/compression, `provider_reported` for cache), unknown stays `None` |
+| `savings_report` | `SavingsReportSource.report(events, prices, ...)` | `SelfHostSavingsReportSource` | read-only per-bucket view over `monitoring/savings_ledger.aggregate_savings`; three buckets separate, never summed (`combined_total: null`); per-bucket `provenance` is derived from the ledger total (`estimate` for known routing/compression, `provider_reported` for a known cache figure, `None` when the total is unknown); `unknown_price` names each affected bucket with row count and reason (`unpriced_model`, `missing_cache_figure`, `unknown_contribution`) |
 
 ## Read-only status route
 
 `GET /internal/control/hooks` (`require_admin_key`): reports which hooks are
 wired and whether each is the self-host default. No mutation routes, no
 provider calls.
+
+## Service integration (Wave A–D optional parameters)
+
+Each service accepts an optional `hooks: ControlPlaneHooks | None = None`
+parameter defaulting to the self-host no-op registry (`ControlPlaneHooks()`):
+
+- `ConversationContextManager(..., hooks=...)` — notifies hooks at the start of
+  `manage()` (service `"conversation"`).
+- `QueryRetrievalService(..., hooks=...)` — notifies hooks at the start of
+  `retrieve()` (service `"retrieval"`).
+- `CodebaseIntelligenceService(..., hooks=...)` — notifies hooks at the start of
+  `retrieve()` (service `"codebase"`).
+
+Notification goes through `control_plane.integration.notify_hooks`, which
+calls `policy_source.effective(platform settings)`,
+`recovery_namespace.namespace_for(scope_id)`, `quota_meter.check(cost)`,
+`analytics_sink.record(event)` and `audit_trail.append(event)`. Only
+observation happens: the return values do not change content, decision, or
+metadata, and a failing custom hook is swallowed. With the default no-op
+registry the request path is byte-identical; a fake `ControlPlaneHooks`
+override is observed through the real entry points.
 
 ## Deferral record (spec §9 SCIE-12)
 

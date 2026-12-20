@@ -111,6 +111,7 @@ class ConversationContextManager:
         savings_sink: SavingsSink | None = None,
         audit_capacity: int = 256,
         semantic: Any | None = None,
+        hooks: Any | None = None,
     ) -> None:
         self.settings = settings or ConversationContextSettings()
         self.budgets = budgets or BudgetsConfig()
@@ -120,6 +121,8 @@ class ConversationContextManager:
         self.savings_sink = savings_sink
         # Optional SCIE-11 semantic backend hook; None keeps deterministic defaults.
         self.semantic = semantic
+        # Optional SCIE-12 self-host hook registry; None wires the no-op defaults.
+        self.hooks: Any = hooks if hooks is not None else _default_hooks()
         self.ledger: list[dict[str, Any]] = []
         self.audit_log: list[dict[str, Any]] = []
         self._audit_capacity = max(1, audit_capacity)
@@ -260,6 +263,7 @@ class ConversationContextManager:
         tenant_id: str | None = None,
         request_id: str | None = None,
     ) -> ConversationOutcome:
+        _notify_hooks(self.hooks, "conversation", self.request_id, self.tenant_id, self.settings)
         rid = request_id or self.request_id
         original = [copy.deepcopy(dict(m)) for m in messages if isinstance(m, dict)]
         settings = self.settings
@@ -559,3 +563,27 @@ class ConversationContextManager:
             "audit_entries": len(self.audit_log),
             "savings_by_bucket": self.savings_by_bucket(),
         }
+
+
+def _default_hooks() -> Any:
+    from ..control_plane import ControlPlaneHooks
+
+    return ControlPlaneHooks()
+
+
+def _notify_hooks(
+    hooks: Any, service: str, request_id: str, tenant_id: str | None, settings: Any
+) -> None:
+    try:
+        from ..control_plane.integration import notify_hooks
+
+        platform = settings.model_dump() if hasattr(settings, "model_dump") else {}
+        notify_hooks(
+            hooks,
+            service=service,
+            request_id=request_id,
+            scope_id=tenant_id,
+            platform_settings=platform,
+        )
+    except Exception:  # noqa: BLE001 - observation never breaks the request
+        pass

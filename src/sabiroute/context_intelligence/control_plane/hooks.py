@@ -140,14 +140,13 @@ class SelfHostSavingsReportSource:
 
     Gate 9: the three buckets stay separate and are never summed into one
     figure; unknown values stay ``None``; estimate vs provider-reported is
-    labelled per bucket (routing/compression estimate, cache provider-reported).
+    derived per bucket from the ledger's own contributions (routing and
+    compression are estimates, cache is provider-reported) and is ``None``
+    when the bucket total is unknown.
     """
 
-    PROVENANCE: Mapping[str, str] = {
-        "routing": "estimate",
-        "cache": "provider_reported",
-        "compression": "estimate",
-    }
+    _ESTIMATED = frozenset({"routing", "compression"})
+    _PROVIDER_REPORTED = frozenset({"cache"})
 
     def report(
         self,
@@ -165,15 +164,54 @@ class SelfHostSavingsReportSource:
             cache_read_multiplier=cache_read_multiplier,
             window=window,
         )
+        provenance: dict[str, str | None] = {}
+        unknown_price: dict[str, dict[str, Any]] = {}
+        rows = base.get("keys") or []
+        for bucket in base["buckets"]:
+            total = base["totals"].get(f"{bucket}_savings")
+            if total is None:
+                provenance[bucket] = None
+            elif bucket in self._PROVIDER_REPORTED:
+                provenance[bucket] = "provider_reported"
+            elif bucket in self._ESTIMATED:
+                provenance[bucket] = "estimate"
+            else:
+                provenance[bucket] = None
+            # Unknown contributions are the rows whose bucket value is None;
+            # name why from the ledger's own unpriced counts instead of
+            # forwarding a bare unknown_price.
+            unknown_rows = [row for row in rows if row.get(f"{bucket}_savings") is None]
+            if unknown_rows:
+                unpriced = 0
+                for row in unknown_rows:
+                    counts = row.get("unpriced_requests")
+                    if isinstance(counts, Mapping):
+                        value = counts.get(bucket)
+                        if isinstance(value, int):
+                            unpriced += value
+                missing = len(unknown_rows) - unpriced
+                reasons: list[str] = []
+                if unpriced:
+                    reasons.append("unpriced_model")
+                if missing > 0:
+                    reasons.append(
+                        "missing_cache_figure" if bucket == "cache" else "unknown_contribution"
+                    )
+                unknown_price[bucket] = {
+                    "rows": len(unknown_rows),
+                    "reasons": reasons or ["unknown_contribution"],
+                    "value": None,
+                }
         return {
             "window": base["window"],
             "enabled": base["enabled"],
             "buckets": list(base["buckets"]),
             "keys": base["keys"],
             "totals": base["totals"],
-            "unknown_price": base["unknown_price"],
+            "unknown_price": unknown_price,
+            "ledger_unknown_price": base.get("unknown_price"),
             "definitions": base["definitions"],
-            "provenance": {bucket: self.PROVENANCE[bucket] for bucket in base["buckets"]},
+            "provenance": provenance,
             "combined_total": None,
         }
 

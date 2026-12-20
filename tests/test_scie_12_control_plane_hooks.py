@@ -170,11 +170,14 @@ def test_savings_report_keeps_buckets_separate_and_never_sums() -> None:
 
 def test_savings_report_labels_estimate_and_provider_reported_provenance() -> None:
     report = SelfHostSavingsReportSource().report(_events(), prices=_prices())
-    assert report["provenance"] == {
-        "routing": "estimate",
-        "cache": "provider_reported",
-        "compression": "estimate",
-    }
+    provenance = report["provenance"]
+    # Provenance is derived per bucket from the ledger total, never hardcoded:
+    # a known cache total is provider-reported, a known estimate bucket is
+    # estimate, and an unknown (None) total is labelled None.
+    assert provenance["cache"] == "provider_reported"
+    for bucket in ("routing", "compression"):
+        total = report["totals"].get(f"{bucket}_savings")
+        assert provenance[bucket] == ("estimate" if total is not None else None)
 
 
 def test_savings_report_unknown_stays_none() -> None:
@@ -191,6 +194,17 @@ def test_savings_report_unknown_stays_none() -> None:
     assert report["totals"]["cache_savings"] is None
     row = report["keys"][0]
     assert row["compression_savings"] is None and row["cache_savings"] is None
+    # unknown_price names the affected buckets and the ledger's own reasons.
+    assert set(report["unknown_price"]) == {"routing", "cache", "compression"}
+    for info in report["unknown_price"].values():
+        assert info["value"] is None and info["rows"] >= 1 and info["reasons"]
+    assert report["provenance"] == {"routing": None, "cache": None, "compression": None}
+
+
+def test_savings_report_known_cache_is_provider_reported_and_not_unknown() -> None:
+    report = SelfHostSavingsReportSource().report(_events(), prices=_prices())
+    assert report["provenance"]["cache"] == "provider_reported"
+    assert "cache" not in report["unknown_price"]
 
 
 def test_savings_report_is_deterministic_and_read_only() -> None:
@@ -378,3 +392,161 @@ def test_docs_describe_all_six_hooks_and_gate_6() -> None:
         "/internal/control/hooks",
     ):
         assert name in docs, name
+
+
+# -- Wave A-D services accept optional hooks (review r1 HIGH) ---------------
+
+
+class _RecordingHooks:
+    """Fake hook overrides that record every call made through real entry points."""
+
+    def __init__(self) -> None:
+        self.policy_calls: list[dict[str, Any]] = []
+        self.namespace_calls: list[str | None] = []
+        self.quota_calls: list[Any] = []
+        self.analytics_events: list[dict[str, Any]] = []
+        self.audit_events: list[dict[str, Any]] = []
+
+    def _hooks(self) -> ControlPlaneHooks:
+        outer = self
+
+        class Policy:
+            def effective(self, platform_settings: Any) -> dict[str, Any]:
+                outer.policy_calls.append(dict(platform_settings))
+                return dict(platform_settings)
+
+        class Namespace:
+            def namespace_for(self, scope_id: str | None) -> str | None:
+                outer.namespace_calls.append(scope_id)
+                return None
+
+        class Quota:
+            def check(self, cost: Any) -> QuotaDecision:
+                outer.quota_calls.append(cost)
+                return QuotaDecision(allowed=True, reason="recorded")
+
+        class Analytics:
+            def record(self, event: Any) -> None:
+                outer.analytics_events.append(dict(event))
+
+        class Audit:
+            def append(self, event: Any) -> None:
+                outer.audit_events.append(dict(event))
+
+        return ControlPlaneHooks(
+            policy_source=Policy(),
+            recovery_namespace=Namespace(),
+            quota_meter=Quota(),
+            analytics_sink=Analytics(),
+            audit_trail=Audit(),
+        )
+
+
+def test_conversation_service_accepts_hooks_and_fake_overrides_observe() -> None:
+    from sabiroute.context_intelligence.config import ConversationContextSettings
+    from sabiroute.context_intelligence.conversation.service import ConversationContextManager
+
+    messages = [{"role": "user", "content": "hello"}]
+    plain = ConversationContextManager(ConversationContextSettings()).manage(messages)
+    recorder = _RecordingHooks()
+    wired = ConversationContextManager(
+        ConversationContextSettings(), hooks=recorder._hooks()
+    ).manage(messages)
+    # Default no-op wiring leaves the request path unchanged.
+    assert wired.messages == plain.messages and wired.applied == plain.applied
+    assert recorder.audit_events and recorder.audit_events[-1]["service"] == "conversation"
+    assert recorder.analytics_events and recorder.analytics_events[-1]["service"] == "conversation"
+    assert recorder.namespace_calls and recorder.quota_calls
+    assert recorder.policy_calls and isinstance(recorder.policy_calls[-1], dict)
+
+
+def test_retrieval_service_accepts_hooks_and_fake_overrides_observe() -> None:
+    from sabiroute.context_intelligence.config import QueryRetrievalSettings
+    from sabiroute.context_intelligence.retrieval.service import QueryRetrievalService
+
+    plain = QueryRetrievalService(QueryRetrievalSettings()).retrieve("q", [])
+    recorder = _RecordingHooks()
+    wired = QueryRetrievalService(QueryRetrievalSettings(), hooks=recorder._hooks()).retrieve(
+        "q", []
+    )
+    assert wired.content == plain.content and wired.reason == plain.reason
+    assert wired.metadata == plain.metadata
+    assert recorder.audit_events and recorder.audit_events[-1]["service"] == "retrieval"
+    assert recorder.analytics_events and recorder.analytics_events[-1]["service"] == "retrieval"
+    assert recorder.namespace_calls and recorder.quota_calls
+
+
+def test_codebase_service_accepts_hooks_and_fake_overrides_observe() -> None:
+    from sabiroute.context_intelligence.codebase.service import CodebaseIntelligenceService
+    from sabiroute.context_intelligence.config import CodebaseIntelligenceSettings
+
+    plain = CodebaseIntelligenceService(CodebaseIntelligenceSettings()).retrieve("ctx")
+    recorder = _RecordingHooks()
+    wired = CodebaseIntelligenceService(
+        CodebaseIntelligenceSettings(), hooks=recorder._hooks()
+    ).retrieve("ctx")
+    assert wired.content == plain.content and wired.reason == plain.reason
+    assert wired.metadata == plain.metadata
+    assert recorder.audit_events and recorder.audit_events[-1]["service"] == "codebase"
+    assert recorder.analytics_events and recorder.analytics_events[-1]["service"] == "codebase"
+    assert recorder.namespace_calls and recorder.quota_calls
+
+
+def test_default_hooks_are_the_self_host_noops_on_real_services() -> None:
+    from sabiroute.context_intelligence.codebase.service import CodebaseIntelligenceService
+    from sabiroute.context_intelligence.conversation.service import ConversationContextManager
+    from sabiroute.context_intelligence.retrieval.service import QueryRetrievalService
+
+    for service in (
+        ConversationContextManager(),
+        QueryRetrievalService(),
+        CodebaseIntelligenceService(),
+    ):
+        assert isinstance(service.hooks, ControlPlaneHooks)
+        status = service.hooks.status()
+        assert all(info["self_host_default"] for info in status["hooks"].values())
+
+
+def test_failing_custom_hook_never_breaks_the_request() -> None:
+    from sabiroute.context_intelligence.config import ConversationContextSettings
+    from sabiroute.context_intelligence.conversation.service import ConversationContextManager
+
+    class Exploding:
+        def effective(self, platform_settings: Any) -> Any:
+            raise RuntimeError("boom")
+
+        def namespace_for(self, scope_id: str | None) -> Any:
+            raise RuntimeError("boom")
+
+        def check(self, cost: Any) -> Any:
+            raise RuntimeError("boom")
+
+        def record(self, event: Any) -> None:
+            raise RuntimeError("boom")
+
+        def append(self, event: Any) -> None:
+            raise RuntimeError("boom")
+
+    hooks = ControlPlaneHooks(
+        policy_source=Exploding(),
+        recovery_namespace=Exploding(),
+        quota_meter=Exploding(),
+        analytics_sink=Exploding(),
+        audit_trail=Exploding(),
+    )
+    messages = [{"role": "user", "content": "hello"}]
+    outcome = ConversationContextManager(ConversationContextSettings(), hooks=hooks).manage(
+        messages
+    )
+    assert outcome.messages == messages and outcome.applied is False
+
+
+def test_docs_describe_service_integration_accurately() -> None:
+    docs = Path("docs/scie-12-control-plane-hooks.md").read_text(encoding="utf-8")
+    for needle in (
+        "ConversationContextManager(..., hooks=",
+        "QueryRetrievalService(..., hooks=",
+        "CodebaseIntelligenceService(..., hooks=",
+        "notify_hooks",
+    ):
+        assert needle in docs, needle
