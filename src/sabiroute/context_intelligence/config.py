@@ -107,9 +107,7 @@ class RecoveryConfig(BaseModel):
     @model_validator(mode="after")
     def _ttl_ordered(self) -> RecoveryConfig:
         if self.default_ttl_seconds > self.max_ttl_seconds:
-            raise ValueError(
-                "recovery.default_ttl_seconds must not exceed max_ttl_seconds"
-            )
+            raise ValueError("recovery.default_ttl_seconds must not exceed max_ttl_seconds")
         return self
 
 
@@ -226,6 +224,27 @@ class QueryRetrievalSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class ConversationContextSettings(BaseModel):
+    """SCIE-10 conversation context management settings (phase 73, spec §9 SCIE-10).
+
+    Off by default: the managed conversation is returned byte-identical. When
+    enabled, duplicate turns after the cache prefix are elided losslessly and
+    budget-driven compaction replaces old turns with a labelled deterministic
+    summary whose complete original is stored via SCIE-05 (``recovery_ref``).
+    Model-assisted summarising is an explicit opt-in flag that is not used on
+    the hot path: the summary stays deterministic and records provenance.
+    """
+
+    enabled: bool = False
+    keep_recent_turns: int = Field(default=4, ge=0)
+    summary_max_chars: int = Field(default=160, gt=0)
+    reserve_tokens: int = Field(default=0, ge=0)
+    context_window_overrides: dict[str, int] = Field(default_factory=dict)
+    model_assisted_summary: bool = False
+    ttl_seconds: int | None = Field(default=None, gt=0)
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
 class McpOptimizerSettings(BaseModel):
     """SCIE-07 MCP Context Optimizer settings (phase 70, spec §6.6).
 
@@ -257,13 +276,14 @@ class ContextIntelligenceSettings(BaseModel):
     recovery: RecoveryConfig = Field(default_factory=RecoveryConfig)
     safety: SafetyConfig = Field(default_factory=SafetyConfig)
     optimizers: dict[str, OptimizerConfig] = Field(default_factory=dict)
-    developer_output: DeveloperOutputSettings = Field(
-        default_factory=DeveloperOutputSettings
-    )
+    developer_output: DeveloperOutputSettings = Field(default_factory=DeveloperOutputSettings)
     mcp_optimizer: McpOptimizerSettings = Field(default_factory=McpOptimizerSettings)
     query_retrieval: QueryRetrievalSettings = Field(default_factory=QueryRetrievalSettings)
     codebase_intelligence: CodebaseIntelligenceSettings = Field(
         default_factory=CodebaseIntelligenceSettings
+    )
+    conversation_context: ConversationContextSettings = Field(
+        default_factory=ConversationContextSettings
     )
     model_config = ConfigDict(extra="forbid", frozen=True)
 
