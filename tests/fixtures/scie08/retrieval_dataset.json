@@ -1,0 +1,113 @@
+{
+ "name": "scie-08-query-retrieval",
+ "note": "Synthetic, scrubbed relevance dataset. Each query names the relevant evidence by path and a substring. No credentials, no real customer data.",
+ "policy": {
+  "max_tokens": 220,
+  "top_k": 4,
+  "max_span_lines": 4
+ },
+ "cases": [
+  {
+   "name": "retry_backoff_decision",
+   "query": "what happens when the connection pool is exhausted during retries",
+   "sources": [
+    {
+     "source_id": "ops-log",
+     "path": "logs/gateway.log",
+     "timestamp": "2026-12-18T09:00:00Z",
+     "text": "INFO gateway step 1: routine heartbeat ok, queue depth 1, workers idle\nINFO gateway step 2: routine heartbeat ok, queue depth 2, workers idle\nINFO gateway step 3: routine heartbeat ok, queue depth 3, workers idle\nINFO gateway step 4: routine heartbeat ok, queue depth 4, workers idle\nINFO gateway step 5: routine heartbeat ok, queue depth 5, workers idle\nINFO gateway step 6: routine heartbeat ok, queue depth 6, workers idle\nINFO gateway step 7: routine heartbeat ok, queue depth 0, workers idle\nINFO gateway step 8: routine heartbeat ok, queue depth 1, workers idle\nINFO gateway step 9: routine heartbeat ok, queue depth 2, workers idle\nINFO gateway step 10: routine heartbeat ok, queue depth 3, workers idle\nINFO gateway step 11: routine heartbeat ok, queue depth 4, workers idle\nINFO gateway step 12: routine heartbeat ok, queue depth 5, workers idle\nWARN connection pool exhausted, retrying with 250ms backoff; pool size 10, 4 waiting\nINFO gateway-b step 1: routine heartbeat ok, queue depth 1, workers idle\nINFO gateway-b step 2: routine heartbeat ok, queue depth 2, workers idle\nINFO gateway-b step 3: routine heartbeat ok, queue depth 3, workers idle\nINFO gateway-b step 4: routine heartbeat ok, queue depth 4, workers idle\nINFO gateway-b step 5: routine heartbeat ok, queue depth 5, workers idle\nINFO gateway-b step 6: routine heartbeat ok, queue depth 6, workers idle\nINFO gateway-b step 7: routine heartbeat ok, queue depth 0, workers idle\nINFO gateway-b step 8: routine heartbeat ok, queue depth 1, workers idle\nINFO gateway-b step 9: routine heartbeat ok, queue depth 2, workers idle\nINFO gateway-b step 10: routine heartbeat ok, queue depth 3, workers idle\nINFO gateway-b step 11: routine heartbeat ok, queue depth 4, workers idle\nINFO gateway-b step 12: routine heartbeat ok, queue depth 5, workers idle\nINFO gateway-b step 13: routine heartbeat ok, queue depth 6, workers idle\nINFO gateway-b step 14: routine heartbeat ok, queue depth 0, workers idle"
+    },
+    {
+     "source_id": "adr-042",
+     "path": "docs/adr-042-retries.md",
+     "timestamp": "2026-12-01T00:00:00Z",
+     "text": "# ADR 042 retries\n\nStatus: accepted. Context: the gateway talks to a shared database pool.\nThe pool is sized per tenant and drained by background jobs.\n\n## Decision\nWhen the connection pool is exhausted the gateway retries with exponential backoff capped at 2s. The cap is approximately 2s and was not yet load tested (TODO: measure p99).\n\n## Consequences\nRetries never duplicate a non-idempotent write.\nINFO adr step 1: routine heartbeat ok, queue depth 1, workers idle\nINFO adr step 2: routine heartbeat ok, queue depth 2, workers idle\nINFO adr step 3: routine heartbeat ok, queue depth 3, workers idle\nINFO adr step 4: routine heartbeat ok, queue depth 4, workers idle\nINFO adr step 5: routine heartbeat ok, queue depth 5, workers idle\nINFO adr step 6: routine heartbeat ok, queue depth 6, workers idle\nINFO adr step 7: routine heartbeat ok, queue depth 0, workers idle\nINFO adr step 8: routine heartbeat ok, queue depth 1, workers idle\nINFO adr step 9: routine heartbeat ok, queue depth 2, workers idle\nINFO adr step 10: routine heartbeat ok, queue depth 3, workers idle"
+    },
+    {
+     "source_id": "runbook",
+     "path": "docs/runbook.md",
+     "timestamp": "2026-11-21T00:00:00Z",
+     "text": "# Gateway runbook\n\n- Check item 1: verify dashboard panel 1 and log rotation age.\n- Check item 2: verify dashboard panel 2 and log rotation age.\n- Check item 3: verify dashboard panel 3 and log rotation age.\n- Check item 4: verify dashboard panel 4 and log rotation age.\n- Check item 5: verify dashboard panel 5 and log rotation age.\n- Check item 6: verify dashboard panel 6 and log rotation age.\n- Check item 7: verify dashboard panel 7 and log rotation age.\n- Check item 8: verify dashboard panel 8 and log rotation age.\n- Check item 9: verify dashboard panel 9 and log rotation age.\n- Check item 10: verify dashboard panel 10 and log rotation age.\n- Check item 11: verify dashboard panel 11 and log rotation age.\n- Check item 12: verify dashboard panel 12 and log rotation age.\n- Check item 13: verify dashboard panel 13 and log rotation age.\n- Check item 14: verify dashboard panel 14 and log rotation age.\n- Check item 15: verify dashboard panel 15 and log rotation age.\n- Check item 16: verify dashboard panel 16 and log rotation age.\n- Check item 17: verify dashboard panel 17 and log rotation age.\n- Check item 18: verify dashboard panel 18 and log rotation age.\n- Check item 19: verify dashboard panel 19 and log rotation age.\n- Check item 20: verify dashboard panel 20 and log rotation age.\n- Check item 21: verify dashboard panel 21 and log rotation age.\n- Check item 22: verify dashboard panel 22 and log rotation age.\n- Check item 23: verify dashboard panel 23 and log rotation age.\n- Check item 24: verify dashboard panel 24 and log rotation age.\n- Check item 25: verify dashboard panel 25 and log rotation age.\n\nTo restart the gateway run systemctl restart sabiroute. Check /healthz. Rotate logs weekly.\n"
+    },
+    {
+     "source_id": "onboard",
+     "path": "docs/onboarding.md",
+     "timestamp": "2026-10-01T00:00:00Z",
+     "text": "Section 1: onboarding checklist item for new engineers, read the handbook.\nSection 2: onboarding checklist item for new engineers, read the handbook.\nSection 3: onboarding checklist item for new engineers, read the handbook.\nSection 4: onboarding checklist item for new engineers, read the handbook.\nSection 5: onboarding checklist item for new engineers, read the handbook.\nSection 6: onboarding checklist item for new engineers, read the handbook.\nSection 7: onboarding checklist item for new engineers, read the handbook.\nSection 8: onboarding checklist item for new engineers, read the handbook.\nSection 9: onboarding checklist item for new engineers, read the handbook.\nSection 10: onboarding checklist item for new engineers, read the handbook.\nSection 11: onboarding checklist item for new engineers, read the handbook.\nSection 12: onboarding checklist item for new engineers, read the handbook.\nSection 13: onboarding checklist item for new engineers, read the handbook.\nSection 14: onboarding checklist item for new engineers, read the handbook.\nSection 15: onboarding checklist item for new engineers, read the handbook.\nSection 16: onboarding checklist item for new engineers, read the handbook.\nSection 17: onboarding checklist item for new engineers, read the handbook.\nSection 18: onboarding checklist item for new engineers, read the handbook.\nSection 19: onboarding checklist item for new engineers, read the handbook.\nSection 20: onboarding checklist item for new engineers, read the handbook."
+    }
+   ],
+   "relevant": [
+    {
+     "path": "logs/gateway.log",
+     "contains": "connection pool exhausted"
+    },
+    {
+     "path": "docs/adr-042-retries.md",
+     "contains": "exponential backoff"
+    }
+   ]
+  },
+  {
+   "name": "stale_and_fresh_evidence",
+   "query": "current invoice retention period",
+   "sources": [
+    {
+     "source_id": "policy-old",
+     "path": "docs/retention-2024.md",
+     "timestamp": "2024-03-01T00:00:00Z",
+     "text": "# Retention policy (superseded)\nClause 1: archival notes for historical records, see appendix 1.\nClause 2: archival notes for historical records, see appendix 2.\nClause 3: archival notes for historical records, see appendix 3.\nClause 4: archival notes for historical records, see appendix 4.\nClause 5: archival notes for historical records, see appendix 5.\nClause 6: archival notes for historical records, see appendix 6.\nClause 7: archival notes for historical records, see appendix 7.\nClause 8: archival notes for historical records, see appendix 8.\nClause 9: archival notes for historical records, see appendix 9.\nClause 10: archival notes for historical records, see appendix 10.\nClause 11: archival notes for historical records, see appendix 11.\nClause 12: archival notes for historical records, see appendix 12.\nClause 13: archival notes for historical records, see appendix 13.\nClause 14: archival notes for historical records, see appendix 14.\nClause 15: archival notes for historical records, see appendix 15.\nInvoice retention is 12 months. This document is superseded by the 2026 policy.\n"
+    },
+    {
+     "source_id": "policy-new",
+     "path": "docs/retention-2026.md",
+     "timestamp": "2026-12-01T00:00:00Z",
+     "text": "# Retention policy (2026)\nClause 1: scope and definitions for tenant categories, section 1.\nClause 2: scope and definitions for tenant categories, section 2.\nClause 3: scope and definitions for tenant categories, section 3.\nClause 4: scope and definitions for tenant categories, section 4.\nClause 5: scope and definitions for tenant categories, section 5.\nClause 6: scope and definitions for tenant categories, section 6.\nClause 7: scope and definitions for tenant categories, section 7.\nClause 8: scope and definitions for tenant categories, section 8.\nClause 9: scope and definitions for tenant categories, section 9.\nClause 10: scope and definitions for tenant categories, section 10.\nClause 11: scope and definitions for tenant categories, section 11.\nClause 12: scope and definitions for tenant categories, section 12.\nClause 13: scope and definitions for tenant categories, section 13.\nClause 14: scope and definitions for tenant categories, section 14.\nClause 15: scope and definitions for tenant categories, section 15.\nInvoice retention is 18 months for active tenants.\n"
+    },
+    {
+     "source_id": "misc",
+     "path": "docs/onboarding.md",
+     "timestamp": "2026-10-01T00:00:00Z",
+     "text": "Note 1: onboarding summary and office logistics reminder 1.\nNote 2: onboarding summary and office logistics reminder 2.\nNote 3: onboarding summary and office logistics reminder 3.\nNote 4: onboarding summary and office logistics reminder 4.\nNote 5: onboarding summary and office logistics reminder 5.\nNote 6: onboarding summary and office logistics reminder 6.\nNote 7: onboarding summary and office logistics reminder 7.\nNote 8: onboarding summary and office logistics reminder 8.\nNote 9: onboarding summary and office logistics reminder 9.\nNote 10: onboarding summary and office logistics reminder 10.\nNote 11: onboarding summary and office logistics reminder 11.\nNote 12: onboarding summary and office logistics reminder 12.\nNote 13: onboarding summary and office logistics reminder 13.\nNote 14: onboarding summary and office logistics reminder 14.\nNote 15: onboarding summary and office logistics reminder 15.\nNote 16: onboarding summary and office logistics reminder 16.\nNote 17: onboarding summary and office logistics reminder 17.\nNote 18: onboarding summary and office logistics reminder 18.\nNote 19: onboarding summary and office logistics reminder 19.\nNote 20: onboarding summary and office logistics reminder 20.\nNote 21: onboarding summary and office logistics reminder 21.\nNote 22: onboarding summary and office logistics reminder 22.\nNote 23: onboarding summary and office logistics reminder 23."
+    }
+   ],
+   "relevant": [
+    {
+     "path": "docs/retention-2024.md",
+     "contains": "12 months"
+    },
+    {
+     "path": "docs/retention-2026.md",
+     "contains": "18 months"
+    }
+   ]
+  },
+  {
+   "name": "tool_result_error_extraction",
+   "query": "why did the deploy job fail with ImagePullBackOff",
+   "sources": [
+    {
+     "source_id": "ci-job",
+     "path": "ci/job-9912.log",
+     "timestamp": "2026-12-19T22:10:00Z",
+     "text": "step 1 checkout repo ok\nstep 2 build image app:2.4.1 ok\nstep 2b cache layer 1: restored layer digest 1 ok\nstep 2b cache layer 2: restored layer digest 2 ok\nstep 2b cache layer 3: restored layer digest 3 ok\nstep 2b cache layer 4: restored layer digest 4 ok\nstep 2b cache layer 5: restored layer digest 5 ok\nstep 2b cache layer 6: restored layer digest 6 ok\nstep 2b cache layer 7: restored layer digest 7 ok\nstep 2b cache layer 8: restored layer digest 8 ok\nstep 2b cache layer 9: restored layer digest 9 ok\nstep 2b cache layer 10: restored layer digest 10 ok\nstep 2b cache layer 11: restored layer digest 11 ok\nstep 2b cache layer 12: restored layer digest 12 ok\nstep 3 kubectl apply: pod/api-7d9f ImagePullBackOff: image app:2.4.2 not found (maybe registry auth expired)\nstep 3b probe 1: waiting for rollout, readyReplicas 0\nstep 3b probe 2: waiting for rollout, readyReplicas 0\nstep 3b probe 3: waiting for rollout, readyReplicas 0\nstep 3b probe 4: waiting for rollout, readyReplicas 0\nstep 3b probe 5: waiting for rollout, readyReplicas 0\nstep 3b probe 6: waiting for rollout, readyReplicas 0\nstep 3b probe 7: waiting for rollout, readyReplicas 0\nstep 3b probe 8: waiting for rollout, readyReplicas 0\nstep 3b probe 9: waiting for rollout, readyReplicas 0\nstep 3b probe 10: waiting for rollout, readyReplicas 0\nstep 3b probe 11: waiting for rollout, readyReplicas 0\nstep 3b probe 12: waiting for rollout, readyReplicas 0\nstep 4 wait timeout after 600s\n\njob exit code 1"
+    },
+    {
+     "source_id": "ci-other",
+     "path": "ci/job-9910.log",
+     "text": "step 1: kubectl apply ok, all pods ready, job exit code 0\nstep 2: kubectl apply ok, all pods ready, job exit code 0\nstep 3: kubectl apply ok, all pods ready, job exit code 0\nstep 4: kubectl apply ok, all pods ready, job exit code 0\nstep 5: kubectl apply ok, all pods ready, job exit code 0\nstep 6: kubectl apply ok, all pods ready, job exit code 0\nstep 7: kubectl apply ok, all pods ready, job exit code 0\nstep 8: kubectl apply ok, all pods ready, job exit code 0\nstep 9: kubectl apply ok, all pods ready, job exit code 0\nstep 10: kubectl apply ok, all pods ready, job exit code 0\nstep 11: kubectl apply ok, all pods ready, job exit code 0\nstep 12: kubectl apply ok, all pods ready, job exit code 0\nstep 13: kubectl apply ok, all pods ready, job exit code 0\nstep 14: kubectl apply ok, all pods ready, job exit code 0\nstep 15: kubectl apply ok, all pods ready, job exit code 0\nstep 16: kubectl apply ok, all pods ready, job exit code 0\nstep 17: kubectl apply ok, all pods ready, job exit code 0\nstep 18: kubectl apply ok, all pods ready, job exit code 0\nstep 19: kubectl apply ok, all pods ready, job exit code 0\nstep 20: kubectl apply ok, all pods ready, job exit code 0\nstep 21: kubectl apply ok, all pods ready, job exit code 0\nstep 22: kubectl apply ok, all pods ready, job exit code 0\nstep 23: kubectl apply ok, all pods ready, job exit code 0\nstep 24: kubectl apply ok, all pods ready, job exit code 0\nstep 25: kubectl apply ok, all pods ready, job exit code 0"
+    },
+    {
+     "source_id": "k8s-doc",
+     "path": "docs/k8s-errors.md",
+     "text": "# Kubernetes errors\n- Error 1: generic troubleshooting note for cluster operators.\n- Error 2: generic troubleshooting note for cluster operators.\n- Error 3: generic troubleshooting note for cluster operators.\n- Error 4: generic troubleshooting note for cluster operators.\n- Error 5: generic troubleshooting note for cluster operators.\n- Error 6: generic troubleshooting note for cluster operators.\n- Error 7: generic troubleshooting note for cluster operators.\n- Error 8: generic troubleshooting note for cluster operators.\n- Error 9: generic troubleshooting note for cluster operators.\n- Error 10: generic troubleshooting note for cluster operators.\n- Error 11: generic troubleshooting note for cluster operators.\n- Error 12: generic troubleshooting note for cluster operators.\n- Error 13: generic troubleshooting note for cluster operators.\n- Error 14: generic troubleshooting note for cluster operators.\n- Error 15: generic troubleshooting note for cluster operators.\n- Error 16: generic troubleshooting note for cluster operators.\n- Error 17: generic troubleshooting note for cluster operators.\n- Error 18: generic troubleshooting note for cluster operators.\n- Error 19: generic troubleshooting note for cluster operators.\n- Error 20: generic troubleshooting note for cluster operators.\nImagePullBackOff means the image cannot be pulled: wrong tag or registry credentials.\n"
+    }
+   ],
+   "relevant": [
+    {
+     "path": "ci/job-9912.log",
+     "contains": "ImagePullBackOff"
+    }
+   ]
+  }
+ ]
+}

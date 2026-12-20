@@ -171,7 +171,7 @@ class OptimizerConfig(BaseModel):
 KNOWN_OPTIMIZER_NAMES: frozenset[str] = frozenset(
     # ``dedup`` is the phase-67 (SCIE-04) lossless exact-content
     # deduplicator; the other five are the section 4.2 sample names.
-    {"json", "logs", "terminal", "diffs", "dedup", "semantic", "mcp"}
+    {"json", "logs", "terminal", "diffs", "dedup", "semantic", "mcp", "retrieval"}
 )
 
 
@@ -188,6 +188,25 @@ class DeveloperOutputSettings(BaseModel):
     enabled: bool = False
     lossy_enabled: bool = False
     #: Recovery-object TTL for lossy summaries; None -> recovery default.
+    ttl_seconds: int | None = Field(default=None, gt=0)
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class QueryRetrievalSettings(BaseModel):
+    """SCIE-08 query-aware context retrieval settings (phase 71, spec §6.7).
+
+    Off by default: the complete sources are returned verbatim. Embedding /
+    reranking adapters are interfaces only and default to ``"none"``; naming
+    one is refused unless the owner sets ``allow_provider_calls=True``.
+    """
+
+    enabled: bool = False
+    max_tokens: int = Field(default=1500, gt=0)
+    top_k: int = Field(default=8, gt=0)
+    max_span_lines: int = Field(default=12, gt=0)
+    embedding_adapter: str = "none"
+    reranker: str = "none"
+    allow_provider_calls: bool = False
     ttl_seconds: int | None = Field(default=None, gt=0)
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -227,6 +246,7 @@ class ContextIntelligenceSettings(BaseModel):
         default_factory=DeveloperOutputSettings
     )
     mcp_optimizer: McpOptimizerSettings = Field(default_factory=McpOptimizerSettings)
+    query_retrieval: QueryRetrievalSettings = Field(default_factory=QueryRetrievalSettings)
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     @model_validator(mode="before")
