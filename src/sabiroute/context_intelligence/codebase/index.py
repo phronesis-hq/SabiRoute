@@ -407,9 +407,10 @@ class CodeIndex:
                 }
             )
         result.budget_used = used
-        # File evidence is matched lines only, never the whole file, so any hit
-        # is a partial view of the sources.
-        if result.hits:
+        # File evidence is matched lines only, never the whole file, so any
+        # matching line — returned or dropped at the budget — means the output
+        # is not exhaustive.
+        if candidates:
             result.not_exhaustive = True
         return result
 
@@ -470,7 +471,7 @@ class CodeIndex:
                 f"{header}\n[NOT EXHAUSTIVE]",
                 header,
             ]
-            text = next((t for t in compact if span_tokens(t) <= max_tokens), text)
+            text = next((t for t in compact if span_tokens(t) <= max_tokens), compact[-1])
             tokens = span_tokens(text)
         omitted_files = total - len(included)
         return MapResult(

@@ -71,6 +71,12 @@ def render_file_hits(result: Any) -> str:
     return "\n".join(lines)
 
 
+RAW_FILES_OMITTED = (
+    "[NOT EXHAUSTIVE — raw file fallback matches omitted at the token budget; "
+    "full source: code index by path]"
+)
+
+
 def render_full_snapshot(snapshot: Sequence[dict[str, Any]]) -> str:
     """Verbatim passthrough of the supplied files (disabled configuration)."""
 

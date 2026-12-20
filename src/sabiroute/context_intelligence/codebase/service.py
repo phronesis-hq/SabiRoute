@@ -22,7 +22,12 @@ from ..recovery.lossy import run_with_recovery
 from ..recovery.store import RecoveryStore
 from ..retrieval.spans import span_tokens
 from .index import CodeIndex, MapResult
-from .render import render_file_hits, render_full_snapshot, render_symbols
+from .render import (
+    RAW_FILES_OMITTED,
+    render_file_hits,
+    render_full_snapshot,
+    render_symbols,
+)
 
 
 @dataclass(frozen=True)
@@ -144,6 +149,11 @@ class CodebaseIntelligenceService:
         )
         if raw.hits:
             rendered = rendered + "\n" + render_file_hits(raw)
+        elif raw.not_exhaustive:
+            # Matching raw lines existed but none fit the remaining budget: say
+            # so in the evidence and in metadata rather than dropping them silently.
+            rendered = rendered + "\n" + RAW_FILES_OMITTED
+        if raw.hits or raw.not_exhaustive:
             metadata["file_fallback"] = raw.metadata()
             metadata["not_exhaustive"] = bool(result.not_exhaustive or raw.not_exhaustive)
         return self._deliver(rendered, metadata, full, "applied_extracted", len(result.matches))

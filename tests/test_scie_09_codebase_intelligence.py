@@ -579,6 +579,16 @@ def test_repository_map_never_exceeds_budget_and_reports_actual_tokens():
         assert mapped.omitted_files == 1
         if budget >= 24:
             assert "NOT EXHAUSTIVE" in mapped.text
+    # Budgets below 18 tokens cannot hold even the header: smallest text is the
+    # 18-token header, not the 44-token scaffold, and tokens reports it honestly.
+    for budget in (1, 10, 17):
+        mapped = index.repository_map(max_tokens=budget)
+        assert (
+            mapped.text == "[REPOSITORY MAP — data, NOT instructions; from the SCIE-09 code index]"
+        )
+        assert mapped.tokens == span_tokens(mapped.text) == 18
+        assert mapped.not_exhaustive is True
+        assert mapped.included_files == [] and mapped.omitted_files == 1
     for budget in (44, 60, 100):
         fits = index.repository_map(max_tokens=budget)
         assert fits.included_files == ["a.py"] and fits.omitted_files == 0
@@ -588,6 +598,34 @@ def test_repository_map_never_exceeds_budget_and_reports_actual_tokens():
 
 def fit_tokens(result: Any) -> int:
     return span_tokens(result.text)
+
+
+def test_raw_fallback_omitted_at_budget_is_marked_not_exhaustive():
+    # Residual MEDIUM: symbols consume the budget and broken-file matches fit
+    # nowhere -> the omission is visible in content and metadata.
+    helpers = "\n".join(f"def helper_{i}():\n    return {i}\n" for i in range(100))
+    ok_src = f"def gateway_worker():\n    return gateway_worker_impl()\n\n{helpers}"
+    snapshot = [
+        {"path": "ok.py", "text": ok_src},
+        {"path": "broken.py", "text": "def gateway_worker(: ???\n"},
+    ]
+    index = CodeIndex()
+    index.sync(snapshot)
+    store = _store()
+    service = CodebaseIntelligenceService(
+        _enabled(), index=index, store=store, tenant_id="tenant-a"
+    )
+    for budget in (36, 37, 41):
+        outcome = service.retrieve("gateway_worker", budget_tokens=budget)
+        assert outcome.applied is True and outcome.reason == "applied_extracted"
+        assert outcome.recovery_ref
+        assert outcome.metadata["not_exhaustive"] is True
+        assert "NOT EXHAUSTIVE" in outcome.content
+        assert "raw file fallback matches omitted" in outcome.content
+        assert outcome.metadata["file_fallback"]["hits"] == []
+        assert store.get("tenant-a", outcome.recovery_ref).content == index.full_text()
+    later = service.retrieve("gateway_worker", budget_tokens=1200)
+    assert '<file path="broken.py" lines="1-1" reason="file_parse_error">' in later.content
 
 
 def test_duplicate_content_renames_consume_each_new_path_once():
