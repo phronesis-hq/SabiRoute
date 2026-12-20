@@ -190,13 +190,13 @@ Owner-authorised for full build 2026-12-16. Additive: phases 00–63 are unchang
 | 66 | SCIE-03 Prompt-cache intelligence (TE-2) | Completed (Wave A gate, 2026-12-18; #287, `119572c`) | Stable prefix ordering, breakpoint placement, prefix immutability guard, drift detection; cache alignment disabled by default; 38 tests |
 | 67 | SCIE-04 Deterministic compression engine | Completed (Wave B gate, 2026-12-19; #289, `429b422`) | JSON lossless, log, terminal, diff compactors; content-type detection; transformation explanations; disabled by default; 46 tests |
 | 68 | SCIE-05 CCR and recovery infrastructure | Completed (Wave B gate, 2026-12-19; #290/#293, `9dd0046`) | Recovery store, local backend, ciphers, audit, lossy runner, admin routes; 33 tests |
-| 69 | SCIE-06 Developer Output Optimizer | Implemented (#297, `75abf3a`, 2026-12-19) | Developer-command output compaction as a local developer integration (not the gateway request path): adapters, redaction, summarizer, benchmark; disabled by default (`developer_output.enabled=False`, `lossy_enabled=False`); 44 tests; RTK comparison records `rtk_not_available` (no RTK numbers invented; adapter pending license/API review); no live end-to-end run recorded yet |
-| 70 | SCIE-07 MCP Context Optimizer | Planned | Progressive tool discovery, schema handling, response projection |
-| 71 | SCIE-08 Query-aware context retrieval | Planned | Query extraction, lexical retrieval baseline, source-span provenance |
-| 72 | SCIE-09 Codebase intelligence | Planned | AST parser adapter, symbol index, repository map, dependency edges, incremental updates |
-| 73 | SCIE-10 Conversation context management | Planned | Duplicate detection, session summary format, important-fact preservation, original-turn retrieval |
-| 74 | SCIE-11 Semantic compression backend | Planned | Optional LLMLingua-2 adapter, quality gate, latency/resource budget, allowlist |
-| 75 | SCIE-12 Cloud optimization control plane | Planned | Tenant policy, tenant-isolated recovery, verified savings reports, analytics, quotas |
+| 69 | SCIE-06 Developer Output Optimizer | Completed (Wave C, #297, `75abf3a`, 2026-12-20) | Developer-command output compaction as a local developer integration (not the gateway request path): adapters, redaction, summarizer, benchmark; disabled by default (`developer_output.enabled=False`, `lossy_enabled=False`); 44 tests; RTK comparison records `rtk_not_available` (no RTK numbers invented; adapter pending license/API review); no live end-to-end run recorded yet |
+| 70 | SCIE-07 MCP Context Optimizer | Completed (Wave C, #298, `dab5fc8`, 2026-12-20) | Progressive tool discovery, schema tracking, response projection under `context_intelligence/mcp/`; disabled by default; MCP benchmark `mcp-compressor-approximation`; 47 tests |
+| 71 | SCIE-08 Query-aware context retrieval | Completed (Wave D, #303, `d020898`, 2026-12-20) | Query extraction, lexical retrieval baseline, source-span provenance |
+| 72 | SCIE-09 Codebase intelligence | Completed (Wave D, #304, `d02b37e`, 2026-12-20) | AST parser adapter, symbol index, repository map, dependency edges, incremental updates |
+| 73 | SCIE-10 Conversation context management | Completed (Wave D, #305, `f3ed202`, 2026-12-20) | Duplicate detection, session summary format, important-fact preservation, original-turn retrieval |
+| 74 | SCIE-11 Semantic compression backend | Completed (Wave E, #309, 2026-12-20) | Optional LLMLingua-2 adapter, quality gate, latency/resource budget, allowlist |
+| 75 | SCIE-12 Cloud optimization control plane | Completed (Wave E, #310/#311, 2026-12-20) | Tenant policy, tenant-isolated recovery, verified savings reports, analytics, quotas |
 | 76 | SCIE-13 Savings ledger (TE-3) | Completed (Wave B gate, 2026-12-19; #291/#294, `bae09b1`) | Three separate buckets (routing, cache, compression) never summed; `GET /admin/usage/savings`; unknown price → `null`; 14 tests |
 | 77 | SCIE-14 Per-route R6.4 enablement (TE-4) | Completed (Wave B gate, 2026-12-19; #292/#295, `cf1e720`) | Per-route enablement of the existing R6.4 whole-message removal; global default off; tool-bearing routes refused until D8; 14 tests |
 
@@ -216,7 +216,7 @@ These are the SCIE build waves. They are **not** part of the remediation waves 0
 
 Wave order: A → B → C → D → E.
 
-**Wave status (2026-12-19).** Wave A (64–66) **COMPLETED** 2026-12-18 (#284, #285, #287). Wave B (67, 68, 76, 77) **COMPLETED** 2026-12-19 (#289, #290/#293, #291/#294, #292/#295; gate report PASSED on clean archive of `cf1e720`). Wave C **in progress** — phase 69 (SCIE-06) merged #297 `75abf3a` on 2026-12-19; phase 70 (SCIE-07) not started. Waves D–E not started. See [artifacts/phase-sweep-00-70-2026-12-19.md](artifacts/phase-sweep-00-70-2026-12-19.md).
+**Wave status (2026-12-20).** Wave A (64–66) **COMPLETED** 2026-12-18 (#284, #285, #287). Wave B (67, 68, 76, 77) **COMPLETED** 2026-12-19 (#289, #290/#293, #291/#294, #292/#295). Wave C (69, 70) **COMPLETED** 2026-12-20 (#297, #298). Wave D (71–73) **COMPLETED** 2026-12-20 (#303, #304, #305). Wave E (74, 75) **COMPLETED** 2026-12-20 (#309, #310, #311). All SCIE phases 64–77 complete. SCIE tests: 411 passed.
 
 The ordering above follows decision **D-07** (accepted 2026-12-09; SabiCrew Harness Connect before memory). The seven former parking-lot candidates were approved by the owner on 2026-12-11 ("Approve all") and numbered 50-56 above; the MCP/skills registry was numbered phase 49 and built. A parked item gets a number only after an owner decision, a written spec, and a threat review.
 
