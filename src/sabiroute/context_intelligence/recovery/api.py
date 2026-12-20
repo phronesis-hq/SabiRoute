@@ -94,7 +94,9 @@ def recovery_stats(request: Request) -> Any:
     audit_log = getattr(store, "audit", None)
     return {
         "stats": store.stats(),
-        "config": (settings.recovery.model_dump(mode="json") if settings is not None else None),
+        "config": (
+            settings.recovery.model_dump(mode="json") if settings is not None else None
+        ),
         "audit": audit_log.summarise() if audit_log is not None else None,
     }
 

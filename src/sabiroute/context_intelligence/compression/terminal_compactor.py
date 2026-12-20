@@ -124,7 +124,9 @@ class TerminalCompactor(DeterministicOptimizer):
         preserve_stderr: bool = True,
     ) -> None:
         if not preserve_exit_code or not preserve_stderr:
-            raise ValueError("terminal compactor always preserves exit code and stderr")
+            raise ValueError(
+                "terminal compactor always preserves exit code and stderr"
+            )
         self._summarize = summarize_known_commands
 
     def _transform(
@@ -139,7 +141,9 @@ class TerminalCompactor(DeterministicOptimizer):
         stderr = _stderr_span(lines)
         family = self._family(lines)
         passing_pattern = (
-            _PASSING_TEST_BY_FAMILY.get(family) if self._summarize and family is not None else None
+            _PASSING_TEST_BY_FAMILY.get(family)
+            if self._summarize and family is not None
+            else None
         )
 
         output: list[str] = []
@@ -225,7 +229,9 @@ class TerminalCompactor(DeterministicOptimizer):
         if _GIT_STATUS.search(joined) and _GIT_STATUS_ENTRY.search(joined):
             return "git_status"
         log_lines = [line for line in lines if _GIT_LOG_LINE.match(line)]
-        if len(log_lines) >= 2 and len(log_lines) * 2 >= len([x for x in lines if x.strip()]):
+        if len(log_lines) >= 2 and len(log_lines) * 2 >= len(
+            [x for x in lines if x.strip()]
+        ):
             return "git_log"
         pytest_sig = re.search(
             r"\b(?:passed|failed|errors?)\b.*\bin [\d.]+s\b|={3,} test session starts",

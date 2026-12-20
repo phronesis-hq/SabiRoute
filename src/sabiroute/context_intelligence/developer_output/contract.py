@@ -20,7 +20,6 @@ from typing import Any
 
 __all__ = ["CommandOutput", "DeveloperOutputResult"]
 
-
 @dataclass(frozen=True)
 class CommandOutput:
     """Captured output of one developer command. Input is never mutated."""
@@ -36,7 +35,6 @@ class CommandOutput:
     def __post_init__(self) -> None:
         if isinstance(self.args, list):
             object.__setattr__(self, "args", tuple(self.args))
-
 
 @dataclass(frozen=True)
 class DeveloperOutputResult:

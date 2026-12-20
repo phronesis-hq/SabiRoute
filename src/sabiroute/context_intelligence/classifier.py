@@ -49,7 +49,9 @@ def _classify_text(text: str) -> str:
         return "json"
     lines = text.splitlines()
     if len(lines) >= 5:
-        stamped = sum(1 for line in lines if len(line) > 20 and line[:2].isdigit())
+        stamped = sum(
+            1 for line in lines if len(line) > 20 and line[:2].isdigit()
+        )
         if stamped >= len(lines) // 2:
             return "logs"
     return "natural_language"
@@ -98,7 +100,9 @@ def classify_content(
                         # Review-r1 MED on re-review 2: the nested loop is
                         # checked against the budget too.
                         if over_budget is not None and over_budget():
-                            return Classification("unknown", True, multimodal, truncated=True)
+                            return Classification(
+                                "unknown", True, multimodal, truncated=True
+                            )
                         if isinstance(block, dict) and isinstance(block.get("text"), str):
                             kinds.add(_classify_text(block["text"]))
                         else:

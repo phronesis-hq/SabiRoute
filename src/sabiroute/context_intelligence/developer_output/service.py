@@ -42,7 +42,6 @@ __all__ = [
     "preview_recovery_failure",
 ]
 
-
 def _context(
     output: CommandOutput,
     *,
@@ -63,10 +62,8 @@ def _context(
         metadata={"command_family": family},
     )
 
-
 def _digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
 
 def _record(
     output: CommandOutput,
@@ -105,7 +102,9 @@ def _record(
             "stderr_sha256": _digest(output.stderr),
             "stderr_verbatim": True,
             **extracted,
-            "recovery_reference": (None if preview or result is None else result.recovery_ref),
+            "recovery_reference": (
+                None if preview or result is None else result.recovery_ref
+            ),
         },
     }
     if result is not None:
@@ -145,8 +144,9 @@ def _record(
         record["lossy_attempt"] = lossy_attempt
     return record
 
-
-def preview_recovery_failure(store: RecoveryStore | None, tenant_id: str | None) -> str | None:
+def preview_recovery_failure(
+    store: RecoveryStore | None, tenant_id: str | None
+) -> str | None:
     """Why a live lossy transform could not store, or ``None`` if it could.
 
     Mirrors ``run_with_recovery``'s guard order without writing anything: a
@@ -162,7 +162,6 @@ def preview_recovery_failure(store: RecoveryStore | None, tenant_id: str | None)
     except Exception:  # noqa: BLE001 - any store failure fails closed
         return "storage"
     return None
-
 
 def _run(
     output: CommandOutput,
@@ -276,7 +275,6 @@ def _run(
         transform_record=record,
     )
 
-
 class DeveloperOutputOptimizer:
     """Namespace-style entry point carrying the settings and recovery seam."""
 
@@ -319,7 +317,6 @@ class DeveloperOutputOptimizer:
             preview=True,
         )
 
-
 def optimize_command_output(
     output: CommandOutput,
     *,
@@ -333,7 +330,6 @@ def optimize_command_output(
     return DeveloperOutputOptimizer(
         settings, store=store, tenant_id=tenant_id, request_id=request_id
     ).optimize(output)
-
 
 def preview_command_output(
     output: CommandOutput,
@@ -358,7 +354,6 @@ def preview_command_output(
         request_id=request_id,
         preview=True,
     )
-
 
 #: Reference for callers that want to know which mode the disabled default is.
 DEFAULT_MODE = ScieMode.OBSERVE

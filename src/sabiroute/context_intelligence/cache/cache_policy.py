@@ -101,7 +101,9 @@ class PrefixImmutabilityViolation(ValueError):
         )
 
 
-def guard_prefix_immutability(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> None:
+def guard_prefix_immutability(
+    before: list[dict[str, Any]], after: list[dict[str, Any]]
+) -> None:
     """Every message at/before the last ``cache_control`` must be unchanged.
 
     Raises ``PrefixImmutabilityViolation`` on the first protected prefix that
@@ -131,7 +133,9 @@ class AlignmentResult:
     drift: tuple[str, ...] = ()
 
 
-def _untouched(original: list[dict[str, Any]], reason: str) -> AlignmentResult:
+def _untouched(
+    original: list[dict[str, Any]], reason: str
+) -> AlignmentResult:
     return AlignmentResult(messages=list(original), aligned=False, reason=reason)
 
 
@@ -255,7 +259,9 @@ def _prefix_tokens(messages: list[dict[str, Any]]) -> int:
     return int(estimate_input_tokens(_measurable(messages)))
 
 
-def _message_breakpoint_budget(profile: CacheCapabilityProfile, tool_markers: int) -> int | None:
+def _message_breakpoint_budget(
+    profile: CacheCapabilityProfile, tool_markers: int
+) -> int | None:
     """How many message breakpoints may be added; None means unlimited."""
     if profile.max_breakpoints is None:
         return None
@@ -352,7 +358,9 @@ def align(
     if profile.supports_breakpoints and config.breakpoints == "per_stable_block":
         chosen: list[int] = ends if budget is None else ends[:budget]
         if chosen:
-            threshold = max(config.min_prefix_tokens, profile.min_cacheable_prefix_tokens or 0)
+            threshold = max(
+                config.min_prefix_tokens, profile.min_cacheable_prefix_tokens or 0
+            )
             try:
                 tokens = _prefix_tokens(ordered[: ends[-1] + 1])
             except Exception:

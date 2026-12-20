@@ -82,9 +82,13 @@ class LogCompactor(DeterministicOptimizer):
         # caller turning preservation OFF is refused: this build never
         # drops error causes or timestamps.
         if not preserve_timestamps or not preserve_error_causes:
-            raise ValueError("log compactor always preserves timestamps and error causes")
+            raise ValueError(
+                "log compactor always preserves timestamps and error causes"
+            )
         if not preserve_first_and_last_occurrence:
-            raise ValueError("log compactor always preserves first and last occurrence")
+            raise ValueError(
+                "log compactor always preserves first and last occurrence"
+            )
         self._dedupe = deduplicate_repeated_lines
 
     def _transform(

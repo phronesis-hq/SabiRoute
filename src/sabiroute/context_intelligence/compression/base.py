@@ -148,7 +148,9 @@ class DeterministicOptimizer:
         # Token estimation only operates on text; a non-string original is
         # returned unchanged and its estimate is taken over its repr purely
         # for sizing, never used as content.
-        estimate_original = estimate(original if isinstance(original, str) else str(original))
+        estimate_original = estimate(
+            original if isinstance(original, str) else str(original)
+        )
         metadata: dict[str, Any] = {
             "deterministic": True,
             "loss_class": self.loss_class.value,
@@ -190,28 +192,19 @@ class DeterministicOptimizer:
             # Failed validation returns the original object unchanged,
             # whatever its type (never a stringification).
             return self._original_result(
-                context,
-                content,
-                estimate=estimate,
-                failure="unsupported",
-                reason="content_not_text",
+                context, content, estimate=estimate,
+                failure="unsupported", reason="content_not_text",
             )
         original = content
         if not self.supports(context, original):
             return self._original_result(
-                context,
-                original,
-                estimate=estimate,
-                failure="unsupported",
-                reason=f"content_type:{context.content_type}",
+                context, original, estimate=estimate,
+                failure="unsupported", reason=f"content_type:{context.content_type}",
             )
         size_bytes = len(original.encode("utf-8"))
         if size_bytes > self.max_input_bytes:
             return self._original_result(
-                context,
-                original,
-                estimate=estimate,
-                failure="budget_exceeded",
+                context, original, estimate=estimate, failure="budget_exceeded",
                 reason="max_input_bytes",
                 extra={"input_bytes": size_bytes, "max_input_bytes": self.max_input_bytes},
             )
@@ -226,73 +219,47 @@ class DeterministicOptimizer:
             outcome = self._transform(context, original, over_budget=over_budget)
         except InvalidTransform as exc:
             return self._original_result(
-                context,
-                original,
-                estimate=estimate,
-                failure="validation",
+                context, original, estimate=estimate, failure="validation",
                 reason=exc.code,
             )
         except Exception as exc:  # noqa: BLE001 - degrade boundary (§11.2)
             return self._original_result(
-                context,
-                original,
-                estimate=estimate,
-                failure="exception",
+                context, original, estimate=estimate, failure="exception",
                 reason=type(exc).__name__,
             )
         if over_budget():
             return self._original_result(
-                context,
-                original,
-                estimate=estimate,
-                failure="budget_exceeded",
+                context, original, estimate=estimate, failure="budget_exceeded",
                 reason="max_execution_time_ms",
                 extra={"max_execution_time_ms": effective_ms},
             )
         transformed = outcome.text
         if transformed == original:
             return self._original_result(
-                context,
-                original,
-                estimate=estimate,
-                failure="none",
-                reason="no_reduction",
-                warnings=list(outcome.warnings),
+                context, original, estimate=estimate, failure="none",
+                reason="no_reduction", warnings=list(outcome.warnings),
             )
         # A transform may only shrink. Expansion is refused, not shipped.
         if len(transformed.encode("utf-8")) > size_bytes:
             return self._original_result(
-                context,
-                original,
-                estimate=estimate,
-                failure="validation",
-                reason="expanded_output",
-                warnings=list(outcome.warnings),
+                context, original, estimate=estimate, failure="validation",
+                reason="expanded_output", warnings=list(outcome.warnings),
             )
         try:
             self._validate(original, transformed)
         except InvalidTransform as exc:
             return self._original_result(
-                context,
-                original,
-                estimate=estimate,
-                failure="validation",
+                context, original, estimate=estimate, failure="validation",
                 reason=exc.code,
             )
         except Exception as exc:  # noqa: BLE001 - validator failure = validation
             return self._original_result(
-                context,
-                original,
-                estimate=estimate,
-                failure="validation",
+                context, original, estimate=estimate, failure="validation",
                 reason=type(exc).__name__,
             )
         if over_budget():
             return self._original_result(
-                context,
-                original,
-                estimate=estimate,
-                failure="budget_exceeded",
+                context, original, estimate=estimate, failure="budget_exceeded",
                 reason="max_execution_time_ms",
             )
 
@@ -303,10 +270,7 @@ class DeterministicOptimizer:
             # object. The caller (phase 68's recovery store) supplies the
             # reference; without one the optimizer returns the original.
             return self._original_result(
-                context,
-                original,
-                estimate=estimate,
-                failure="recovery_unavailable",
+                context, original, estimate=estimate, failure="recovery_unavailable",
                 reason="recovery_ref_required_for_lossy",
                 warnings=list(outcome.warnings),
             )
@@ -314,7 +278,9 @@ class DeterministicOptimizer:
         estimate_original = estimate(original)
         estimate_optimized = estimate(transformed)
         facts = facts_from_mapping(dict(outcome.facts))
-        explanation = render_explanation(self.name, self.version, facts, notes=outcome.notes)
+        explanation = render_explanation(
+            self.name, self.version, facts, notes=outcome.notes
+        )
         metadata: dict[str, Any] = {
             "deterministic": True,
             "loss_class": self.loss_class.value,
@@ -346,7 +312,9 @@ class DeterministicOptimizer:
             metadata=metadata,
         )
 
-    async def optimize(self, context: OptimizationContext, content: Any) -> OptimizationResult:
+    async def optimize(
+        self, context: OptimizationContext, content: Any
+    ) -> OptimizationResult:
         """The contract entry point. Async wrapper over the pure sync path."""
 
         return self.optimize_sync(context, content)

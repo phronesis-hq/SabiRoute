@@ -79,7 +79,6 @@ _TRACEBACK_LINE = re.compile(
     r"|^created by \S+"
 )
 
-
 def _preserved(line: str) -> bool:
     return bool(
         _EXIT_LINE.search(line)
@@ -90,7 +89,6 @@ def _preserved(line: str) -> bool:
         or _TRACEBACK_LINE.search(line)
     )
 
-
 def required_diagnostic_lines(text: str) -> list[str]:
     """Every line a lossy summary must keep verbatim.
 
@@ -99,7 +97,6 @@ def required_diagnostic_lines(text: str) -> list[str]:
     """
 
     return [line for line in text.splitlines() if _preserved(line)]
-
 
 class TestOutputSummarizer(DeterministicOptimizer):
     name = "developer_output_summary"

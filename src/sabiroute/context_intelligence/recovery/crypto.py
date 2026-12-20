@@ -81,7 +81,9 @@ def load_recovery_key(env: Mapping[str, str] | None = None) -> bytes | None:
         return parse_key(raw)
     admin = source.get(_FALLBACK_ENV)
     if admin and admin.strip():
-        return hmac.new(admin.strip().encode("utf-8"), _DOMAIN, hashlib.sha256).digest()
+        return hmac.new(
+            admin.strip().encode("utf-8"), _DOMAIN, hashlib.sha256
+        ).digest()
     return None
 
 

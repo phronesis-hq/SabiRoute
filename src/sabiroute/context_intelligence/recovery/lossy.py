@@ -29,7 +29,9 @@ __all__ = ["lossy_is_blocked", "run_with_recovery"]
 RECOVERY_METADATA_KEY = "recovery"
 
 
-def lossy_is_blocked(optimizer: DeterministicOptimizer, *, store: RecoveryStore | None) -> bool:
+def lossy_is_blocked(
+    optimizer: DeterministicOptimizer, *, store: RecoveryStore | None
+) -> bool:
     """True when the optimizer is lossy and no usable store is available."""
 
     return optimizer.loss_class is not LossClass.LOSSLESS and store is None
@@ -113,9 +115,13 @@ def run_with_recovery(
         )
     except RecoveryStoreError as exc:
         # Storage failure prevents the lossy transform: fail to original.
-        return _unchanged(optimizer, context, content, failure="storage", reason=exc.code)
+        return _unchanged(
+            optimizer, context, content, failure="storage", reason=exc.code
+        )
     except Exception as exc:  # noqa: BLE001 - any store failure fails closed
-        return _unchanged(optimizer, context, content, failure="storage", reason=type(exc).__name__)
+        return _unchanged(
+            optimizer, context, content, failure="storage", reason=type(exc).__name__
+        )
     result = optimizer.optimize_sync(context, content, recovery_ref=ref.reference)
     if not result.applied:
         # The optimizer declined (or failed validation): the stored object is

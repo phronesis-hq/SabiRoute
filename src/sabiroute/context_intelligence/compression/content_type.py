@@ -21,7 +21,9 @@ import json
 import re
 
 #: Types this module can return.
-DETECTED_TYPES: frozenset[str] = frozenset({"json", "diff", "logs", "terminal", "natural_language"})
+DETECTED_TYPES: frozenset[str] = frozenset(
+    {"json", "diff", "logs", "terminal", "natural_language"}
+)
 
 _ISO_STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}")
 _SYSLOG_STAMP = re.compile(

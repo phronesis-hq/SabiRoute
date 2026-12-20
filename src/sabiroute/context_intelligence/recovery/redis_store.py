@@ -156,7 +156,9 @@ class RedisRecoveryStore(RecoveryStoreBase):
             if acquired:
                 return token
             if time.monotonic() >= deadline:
-                raise RecoveryStorageError("recovery redis put lock could not be acquired")
+                raise RecoveryStorageError(
+                    "recovery redis put lock could not be acquired"
+                )
             time.sleep(0.005)
 
     def _renew_put_lock(self, token: str) -> None:
@@ -190,7 +192,9 @@ class RedisRecoveryStore(RecoveryStoreBase):
         except Exception:  # noqa: BLE001 - best-effort; the lease expires anyway
             pass
 
-    def _start_lease_renewal(self, token: str) -> tuple[threading.Event, threading.Thread | None]:
+    def _start_lease_renewal(
+        self, token: str
+    ) -> tuple[threading.Event, threading.Thread | None]:
         stop = threading.Event()
         if not self._put_lock_renew:
             return stop, None
@@ -200,7 +204,9 @@ class RedisRecoveryStore(RecoveryStoreBase):
             while not stop.wait(interval):
                 self._renew_put_lock(token)
 
-        thread = threading.Thread(target=run, name="recovery-redis-lease", daemon=True)
+        thread = threading.Thread(
+            target=run, name="recovery-redis-lease", daemon=True
+        )
         thread.start()
         return stop, thread
 
@@ -254,7 +260,9 @@ class RedisRecoveryStore(RecoveryStoreBase):
     def _mapping(row: StoredRow) -> dict[str, str]:
         return {
             "tenant_id": row.tenant_id,
-            "ref": json.dumps(row.ref.as_dict(), separators=(",", ":"), sort_keys=True),
+            "ref": json.dumps(
+                row.ref.as_dict(), separators=(",", ":"), sort_keys=True
+            ),
             "ciphertext": base64.b64encode(row.ciphertext).decode("ascii"),
         }
 
@@ -343,7 +351,9 @@ class RedisRecoveryStore(RecoveryStoreBase):
         members = self._client.smembers(self._index_key) or set()
         rows: list[StoredRow] = []
         for member in members:
-            reference = member.decode("utf-8") if isinstance(member, bytes) else str(member)
+            reference = (
+                member.decode("utf-8") if isinstance(member, bytes) else str(member)
+            )
             row = self._fetch(reference)
             if row is None:
                 # Index entry without an object (e.g. external eviction).

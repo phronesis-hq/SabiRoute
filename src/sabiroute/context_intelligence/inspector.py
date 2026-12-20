@@ -152,5 +152,7 @@ def inspect_request(
         inspection_ms=elapsed_ms,
         over_budget=truncated or elapsed_ms > settings.budgets.max_inspection_ms,
         truncated=truncated,
-        content_types=tuple(sorted({s.classification.content_type for s in segments})),
+        content_types=tuple(
+            sorted({s.classification.content_type for s in segments})
+        ),
     )
