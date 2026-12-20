@@ -194,11 +194,35 @@ def test_savings_report_unknown_stays_none() -> None:
     assert report["totals"]["cache_savings"] is None
     row = report["keys"][0]
     assert row["compression_savings"] is None and row["cache_savings"] is None
-    # unknown_price names the affected buckets and the ledger's own reasons.
+    # unknown_price names the affected buckets with the ledger's actual
+    # contribution reasons (the unpriced model yields "unknown_price").
     assert set(report["unknown_price"]) == {"routing", "cache", "compression"}
+    assert report["unknown_price"]["routing"]["reasons"] == ["no_routing_evidence"]
+    assert report["unknown_price"]["cache"]["reasons"] == ["no_provider_cache_figure"]
+    assert report["unknown_price"]["compression"]["reasons"] == ["unknown_price"]
     for info in report["unknown_price"].values():
-        assert info["value"] is None and info["rows"] >= 1 and info["reasons"]
+        assert info["value"] is None and info["rows"] >= 1 and info["reason_counts"]
     assert report["provenance"] == {"routing": None, "cache": None, "compression": None}
+
+
+def test_unknown_price_uses_real_ledger_reason_for_missing_cache_figure() -> None:
+    # Priced model with cached_tokens=None: the cache contribution reason is
+    # no_provider_cache_figure, never mislabelled unpriced_model.
+    event = SimpleNamespace(
+        key_id="hmac-1",
+        routing_decisions=(),
+        final_deployment="gpt-x",
+        prompt_tokens=100,
+        completion_tokens=50,
+        cached_tokens=None,
+    )
+    report = SelfHostSavingsReportSource().report([event], prices=_prices())
+    assert report["totals"]["cache_savings"] is None
+    assert report["unknown_price"]["cache"]["reasons"] == ["no_provider_cache_figure"]
+    assert report["unknown_price"]["cache"]["reason_counts"] == {"no_provider_cache_figure": 1}
+    assert "cache" in report["unknown_price"]
+    assert report["unknown_price"]["routing"]["reasons"] == ["no_routing_evidence"]
+    assert "compression" not in report["unknown_price"]
 
 
 def test_savings_report_known_cache_is_provider_reported_and_not_unknown() -> None:
@@ -240,6 +264,53 @@ def test_package_has_no_network_or_storage_imports() -> None:
                 assert node.module.split(".")[0] not in forbidden, f"{path}: {node.module}"
 
 
+def _resolves_to_control_plane(path: Path, root: Path, node: ast.AST) -> bool:
+    """True when an Import/ImportFrom in ``path`` refers to control_plane."""
+
+    if isinstance(node, ast.Import):
+        return any(
+            "sabiroute.context_intelligence.control_plane" in alias.name for alias in node.names
+        )
+    if isinstance(node, ast.ImportFrom):
+        parts = ["sabiroute", *path.relative_to(root).with_suffix("").parts]
+        package = parts[:-1]
+        if package and package[-1] == "__init__":
+            package = package[:-1]
+        if node.level > 0:
+            base = package[: len(package) - (node.level - 1)]
+            module = ".".join([*base, *(node.module.split(".") if node.module else [])])
+        else:
+            module = node.module or ""
+        if module.startswith("sabiroute.context_intelligence.control_plane"):
+            return True
+        if module in {"sabiroute.context_intelligence", "sabiroute"}:
+            return any(alias.name == "control_plane" for alias in node.names)
+        return False
+    return False
+
+
+def test_gate6_import_scan_catches_relative_and_absolute_imports() -> None:
+    root = Path("src/sabiroute")
+    relative = ast.parse("from ..control_plane import ControlPlaneHooks\n").body[0]
+    absolute = ast.parse("from sabiroute.context_intelligence.control_plane import hooks\n").body[0]
+    import_mod = ast.parse("import sabiroute.context_intelligence.control_plane.api\n").body[0]
+    path = Path("src/sabiroute/context_intelligence/conversation/service.py")
+    assert _resolves_to_control_plane(path, root, relative) is True
+    assert _resolves_to_control_plane(path, root, absolute) is True
+    assert _resolves_to_control_plane(path, root, import_mod) is True
+    unrelated = ast.parse("from ..recovery import store\n").body[0]
+    assert _resolves_to_control_plane(path, root, unrelated) is False
+
+
+_HOOK_INTEGRATED_FILES = frozenset(
+    {
+        "src/sabiroute/context_intelligence/conversation/service.py",
+        "src/sabiroute/context_intelligence/retrieval/service.py",
+        "src/sabiroute/context_intelligence/codebase/service.py",
+    }
+)
+
+
 def test_no_module_outside_control_plane_defines_cloud_only_hooks() -> None:
     root = Path("src/sabiroute")
     hook_classes = (
@@ -257,8 +328,13 @@ def test_no_module_outside_control_plane_defines_cloud_only_hooks() -> None:
         text = path.read_text(encoding="utf-8")
         for name in hook_classes:
             assert f"def {name}" not in text and f"class {name}" not in text, f"{path}:{name}"
-        if path.name != "main.py":
-            assert "context_intelligence.control_plane" not in text, str(path)
+        tree = ast.parse(text)
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                allowed = path.name == "main.py" or path.as_posix() in _HOOK_INTEGRATED_FILES
+                if allowed and isinstance(node, ast.ImportFrom):
+                    continue
+                assert not _resolves_to_control_plane(path, root, node), f"{path}:{ast.dump(node)}"
 
 
 # -- status, admin route, DI ------------------------------------------------

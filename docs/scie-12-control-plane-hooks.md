@@ -18,7 +18,7 @@ read-only status.
 | `quota_meter` | `QuotaMeter.check(cost)` | `AllowAllQuotaMeter` | `QuotaDecision(allowed=True, reason="self_host_unmetered")`; nothing enforced or stored |
 | `analytics_sink` | `AnalyticsSink.record(event)` | `NoOpAnalyticsSink` | `None`; event discarded, no metrics store |
 | `audit_trail` | `AuditTrail.append(event)` | `BoundedAuditTrail(256)` | bounded in-memory log for hook wiring only; never persisted |
-| `savings_report` | `SavingsReportSource.report(events, prices, ...)` | `SelfHostSavingsReportSource` | read-only per-bucket view over `monitoring/savings_ledger.aggregate_savings`; three buckets separate, never summed (`combined_total: null`); per-bucket `provenance` is derived from the ledger total (`estimate` for known routing/compression, `provider_reported` for a known cache figure, `None` when the total is unknown); `unknown_price` names each affected bucket with row count and reason (`unpriced_model`, `missing_cache_figure`, `unknown_contribution`) |
+| `savings_report` | `SavingsReportSource.report(events, prices, ...)` | `SelfHostSavingsReportSource` | read-only per-bucket view over `monitoring/savings_ledger.aggregate_savings`; three buckets separate, never summed (`combined_total: null`); per-bucket `provenance` is derived from the ledger total (`estimate` for known routing/compression, `provider_reported` for a known cache figure, `None` when the total is unknown); `unknown_price` reports each affected bucket using the ledger's own per-event contribution reasons (`unknown_price`, `no_provider_cache_figure`, `unknown_tokens_removed`, ...) with row and reason counts |
 
 ## Read-only status route
 

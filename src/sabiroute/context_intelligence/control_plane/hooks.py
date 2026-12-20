@@ -18,7 +18,14 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Protocol, runtime_checkable
 
-from ...monitoring.savings_ledger import BUCKETS, DEFAULT_CACHE_READ_MULTIPLIER, PriceTable
+from ...monitoring.savings_ledger import (
+    BUCKETS,
+    DEFAULT_CACHE_READ_MULTIPLIER,
+    PriceTable,
+    cache_contribution,
+    compression_contribution,
+    routing_contribution,
+)
 from ...monitoring.savings_ledger import aggregate_savings as _aggregate_savings
 
 DEFAULT_AUDIT_CAPACITY = 256
@@ -166,7 +173,6 @@ class SelfHostSavingsReportSource:
         )
         provenance: dict[str, str | None] = {}
         unknown_price: dict[str, dict[str, Any]] = {}
-        rows = base.get("keys") or []
         for bucket in base["buckets"]:
             total = base["totals"].get(f"{bucket}_savings")
             if total is None:
@@ -177,29 +183,28 @@ class SelfHostSavingsReportSource:
                 provenance[bucket] = "estimate"
             else:
                 provenance[bucket] = None
-            # Unknown contributions are the rows whose bucket value is None;
-            # name why from the ledger's own unpriced counts instead of
-            # forwarding a bare unknown_price.
-            unknown_rows = [row for row in rows if row.get(f"{bucket}_savings") is None]
-            if unknown_rows:
-                unpriced = 0
-                for row in unknown_rows:
-                    counts = row.get("unpriced_requests")
-                    if isinstance(counts, Mapping):
-                        value = counts.get(bucket)
-                        if isinstance(value, int):
-                            unpriced += value
-                missing = len(unknown_rows) - unpriced
-                reasons: list[str] = []
-                if unpriced:
-                    reasons.append("unpriced_model")
-                if missing > 0:
-                    reasons.append(
-                        "missing_cache_figure" if bucket == "cache" else "unknown_contribution"
+            # Unknown contributions come from the ledger's own per-event
+            # contribution reasons (never inferred from unpriced counters).
+            reason_counts: dict[str, int] = {}
+            unknown_rows = 0
+            for event in events:
+                if bucket == "routing":
+                    outcome = routing_contribution(event, prices)
+                elif bucket == "cache":
+                    outcome = cache_contribution(
+                        event, prices, multiplier=cache_read_multiplier
                     )
+                else:
+                    outcome = compression_contribution(event, prices)
+                if outcome.micro is None:
+                    unknown_rows += 1
+                    reason = outcome.reason or "unknown_contribution"
+                    reason_counts[reason] = reason_counts.get(reason, 0) + 1
+            if unknown_rows:
                 unknown_price[bucket] = {
-                    "rows": len(unknown_rows),
-                    "reasons": reasons or ["unknown_contribution"],
+                    "rows": unknown_rows,
+                    "reasons": sorted(reason_counts),
+                    "reason_counts": reason_counts,
                     "value": None,
                 }
         return {
