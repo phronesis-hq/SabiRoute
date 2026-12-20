@@ -28,6 +28,9 @@ from .api.shutdown import router as shutdown_router
 from .config.remote_access import resolve_bind_host
 from .context_intelligence.api.routes import router as scie_policy_router
 from .context_intelligence.codebase.api import router as scie_codebase_router
+from .context_intelligence.control_plane.api import (
+    router as scie_control_plane_router,
+)
 from .context_intelligence.conversation.api import (
     router as scie_conversation_router,
 )
@@ -432,6 +435,8 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
     # SCIE-10 (phase 73): admin-authenticated conversation context routes.
     app.include_router(scie_conversation_router)
     app.include_router(scie_semantic_router)
+    # SCIE-12 (phase 75): read-only self-host control-plane hook status.
+    app.include_router(scie_control_plane_router)
     app.include_router(model_discovery_router)
     app.include_router(admin_router)
     # FS-002. Read-only capability and decision-record surface; carries its own

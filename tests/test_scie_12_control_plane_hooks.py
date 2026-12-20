@@ -1,0 +1,380 @@
+"""SCIE-12 self-host control-plane hook tests (phase 75, Wave E).
+
+Gate 6 scope: interfaces and self-host no-op implementations only. Covers the
+six hook protocols and their defaults, the gate-6 boundary static scan, the
+read-only admin status route, dependency-injection overrides, gate-9 bucket
+separation with estimate vs provider-reported provenance and unknown=None, no
+network, determinism, bounded in-memory audit history, and the docs deferral
+table.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from sabiroute.context_intelligence.control_plane import (
+    AllowAllQuotaMeter,
+    AnalyticsSink,
+    AuditTrail,
+    BoundedAuditTrail,
+    ControlPlaneHooks,
+    NoOpAnalyticsSink,
+    PlatformDefaultsPolicySource,
+    PolicySource,
+    QuotaDecision,
+    QuotaMeter,
+    RecoveryNamespace,
+    SavingsReportSource,
+    SelfHostSavingsReportSource,
+    SingleNamespaceRecovery,
+)
+from sabiroute.context_intelligence.control_plane.api import router as hooks_router
+from sabiroute.monitoring.savings_ledger import PriceTable
+
+PACKAGE = Path("src/sabiroute/context_intelligence/control_plane")
+DEFERRED_STATUS = (
+    "DEFERRED — requires owner/orch-lead amendment of AGENDA §6 and a later explicit decision"
+)
+DEFERRED_ITEMS = (
+    "tenant-level policy",
+    "organisation/project policy inheritance",
+    "tenant-isolated multi-user recovery storage",
+    "verified multi-tenant savings reports",
+    "provider/model/workload analytics",
+    "usage quotas and retention controls",
+    "admin audit trail for tenant operations",
+)
+
+
+def _prices() -> PriceTable:
+    return PriceTable.from_mapping(
+        {
+            "gpt-x": {"input_per_million": "1", "output_per_million": "2", "currency": "USD"},
+            "cached-x": {"input_per_million": "2", "output_per_million": "2", "currency": "USD"},
+        }
+    )
+
+
+# -- no-op defaults ---------------------------------------------------------
+
+
+def test_default_registry_wires_all_six_self_host_defaults() -> None:
+    hooks = ControlPlaneHooks()
+    assert isinstance(hooks.policy_source, PlatformDefaultsPolicySource)
+    assert isinstance(hooks.recovery_namespace, SingleNamespaceRecovery)
+    assert isinstance(hooks.quota_meter, AllowAllQuotaMeter)
+    assert isinstance(hooks.analytics_sink, NoOpAnalyticsSink)
+    assert isinstance(hooks.audit_trail, BoundedAuditTrail)
+    assert isinstance(hooks.savings_report, SelfHostSavingsReportSource)
+    assert isinstance(hooks.policy_source, PolicySource)
+    assert isinstance(hooks.recovery_namespace, RecoveryNamespace)
+    assert isinstance(hooks.quota_meter, QuotaMeter)
+    assert isinstance(hooks.analytics_sink, AnalyticsSink)
+    assert isinstance(hooks.audit_trail, AuditTrail)
+    assert isinstance(hooks.savings_report, SavingsReportSource)
+
+
+def test_policy_source_returns_only_platform_defaults() -> None:
+    source = PlatformDefaultsPolicySource()
+    platform = {"mode": "OBSERVE", "enabled": False}
+    effective = source.effective(platform)
+    assert effective == platform and effective is not platform
+    effective["mode"] = "ENFORCE"
+    assert platform["mode"] == "OBSERVE"
+
+
+def test_recovery_namespace_returns_single_self_host_namespace() -> None:
+    hook = SingleNamespaceRecovery()
+    assert hook.namespace_for(None) is None
+    assert hook.namespace_for("scope-a") is None
+    assert hook.namespace_for("scope-b") is None
+
+
+def test_quota_meter_default_always_allows_and_stores_nothing() -> None:
+    hook = AllowAllQuotaMeter()
+    decision = hook.check(Decimal("1000000"))
+    assert decision == QuotaDecision(allowed=True, reason="self_host_unmetered")
+    assert not hasattr(hook, "ledger") and not hasattr(hook, "usage")
+
+
+def test_analytics_sink_default_is_a_noop() -> None:
+    hook = NoOpAnalyticsSink()
+    assert hook.record({"event": "anything", "tokens": 10}) is None
+    assert not hasattr(hook, "events")
+
+
+def test_audit_trail_is_bounded_in_memory_only() -> None:
+    trail = BoundedAuditTrail(capacity=3)
+    for n in range(5):
+        trail.append({"n": n})
+    entries = trail.entries()
+    assert [e["n"] for e in entries] == [2, 3, 4]
+    stats = trail.stats()
+    assert stats["appended"] == 5 and stats["retained"] == 3
+    assert stats["capacity"] == 3 and stats["persisted"] is False
+
+
+def test_audit_trail_entries_are_copies() -> None:
+    trail = BoundedAuditTrail()
+    event = {"k": "v"}
+    trail.append(event)
+    event["k"] = "changed"
+    entries = trail.entries()
+    assert entries[0]["k"] == "v"
+    entries[0]["k"] = "mutated"
+    assert trail.entries()[0]["k"] == "v"
+
+
+# -- savings report source (gate 9) -----------------------------------------
+
+
+def _events() -> list[Any]:
+    return [
+        SimpleNamespace(
+            key_id="hmac-1",
+            routing_decisions=(
+                {
+                    "requested_deployment": "gpt-x",
+                    "chosen_deployment": "cached-x",
+                    "transform": {"tokens_saved": 10, "priced_deployment": "gpt-x"},
+                },
+            ),
+            final_deployment="gpt-x",
+            prompt_tokens=100,
+            completion_tokens=50,
+            cached_tokens=20,
+        )
+    ]
+
+
+def test_savings_report_keeps_buckets_separate_and_never_sums() -> None:
+    report = SelfHostSavingsReportSource().report(_events(), prices=_prices())
+    assert report["buckets"] == ["routing", "cache", "compression"]
+    assert report["combined_total"] is None
+    totals = report["totals"]
+    assert (
+        "routing_savings" in totals
+        and "cache_savings" in totals
+        and "compression_savings" in totals
+    )
+    assert "total_savings" not in totals and "combined_savings" not in totals
+
+
+def test_savings_report_labels_estimate_and_provider_reported_provenance() -> None:
+    report = SelfHostSavingsReportSource().report(_events(), prices=_prices())
+    assert report["provenance"] == {
+        "routing": "estimate",
+        "cache": "provider_reported",
+        "compression": "estimate",
+    }
+
+
+def test_savings_report_unknown_stays_none() -> None:
+    unpriced = SimpleNamespace(
+        key_id="hmac-1",
+        routing_decisions=({"transform": {"tokens_saved": 10}},),
+        final_deployment="unknown-model",
+        prompt_tokens=100,
+        completion_tokens=50,
+    )
+    report = SelfHostSavingsReportSource().report([unpriced], prices=_prices())
+    assert report["totals"]["compression_savings"] is None
+    assert report["totals"]["routing_savings"] is None
+    assert report["totals"]["cache_savings"] is None
+    row = report["keys"][0]
+    assert row["compression_savings"] is None and row["cache_savings"] is None
+
+
+def test_savings_report_is_deterministic_and_read_only() -> None:
+    source = SelfHostSavingsReportSource()
+    first = source.report(_events(), prices=_prices())
+    second = source.report(_events(), prices=_prices())
+    assert first == second
+
+
+# -- gate 6 boundary static scans -------------------------------------------
+
+CLOUD_ONLY = re.compile(r"tenant|organi[sz]ation|\borg\b|org_id|billing|rate_limit", re.I)
+
+
+def test_package_has_no_cloud_only_identifiers() -> None:
+    files = sorted(PACKAGE.glob("*.py"))
+    assert files
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        assert not CLOUD_ONLY.search(text), f"{path}: {CLOUD_ONLY.search(text).group(0)}"
+
+
+def test_package_has_no_network_or_storage_imports() -> None:
+    forbidden = {"urllib", "requests", "httpx", "socket", "http", "sqlite3", "psycopg", "redis"}
+    files = sorted(PACKAGE.glob("*.py"))
+    for path in files:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    assert alias.name.split(".")[0] not in forbidden, f"{path}: {alias.name}"
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                assert node.module.split(".")[0] not in forbidden, f"{path}: {node.module}"
+
+
+def test_no_module_outside_control_plane_defines_cloud_only_hooks() -> None:
+    root = Path("src/sabiroute")
+    hook_classes = (
+        "PlatformDefaultsPolicySource",
+        "SingleNamespaceRecovery",
+        "AllowAllQuotaMeter",
+        "NoOpAnalyticsSink",
+        "BoundedAuditTrail",
+        "SelfHostSavingsReportSource",
+        "ControlPlaneHooks",
+    )
+    for path in root.rglob("*.py"):
+        if "control_plane" in path.parts:
+            continue
+        text = path.read_text(encoding="utf-8")
+        for name in hook_classes:
+            assert f"def {name}" not in text and f"class {name}" not in text, f"{path}:{name}"
+        if path.name != "main.py":
+            assert "context_intelligence.control_plane" not in text, str(path)
+
+
+# -- status, admin route, DI ------------------------------------------------
+
+
+def test_status_reports_wired_defaults_and_no_provider_calls() -> None:
+    status = ControlPlaneHooks().status()
+    assert status["self_host_only"] is True and status["provider_calls"] is False
+    assert set(status["hooks"]) == {
+        "policy_source",
+        "recovery_namespace",
+        "quota_meter",
+        "analytics_sink",
+        "audit_trail",
+        "savings_report",
+    }
+    for info in status["hooks"].values():
+        assert info["self_host_default"] is True
+        assert info["implementation"] and info["protocol"]
+
+
+def test_status_is_deterministic() -> None:
+    assert ControlPlaneHooks().status() == ControlPlaneHooks().status()
+
+
+def test_status_route_requires_admin_key() -> None:
+    app = FastAPI()
+    app.include_router(hooks_router)
+    client = TestClient(app)
+    assert client.get("/internal/control/hooks").status_code in {401, 403, 503}
+
+
+def test_status_route_returns_defaults_and_has_no_mutation_routes() -> None:
+    from sabiroute.security.auth import require_admin_key
+
+    app = FastAPI()
+    app.include_router(hooks_router)
+    app.dependency_overrides[require_admin_key] = lambda: "admin"
+    client = TestClient(app)
+    response = client.get("/internal/control/hooks")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["self_host_only"] is True and body["provider_calls"] is False
+    assert all(info["self_host_default"] for info in body["hooks"].values())
+    paths = [getattr(r, "path", "") for r in hooks_router.routes]
+    assert paths == ["/internal/control/hooks"]
+    for method in ("post", "put", "patch", "delete"):
+        assert getattr(client, method)("/internal/control/hooks").status_code == 405
+
+
+def test_dependency_injection_overrides_work_for_fake_hooks() -> None:
+    class FakePolicy:
+        def effective(self, platform_settings: Any) -> dict[str, Any]:
+            return {**platform_settings, "mode": "OBSERVE"}
+
+    class FakeQuota:
+        def check(self, cost: Any) -> QuotaDecision:
+            return QuotaDecision(allowed=False, reason="would_exceed")
+
+    hooks = ControlPlaneHooks(policy_source=FakePolicy(), quota_meter=FakeQuota())
+    status = hooks.status()
+    assert status["hooks"]["policy_source"]["self_host_default"] is False
+    assert status["hooks"]["quota_meter"]["self_host_default"] is False
+    assert status["hooks"]["analytics_sink"]["self_host_default"] is True
+    assert hooks.quota_meter.check(Decimal("1")).allowed is False
+    assert isinstance(hooks.policy_source, PolicySource)
+    assert isinstance(hooks.quota_meter, QuotaMeter)
+
+
+def test_route_uses_explicit_registry_from_app_state() -> None:
+    from sabiroute.security.auth import require_admin_key
+
+    app = FastAPI()
+    app.include_router(hooks_router)
+    app.dependency_overrides[require_admin_key] = lambda: "admin"
+    app.state.control_plane_hooks = ControlPlaneHooks(analytics_sink=NoOpAnalyticsSink())
+    body = TestClient(app).get("/internal/control/hooks").json()
+    assert body["hooks"]["analytics_sink"]["implementation"] == "NoOpAnalyticsSink"
+
+
+# -- default wiring leaves request paths unchanged --------------------------
+
+
+def test_default_wiring_keeps_ci_defaults_observe_and_disabled() -> None:
+    from sabiroute.context_intelligence.config import ContextIntelligenceSettings
+
+    settings = ContextIntelligenceSettings()
+    assert settings.enabled is False
+    assert settings.mode.value == "observe"
+    assert settings.conversation_context.enabled is False
+
+
+def test_conversation_and_retrieval_handlers_unchanged_without_hooks() -> None:
+    from sabiroute.context_intelligence.conversation.service import ConversationContextManager
+    from sabiroute.context_intelligence.retrieval.service import QueryRetrievalService
+
+    messages = [{"role": "user", "content": "hello"}]
+    outcome = ConversationContextManager().manage(messages)
+    assert outcome.messages == messages and outcome.applied is False
+    assert "control_plane" not in repr(QueryRetrievalService.__init__.__annotations__)
+    hooks = ControlPlaneHooks()
+    # A hook audit trail stays empty until something explicitly appends.
+    assert isinstance(hooks.audit_trail, AuditTrail)
+    assert hooks.audit_trail.entries() == []
+
+
+# -- docs deferral table ----------------------------------------------------
+
+
+def test_docs_deferral_table_lists_every_item_with_deferred_status() -> None:
+    docs = Path("docs/scie-12-control-plane-hooks.md").read_text(encoding="utf-8")
+    for item in DEFERRED_ITEMS:
+        row = next((line for line in docs.splitlines() if line.startswith(f"| {item} |")), None)
+        assert row is not None, item
+        assert DEFERRED_STATUS in row, item
+    rows = [line for line in docs.splitlines() if line.startswith("| ") and DEFERRED_STATUS in line]
+    assert len(rows) == len(DEFERRED_ITEMS)
+
+
+def test_docs_describe_all_six_hooks_and_gate_6() -> None:
+    docs = Path("docs/scie-12-control-plane-hooks.md").read_text(encoding="utf-8")
+    for name in (
+        "PolicySource",
+        "RecoveryNamespace",
+        "QuotaMeter",
+        "AnalyticsSink",
+        "AuditTrail",
+        "SavingsReportSource",
+        "Gate 6",
+        "AGENDA_SETTLEMENT",
+        "/internal/control/hooks",
+    ):
+        assert name in docs, name
