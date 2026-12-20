@@ -14,23 +14,24 @@ from dataclasses import dataclass
 
 from ..retrieval.spans import span_tokens
 
-_PROTECTED_TERMS = re.compile(
-    r"`[^`]+`|"  # quoted literals
-    r"(?:[\w.\-]+/)+[\w.\-]+(?:\.[A-Za-z0-9]+)?|"  # paths
-    r"\b[A-Za-z_][A-Za-z0-9_]*\b|"  # identifiers and words
-    r"\b\d+(?:\.\d+)?\b|"  # numbers
-    r"\b[A-Z][A-Za-z]*(?:Error|Exception)\b"  # error names
-)
-_NUMBER = re.compile(r"\b\d+(?:\.\d+)?\b")
+_QUOTED = re.compile(r'"[^"\n]{2,}"|\'[^\'\n]{2,}\'')
 _IDENTIFIER = re.compile(
-    r"\b\d+(?:\.\d+)?\b|`[^`]+`|\b[a-z]+_[a-z0-9_]+\b|\b[a-z][a-zA-Z0-9]*[A-Z][a-zA-Z0-9]*\b|(?:[\w.\-]+/)+[\w.\-]+|\b[A-Z][A-Za-z]*(?:Error|Exception)\b"
+    r"\b\d+(?:\.\d+)?\b|`[^`]+`|\b[a-z]+_[a-z0-9_]+\b|"
+    r"\b[a-z][a-zA-Z0-9]*[A-Z][a-zA-Z0-9]*\b|"
+    r"(?:[\w.\-]+/)+[\w.\-]+|\b[A-Z][A-Za-z]*(?:Error|Exception)\b"
 )
 
 
 def protected_terms(source: str) -> list[str]:
-    """Identifiers, paths, quoted literals, numbers and error names in order."""
+    """Quoted literals, identifiers, paths, numbers and error names in order."""
 
-    return list(dict.fromkeys(m.group(0) for m in _IDENTIFIER.finditer(source)))
+    terms: list[str] = []
+    for match in _QUOTED.finditer(source):
+        inner = match.group(0)[1:-1]
+        if inner.strip():
+            terms.append(inner)
+    terms.extend(m.group(0) for m in _IDENTIFIER.finditer(source))
+    return list(dict.fromkeys(terms))
 
 
 @dataclass(frozen=True)

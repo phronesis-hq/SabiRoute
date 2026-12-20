@@ -88,16 +88,69 @@ class QueryRetrievalService:
         store: RecoveryStore | None = None,
         tenant_id: str | None = None,
         request_id: str = "retrieval",
+        semantic: Any | None = None,
+        savings_sink: Any | None = None,
     ) -> None:
         self.settings = settings or QueryRetrievalSettings()
         self.store = store
         self.tenant_id = tenant_id
         self.request_id = request_id
+        # Optional SCIE-11 semantic hook; None keeps deterministic defaults.
+        self.semantic = semantic
+        self.savings_sink = savings_sink
+        self.ledger: list[dict[str, Any]] = []
 
     def _policy(self, policy: RetrievalPolicy | None) -> RetrievalPolicy:
         if policy is not None:
             return policy
         return RetrievalPolicy(max_tokens=self.settings.max_tokens, top_k=self.settings.top_k)
+
+    def _apply_semantic_hook(self, content: str, metadata: dict[str, Any]) -> str:
+        """Optional SCIE-11 semantic pass over applied retrieval content.
+
+        Deterministic default: absent semantic service returns content as-is.
+        An applied result carries its own recovery reference and records one
+        ``compression``-bucket ledger entry (gate 9: never summed).
+        """
+
+        metadata["semantic_hook"] = "absent" if self.semantic is None else "configured"
+        if self.semantic is None:
+            return content
+        outcome = self.semantic.compress(
+            content,
+            workload="span-retrieval",
+            content_type="text/plain",
+            provider=None,
+            model=None,
+            request_id=self.request_id,
+            tenant_id=self.tenant_id,
+        )
+        metadata["semantic_reason"] = outcome.reason
+        metadata["semantic_applied"] = outcome.applied
+        if not outcome.applied:
+            return content
+        metadata["semantic_recovery_ref"] = outcome.recovery_ref
+        entry = {
+            "bucket": "compression",
+            "request_id": self.request_id,
+            "provider": None,
+            "model": None,
+            "tokens_before": int(outcome.audit.get("source_tokens") or 0),
+            "tokens_after": int(outcome.audit.get("output_tokens") or 0),
+            "tokens_saved": max(
+                0,
+                int(outcome.audit.get("source_tokens") or 0)
+                - int(outcome.audit.get("output_tokens") or 0),
+            ),
+            "recovery_ref": outcome.recovery_ref,
+        }
+        self.ledger.append(entry)
+        if self.savings_sink is not None:
+            try:
+                self.savings_sink(entry)
+            except Exception:  # noqa: BLE001 - a ledger sink never breaks the request
+                pass
+        return str(outcome.content)
 
     def select(
         self,
@@ -163,6 +216,7 @@ class QueryRetrievalService:
             )
         if not result.not_exhaustive:
             metadata["recovery_required"] = False
+            rendered = self._apply_semantic_hook(rendered, metadata)
             return RetrievalOutcome(
                 content=rendered,
                 metadata=metadata,
@@ -221,8 +275,10 @@ class QueryRetrievalService:
             )
         metadata["recovery_ref"] = run.recovery_ref
         metadata["recovery_required"] = True
+        content = run.content if isinstance(run.content, str) else rendered
+        content = self._apply_semantic_hook(content, metadata)
         return RetrievalOutcome(
-            content=run.content if isinstance(run.content, str) else rendered,
+            content=content,
             metadata=metadata,
             applied=True,
             recovery_ref=run.recovery_ref,

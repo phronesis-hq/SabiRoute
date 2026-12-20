@@ -224,6 +224,21 @@ class QueryRetrievalSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class InfrastructureCostSettings(BaseModel):
+    """Infrastructure overhead priced per call, per output token and/or per second.
+
+    Values are in micro-USD (or the ``currency`` named here, which must match
+    the price table currency or the net saving is unknown). A field left
+    ``None`` is an unknown component, never zero.
+    """
+
+    per_call_micro: str | None = None
+    per_output_token_micro: str | None = None
+    per_second_micro: str | None = None
+    currency: str | None = None
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
 class SemanticBackendSettings(BaseModel):
     """SCIE-11 semantic compression backend settings (phase 74, spec §9 SCIE-11).
 
@@ -254,6 +269,11 @@ class SemanticBackendSettings(BaseModel):
     min_quality_score: float = Field(default=0.35, gt=0, le=1)
     min_token_reduction: float = Field(default=0.2, gt=0, lt=1)
     ttl_seconds: int | None = Field(default=None, gt=0)
+    #: Price hook: model -> {input_per_million, output_per_million, currency} the
+    #: same shape as ``savings_ledger.PriceTable.from_mapping``.
+    price_table: dict[str, dict[str, Any]] | None = None
+    #: Infrastructure-overhead hook; None means overhead is unknown (net unknown).
+    infrastructure_cost: InfrastructureCostSettings | None = None
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 

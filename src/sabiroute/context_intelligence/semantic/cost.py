@@ -27,12 +27,33 @@ class NetSaving:
     net_saving_micro: Decimal | None
     net_unknown: bool
     provenance: str
+    currency: str | None = None
 
 
 def _micro(tokens: int | None, per_million: Decimal | None) -> Decimal | None:
     if tokens is None or per_million is None:
         return None
     return Decimal(tokens) * per_million
+
+
+def _finite(value: Decimal | None) -> Decimal | None:
+    if value is None or not value.is_finite():
+        return None
+    return value
+
+
+def unknown_saving(tokens_saved: int, *, provenance: str = "unknown") -> NetSaving:
+    """A net saving whose components are unknown; never zero."""
+
+    return NetSaving(
+        tokens_saved=tokens_saved,
+        gross_saving_micro=None,
+        model_cost_micro=None,
+        infra_overhead_micro=None,
+        net_saving_micro=None,
+        net_unknown=True,
+        provenance=provenance,
+    )
 
 
 def net_saving(
@@ -49,38 +70,68 @@ def net_saving(
     target_provider: str | None = None,
     target_model: str | None = None,
 ) -> NetSaving:
-    entry = None
-    if price_table is not None and model:
-        entry = price_table.entries.get(model)
-    target = None
-    if price_table is not None and (target_model or model):
-        target = price_table.entries.get(target_model or model or "")
-    input_price = entry.input_per_million if entry is not None else None
-    output_price = entry.output_per_million if entry is not None else None
-    target_input_price = target.input_per_million if target is not None else input_price
-    gross = _micro(tokens_saved, target_input_price)
-    model_cost: Decimal | None
-    if provider_reported_cost_micro is not None:
-        model_cost = Decimal(str(provider_reported_cost_micro))
-        provenance = "provider_reported"
-    else:
-        in_cost = _micro(input_tokens if input_tokens is not None else 0, input_price)
-        out_cost = _micro(output_tokens if output_tokens is not None else 0, output_price)
-        model_cost = None if in_cost is None or out_cost is None else in_cost + out_cost
-        provenance = "estimate"
-    infra = infra_hook(input_tokens or 0, output_tokens or 0, wall_ms) if infra_hook else None
-    if gross is not None and model_cost is not None and infra is not None:
-        net: Decimal | None = gross - model_cost - infra
-        known = True
-    else:
-        net = None
-        known = False
-    return NetSaving(
-        tokens_saved=tokens_saved,
-        gross_saving_micro=gross,
-        model_cost_micro=model_cost,
-        infra_overhead_micro=infra,
-        net_saving_micro=net,
-        net_unknown=not known,
-        provenance=provenance,
-    )
+    """net = gross - model cost - infra overhead; any unknown stays unknown.
+
+    Gross is priced in the currency of the request (target) model, model cost
+    in the currency of the semantic model. When either currency is missing or
+    they differ, the net saving is unknown (currencies are never mixed).
+    """
+
+    del target_provider  # kept for the call shape; the table is keyed by model
+    try:
+        entry = None
+        if price_table is not None and model:
+            entry = price_table.entries.get(model)
+        target = None
+        if price_table is not None and (target_model or model):
+            target = price_table.entries.get(target_model or model or "")
+        input_price = entry.input_per_million if entry is not None else None
+        output_price = entry.output_per_million if entry is not None else None
+        target_input_price = target.input_per_million if target is not None else input_price
+        gross = _finite(_micro(tokens_saved, target_input_price))
+        model_cost: Decimal | None
+        if provider_reported_cost_micro is not None:
+            try:
+                model_cost = _finite(Decimal(str(provider_reported_cost_micro)))
+            except Exception:  # noqa: BLE001 - malformed provider cost is unknown
+                model_cost = None
+            provenance = "provider_reported"
+        else:
+            in_cost = _micro(input_tokens if input_tokens is not None else 0, input_price)
+            out_cost = _micro(output_tokens if output_tokens is not None else 0, output_price)
+            model_cost = (
+                None if in_cost is None or out_cost is None else _finite(in_cost + out_cost)
+            )
+            provenance = "estimate"
+        infra: Decimal | None = None
+        if infra_hook is not None:
+            try:
+                infra = _finite(infra_hook(input_tokens or 0, output_tokens or 0, wall_ms))
+            except Exception:  # noqa: BLE001 - an infra hook failure is unknown
+                infra = None
+        target_currency = target.currency if target is not None else None
+        model_currency = entry.currency if entry is not None else None
+        currency_ok = bool(
+            target_currency
+            and model_currency
+            and target_currency == model_currency
+            and (infra is None or getattr(infra_hook, "currency", None) in (None, target_currency))
+        )
+        same_currency = currency_ok and target_currency == model_currency
+        if gross is not None and model_cost is not None and infra is not None and same_currency:
+            net: Decimal | None = _finite(gross - model_cost - infra)
+        else:
+            net = None
+        known = net is not None
+        return NetSaving(
+            tokens_saved=tokens_saved,
+            gross_saving_micro=gross if same_currency else None,
+            model_cost_micro=model_cost,
+            infra_overhead_micro=infra,
+            net_saving_micro=net,
+            net_unknown=not known,
+            provenance=provenance,
+            currency=target_currency if same_currency else None,
+        )
+    except Exception:  # noqa: BLE001 - cost accounting never raises on the request path
+        return unknown_saving(tokens_saved)

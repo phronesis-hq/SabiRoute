@@ -1,9 +1,10 @@
 """SCIE-11 admin route: semantic compression backend status.
 
 Read-only and behind ``require_admin_key`` like the other ``/internal/context``
-surfaces. The status route never loads a model, never imports optional
-packages and never calls a provider; the service is resolved from application
-state with the configured settings (disabled by default).
+surfaces. The status route never loads a model and never calls a provider; the
+availability probe may import the optional backend package (``llmlingua``) to
+report whether the configured backend can run. The service is resolved from
+application state with the configured settings (disabled by default).
 """
 
 from __future__ import annotations

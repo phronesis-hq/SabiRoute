@@ -41,7 +41,7 @@ from .budget import (
 )
 from .dedup import apply_dedup, find_duplicate_turns, turn_id
 from .preservation import extract_preserved_facts, is_protected_message
-from .summary import SUMMARY_PROVENANCE, build_summary
+from .summary import SUMMARY_PROVENANCE, build_summary, is_summary_message
 
 LEDGER_BUCKETS = ("compression", "dedup")
 SavingsSink = Callable[[dict[str, Any]], Any]
@@ -110,6 +110,7 @@ class ConversationContextManager:
         request_id: str = "conversation",
         savings_sink: SavingsSink | None = None,
         audit_capacity: int = 256,
+        semantic: Any | None = None,
     ) -> None:
         self.settings = settings or ConversationContextSettings()
         self.budgets = budgets or BudgetsConfig()
@@ -117,6 +118,8 @@ class ConversationContextManager:
         self.tenant_id = tenant_id
         self.request_id = request_id
         self.savings_sink = savings_sink
+        # Optional SCIE-11 semantic backend hook; None keeps deterministic defaults.
+        self.semantic = semantic
         self.ledger: list[dict[str, Any]] = []
         self.audit_log: list[dict[str, Any]] = []
         self._audit_capacity = max(1, audit_capacity)
@@ -159,6 +162,57 @@ class ConversationContextManager:
         return totals
 
     # -- original turn retrieval ----------------------------------------
+
+    def _apply_semantic_hook(
+        self,
+        messages: list[dict[str, Any]],
+        *,
+        request_id: str,
+        tenant_id: str | None,
+        provider: str | None,
+        model: str | None,
+        audit: dict[str, Any],
+    ) -> tuple[list[dict[str, Any]], bool]:
+        audit["semantic_hook"] = "absent" if self.semantic is None else "configured"
+        audit["semantic_applied"] = False
+        audit["semantic_recovery_ref"] = None
+        if self.semantic is None:
+            return messages, False
+        for index, message in enumerate(messages):
+            if not is_summary_message(message):
+                continue
+            content = message.get("content")
+            if not isinstance(content, str):
+                continue
+            outcome = self.semantic.compress(
+                content,
+                workload="conversation-compaction",
+                content_type="text/plain",
+                provider=provider,
+                model=model,
+                request_id=request_id,
+                tenant_id=tenant_id,
+            )
+            audit["semantic_reason"] = outcome.reason
+            audit["semantic_recovery_ref"] = outcome.recovery_ref
+            if not outcome.applied:
+                return messages, False
+            messages = [dict(m) for m in messages]
+            messages[index] = {**messages[index], "content": outcome.content}
+            audit["semantic_applied"] = True
+            before = int(outcome.audit.get("source_tokens") or 0)
+            after = int(outcome.audit.get("output_tokens") or 0)
+            self._record_saving(
+                "compression",
+                tokens_before=before,
+                tokens_after=after,
+                request_id=request_id,
+                provider=provider,
+                model=model,
+                recovery_ref=outcome.recovery_ref,
+            )
+            return messages, True
+        return messages, False
 
     def original(self, recovery_ref: str, tenant_id: str | None = None) -> list[dict[str, Any]]:
         """The complete original turns behind a summary, per retention policy."""
@@ -433,6 +487,23 @@ class ConversationContextManager:
         )
         if 0 <= summary_index < len(final_messages):
             final_messages[summary_index] = labelled
+        # Optional SCIE-11 semantic hook on the generated summary text. The
+        # hook returns the input unchanged unless the semantic service is
+        # enabled, allowlisted, the content passes the protected-class and
+        # quality gates, and recovery is available; its own recovery ref is
+        # recorded separately from the conversation recovery ref.
+        final_messages, semantic_applied = self._apply_semantic_hook(
+            final_messages,
+            request_id=rid,
+            tenant_id=tenant_id or self.tenant_id,
+            provider=provider,
+            model=model,
+            audit=audit,
+        )
+        if semantic_applied:
+            final_messages = [
+                dict(m) for m in json.loads(json.dumps(final_messages)) if isinstance(m, dict)
+            ]
         tokens_final = conversation_tokens(final_messages)
         audit["recovery_ref"] = run.recovery_ref
         audit["compaction_applied"] = True

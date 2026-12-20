@@ -11,7 +11,9 @@ install, CI and tests never import `llmlingua`/`torch`; missing package means
 `backend_unavailable` and the original is returned). Accepted output is
 applied only through SCIE-05 `run_with_recovery` with the complete original as
 the recovery object (`recovery_ref` mandatory). Every other outcome returns
-the input unchanged.
+the input unchanged. Protected-content detection is fail-closed: text with any
+protected signal, and text that is not positively plain prose, is protected
+and never sent to the backend.
 
 ## Gates, in order (`semantic/service.py`)
 
@@ -53,8 +55,11 @@ each of the eight classes.
 input price from the existing `PriceTable`) − model inference cost (provider
 reported cost when present, else estimated from usage tokens × the semantic
 model's prices) − infrastructure overhead (per call + per output token or
-measured wall-time × rate, via an injected `infra_cost` hook). Any unknown
-component makes the net saving `None` (`net_unknown=True`), never zero.
+measured wall-time × rate, from `infrastructure_cost` settings or an injected
+`infra_cost` hook). Gross and model cost must share one known currency from
+the `PriceTable` entries; a missing or mixed currency makes the net saving
+unknown. Any unknown component makes the net saving `None` (`net_unknown=True`),
+never zero; malformed provider-reported costs are unknown, never an exception.
 
 ## Savings ledger (gate 9)
 
@@ -77,6 +82,61 @@ figure.
 `GET /internal/context/semantic/status` (`require_admin_key`): read-only
 status/budgets/allowlists; never loads a model, imports optional packages or
 calls a provider (`provider_calls: false`).
+
+## Optional dependency licence status and enablement
+
+The optional extra is not a declared dependency of this project (zero new
+runtime dependencies; `pyproject.toml` and `uv.lock` are unchanged): no
+package is vendored, bundled or redistributed. To run the local adapter the
+operator installs, outside this project's dependency set, the `llmlingua`
+package (MIT licence; its `llmlingua-2` model card is MIT-licensed) and its
+`torch` runtime (BSD-3-Clause). Licence review status: informational only —
+no licence obligations attach to the repository because nothing is shipped;
+review is required before any release that bundles the package or model.
+
+Enablement steps:
+
+1. Local inference: install `llmlingua` (+ `torch`) in the deployment
+   environment, place the LLMLingua-2 checkpoint on a local path, then set
+   `context_intelligence.semantic_backend`: `enabled: true`, `backend:
+   llmlingua2`, `inference: local`, `model_path: /path/to/llmlingua-2`,
+   `model: llmlingua-2`, `revision: <pin>`, `tokenizer: <pin>`,
+   `allowed_workloads: [conversation-compaction, span-retrieval]`,
+   `evaluated_content_types: [text/plain]`.
+2. Remote inference: set `inference: remote`, `endpoint: https://...`,
+   `timeout_ms`, `model_path: null`, and put the bearer token in the
+   environment variable named by `auth_env` (the variable name is config;
+   the token is read at call time and never logged). The endpoint must be
+   an explicitly approved service; no default endpoint exists.
+3. Cost model: set `price_table` (model -> `input_per_million`,
+   `output_per_million`, `currency`, same shape as
+   `savings_ledger.PriceTable.from_mapping`) and `infrastructure_cost`
+   (`per_call_micro`, `per_output_token_micro`, `per_second_micro`,
+   `currency`). Without them net savings stay unknown (`None`).
+4. Confirm `GET /internal/context/semantic/status` reports `available: true`
+   and the configured allowlists before enabling the hooks.
+
+## Optional hooks (deterministic defaults)
+
+- `ConversationContextManager(..., semantic=service)`: after deterministic
+  summary compaction builds the labelled summary, the summary text is passed
+  to `SemanticCompressionService.compress(workload="conversation-compaction",
+  content_type="text/plain")`. When `semantic` is `None` (default) or the
+  outcome is not applied, the summary is byte-identical to the deterministic
+  one. An applied result records a `compression` saving in the manager's
+  ledger/savings sink and keeps the conversation `recovery_ref` separate from
+  the semantic `recovery_ref` (`audit["semantic_recovery_ref"]`).
+- `QueryRetrievalService(..., semantic=service, savings_sink=...)`: applied
+  retrieval content is passed to `compress(workload="span-retrieval",
+  content_type="text/plain")`. Absent service or non-applied outcome leaves
+  the rendered content unchanged; an applied result records one
+  `compression` bucket ledger entry.
+- Both hooks use the same entry schema as the conversation ledger
+  (`bucket`, `request_id`, `provider`, `model`, `tokens_before`,
+  `tokens_after`, `tokens_saved`, `recovery_ref`), so an existing savings
+  sink receives semantic savings in the existing `compression` bucket; the
+  derived `/admin/usage/savings` report reads those bucket records through
+  `monitoring/savings_ledger.py` and never adds buckets together.
 
 ## Non-goals
 
