@@ -164,8 +164,8 @@ their own rows.
 | 68 | SCIE-05 CCR and recovery infrastructure | Completed (#290/#293, 9dd0046) | SCIE Wave B — recovery store, ciphers, audit, lossy runner, admin routes |
 | 76 | SCIE-13 Savings ledger (TE-3) | Completed (#291/#294, bae09b1) | SCIE Wave B — three separate buckets, never summed; GET /admin/usage/savings |
 | 77 | SCIE-14 Per-route R6.4 enablement (TE-4) | Completed (#292/#295, cf1e720) | SCIE Wave B — per-route enablement owner-approved; tool-bearing routes refused until D8 |
-| 69 | SCIE-06 Developer Output Optimizer | Implemented (#297, 75abf3a, 2026-12-19) | SCIE Wave C — developer-command output compaction as a local developer integration (not the gateway request path); disabled by default; RTK comparison `rtk_not_available`; no live end-to-end run recorded yet |
-| 70 | SCIE-07 MCP Context Optimizer | Planned (proposed) | SCIE Wave C |
+| 69 | SCIE-06 Developer Output Optimizer | Completed (#297, 75abf3a, 2026-12-19) | SCIE Wave C — developer-command output compaction as a local developer integration (not the gateway request path); disabled by default; RTK comparison `rtk_not_available` |
+| 70 | SCIE-07 MCP Context Optimizer | Completed (#298, dab5fc8, 2026-12-20) | SCIE Wave C — MCP tool index, schema tracking and response projection under `context_intelligence/mcp/`; disabled by default; MCP benchmark `mcp-compressor-approximation` |
 | 71 | SCIE-08 Query-aware context retrieval | Planned (proposed) | SCIE Wave D |
 | 72 | SCIE-09 Codebase intelligence | Planned (proposed) | SCIE Wave D |
 | 73 | SCIE-10 Conversation context management | Planned (proposed) | SCIE Wave D |

@@ -21,14 +21,21 @@
 |---|---|---|---|
 | A — Observe | 64–66 | **COMPLETED** (2026-12-18) | #284 `7d9793c`, #285 `077a186`, #287 `119572c` |
 | B — Safe deterministic optimization | 67, 68, 76, 77 | **COMPLETED** (2026-12-19) | #289 `429b422`, #290/#293 `9dd0046`, #291/#294 `bae09b1`, #292/#295 `cf1e720`; gate report PASSED on clean archive of `cf1e720` |
-| C — Agent and MCP integrations | 69, 70 | **IN PROGRESS** — phase 69 (SCIE-06) merged #297 `75abf3a` on 2026-12-19; phase 70 (SCIE-07) not started | plan: `SCIE/plans/WAVE_C_BUILD_PLAN.md` |
-| D — Retrieval intelligence | 71–73 | Planned — starts after Wave C gate accepted | plan: `SCIE/plans/WAVE_D_BUILD_PLAN.md` |
+| C — Agent and MCP integrations | 69, 70 | **COMPLETED** (2026-12-20) | #297 `75abf3a`, #298 `dab5fc8`; gate report PASSED on clean archive of `7b7e60f` |
+| D — Retrieval intelligence | 71–73 | Planned — Wave C gate accepted 2026-12-20; base `7b7e60f` | plan: `SCIE/plans/WAVE_D_BUILD_PLAN.md` |
 | E — Advanced and Cloud | 74, 75 | Planned | — |
 
 Wave B gate evidence (clean archive of `cf1e720`, `SCIE-WaveB-gate-report-main-cf1e720-orchlead-2026-12-19.md`):
 every lossy transform has a recovery object; savings are attributed per bucket
 (routing, cache, compression — never summed); safe mode is the default
 (`enabled=False`, `mode=OBSERVE`; SAFE allows only lossless optimizers).
+
+Wave C gate evidence (clean archive of `7b7e60f`, `SCIE-WaveC-gate-report-main-7b7e60f-orchlead-2026-12-20.md`):
+exit codes and stderr preserved; tool contracts unchanged; RTK and MCP-alternative
+benchmarks present and honestly labelled (`rtk_not_available`,
+`mcp-compressor-approximation`); portable agent skill packs present; every lossy
+output has a recovery object; savings reported per bucket; safe mode default
+(`enabled=False`, `mode=OBSERVE`); `training_authorized` false.
 
 ## Non-negotiable rules
 

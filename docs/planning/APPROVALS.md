@@ -1192,3 +1192,13 @@ Approved by: SabiRoute owner Date: 2026-12-16 Conditions: full SCIE build phases
 - **Next:** Wave C (phases 69-70) starts only after this declaration; plans `SCIE/plans/WAVE_C_BUILD_PLAN.md` and `SCIE/plans/WAVE_D_BUILD_PLAN.md` written 2026-12-19.
 
 *Recording note 2026-12-19: the declaration records the accepted gate result; the owner's merge of #295 at 12:10:19Z completed the phase 77 merge.*
+
+## SCIE Wave C — Agent and MCP integrations (phases 69, 70): **COMPLETED (2026-12-20)**
+
+- **Declared:** 2026-12-20 by orch-lead@factory after the Wave C gate report PASSED on a clean archive of `origin/main` `7b7e60f`, per the owner instruction relayed 2026-12-20 (PR #298 merged at `dab5fc8`).
+- **Merges:** 69 SCIE-06 #297 `75abf3a`; 70 SCIE-07 #298 `dab5fc8`.
+- **Gate (OPERATION_PRAXIS):** exit codes and stderr preserved; tool contracts unchanged; benchmarked against RTK and MCP alternatives (both labelled honestly: `rtk_not_available`, `mcp-compressor-approximation`); portable agent skills present; every lossy output has a recovery object; savings per bucket visible; safe mode default; `training_authorized` false.
+- **Evidence:** ruff clean; mypy `src` 320 files clean; full suite 4834 passed / 18 skipped excluding pre-existing `test_harness_conformance_r2b.py` pin-drift (the 2 known pin-drift tests fail only in that file); `tests/test_scie_*.py` 347 passed; zero new runtime deps (`pyproject.toml` / `uv.lock` identical to `cf1e720`).
+- **Gate report:** `SCIE-WaveC-gate-report-main-7b7e60f-orchlead-2026-12-20.md` (factory state/review).
+- **Next:** Wave D (phases 71-73) starts from `7b7e60f`; plan `SCIE/plans/WAVE_D_BUILD_PLAN.md`.
+
