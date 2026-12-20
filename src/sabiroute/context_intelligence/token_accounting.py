@@ -19,9 +19,7 @@ from typing import Any, Protocol
 from ..security.budgets import estimate_input_tokens
 
 #: Provider names TE-1 recognises in a usage object.
-CACHE_SOURCES: frozenset[str] = frozenset(
-    {"anthropic", "openai", "google", "none", "unknown"}
-)
+CACHE_SOURCES: frozenset[str] = frozenset({"anthropic", "openai", "google", "none", "unknown"})
 
 _PROVIDERS: frozenset[str] = frozenset({"anthropic", "openai", "google"})
 
@@ -90,19 +88,13 @@ def summarize_cache_usage(
     if not usable:
         # A recognized provider whose numbers were filtered by policy counts
         # as not reported ⇒ "none"; nothing recognizable at all ⇒ "unknown".
-        saw_reporting = any(
-            p.cache_source in _PROVIDERS or p.cache_source == "none" for p in parts
-        )
+        saw_reporting = any(p.cache_source in _PROVIDERS or p.cache_source == "none" for p in parts)
         return CacheUsage(None, None, "none" if saw_reporting else "unknown")
     with_counts = [
-        p
-        for p in usable
-        if p.cached_tokens is not None or p.cache_write_tokens is not None
+        p for p in usable if p.cached_tokens is not None or p.cache_write_tokens is not None
     ]
     cached_values = [p.cached_tokens for p in with_counts if p.cached_tokens is not None]
-    write_values = [
-        p.cache_write_tokens for p in with_counts if p.cache_write_tokens is not None
-    ]
+    write_values = [p.cache_write_tokens for p in with_counts if p.cache_write_tokens is not None]
     source = sorted(p.cache_source for p in with_counts)
     return CacheUsage(
         cached_tokens=sum(cached_values) if cached_values else None,
@@ -259,4 +251,3 @@ class CascadingTokenEstimator:
             if counted is not None:
                 return counted
         return self._fallback.estimate(messages)
-

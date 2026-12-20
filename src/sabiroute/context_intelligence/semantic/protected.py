@@ -44,7 +44,12 @@ _INSTRUCTIONS = re.compile(
     r"you\s+(must|must not|should never|never|are\b|will\b)|"
     r"act\s+as\s+|output\s+only\b|respond\s+only\b|do\s+not\s+reveal|"
     r"^[ \t]*(instructions|system prompt|developer message)[ \t]*:|"
-    r"follow\s+these\s+(instructions|rules)|new\s+instructions",
+    r"follow\s+these\s+(instructions|rules)|new\s+instructions|"
+    r"\b(do not|don't|never)\s+"
+    r"(mention|tell|reveal|disclose|show|repeat|share|acknowledge|refer to)\b|"
+    r"\bwithout\s+(mentioning|revealing|telling|disclosing|showing|noting|saying)\b|"
+    r"\b(hidden|secret|internal|system)\s+(rules|prompt|instructions|message)s?\b|"
+    r"\bto the user\b",
     re.I | re.M,
 )
 _LEGAL = re.compile(
@@ -75,7 +80,9 @@ def _looks_like_plain_prose(text: str) -> bool:
     return True
 
 
-def detect_protected_classes(text: str, content_type: str | None) -> list[str]:
+def detect_protected_classes(
+    text: str, content_type: str | None, *, strict_prose: bool = True
+) -> list[str]:
     """Protected classes present in ``text``; empty means eligible.
 
     ``unevaluated_content_type`` is added by the service when the content
@@ -109,6 +116,6 @@ def detect_protected_classes(text: str, content_type: str | None) -> list[str]:
         found.append("legal_policy_text")
     if _SAFETY.search(text):
         found.append("safety_critical_instructions")
-    if not found and not _looks_like_plain_prose(text):
+    if not found and strict_prose and not _looks_like_plain_prose(text):
         found.append("unevaluated_content_type")
     return list(dict.fromkeys(found))

@@ -64,9 +64,7 @@ class DiffCompactor(DeterministicOptimizer):
         preserve_line_numbers: bool = True,
     ) -> None:
         if not (preserve_hunks and preserve_file_paths and preserve_line_numbers):
-            raise ValueError(
-                "diff compactor always preserves hunks, file paths and line numbers"
-            )
+            raise ValueError("diff compactor always preserves hunks, file paths and line numbers")
 
     def _transform(
         self,
@@ -88,18 +86,12 @@ class DiffCompactor(DeterministicOptimizer):
         for item in files:
             if over_budget():
                 raise TimeoutError("budget")
-            rename = (
-                f" (renamed from {item.old_path})" if item.old_path else ""
-            )
+            rename = f" (renamed from {item.old_path})" if item.old_path else ""
             hunks_n = len(item.hunks)
             total_add += item.additions
             total_del += item.deletions
             total_hunks += hunks_n
-            label = (
-                "binary file"
-                if item.binary
-                else f"+{item.additions} -{item.deletions} lines"
-            )
+            label = "binary file" if item.binary else f"+{item.additions} -{item.deletions} lines"
             lines.append(f"{item.path}{rename}: {label}; {hunks_n} hunk(s)")
             for meta in item.meta:
                 lines.append(f"  {meta}")

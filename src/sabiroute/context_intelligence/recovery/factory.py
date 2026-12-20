@@ -67,9 +67,7 @@ def build_recovery_store(
         "max_tenant_bytes": recovery.max_tenant_bytes,
     }
     if backend == "local":
-        return FileRecoveryStore(
-            local_directory(settings, env), resolved_cipher, **options
-        )
+        return FileRecoveryStore(local_directory(settings, env), resolved_cipher, **options)
     if backend == "postgres":
         if engine is None:
             raise RecoveryBackendUnavailable(

@@ -105,9 +105,7 @@ class PostgresRecoveryStore(RecoveryStoreBase):
             try:
                 with self._engine.begin() as connection:
                     connection.execute(
-                        insert(RECOVERY_LOCK_TABLE).values(
-                            id=_LOCK_ROW_ID, holder=None
-                        )
+                        insert(RECOVERY_LOCK_TABLE).values(id=_LOCK_ROW_ID, holder=None)
                     )
             except IntegrityError:
                 # Seeded by another worker; the lock row exists.
@@ -146,16 +144,10 @@ class PostgresRecoveryStore(RecoveryStoreBase):
                     .values(holder=secrets.token_hex(8))
                 )
             rows = self._rows_in(connection)
-            expired = [
-                item.ref.reference
-                for item in rows
-                if moment >= item.ref.expires_at
-            ]
+            expired = [item.ref.reference for item in rows if moment >= item.ref.expires_at]
             if expired:
                 connection.execute(
-                    delete(RECOVERY_TABLE).where(
-                        RECOVERY_TABLE.c.reference.in_(expired)
-                    )
+                    delete(RECOVERY_TABLE).where(RECOVERY_TABLE.c.reference.in_(expired))
                 )
                 removed = set(expired)
                 rows = [item for item in rows if item.ref.reference not in removed]
@@ -189,9 +181,7 @@ class PostgresRecoveryStore(RecoveryStoreBase):
         with self._engine.connect() as connection:
             row = (
                 connection.execute(
-                    select(RECOVERY_TABLE).where(
-                        RECOVERY_TABLE.c.reference == reference
-                    )
+                    select(RECOVERY_TABLE).where(RECOVERY_TABLE.c.reference == reference)
                 )
                 .mappings()
                 .first()
@@ -217,9 +207,7 @@ class PostgresRecoveryStore(RecoveryStoreBase):
     def _remove(self, reference: str) -> bool:
         with self._engine.begin() as connection:
             result = connection.execute(
-                delete(RECOVERY_TABLE).where(
-                    RECOVERY_TABLE.c.reference == reference
-                )
+                delete(RECOVERY_TABLE).where(RECOVERY_TABLE.c.reference == reference)
             )
         return bool(result.rowcount)
 
@@ -235,9 +223,7 @@ class PostgresRecoveryStore(RecoveryStoreBase):
 
     @staticmethod
     def _rows_in(connection: Any) -> list[StoredRow]:
-        rows = (
-            connection.execute(select(RECOVERY_TABLE)).mappings().all()
-        )
+        rows = connection.execute(select(RECOVERY_TABLE)).mappings().all()
         return [PostgresRecoveryStore._stored_row(row) for row in rows]
 
     def _rows(self) -> list[StoredRow]:

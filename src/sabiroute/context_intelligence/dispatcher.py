@@ -33,9 +33,7 @@ class OptimizerRegistry:
         try:
             return self._by_key[key]
         except KeyError:
-            raise OptimizerUnavailable(
-                f"unknown SCIE optimizer: {name}@{version}"
-            ) from None
+            raise OptimizerUnavailable(f"unknown SCIE optimizer: {name}@{version}") from None
 
     def latest(self, name: str) -> OptimizerDescriptor:
         """The highest registered version of ``name``; misses raise."""
@@ -58,7 +56,4 @@ class OptimizerRegistry:
 def _version_sort_key(version: str) -> tuple[tuple[int, object], ...]:
     """Total-ordered key: numeric segments sort before alphabetic ones."""
 
-    return tuple(
-        (0, int(part)) if part.isdigit() else (1, part)
-        for part in version.split(".")
-    )
+    return tuple((0, int(part)) if part.isdigit() else (1, part) for part in version.split("."))

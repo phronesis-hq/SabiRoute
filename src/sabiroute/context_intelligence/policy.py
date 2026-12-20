@@ -19,9 +19,7 @@ from .contracts import LossClass, OptimizationContext, OptimizerDescriptor
 MODE_ALLOWED_LOSS_CLASSES: dict[ScieMode, frozenset[LossClass]] = {
     ScieMode.OBSERVE: frozenset(),
     ScieMode.SAFE: frozenset({LossClass.LOSSLESS}),
-    ScieMode.BALANCED: frozenset(
-        {LossClass.LOSSLESS, LossClass.REVERSIBLE_LOSSY}
-    ),
+    ScieMode.BALANCED: frozenset({LossClass.LOSSLESS, LossClass.REVERSIBLE_LOSSY}),
     ScieMode.AGGRESSIVE: frozenset(LossClass),
 }
 
@@ -119,7 +117,6 @@ def select(
         ):
             eligible.append(d)
 
-
     lossless = sorted(
         (d for d in eligible if d.loss_class is LossClass.LOSSLESS),
         key=lambda d: (d.name, d.version),
@@ -136,8 +133,7 @@ def select(
     for d in lossless:
         # Conflicts are symmetric: declared in either direction blocks stacking.
         conflicting = any(
-            other.name in d.conflicts_with or d.name in other.conflicts_with
-            for other in stack
+            other.name in d.conflicts_with or d.name in other.conflicts_with for other in stack
         )
         if conflicting:
             reasons.append(f"lossless {d.name} not stacked: conflict")
@@ -150,8 +146,7 @@ def select(
     primary: OptimizerDescriptor | None = None
     for d in lossy:
         conflicts_stack = any(
-            other.name in d.conflicts_with or d.name in other.conflicts_with
-            for other in stack
+            other.name in d.conflicts_with or d.name in other.conflicts_with for other in stack
         )
         if not conflicts_stack:
             primary = d

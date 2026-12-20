@@ -136,6 +136,7 @@ class ConversationContextManager:
         provider: str | None,
         model: str | None,
         recovery_ref: str | None,
+        extra: dict[str, Any] | None = None,
     ) -> None:
         entry = {
             "bucket": bucket,
@@ -147,6 +148,8 @@ class ConversationContextManager:
             "tokens_saved": max(0, tokens_before - tokens_after),
             "recovery_ref": recovery_ref,
         }
+        if extra:
+            entry.update(extra)
         self.ledger.append(entry)
         if self.savings_sink is not None:
             try:
@@ -187,7 +190,7 @@ class ConversationContextManager:
             outcome = self.semantic.compress(
                 content,
                 workload="conversation-compaction",
-                content_type="text/plain",
+                content_type="text/x-sabiroute-conversation-summary",
                 provider=provider,
                 model=model,
                 request_id=request_id,
@@ -202,6 +205,7 @@ class ConversationContextManager:
             audit["semantic_applied"] = True
             before = int(outcome.audit.get("source_tokens") or 0)
             after = int(outcome.audit.get("output_tokens") or 0)
+            net = outcome.audit.get("net_saving") or {}
             self._record_saving(
                 "compression",
                 tokens_before=before,
@@ -210,6 +214,17 @@ class ConversationContextManager:
                 provider=provider,
                 model=model,
                 recovery_ref=outcome.recovery_ref,
+                extra={
+                    "source": "semantic_backend",
+                    "backend": outcome.audit.get("backend"),
+                    "workload": "conversation-compaction",
+                    "model_cost_micro": net.get("model_cost_micro"),
+                    "infra_overhead_micro": net.get("infra_overhead_micro"),
+                    "net_saving_micro": net.get("net_saving_micro"),
+                    "currency": net.get("currency"),
+                    "net_unknown": net.get("net_unknown"),
+                    "provenance": net.get("provenance"),
+                },
             )
             return messages, True
         return messages, False

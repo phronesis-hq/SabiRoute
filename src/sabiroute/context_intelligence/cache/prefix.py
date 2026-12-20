@@ -31,9 +31,7 @@ def has_cache_control(message: Any) -> bool:
         return True
     content = message.get("content")
     if isinstance(content, list):
-        return any(
-            isinstance(block, dict) and "cache_control" in block for block in content
-        )
+        return any(isinstance(block, dict) and "cache_control" in block for block in content)
     return False
 
 
@@ -54,10 +52,7 @@ def content_is_multimodal(message: dict[str, Any]) -> bool:
     """True when a content array holds any non-text block."""
     content = message.get("content")
     if isinstance(content, list):
-        return any(
-            isinstance(block, dict) and block.get("type") != "text"
-            for block in content
-        )
+        return any(isinstance(block, dict) and block.get("type") != "text" for block in content)
     return False
 
 
@@ -65,11 +60,7 @@ def tool_breakpoint_count(tools: Any) -> int:
     """Number of client-placed ``cache_control`` markers in a tools array."""
     if not isinstance(tools, list):
         return 0
-    return sum(
-        1
-        for item in tools
-        if isinstance(item, dict) and "cache_control" in item
-    )
+    return sum(1 for item in tools if isinstance(item, dict) and "cache_control" in item)
 
 
 def canonicalize_order(
@@ -173,9 +164,7 @@ def strip_breakpoints(message: dict[str, Any]) -> dict[str, Any]:
     content = copied.get("content")
     if isinstance(content, list):
         copied["content"] = [
-            {k: v for k, v in b.items() if k != "cache_control"}
-            if isinstance(b, dict)
-            else b
+            {k: v for k, v in b.items() if k != "cache_control"} if isinstance(b, dict) else b
             for b in content
         ]
     return copied
@@ -195,9 +184,7 @@ class PrefixSnapshot:
     order_signature: tuple[str, ...]
 
 
-def prefix_snapshot(
-    messages: list[dict[str, Any]], *, tools: Any = None
-) -> PrefixSnapshot:
+def prefix_snapshot(messages: list[dict[str, Any]], *, tools: Any = None) -> PrefixSnapshot:
     """Digest of the stable prefix: system, tools, static context, role order.
 
     The conversation itself is excluded by construction — a new user turn is

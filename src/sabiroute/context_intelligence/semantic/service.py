@@ -234,7 +234,9 @@ class SemanticCompressionService:
         if content_type is None or content_type not in settings.evaluated_content_types:
             audit["protected_classes"] = ["unevaluated_content_type"]
             return self._return(text, "unevaluated_content_type", audit)
-        classes = detect_protected_classes(text, content_type)
+        classes = detect_protected_classes(
+            text, content_type, strict_prose=content_type == "text/plain"
+        )
         if classes:
             audit["protected_classes"] = classes
             return self._return(text, "protected_content", audit)
@@ -296,12 +298,8 @@ class SemanticCompressionService:
         try:
             saving: NetSaving = net_saving(
                 tokens_saved=tokens_saved,
-                input_tokens=usage.input_tokens
-                if usage.input_tokens is not None
-                else report.source_tokens,
-                output_tokens=usage.output_tokens
-                if usage.output_tokens is not None
-                else report.output_tokens,
+                input_tokens=usage.input_tokens,
+                output_tokens=usage.output_tokens,
                 wall_ms=wall_ms,
                 price_table=self.price_table,
                 provider=provider,

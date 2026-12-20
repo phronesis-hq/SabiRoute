@@ -38,9 +38,7 @@ _SECRET_ASSIGN = re.compile(rf"(?i)^({_SECRET_NAME})=(.*)$")
 _URL_CREDENTIALS = re.compile(r"([a-z][a-z0-9+.-]*://)([^/\s:@]+):([^/\s@]+)@", re.I)
 #: Inline ``--flag=value`` and ``KEY=value`` anywhere in a text line.
 _INLINE_FLAG_VALUE = re.compile(rf"(?i)(--?{_SECRET_NAME})=(?!\[REDACTED\])([^\s\"']+)")
-_INLINE_ASSIGN_VALUE = re.compile(
-    rf"(?i)(?<![\w-])({_SECRET_NAME})=(?!\[REDACTED\])([^\s\"']+)"
-)
+_INLINE_ASSIGN_VALUE = re.compile(rf"(?i)(?<![\w-])({_SECRET_NAME})=(?!\[REDACTED\])([^\s\"']+)")
 #: Well-known provider token shapes.
 _TOKEN_SHAPE = re.compile(
     r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
@@ -48,6 +46,7 @@ _TOKEN_SHAPE = re.compile(
     r"|AKIA[0-9A-Z]{16}"
     r"|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b"
 )
+
 
 def redact_argument(argument: str) -> str:
     """Redact one argument; returns a new string."""
@@ -61,6 +60,7 @@ def redact_argument(argument: str) -> str:
         if inline is not None and inline.group(2):
             text = f"{inline.group(1)}={REDACTED}"
     return _TOKEN_SHAPE.sub(REDACTED, text)
+
 
 def redact_arguments(args: Iterable[str]) -> tuple[str, ...]:
     """Redact an argument vector; a bare secret flag consumes the next item."""
@@ -79,10 +79,12 @@ def redact_arguments(args: Iterable[str]) -> tuple[str, ...]:
         out.append(redact_argument(argument))
     return tuple(out)
 
+
 def redact_command(command: str, args: Iterable[str] = ()) -> str:
     """The redacted command line recorded in the transform record."""
 
     return " ".join([redact_argument(command), *redact_arguments(args)])
+
 
 def redact_text(text: str) -> str:
     """Redact secrets inside a free-form text line (error/warning details)."""

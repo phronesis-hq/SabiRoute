@@ -90,6 +90,8 @@ class QueryRetrievalService:
         request_id: str = "retrieval",
         semantic: Any | None = None,
         savings_sink: Any | None = None,
+        provider: str | None = None,
+        model: str | None = None,
     ) -> None:
         self.settings = settings or QueryRetrievalSettings()
         self.store = store
@@ -98,6 +100,8 @@ class QueryRetrievalService:
         # Optional SCIE-11 semantic hook; None keeps deterministic defaults.
         self.semantic = semantic
         self.savings_sink = savings_sink
+        self.provider = provider
+        self.model = model
         self.ledger: list[dict[str, Any]] = []
 
     def _policy(self, policy: RetrievalPolicy | None) -> RetrievalPolicy:
@@ -119,9 +123,9 @@ class QueryRetrievalService:
         outcome = self.semantic.compress(
             content,
             workload="span-retrieval",
-            content_type="text/plain",
-            provider=None,
-            model=None,
+            content_type="text/x-sabiroute-retrieval-evidence",
+            provider=self.provider,
+            model=self.model,
             request_id=self.request_id,
             tenant_id=self.tenant_id,
         )
@@ -130,18 +134,26 @@ class QueryRetrievalService:
         if not outcome.applied:
             return content
         metadata["semantic_recovery_ref"] = outcome.recovery_ref
+        net = outcome.audit.get("net_saving") or {}
+        before = int(outcome.audit.get("source_tokens") or 0)
+        after = int(outcome.audit.get("output_tokens") or 0)
         entry = {
             "bucket": "compression",
             "request_id": self.request_id,
-            "provider": None,
-            "model": None,
-            "tokens_before": int(outcome.audit.get("source_tokens") or 0),
-            "tokens_after": int(outcome.audit.get("output_tokens") or 0),
-            "tokens_saved": max(
-                0,
-                int(outcome.audit.get("source_tokens") or 0)
-                - int(outcome.audit.get("output_tokens") or 0),
-            ),
+            "provider": self.provider,
+            "model": self.model,
+            "source": "semantic_backend",
+            "backend": outcome.audit.get("backend"),
+            "workload": "span-retrieval",
+            "tokens_before": before,
+            "tokens_after": after,
+            "tokens_saved": max(0, before - after),
+            "model_cost_micro": net.get("model_cost_micro"),
+            "infra_overhead_micro": net.get("infra_overhead_micro"),
+            "net_saving_micro": net.get("net_saving_micro"),
+            "currency": net.get("currency"),
+            "net_unknown": net.get("net_unknown"),
+            "provenance": net.get("provenance"),
             "recovery_ref": outcome.recovery_ref,
         }
         self.ledger.append(entry)
@@ -217,12 +229,13 @@ class QueryRetrievalService:
         if not result.not_exhaustive:
             metadata["recovery_required"] = False
             rendered = self._apply_semantic_hook(rendered, metadata)
+            semantic_applied = bool(metadata.get("semantic_applied"))
             return RetrievalOutcome(
                 content=rendered,
                 metadata=metadata,
                 applied=True,
-                recovery_ref=None,
-                reason="applied_lossless",
+                recovery_ref=(metadata.get("semantic_recovery_ref") if semantic_applied else None),
+                reason="applied_extracted" if semantic_applied else "applied_lossless",
             )
         if self.store is None or not self.tenant_id:
             metadata["not_applied_reason"] = "recovery_unavailable"

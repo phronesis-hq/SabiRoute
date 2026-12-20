@@ -56,7 +56,8 @@ input price from the existing `PriceTable`) − model inference cost (provider
 reported cost when present, else estimated from usage tokens × the semantic
 model's prices) − infrastructure overhead (per call + per output token or
 measured wall-time × rate, from `infrastructure_cost` settings or an injected
-`infra_cost` hook). Gross and model cost must share one known currency from
+`infra_cost` hook; missing currency normalises to USD). Missing provider token
+counts make model cost unknown (never zero). Gross and model cost must share one known currency from
 the `PriceTable` entries; a missing or mixed currency makes the net saving
 unknown. Any unknown component makes the net saving `None` (`net_unknown=True`),
 never zero; malformed provider-reported costs are unknown, never an exception.
@@ -102,7 +103,8 @@ Enablement steps:
    llmlingua2`, `inference: local`, `model_path: /path/to/llmlingua-2`,
    `model: llmlingua-2`, `revision: <pin>`, `tokenizer: <pin>`,
    `allowed_workloads: [conversation-compaction, span-retrieval]`,
-   `evaluated_content_types: [text/plain]`.
+   `evaluated_content_types: [text/plain, text/x-sabiroute-conversation-summary,
+   text/x-sabiroute-retrieval-evidence]`.
 2. Remote inference: set `inference: remote`, `endpoint: https://...`,
    `timeout_ms`, `model_path: null`, and put the bearer token in the
    environment variable named by `auth_env` (the variable name is config;
@@ -121,14 +123,23 @@ Enablement steps:
 - `ConversationContextManager(..., semantic=service)`: after deterministic
   summary compaction builds the labelled summary, the summary text is passed
   to `SemanticCompressionService.compress(workload="conversation-compaction",
-  content_type="text/plain")`. When `semantic` is `None` (default) or the
+  content_type="text/x-sabiroute-conversation-summary")`. The hook content
+  types (`text/x-sabiroute-conversation-summary` and
+  `text/x-sabiroute-retrieval-evidence`) are evaluated content types that must
+  be listed in `evaluated_content_types`; protected-class detection still runs
+  on them, and the prose-only fallback applies to `text/plain` only. When `semantic` is `None` (default) or the
   outcome is not applied, the summary is byte-identical to the deterministic
   one. An applied result records a `compression` saving in the manager's
   ledger/savings sink and keeps the conversation `recovery_ref` separate from
   the semantic `recovery_ref` (`audit["semantic_recovery_ref"]`).
-- `QueryRetrievalService(..., semantic=service, savings_sink=...)`: applied
-  retrieval content is passed to `compress(workload="span-retrieval",
-  content_type="text/plain")`. Absent service or non-applied outcome leaves
+- `QueryRetrievalService(..., semantic=service, savings_sink=..., provider=...,
+  model=...)`: applied retrieval content is passed to
+  `compress(workload="span-retrieval",
+  content_type="text/x-sabiroute-retrieval-evidence")` with the request's
+  `provider`/`model`; when the request model is unknown the target price is
+  unknown and the net saving is `None`. A semantic loss on the lossless
+  retrieval branch is reported as `applied_extracted` with the semantic
+  `recovery_ref` on the outcome. Absent service or non-applied outcome leaves
   the rendered content unchanged; an applied result records one
   `compression` bucket ledger entry.
 - Both hooks use the same entry schema as the conversation ledger

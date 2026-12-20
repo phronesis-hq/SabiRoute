@@ -154,9 +154,7 @@ class RecoveryStore(Protocol):
 
     def get(self, tenant_id: str, reference: str) -> StoredObject: ...
 
-    def delete(
-        self, tenant_id: str, reference: str, *, now: float | None = None
-    ) -> bool: ...
+    def delete(self, tenant_id: str, reference: str, *, now: float | None = None) -> bool: ...
 
     def purge_expired(self, now: float | None = None) -> int: ...
 
@@ -261,34 +259,22 @@ class RecoveryStoreBase:
         self._default_ttl = int(_positive_int("default_ttl_seconds", default_ttl_seconds) or 0)
         self._max_ttl = int(_positive_int("max_ttl_seconds", max_ttl_seconds) or 0)
         if self._default_ttl > self._max_ttl:
-            raise ValueError(
-                "recovery.default_ttl_seconds must not exceed max_ttl_seconds"
-            )
-        self._max_object_bytes = int(
-            _positive_int("max_object_bytes", max_object_bytes) or 0
-        )
+            raise ValueError("recovery.default_ttl_seconds must not exceed max_ttl_seconds")
+        self._max_object_bytes = int(_positive_int("max_object_bytes", max_object_bytes) or 0)
         self._max_entries = int(_positive_int("max_entries", max_entries) or 0)
         self._max_bytes = int(_positive_int("max_bytes", max_bytes) or 0)
-        tenant_entries = _positive_int(
-            "max_tenant_entries", max_tenant_entries, allow_none=True
-        )
-        tenant_bytes = _positive_int(
-            "max_tenant_bytes", max_tenant_bytes, allow_none=True
-        )
+        tenant_entries = _positive_int("max_tenant_entries", max_tenant_entries, allow_none=True)
+        tenant_bytes = _positive_int("max_tenant_bytes", max_tenant_bytes, allow_none=True)
         self._max_tenant_entries = (
             max(1, self._max_entries // TENANT_SHARE)
             if tenant_entries is None
             else int(tenant_entries)
         )
         self._max_tenant_bytes = (
-            max(1, self._max_bytes // TENANT_SHARE)
-            if tenant_bytes is None
-            else int(tenant_bytes)
+            max(1, self._max_bytes // TENANT_SHARE) if tenant_bytes is None else int(tenant_bytes)
         )
         self._clock = clock or time.time
-        self._audit = (
-            audit if audit is not None else RecoveryAuditLog(clock=self._clock)
-        )
+        self._audit = audit if audit is not None else RecoveryAuditLog(clock=self._clock)
         self._reference_factory = reference_factory or _new_reference
         self._lock = threading.RLock()
 
@@ -355,8 +341,7 @@ class RecoveryStoreBase:
                 now=moment,
             )
             raise RecoveryObjectTooLarge(
-                f"recovery object is {len(encoded)} bytes; limit is "
-                f"{self._max_object_bytes}"
+                f"recovery object is {len(encoded)} bytes; limit is {self._max_object_bytes}"
             )
         digest = hashlib.sha256(encoded).hexdigest()
         reference = self._reference_factory()
@@ -374,9 +359,7 @@ class RecoveryStoreBase:
                 reason=type(exc).__name__,
                 now=moment,
             )
-            raise RecoveryStorageError(
-                "recovery store could not encrypt the object"
-            ) from exc
+            raise RecoveryStorageError("recovery store could not encrypt the object") from exc
         ref = RecoveryRef(
             reference=reference,
             sha256=digest,
@@ -397,9 +380,7 @@ class RecoveryStoreBase:
                 size=len(encoded),
             )
         except PutRejected as rejected:
-            self._reject_put(
-                tenant, reference, digest, len(encoded), rejected.reason, moment
-            )
+            self._reject_put(tenant, reference, digest, len(encoded), rejected.reason, moment)
             raise rejected.error from None
         except (RecoveryStorageError, RecoveryTenantQuotaExceeded):
             raise
@@ -414,9 +395,7 @@ class RecoveryStoreBase:
                 reason=type(exc).__name__,
                 now=moment,
             )
-            raise RecoveryStorageError(
-                "recovery store could not persist the object"
-            ) from exc
+            raise RecoveryStorageError("recovery store could not persist the object") from exc
         try:
             self._audit.record(
                 STORED,
@@ -428,16 +407,12 @@ class RecoveryStoreBase:
                 now=moment,
             )
         except Exception as exc:  # noqa: BLE001 - durable audit fails closed
-            raise RecoveryStorageError(
-                "recovery store could not record the audit event"
-            ) from exc
+            raise RecoveryStorageError("recovery store could not record the audit event") from exc
         return ref
 
     # --- quota-checked insertion (overridable for cross-instance safety) ---
 
-    def _check_limits(
-        self, rows: Sequence[StoredRow], *, tenant: str, size: int
-    ) -> str | None:
+    def _check_limits(self, rows: Sequence[StoredRow], *, tenant: str, size: int) -> str | None:
         """Return the rejection reason of the first breached limit, if any."""
 
         if len(rows) >= self._max_entries:
@@ -512,9 +487,7 @@ class RecoveryStoreBase:
                     reason=type(exc).__name__,
                     now=moment,
                 )
-                raise RecoveryStorageError(
-                    "recovery store could not read the object"
-                ) from exc
+                raise RecoveryStorageError("recovery store could not read the object") from exc
             if row is None:
                 self._audit.record(
                     ACCESS_DENIED,
@@ -534,9 +507,7 @@ class RecoveryStoreBase:
                     reason="tenant_mismatch",
                     now=moment,
                 )
-                raise RecoveryTenantMismatch(
-                    "recovery reference belongs to a different tenant"
-                )
+                raise RecoveryTenantMismatch("recovery reference belongs to a different tenant")
             ref = row.ref
             if moment >= ref.expires_at:
                 self._remove(reference)
@@ -562,9 +533,7 @@ class RecoveryStoreBase:
                     reason=type(exc).__name__,
                     now=moment,
                 )
-                raise RecoveryCorrupt(
-                    "recovery object could not be decrypted"
-                ) from exc
+                raise RecoveryCorrupt("recovery object could not be decrypted") from exc
             if hashlib.sha256(plaintext).hexdigest() != ref.sha256:
                 self._audit.record(
                     CORRUPT,
@@ -584,22 +553,16 @@ class RecoveryStoreBase:
                 content_bytes=ref.content_bytes,
                 now=moment,
             )
-            return StoredObject(
-                ref=ref, tenant_id=tenant, content=plaintext.decode("utf-8")
-            )
+            return StoredObject(ref=ref, tenant_id=tenant, content=plaintext.decode("utf-8"))
 
-    def delete(
-        self, tenant_id: str, reference: str, *, now: float | None = None
-    ) -> bool:
+    def delete(self, tenant_id: str, reference: str, *, now: float | None = None) -> bool:
         tenant = _reject_tenant(tenant_id)
         moment = self._now(now)
         with self._lock:
             try:
                 row = self._fetch(reference)
             except Exception as exc:  # noqa: BLE001 - storage boundary fails closed
-                raise RecoveryStorageError(
-                    "recovery store could not read the object"
-                ) from exc
+                raise RecoveryStorageError("recovery store could not read the object") from exc
             if row is None:
                 return False
             if row.tenant_id != tenant:
@@ -611,9 +574,7 @@ class RecoveryStoreBase:
                     reason="tenant_mismatch",
                     now=moment,
                 )
-                raise RecoveryTenantMismatch(
-                    "recovery reference belongs to a different tenant"
-                )
+                raise RecoveryTenantMismatch("recovery reference belongs to a different tenant")
             try:
                 self._remove(reference)
             except Exception as exc:  # noqa: BLE001 - storage boundary fails closed
@@ -625,9 +586,7 @@ class RecoveryStoreBase:
                     reason=type(exc).__name__,
                     now=moment,
                 )
-                raise RecoveryStorageError(
-                    "recovery store could not delete the object"
-                ) from exc
+                raise RecoveryStorageError("recovery store could not delete the object") from exc
             self._audit.record(
                 DELETED,
                 tenant_id=tenant,
@@ -673,9 +632,7 @@ class RecoveryStoreBase:
             try:
                 rows = self._rows()
             except Exception as exc:  # noqa: BLE001 - storage boundary fails closed
-                raise RecoveryStorageError(
-                    "recovery store could not compute stats"
-                ) from exc
+                raise RecoveryStorageError("recovery store could not compute stats") from exc
             live = [row.ref for row in rows if moment < row.ref.expires_at]
             return {
                 "backend": self.backend_name,

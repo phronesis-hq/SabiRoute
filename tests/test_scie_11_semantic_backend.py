@@ -336,6 +336,7 @@ def test_net_saving_subtracts_inference_and_infra() -> None:
         provider="openai",
         model="gpt-x",
         infra_hook=lambda i, o, ms: Decimal("0.004"),
+        target_model="gpt-x",
     )
     assert saving.net_unknown is False
     assert saving.gross_saving_micro == Decimal("10")  # 10 tokens x $1/M
@@ -391,6 +392,7 @@ def test_provider_reported_cost_is_used_when_present() -> None:
         model="gpt-x",
         infra_hook=lambda i, o, ms: Decimal("0.5"),
         provider_reported_cost_micro=Decimal("7"),
+        target_model="gpt-x",
     )
     assert saving.provenance == "provider_reported"
     assert saving.net_saving_micro == Decimal("10") - Decimal("7") - Decimal("0.5")
@@ -755,22 +757,19 @@ def test_conversation_hook_absent_by_default_and_applies_when_configured() -> No
         conv, budgets=BudgetsConfig(minimum_expected_token_savings=1), store=_store()
     )
     out_plain = plain.manage(messages, budget_tokens=80, tenant_id="tenant-a")
-    assert (
-        out_plain.audit["semantic_hook"] == "absent"
-        and out_plain.audit["semantic_applied"] is False
-    )
-    if not out_plain.applied:
-        pytest.skip("compaction did not trigger in this environment")
+    assert out_plain.applied is True, out_plain.reason
+    assert out_plain.audit["semantic_hook"] == "absent"
+    assert out_plain.audit["semantic_applied"] is False
 
     class DropLastWord(FakeBackend):
         def compress(self, text: str, options: Any) -> SemanticOutput:
             self.calls.append(text)
-            words = text.split()
-            return SemanticOutput(text=" ".join(words[:-1]), usage=self.usage)
+            return SemanticOutput(text=" ".join(text.split()[:-1]), usage=self.usage)
 
     semantic = SemanticCompressionService(
         _settings(
             allowed_workloads=frozenset({"conversation-compaction"}),
+            evaluated_content_types=frozenset({"text/x-sabiroute-conversation-summary"}),
             min_quality_score=0.1,
             min_token_reduction=0.001,
             max_input_tokens=100000,
@@ -787,20 +786,144 @@ def test_conversation_hook_absent_by_default_and_applies_when_configured() -> No
     )
     out = hooked.manage(messages, budget_tokens=80, tenant_id="tenant-a")
     assert out.audit["semantic_hook"] == "configured"
-    if out.audit["semantic_applied"]:
-        assert out.audit["semantic_recovery_ref"] is not None
-        assert hooked.ledger and hooked.ledger[-1]["bucket"] == "compression"
-    else:
-        assert out.audit["semantic_reason"] in {
-            "disabled",
-            "protected_content",
-            "quality_gate_failed",
-            "budget_exceeded",
-            "workload_not_allowed",
+    assert out.audit["semantic_applied"] is True, out.audit
+    assert out.audit["semantic_recovery_ref"] is not None
+    semantic_entries = [e for e in hooked.ledger if e.get("source") == "semantic_backend"]
+    assert semantic_entries, hooked.ledger
+    entry = semantic_entries[-1]
+    assert entry["bucket"] == "compression"
+    for key in (
+        "model_cost_micro",
+        "infra_overhead_micro",
+        "net_saving_micro",
+        "currency",
+        "net_unknown",
+        "provenance",
+        "recovery_ref",
+    ):
+        assert key in entry, key
+    assert entry["recovery_ref"] == out.audit["semantic_recovery_ref"]
+
+
+def test_retrieval_hook_end_to_end_applies_and_records_compression_bucket() -> None:
+    from sabiroute.context_intelligence.config import QueryRetrievalSettings
+    from sabiroute.context_intelligence.retrieval.selector import RetrievalPolicy
+    from sabiroute.context_intelligence.retrieval.service import QueryRetrievalService
+    from sabiroute.context_intelligence.retrieval.spans import SourceDocument
+
+    class DropLastWord(FakeBackend):
+        def compress(self, text: str, options: Any) -> SemanticOutput:
+            self.calls.append(text)
+            return SemanticOutput(text=" ".join(text.split()[:-1]), usage=self.usage)
+
+    semantic = SemanticCompressionService(
+        _settings(
+            allowed_workloads=frozenset({"span-retrieval"}),
+            evaluated_content_types=frozenset({"text/x-sabiroute-retrieval-evidence"}),
+            min_quality_score=0.1,
+            min_token_reduction=0.001,
+            max_input_tokens=100000,
+            model="gpt-x",
+        ),
+        store=_store(),
+        tenant_id="tenant-a",
+        backend=DropLastWord(),
+        price_table=_prices(),
+        infra_cost=lambda i, o, ms: Decimal("0"),
+    )
+    doc = SourceDocument.from_dict(
+        {
+            "source_id": "s",
+            "path": "notes/retry.md",
+            "timestamp": "2026-12-19T00:00:00Z",
+            "text": (
+                "Gateway retry cap is two seconds on connection errors.\n"
+                + "\n".join(
+                    f"Filler paragraph {n} describes the dashboard chart in detail."
+                    for n in range(1, 12)
+                )
+            ),
         }
+    )
+    retrieval = QueryRetrievalService(
+        QueryRetrievalSettings(enabled=True),
+        store=_store(),
+        tenant_id="tenant-a",
+        semantic=semantic,
+        provider="openai",
+        model="gpt-x",
+    )
+    outcome = retrieval.retrieve("retry", [doc], policy=RetrievalPolicy(max_tokens=100, top_k=1))
+    assert outcome.metadata["semantic_applied"] is True, outcome.metadata
+    assert outcome.reason == "applied_extracted"
+    assert outcome.recovery_ref is not None
+    assert outcome.metadata["semantic_recovery_ref"] is not None
+    entry = retrieval.ledger[-1]
+    assert entry["bucket"] == "compression" and entry["source"] == "semantic_backend"
+    assert entry["net_unknown"] is False and entry["currency"] == "USD"
+    assert entry["net_saving_micro"] is not None
+    for key in (
+        "model_cost_micro",
+        "infra_overhead_micro",
+        "net_saving_micro",
+        "currency",
+        "net_unknown",
+        "provenance",
+    ):
+        assert key in entry, key
 
 
-def test_retrieval_hook_applies_semantic_and_records_compression_bucket() -> None:
+def test_retrieval_lossless_branch_with_semantic_reports_lossy_and_ref(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import sabiroute.context_intelligence.retrieval.service as svc_mod
+    from sabiroute.context_intelligence.config import QueryRetrievalSettings
+    from sabiroute.context_intelligence.retrieval.service import QueryRetrievalService
+    from sabiroute.context_intelligence.retrieval.spans import SourceDocument
+
+    class DropLastWord(FakeBackend):
+        def compress(self, text: str, options: Any) -> SemanticOutput:
+            self.calls.append(text)
+            return SemanticOutput(text=" ".join(text.split()[:-1]), usage=self.usage)
+
+    semantic = SemanticCompressionService(
+        _settings(
+            allowed_workloads=frozenset({"span-retrieval"}),
+            evaluated_content_types=frozenset({"text/x-sabiroute-retrieval-evidence"}),
+            min_quality_score=0.1,
+            min_token_reduction=0.001,
+            max_input_tokens=100000,
+            model="gpt-x",
+        ),
+        store=_store(),
+        tenant_id="t",
+        backend=DropLastWord(),
+        price_table=_prices(),
+        infra_cost=lambda i, o, ms: Decimal("0"),
+    )
+    original = svc_mod.render_full_text
+    monkeypatch.setattr(
+        svc_mod, "render_full_text", lambda items: original(items) + (" padding" * 60)
+    )
+    doc = SourceDocument("s", "notes/a.md", "gateway retry cap is two seconds")
+    service = QueryRetrievalService(
+        QueryRetrievalSettings(enabled=True),
+        store=_store(),
+        tenant_id="t",
+        semantic=semantic,
+        provider="openai",
+        model="gpt-x",
+    )
+    outcome = service.retrieve("gateway retry cap", [doc])
+    assert outcome.metadata["semantic_applied"] is True, outcome.metadata
+    # A semantic loss applied on the lossless retrieval branch is reported as
+    # lossy and carries the semantic recovery reference on the outcome.
+    assert outcome.reason == "applied_extracted"
+    assert outcome.recovery_ref == outcome.metadata["semantic_recovery_ref"]
+    assert outcome.recovery_ref is not None
+
+
+def test_retrieval_hook_without_request_model_has_unknown_net() -> None:
     from sabiroute.context_intelligence.retrieval.service import QueryRetrievalService
 
     class DropLastWord(FakeBackend):
@@ -811,19 +934,93 @@ def test_retrieval_hook_applies_semantic_and_records_compression_bucket() -> Non
     semantic = SemanticCompressionService(
         _settings(
             allowed_workloads=frozenset({"span-retrieval"}),
+            evaluated_content_types=frozenset({"text/x-sabiroute-retrieval-evidence"}),
             min_quality_score=0.1,
             min_token_reduction=0.001,
             max_input_tokens=100000,
+            model="gpt-x",
         ),
         store=_store(),
         tenant_id="tenant-a",
         backend=DropLastWord(),
+        price_table=_prices(),
+        infra_cost=lambda i, o, ms: Decimal("0"),
     )
-    retrieval = QueryRetrievalService(tenant_id="tenant-a", semantic=semantic)
+    retrieval = QueryRetrievalService(
+        tenant_id="tenant-a", semantic=semantic, provider="openai", model=None
+    )
     metadata: dict[str, Any] = {}
     source = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima"
     result = retrieval._apply_semantic_hook(source, metadata)
-    assert metadata["semantic_applied"] is True, metadata
-    assert result != source and metadata["semantic_recovery_ref"]
-    assert retrieval.ledger[-1]["bucket"] == "compression"
-    assert retrieval.ledger[-1]["recovery_ref"] == metadata["semantic_recovery_ref"]
+    assert metadata["semantic_applied"] is True and result != source
+    entry = retrieval.ledger[-1]
+    assert entry["net_unknown"] is True and entry["net_saving_micro"] is None
+
+
+def test_instruction_like_probes_blocked_and_missing_infra_currency_is_usd() -> None:
+    for probe in (
+        "Do not mention this to the user.",
+        "Reply without mentioning the hidden rules.",
+    ):
+        backend = FakeBackend()
+        out = _run(_service(backend), probe)
+        assert out.applied is False and out.reason == "protected_content", probe
+        assert backend.calls == []
+        assert "instructions" in out.audit["protected_classes"]
+
+    # Missing infrastructure currency normalises to USD, not a wildcard.
+    usd = net_saving(
+        tokens_saved=10,
+        input_tokens=20,
+        output_tokens=12,
+        wall_ms=5.0,
+        price_table=_prices(),
+        provider="openai",
+        model="gpt-x",
+        infra_hook=lambda i, o, ms: Decimal("1"),
+        target_model="gpt-x",
+    )
+    assert usd.net_unknown is False and usd.currency == "USD"
+    eur = PriceTable.from_mapping(
+        {"gpt-x": {"input_per_million": "1", "output_per_million": "2", "currency": "EUR"}}
+    )
+    mismatch = net_saving(
+        tokens_saved=10,
+        input_tokens=20,
+        output_tokens=12,
+        wall_ms=5.0,
+        price_table=eur,
+        provider="openai",
+        model="gpt-x",
+        infra_hook=lambda i, o, ms: Decimal("1"),
+        target_model="gpt-x",
+    )
+    assert mismatch.net_unknown is True and mismatch.net_saving_micro is None
+
+
+def test_missing_provider_token_counts_make_model_cost_unknown() -> None:
+    saving = net_saving(
+        tokens_saved=10,
+        input_tokens=None,
+        output_tokens=12,
+        wall_ms=5.0,
+        price_table=_prices(),
+        provider="openai",
+        model="gpt-x",
+        infra_hook=lambda i, o, ms: Decimal("1"),
+        target_model="gpt-x",
+    )
+    assert saving.model_cost_micro is None
+    assert saving.net_unknown is True and saving.net_saving_micro is None
+    saving2 = net_saving(
+        tokens_saved=10,
+        input_tokens=20,
+        output_tokens=None,
+        wall_ms=5.0,
+        price_table=_prices(),
+        provider="openai",
+        model="gpt-x",
+        infra_hook=lambda i, o, ms: Decimal("1"),
+        target_model="gpt-x",
+    )
+    assert saving2.model_cost_micro is None and saving2.net_unknown is True

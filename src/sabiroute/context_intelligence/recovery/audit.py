@@ -115,9 +115,7 @@ def _build_event(
         tenant_id=tenant_id,
         outcome=outcome,
         recorded_at=clock() if now is None else now,
-        reference_digest=(
-            reference_digest(reference) if reference is not None else None
-        ),
+        reference_digest=(reference_digest(reference) if reference is not None else None),
         object_sha256=object_sha256,
         content_bytes=content_bytes,
         reason=reason,
@@ -140,9 +138,7 @@ def _event_from_dict(data: Any) -> RecoveryAuditEvent:
     )
 
 
-def _summarise(
-    events: Sequence[RecoveryAuditEvent], max_events: int
-) -> dict[str, Any]:
+def _summarise(events: Sequence[RecoveryAuditEvent], max_events: int) -> dict[str, Any]:
     by_event: dict[str, int] = {}
     by_outcome: dict[str, int] = {}
     for entry in events:
@@ -431,9 +427,7 @@ class PostgresRecoveryAuditSink:
         self._clock = clock or time.time
         self._lock = threading.Lock()
         if create_table:
-            _AUDIT_METADATA.create_all(
-                engine, tables=[RECOVERY_AUDIT_TABLE], checkfirst=True
-            )
+            _AUDIT_METADATA.create_all(engine, tables=[RECOVERY_AUDIT_TABLE], checkfirst=True)
 
     def record(
         self,
@@ -483,9 +477,7 @@ class PostgresRecoveryAuditSink:
             recorded_at=float(row["recorded_at"]),
             reference_digest=row["reference_digest"],
             object_sha256=row["object_sha256"],
-            content_bytes=(
-                int(content_bytes) if content_bytes is not None else None
-            ),
+            content_bytes=(int(content_bytes) if content_bytes is not None else None),
             reason=row["reason"],
         )
 
@@ -552,9 +544,7 @@ class RedisRecoveryAuditSink:
             now=now,
             clock=self._clock,
         )
-        payload = json.dumps(
-            entry.as_dict(), separators=_JSON_SEPARATORS, sort_keys=True
-        )
+        payload = json.dumps(entry.as_dict(), separators=_JSON_SEPARATORS, sort_keys=True)
         self._client.lpush(self._key, payload)
         self._client.ltrim(self._key, 0, self._max - 1)
         return entry

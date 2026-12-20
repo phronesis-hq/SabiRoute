@@ -48,9 +48,7 @@ def facts_from_mapping(mapping: Mapping[str, int]) -> tuple[Fact, ...]:
     return tuple((key, mapping[key]) for key in sorted(mapping))
 
 
-def unchanged_explanation(
-    optimizer: str, version: str, reason: str
-) -> str:
+def unchanged_explanation(optimizer: str, version: str, reason: str) -> str:
     """The explanation for a run that returned the original input."""
 
     return render_explanation(optimizer, version, (), notes=("unchanged", reason))

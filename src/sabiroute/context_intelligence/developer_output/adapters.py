@@ -40,6 +40,7 @@ __all__ = [
 
 FAMILIES = ("git", "tests", "build", "packages", "linters", "containers")
 
+
 @dataclass(frozen=True)
 class Adapter:
     """One command family bound to its SCIE-04 compactor."""
@@ -48,11 +49,24 @@ class Adapter:
     optimizer: DeterministicOptimizer
     lossy_supported: bool
 
+
 _GIT = frozenset({"git"})
 _TEST_TOOLS = frozenset(
     {
-        "pytest", "py.test", "jest", "vitest", "mocha", "ava", "tap",
-        "tox", "nox", "nose2", "nosetests", "rspec", "phpunit", "nextest",
+        "pytest",
+        "py.test",
+        "jest",
+        "vitest",
+        "mocha",
+        "ava",
+        "tap",
+        "tox",
+        "nox",
+        "nose2",
+        "nosetests",
+        "rspec",
+        "phpunit",
+        "nextest",
     }
 )
 #: ``<tool> <subcommand>`` pairs that are test runs.
@@ -84,49 +98,127 @@ _BUILD_SUBCOMMANDS: dict[str, frozenset[str]] = {
 }
 _PACKAGE_TOOLS = frozenset(
     {
-        "pip", "pip3", "pipx", "uv", "pipenv", "poetry", "pdm", "hatch",
-        "npm", "yarn", "pnpm", "bun", "cargo", "gem", "bundle", "composer",
-        "apt", "apt-get", "brew", "conda", "mamba", "dnf", "yum", "apk",
-        "pacman", "dotnet", "nuget",
+        "pip",
+        "pip3",
+        "pipx",
+        "uv",
+        "pipenv",
+        "poetry",
+        "pdm",
+        "hatch",
+        "npm",
+        "yarn",
+        "pnpm",
+        "bun",
+        "cargo",
+        "gem",
+        "bundle",
+        "composer",
+        "apt",
+        "apt-get",
+        "brew",
+        "conda",
+        "mamba",
+        "dnf",
+        "yum",
+        "apk",
+        "pacman",
+        "dotnet",
+        "nuget",
     }
 )
 _BUILD_TOOLS = frozenset(
     {
-        "make", "cmake", "ninja", "bazel", "buck", "tsc", "esbuild", "webpack",
-        "rollup", "vite", "gradle", "gradlew", "mvn", "ant", "msbuild",
-        "xcodebuild", "gcc", "g++", "clang", "rustc", "javac", "sbt", "go",
+        "make",
+        "cmake",
+        "ninja",
+        "bazel",
+        "buck",
+        "tsc",
+        "esbuild",
+        "webpack",
+        "rollup",
+        "vite",
+        "gradle",
+        "gradlew",
+        "mvn",
+        "ant",
+        "msbuild",
+        "xcodebuild",
+        "gcc",
+        "g++",
+        "clang",
+        "rustc",
+        "javac",
+        "sbt",
+        "go",
     }
 )
 _LINTER_TOOLS = frozenset(
     {
-        "ruff", "flake8", "pylint", "mypy", "pyright", "pyre", "black", "isort",
-        "eslint", "prettier", "stylelint", "shellcheck", "hadolint", "rubocop",
-        "golangci-lint", "staticcheck", "clang-tidy", "cppcheck",
+        "ruff",
+        "flake8",
+        "pylint",
+        "mypy",
+        "pyright",
+        "pyre",
+        "black",
+        "isort",
+        "eslint",
+        "prettier",
+        "stylelint",
+        "shellcheck",
+        "hadolint",
+        "rubocop",
+        "golangci-lint",
+        "staticcheck",
+        "clang-tidy",
+        "cppcheck",
     }
 )
 _CONTAINER_TOOLS = frozenset(
     {
-        "docker", "docker-compose", "docker-buildx", "podman", "podman-compose",
-        "nerdctl", "buildah", "skopeo", "ctr",
+        "docker",
+        "docker-compose",
+        "docker-buildx",
+        "podman",
+        "podman-compose",
+        "nerdctl",
+        "buildah",
+        "skopeo",
+        "ctr",
     }
 )
 _DEPLOYMENT_TOOLS = frozenset(
     {
-        "kubectl", "helm", "terraform", "tofu", "pulumi", "ansible",
-        "ansible-playbook", "aws", "gcloud", "az", "fly", "flyctl",
+        "kubectl",
+        "helm",
+        "terraform",
+        "tofu",
+        "pulumi",
+        "ansible",
+        "ansible-playbook",
+        "aws",
+        "gcloud",
+        "az",
+        "fly",
+        "flyctl",
     }
 )
 _WRAPPERS = frozenset({"sudo", "env", "time", "nice", "command"})
 _JS_TEST_RUNS = frozenset({"test", "t"})
 _JS_RUN = "run"
 
+
 def _tool_name(token: str) -> str:
     return os.path.basename(token).lower()
+
 
 def _positionals(tokens: list[str]) -> list[str]:
     """Non-flag tokens, lower-cased (flag values are not resolved)."""
 
     return [_tool_name(tok) for tok in tokens if not tok.startswith("-")]
+
 
 def _strip_leading(tokens: list[str]) -> list[str]:
     index = 0
@@ -140,6 +232,7 @@ def _strip_leading(tokens: list[str]) -> list[str]:
             continue
         break
     return tokens[index:]
+
 
 def detect_family(
     command: str, args: tuple[str, ...] = (), runner: str | None = None
@@ -195,6 +288,7 @@ def detect_family(
     if tool in _PACKAGE_TOOLS:
         return "packages"
     return None
+
 
 def adapter_for(family: str) -> Adapter:
     """The adapter (family, SCIE-04 compactor, lossy support) for ``family``."""

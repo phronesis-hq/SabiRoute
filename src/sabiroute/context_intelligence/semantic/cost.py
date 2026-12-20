@@ -83,8 +83,8 @@ def net_saving(
         if price_table is not None and model:
             entry = price_table.entries.get(model)
         target = None
-        if price_table is not None and (target_model or model):
-            target = price_table.entries.get(target_model or model or "")
+        if price_table is not None and target_model:
+            target = price_table.entries.get(target_model)
         input_price = entry.input_per_million if entry is not None else None
         output_price = entry.output_per_million if entry is not None else None
         target_input_price = target.input_per_million if target is not None else input_price
@@ -96,9 +96,13 @@ def net_saving(
             except Exception:  # noqa: BLE001 - malformed provider cost is unknown
                 model_cost = None
             provenance = "provider_reported"
+        elif input_tokens is None or output_tokens is None:
+            # Missing usage cannot be treated as zero: model cost is unknown.
+            model_cost = None
+            provenance = "estimate"
         else:
-            in_cost = _micro(input_tokens if input_tokens is not None else 0, input_price)
-            out_cost = _micro(output_tokens if output_tokens is not None else 0, output_price)
+            in_cost = _micro(input_tokens, input_price)
+            out_cost = _micro(output_tokens, output_price)
             model_cost = (
                 None if in_cost is None or out_cost is None else _finite(in_cost + out_cost)
             )
@@ -111,13 +115,14 @@ def net_saving(
                 infra = None
         target_currency = target.currency if target is not None else None
         model_currency = entry.currency if entry is not None else None
-        currency_ok = bool(
+        # Infrastructure costs are micro-USD unless a currency is named.
+        infra_currency = getattr(infra_hook, "currency", None) or "USD"
+        same_currency = bool(
             target_currency
             and model_currency
             and target_currency == model_currency
-            and (infra is None or getattr(infra_hook, "currency", None) in (None, target_currency))
+            and (infra is None or infra_currency == target_currency)
         )
-        same_currency = currency_ok and target_currency == model_currency
         if gross is not None and model_cost is not None and infra is not None and same_currency:
             net: Decimal | None = _finite(gross - model_cost - infra)
         else:

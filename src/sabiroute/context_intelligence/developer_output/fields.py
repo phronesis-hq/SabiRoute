@@ -52,6 +52,7 @@ _VITEST_FAIL = re.compile(r"^\s*FAIL\s+(\S+)\s+>\s+(.+?)\s*$")
 _JEST_X = re.compile(r"^\s*[✕×✗●]\s+(.+?)(?:\s+\(\d+\s*m?s\))?$")
 _CARGO_FAILED = re.compile(r"^test\s+(.+?)\s+\.\.\.\s+FAILED")
 
+
 def _capped(items: list[str], limit: int = MAX_ITEMS) -> list[str]:
     out: list[str] = []
     for item in items:
@@ -60,6 +61,7 @@ def _capped(items: list[str], limit: int = MAX_ITEMS) -> list[str]:
         if len(out) >= limit:
             break
     return out
+
 
 def _failing_test(line: str) -> str | None:
     vitest = _VITEST_FAIL.match(line)
@@ -77,6 +79,7 @@ def _failing_test(line: str) -> str | None:
         if match is not None:
             return match.group(1).strip()
     return None
+
 
 def extract_fields(stdout: str, stderr: str) -> dict[str, Any]:
     """Extract the spec §6.3 required fields from the captured output."""

@@ -45,6 +45,7 @@ __all__ = [
     "run_case",
 ]
 
+
 @dataclass(frozen=True)
 class BenchmarkCase:
     """One recorded, scrubbed developer command and its captured output."""
@@ -56,10 +57,12 @@ class BenchmarkCase:
     stdout: str
     stderr: str = ""
 
+
 def failing_marker_lines(stdout: str) -> list[str]:
     """Every failing-test / error / traceback diagnostic line in ``stdout``."""
 
     return required_diagnostic_lines(stdout)
+
 
 def load_cases(path: str | Path) -> list[BenchmarkCase]:
     """Load the recorded fixture set (``{"cases": [...]}``)."""
@@ -79,6 +82,7 @@ def load_cases(path: str | Path) -> list[BenchmarkCase]:
         )
     return cases
 
+
 def rtk_probe(binary: str | None = None) -> dict[str, Any]:
     """Probe for a local ``rtk`` binary; never invents numbers."""
 
@@ -86,9 +90,7 @@ def rtk_probe(binary: str | None = None) -> dict[str, Any]:
     if not path:
         return {"available": False, "path": None, "version": None}
     try:
-        completed = subprocess.run(
-            [path, "--version"], capture_output=True, text=True, timeout=10
-        )
+        completed = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=10)
     except Exception as exc:  # noqa: BLE001 - probe only
         return {
             "available": True,
@@ -99,6 +101,7 @@ def rtk_probe(binary: str | None = None) -> dict[str, Any]:
     output = (completed.stdout or completed.stderr).strip()
     version = output.splitlines()[0] if output else None
     return {"available": True, "path": path, "version": version}
+
 
 def run_case(
     case: BenchmarkCase,
@@ -119,9 +122,7 @@ def run_case(
         stderr=case.stderr,
     )
     timings: list[float] = []
-    result = optimize_command_output(
-        output, settings=effective, store=store, tenant_id=tenant_id
-    )
+    result = optimize_command_output(output, settings=effective, store=store, tenant_id=tenant_id)
     for _ in range(max(1, repeats)):
         started = time.perf_counter()
         result = optimize_command_output(
@@ -167,6 +168,7 @@ def run_case(
         "correct": all(checks.values()),
     }
 
+
 def run_benchmark(
     cases: list[BenchmarkCase] | tuple[BenchmarkCase, ...],
     *,
@@ -190,9 +192,7 @@ def run_benchmark(
         for case in cases
     ]
     rtk = rtk_probe(rtk_binary)
-    rtk["comparison"] = (
-        "adapter_not_reviewed" if rtk["available"] else "rtk_not_available"
-    )
+    rtk["comparison"] = "adapter_not_reviewed" if rtk["available"] else "rtk_not_available"
     return {
         "benchmark": "scie-06-developer-output-rtk-comparison",
         "fixture_schema": 1,

@@ -47,9 +47,7 @@ class FileRecoveryStore(RecoveryStoreBase):
         **kwargs: Any,
     ) -> None:
         self._directory = Path(directory)
-        resolved_audit = (
-            audit if audit is not None else FileRecoveryAuditSink(self._directory)
-        )
+        resolved_audit = audit if audit is not None else FileRecoveryAuditSink(self._directory)
         super().__init__(cipher, audit=resolved_audit, **kwargs)
         self._ensure_directory()
 
@@ -111,12 +109,8 @@ class FileRecoveryStore(RecoveryStoreBase):
             "ref": row.ref.as_dict(),
             "ciphertext": base64.b64encode(row.ciphertext).decode("ascii"),
         }
-        payload = json.dumps(document, separators=(",", ":"), sort_keys=True).encode(
-            "utf-8"
-        )
-        fd, temp_name = tempfile.mkstemp(
-            prefix=".tmp-", suffix=".json", dir=str(self._directory)
-        )
+        payload = json.dumps(document, separators=(",", ":"), sort_keys=True).encode("utf-8")
+        fd, temp_name = tempfile.mkstemp(prefix=".tmp-", suffix=".json", dir=str(self._directory))
         try:
             os.fchmod(fd, 0o600)
             with os.fdopen(fd, "wb") as handle:
