@@ -192,6 +192,21 @@ class DeveloperOutputSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class CodebaseIntelligenceSettings(BaseModel):
+    """SCIE-09 codebase intelligence settings (phase 72, spec §9 SCIE-09).
+
+    Off by default: the supplied files are returned verbatim. Only the Python
+    stdlib parser ships; no parser dependency is added.
+    """
+
+    enabled: bool = False
+    retrieval_max_tokens: int = Field(default=1200, gt=0)
+    map_max_tokens: int = Field(default=800, gt=0)
+    top_k: int = Field(default=8, gt=0)
+    ttl_seconds: int | None = Field(default=None, gt=0)
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
 class QueryRetrievalSettings(BaseModel):
     """SCIE-08 query-aware context retrieval settings (phase 71, spec §6.7).
 
@@ -247,6 +262,9 @@ class ContextIntelligenceSettings(BaseModel):
     )
     mcp_optimizer: McpOptimizerSettings = Field(default_factory=McpOptimizerSettings)
     query_retrieval: QueryRetrievalSettings = Field(default_factory=QueryRetrievalSettings)
+    codebase_intelligence: CodebaseIntelligenceSettings = Field(
+        default_factory=CodebaseIntelligenceSettings
+    )
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     @model_validator(mode="before")

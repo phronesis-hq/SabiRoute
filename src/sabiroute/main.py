@@ -27,6 +27,7 @@ from .api.model_discovery import router as model_discovery_router
 from .api.shutdown import router as shutdown_router
 from .config.remote_access import resolve_bind_host
 from .context_intelligence.api.routes import router as scie_policy_router
+from .context_intelligence.codebase.api import router as scie_codebase_router
 from .context_intelligence.mcp.api import router as scie_mcp_router
 from .context_intelligence.recovery.api import router as scie_recovery_router
 from .context_intelligence.retrieval.api import router as scie_retrieval_router
@@ -420,6 +421,8 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
     app.include_router(scie_mcp_router)
     # SCIE-08 (phase 71): admin-authenticated query-aware retrieval routes.
     app.include_router(scie_retrieval_router)
+    # SCIE-09 (phase 72): admin-authenticated codebase intelligence routes.
+    app.include_router(scie_codebase_router)
     app.include_router(model_discovery_router)
     app.include_router(admin_router)
     # FS-002. Read-only capability and decision-record surface; carries its own
