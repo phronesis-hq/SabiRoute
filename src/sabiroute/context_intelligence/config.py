@@ -224,6 +224,39 @@ class QueryRetrievalSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class SemanticBackendSettings(BaseModel):
+    """SCIE-11 semantic compression backend settings (phase 74, spec §9 SCIE-11).
+
+    Optional and disabled by default. The default install never needs
+    ``llmlingua``/``torch``; when the configured backend is unavailable the
+    original content is returned. Only workloads in ``allowed_workloads`` whose
+    content type is in ``evaluated_content_types`` are eligible, and protected
+    content classes (spec §6.10) are never sent.
+    """
+
+    enabled: bool = False
+    backend: str = "none"
+    model: str = "llmlingua-2"
+    revision: str | None = None
+    tokenizer: str | None = None
+    inference: str = "local"
+    model_path: str | None = None
+    device: str | None = None
+    endpoint: str | None = None
+    auth_env: str | None = None
+    timeout_ms: int = Field(default=3000, gt=0)
+    rate: float = Field(default=0.5, gt=0, le=1)
+    max_input_tokens: int = Field(default=4000, gt=0)
+    max_output_tokens: int = Field(default=4000, gt=0)
+    max_calls_per_request: int = Field(default=1, gt=0)
+    allowed_workloads: frozenset[str] = frozenset()
+    evaluated_content_types: frozenset[str] = frozenset()
+    min_quality_score: float = Field(default=0.35, gt=0, le=1)
+    min_token_reduction: float = Field(default=0.2, gt=0, lt=1)
+    ttl_seconds: int | None = Field(default=None, gt=0)
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
 class ConversationContextSettings(BaseModel):
     """SCIE-10 conversation context management settings (phase 73, spec §9 SCIE-10).
 
@@ -285,6 +318,7 @@ class ContextIntelligenceSettings(BaseModel):
     conversation_context: ConversationContextSettings = Field(
         default_factory=ConversationContextSettings
     )
+    semantic_backend: SemanticBackendSettings = Field(default_factory=SemanticBackendSettings)
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     @model_validator(mode="before")
