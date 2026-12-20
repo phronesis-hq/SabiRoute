@@ -169,5 +169,5 @@ their own rows.
 | 71 | SCIE-08 Query-aware context retrieval | Completed (#303, d020898, 2026-12-20) | SCIE Wave D — query-aware retrieval under `context_intelligence/retrieval/` with provenance, NOT EXHAUSTIVE marker, recovery refs; disabled by default; benchmark `docs/benchmarks/scie-08-query-retrieval.json` |
 | 72 | SCIE-09 Codebase intelligence | Completed (#304, d02b37e, 2026-12-20) | SCIE Wave D — codebase symbols, edges, freshness and recovery refs under `context_intelligence/codebase/`; disabled by default |
 | 73 | SCIE-10 Conversation context management | Completed (#305, f3ed202, 2026-12-20) | SCIE Wave D — protected turns, preserved facts, summary provenance, recovery refs and per-bucket savings under `context_intelligence/conversation/`; disabled by default |
-| 74 | SCIE-11 Semantic compression backend | Planned (proposed) | SCIE Wave E |
-| 75 | SCIE-12 Cloud optimization control plane | Planned (proposed) | SCIE Wave E |
+| 74 | SCIE-11 Semantic compression backend | Completed (#309, 4e596f2, 2026-12-20) | SCIE Wave E — semantic backend protocol with protected classes, quality gate, budgets and recovery refs; disabled by default |
+| 75 | SCIE-12 Self-host control-plane hooks | Completed (#310, 3d928ed, 2026-12-20) | SCIE Wave E — six self-host hook defaults, read-only admin status route; no tenant/quota/org semantics |
