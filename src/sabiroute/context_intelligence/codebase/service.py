@@ -120,15 +120,10 @@ class CodebaseIntelligenceService:
             # retrieval over the raw text, never raising on the request path.
             file_result = self.index.search_files(request_context, budget_tokens=budget)
             if file_result.hits:
-                content = render_file_hits(file_result)
                 meta = file_result.metadata()
                 meta["index"] = metadata["index"]
-                return CodebaseOutcome(
-                    content=content,
-                    metadata=meta,
-                    applied=True,
-                    recovery_ref=None,
-                    reason="applied_file_fallback",
+                return self._deliver(
+                    render_file_hits(file_result), meta, full, "applied_file_fallback", 0
                 )
             metadata["no_match"] = True
             return CodebaseOutcome(
@@ -139,9 +134,37 @@ class CodebaseIntelligenceService:
                 reason="no_match",
             )
         rendered = render_symbols(result)
-        metadata["rendered_tokens"] = span_tokens(rendered)
-        metadata["full_tokens"] = span_tokens(full)
-        if len(rendered) >= len(full):
+        # Files the parser could not handle (parse errors, unsupported suffixes)
+        # are invisible to the symbol index; their raw text is searched in the
+        # same request so a broken file that matches is never silently dropped.
+        raw = self.index.search_files(
+            request_context,
+            budget_tokens=max(1, budget - result.budget_used),
+            statuses=frozenset({"parse_error", "unsupported"}),
+        )
+        if raw.hits:
+            rendered = rendered + "\n" + render_file_hits(raw)
+            metadata["file_fallback"] = raw.metadata()
+            metadata["not_exhaustive"] = bool(result.not_exhaustive or raw.not_exhaustive)
+        return self._deliver(rendered, metadata, full, "applied_extracted", len(result.matches))
+
+    def _deliver(
+        self, rendered: str, metadata: dict[str, Any], full: str, applied_reason: str, selected: int
+    ) -> CodebaseOutcome:
+        """Apply rendered evidence only when it is smaller than the complete
+        sources and a recovery object for the originals can be stored.
+
+        Symbol blocks and raw line hits both omit source text, so an applied
+        result always carries a ``recovery_ref``; when the complete sources
+        cannot be stored (no store/tenant) or the evidence is not smaller, the
+        full texts are returned with the evidence kept as a preview.
+        """
+
+        rendered_tokens = span_tokens(rendered)
+        full_tokens = span_tokens(full)
+        metadata["rendered_tokens"] = rendered_tokens
+        metadata["full_tokens"] = full_tokens
+        if rendered_tokens >= full_tokens:
             metadata["not_applied_reason"] = "not_smaller_than_sources"
             return CodebaseOutcome(
                 content=full,
@@ -151,15 +174,7 @@ class CodebaseIntelligenceService:
                 reason="not_smaller_than_sources",
                 evidence_preview=rendered,
             )
-        if not result.not_exhaustive:
-            metadata["recovery_required"] = False
-            return CodebaseOutcome(
-                content=rendered,
-                metadata=metadata,
-                applied=True,
-                recovery_ref=None,
-                reason="applied_lossless",
-            )
+        metadata["recovery_required"] = True
         if self.store is None or not self.tenant_id:
             metadata["not_applied_reason"] = "recovery_unavailable"
             return CodebaseOutcome(
@@ -170,15 +185,15 @@ class CodebaseIntelligenceService:
                 reason="recovery_unavailable",
                 evidence_preview=rendered,
             )
-        selector = _SymbolExtractor(rendered, len(result.matches))
+        selector = _SymbolExtractor(rendered, selected)
         context = OptimizationContext(
             tenant_id=self.tenant_id,
             request_id=self.request_id,
             provider=None,
             model=None,
             workload="codebase_intelligence",
-            query=result.query,
-            token_budget=result.budget_tokens,
+            query=str(metadata.get("query") or ""),
+            token_budget=int(metadata.get("budget_tokens") or 0),
             cache_sensitive=True,
             content_type="text/plain",
             metadata={"sources": [r.path for r in self.index.files()]},
@@ -208,14 +223,13 @@ class CodebaseIntelligenceService:
                 evidence_preview=rendered,
             )
         metadata["recovery_ref"] = run.recovery_ref
-        metadata["recovery_required"] = True
         content = run.content if isinstance(run.content, str) else rendered
         return CodebaseOutcome(
             content=content,
             metadata=metadata,
             applied=True,
             recovery_ref=run.recovery_ref,
-            reason="applied_extracted",
+            reason=applied_reason,
         )
 
     def _file_text(self, path: str) -> str:

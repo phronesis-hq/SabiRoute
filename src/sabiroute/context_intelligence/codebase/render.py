@@ -57,8 +57,8 @@ def render_file_hits(result: Any) -> str:
     lines: list[str] = [FILES_OPEN]
     if result.not_exhaustive:
         lines.append(
-            "[NOT EXHAUSTIVE — file fallback truncated at the token budget; "
-            "full source: code index by path]"
+            "[NOT EXHAUSTIVE — matched lines only (not whole files), possibly "
+            "truncated at the token budget; full source: code index by path]"
         )
     for hit in result.hits:
         start, end = hit["lines"]
