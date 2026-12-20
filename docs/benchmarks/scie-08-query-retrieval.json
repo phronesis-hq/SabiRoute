@@ -1,0 +1,60 @@
+{
+ "benchmark": "scie-08-query-retrieval",
+ "policy": {
+  "max_tokens": 260,
+  "top_k": 6,
+  "max_span_lines": 5
+ },
+ "cases": [
+  {
+   "name": "retry_backoff_decision",
+   "baseline_tokens": 128,
+   "selected_tokens": 81,
+   "relevant": 2,
+   "relevant_selected": 2,
+   "recall": 1.0,
+   "not_exhaustive": true,
+   "selected_spans": 3,
+   "total_spans": 6,
+   "contradictions": 1,
+   "uncertain_spans": 1
+  },
+  {
+   "name": "stale_and_fresh_evidence",
+   "baseline_tokens": 40,
+   "selected_tokens": 28,
+   "relevant": 2,
+   "relevant_selected": 2,
+   "recall": 1.0,
+   "not_exhaustive": true,
+   "selected_spans": 2,
+   "total_spans": 3,
+   "contradictions": 1,
+   "uncertain_spans": 0
+  },
+  {
+   "name": "tool_result_error_extraction",
+   "baseline_tokens": 86,
+   "selected_tokens": 86,
+   "relevant": 1,
+   "relevant_selected": 1,
+   "recall": 1.0,
+   "not_exhaustive": false,
+   "selected_spans": 4,
+   "total_spans": 4,
+   "contradictions": 1,
+   "uncertain_spans": 1
+  }
+ ],
+ "totals": {
+  "cases": 3,
+  "baseline_tokens": 254,
+  "selected_tokens": 195,
+  "tokens_saved": 59,
+  "recall_mean": 1.0,
+  "baseline_recall": 1.0,
+  "all_relevant_found": true,
+  "not_exhaustive_cases": 2
+ },
+ "recorded_at_utc": "2026-12-20T03:20:00Z"
+}

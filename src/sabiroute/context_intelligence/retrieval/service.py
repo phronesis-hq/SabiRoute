@@ -1,0 +1,222 @@
+"""SCIE-08 service: query-aware evidence selection with recovery (spec §6.7).
+
+Off by default: ``QueryRetrievalSettings.enabled`` false returns the complete
+sources verbatim (byte-identical passthrough). Enabled, the selected spans
+are rendered with provenance and an explicit NOT EXHAUSTIVE marker whenever
+anything is omitted; any omission stores the complete original through the
+SCIE-05 recovery store and returns a ``recovery_ref``. Without a usable
+store/tenant the original is returned instead (``recovery_unavailable``) with
+the un-applied evidence block available as ``evidence_preview``. The evidence
+block is applied only when recovery stores it and it is not larger than the
+sources it replaces (recovery refuses expanded output; the service reports
+that as ``not_smaller_than_sources`` and returns the full sources).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from ..compression.base import DeterministicOptimizer, TransformOutcome
+from ..config import QueryRetrievalSettings
+from ..contracts import LossClass, OptimizationContext
+from ..recovery.lossy import run_with_recovery
+from ..recovery.store import RecoveryStore
+from .adapters import resolve_adapters
+from .query import QueryPlan, extract_query
+from .render import render_evidence, render_full_text
+from .selector import RetrievalPolicy, RetrievalResult, select_spans
+from .spans import SourceDocument, Span, segment_document
+
+
+@dataclass(frozen=True)
+class RetrievalOutcome:
+    content: str
+    metadata: dict[str, Any]
+    applied: bool
+    recovery_ref: str | None
+    reason: str
+    evidence_preview: str | None = None
+
+
+class _EvidenceSelector(DeterministicOptimizer):
+    """Lossy adapter used through ``run_with_recovery``: the transformed text
+    is the rendered evidence block; the stored original is the full sources."""
+
+    name = "query_aware_retrieval"
+    version = "1.0.0"
+    loss_class = LossClass.REVERSIBLE_LOSSY
+    content_types = frozenset({"text/plain"})
+    recovery_compatibility_version = "1.0.0"
+
+    def __init__(self, rendered: str, selected: int) -> None:
+        self._rendered = rendered
+        self._selected = selected
+
+    def supports(self, context: OptimizationContext, content: Any) -> bool:
+        return isinstance(content, str)
+
+    def _transform(self, context: Any, text: str, *, over_budget: Any) -> TransformOutcome:
+        return TransformOutcome(text=self._rendered, facts=(("selected_spans", self._selected),))
+
+
+def _documents(documents: Sequence[Any]) -> list[SourceDocument]:
+    docs: list[SourceDocument] = []
+    for index, item in enumerate(documents):
+        if isinstance(item, SourceDocument):
+            docs.append(item)
+        elif isinstance(item, dict):
+            doc = SourceDocument.from_dict(item)
+            if not doc.source_id:
+                doc = SourceDocument(
+                    doc.source_id or f"doc-{index}", doc.path, doc.text, doc.timestamp
+                )
+            docs.append(doc)
+        else:
+            raise TypeError(f"unsupported document type: {type(item).__name__}")
+    return docs
+
+
+class QueryRetrievalService:
+    """Query-aware retrieval over supplied sources (documents/logs/tool results)."""
+
+    def __init__(
+        self,
+        settings: QueryRetrievalSettings | None = None,
+        *,
+        store: RecoveryStore | None = None,
+        tenant_id: str | None = None,
+        request_id: str = "retrieval",
+    ) -> None:
+        self.settings = settings or QueryRetrievalSettings()
+        self.store = store
+        self.tenant_id = tenant_id
+        self.request_id = request_id
+
+    def _policy(self, policy: RetrievalPolicy | None) -> RetrievalPolicy:
+        if policy is not None:
+            return policy
+        return RetrievalPolicy(max_tokens=self.settings.max_tokens, top_k=self.settings.top_k)
+
+    def select(
+        self,
+        request_context: Any,
+        documents: Sequence[Any],
+        *,
+        policy: RetrievalPolicy | None = None,
+    ) -> tuple[QueryPlan, RetrievalResult, list[SourceDocument]]:
+        """Pure selection without rendering/recovery (used by the benchmark)."""
+
+        effective = self._policy(policy)
+        docs = _documents(documents)
+        plan = extract_query(request_context, budget_tokens=effective.max_tokens)
+        spans: list[Span] = []
+        for doc in docs:
+            spans.extend(segment_document(doc, max_lines=self.settings.max_span_lines))
+        return plan, select_spans(plan, spans, effective), docs
+
+    def retrieve(
+        self,
+        request_context: Any,
+        documents: Sequence[Any],
+        *,
+        policy: RetrievalPolicy | None = None,
+    ) -> RetrievalOutcome:
+        docs = _documents(documents)
+        full = render_full_text(docs)
+        if not self.settings.enabled:
+            return RetrievalOutcome(
+                content=full, metadata={}, applied=False, recovery_ref=None, reason="disabled"
+            )
+        try:
+            resolve_adapters(self.settings)
+        except Exception as exc:  # adapter config needs owner approval: never call a provider
+            return RetrievalOutcome(
+                content=full,
+                metadata={"adapter_error": str(exc)},
+                applied=False,
+                recovery_ref=None,
+                reason="adapter_not_approved",
+            )
+        plan, result, docs = self.select(request_context, docs, policy=policy)
+        sources = [d.path for d in docs]
+        metadata = result.metadata()
+        metadata["full_sources"] = sources
+        rendered = render_evidence(result, full_sources=sources)
+        # The evidence block exists (with its NOT EXHAUSTIVE marker) either way.
+        # It is applied only via recovery, which stores the full original and
+        # refuses output that is not smaller than the original.
+        if self.store is None or not self.tenant_id:
+            return RetrievalOutcome(
+                content=full,
+                metadata=metadata,
+                applied=False,
+                recovery_ref=None,
+                reason="recovery_unavailable",
+                evidence_preview=rendered,
+            )
+        if not result.not_exhaustive:
+            metadata["recovery_required"] = False
+            return RetrievalOutcome(
+                content=rendered,
+                metadata=metadata,
+                applied=True,
+                recovery_ref=None,
+                reason="applied_lossless",
+            )
+        if self.store is None or not self.tenant_id:
+            return RetrievalOutcome(
+                content=full,
+                metadata={},
+                applied=False,
+                recovery_ref=None,
+                reason="recovery_unavailable",
+            )
+        selector = _EvidenceSelector(rendered, len(result.spans))
+        context = OptimizationContext(
+            tenant_id=self.tenant_id,
+            request_id=self.request_id,
+            provider=None,
+            model=None,
+            workload="query_aware_retrieval",
+            query=plan.query_text,
+            token_budget=plan.budget_tokens,
+            cache_sensitive=True,
+            content_type="text/plain",
+            metadata={"sources": sources},
+        )
+        run = run_with_recovery(
+            selector,
+            context,
+            full,
+            store=self.store,
+            tenant_id=self.tenant_id,
+            ttl_seconds=self.settings.ttl_seconds,
+        )
+        if run.recovery_ref is None:
+            str(run.metadata.get("recovery_failure") or "not_applied")
+            recovery_reason = str(run.metadata.get("recovery_reason") or "")
+            reason = (
+                "not_smaller_than_sources"
+                if recovery_reason == "expanded_output"
+                else "recovery_unavailable"
+            )
+            metadata["not_applied_reason"] = reason
+            return RetrievalOutcome(
+                content=full,
+                metadata=metadata,
+                applied=False,
+                recovery_ref=None,
+                reason=reason,
+                evidence_preview=rendered,
+            )
+        metadata["recovery_ref"] = run.recovery_ref
+        metadata["recovery_required"] = True
+        return RetrievalOutcome(
+            content=run.content if isinstance(run.content, str) else rendered,
+            metadata=metadata,
+            applied=True,
+            recovery_ref=run.recovery_ref,
+            reason="applied_extracted",
+        )

@@ -1,0 +1,45 @@
+{
+ "name": "scie-08-query-retrieval",
+ "note": "Synthetic, scrubbed relevance dataset. Each query names the relevant evidence by path and a substring. No credentials, no real customer data.",
+ "policy": {"max_tokens": 260, "top_k": 6, "max_span_lines": 5},
+ "cases": [
+  {
+   "name": "retry_backoff_decision",
+   "query": "what happens when the connection pool is exhausted during retries",
+   "sources": [
+    {"source_id": "ops-log", "path": "logs/gateway.log", "timestamp": "2026-12-18T09:00:00Z", "text": "INFO startup complete\npartition assignment took 120ms\n\nWARN connection pool exhausted, retrying with 250ms backoff\npool size 10, waiting 4\n\nINFO request served in 41ms\nno errors"},
+    {"source_id": "adr-042", "path": "docs/adr-042-retries.md", "timestamp": "2026-12-01T00:00:00Z", "text": "# ADR 042 retries\nWhen the connection pool is exhausted the gateway retries with exponential backoff capped at 2s. The cap is approximately 2s and was not yet load tested (TODO: measure p99).\n\nRetries never duplicate a non-idempotent write."},
+    {"source_id": "runbook", "path": "docs/runbook.md", "timestamp": "2026-11-21T00:00:00Z", "text": "To restart the gateway run systemctl restart sabiroute. Check /healthz. Rotate logs weekly."}
+   ],
+   "relevant": [
+    {"path": "logs/gateway.log", "contains": "connection pool exhausted"},
+    {"path": "docs/adr-042-retries.md", "contains": "exponential backoff"}
+   ]
+  },
+  {
+   "name": "stale_and_fresh_evidence",
+   "query": "current invoice retention period",
+   "sources": [
+    {"source_id": "policy-old", "path": "docs/retention-2024.md", "timestamp": "2024-03-01T00:00:00Z", "text": "Invoice retention is 12 months. This document is superseded."},
+    {"source_id": "policy-new", "path": "docs/retention-2026.md", "timestamp": "2026-12-01T00:00:00Z", "text": "Invoice retention is 18 months for active tenants."},
+    {"source_id": "misc", "path": "docs/onboarding.md", "timestamp": "2026-10-01T00:00:00Z", "text": "Welcome to the team. Read the onboarding guide."}
+   ],
+   "relevant": [
+    {"path": "docs/retention-2024.md", "contains": "12 months"},
+    {"path": "docs/retention-2026.md", "contains": "18 months"}
+   ]
+  },
+  {
+   "name": "tool_result_error_extraction",
+   "query": "why did the deploy job fail with ImagePullBackOff",
+   "sources": [
+    {"source_id": "ci-job", "path": "ci/job-9912.log", "timestamp": "2026-12-19T22:10:00Z", "text": "step 1 checkout ok\nstep 2 build image app:2.4.1 ok\nstep 3 kubectl apply: pod/api-7d9f ImagePullBackOff: image app:2.4.2 not found (maybe registry auth expired)\nstep 4 wait timeout after 600s\n\njob exit code 1"},
+    {"source_id": "ci-other", "path": "ci/job-9910.log", "text": "kubectl apply ok\nall pods ready\njob exit code 0"},
+    {"source_id": "k8s-doc", "path": "docs/k8s-errors.md", "text": "ImagePullBackOff means the image cannot be pulled: wrong tag or registry credentials."}
+   ],
+   "relevant": [
+    {"path": "ci/job-9912.log", "contains": "ImagePullBackOff"}
+   ]
+  }
+ ]
+}
