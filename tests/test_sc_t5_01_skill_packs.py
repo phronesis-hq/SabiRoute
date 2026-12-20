@@ -32,6 +32,7 @@ BUILTIN_IDS = (
     "review-discipline",
     "sabiroute-compression-benchmark",
     "sabiroute-context-optimizer",
+    "sabiroute-mcp-optimizer",
     "safe-change",
 )
 
