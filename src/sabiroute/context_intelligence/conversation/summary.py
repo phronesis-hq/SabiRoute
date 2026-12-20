@@ -34,7 +34,7 @@ def build_summary(
     """
 
     lines = [
-        f"{SUMMARY_LABEL} — generated, not a substitute for the original messages",
+        SUMMARY_LABEL,
         f"provenance={SUMMARY_PROVENANCE}; recovery_ref={recovery_ref or 'none'}",
     ]
     for tid, message in compacted:

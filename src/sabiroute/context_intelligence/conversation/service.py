@@ -35,12 +35,13 @@ from ..recovery.store import RecoveryStore
 from .budget import (
     conversation_tokens,
     effective_budget,
+    eligible_indices,
     model_context_window,
     plan_compaction,
 )
 from .dedup import apply_dedup, find_duplicate_turns, turn_id
 from .preservation import extract_preserved_facts, is_protected_message
-from .summary import SUMMARY_PROVENANCE, build_summary, is_summary_message
+from .summary import SUMMARY_PROVENANCE, build_summary
 
 LEDGER_BUCKETS = ("compression", "dedup")
 SavingsSink = Callable[[dict[str, Any]], Any]
@@ -68,9 +69,19 @@ class _ConversationCompactor(DeterministicOptimizer):
     content_types = frozenset({"text/plain"})
     recovery_compatibility_version = "1.0.0"
 
-    def __init__(self, compacted: str, compacted_turns: int) -> None:
+    def __init__(
+        self,
+        compacted: str,
+        compacted_turns: int,
+        *,
+        max_execution_time_ms: int = 150,
+        max_input_bytes: int = 8_388_608,
+    ) -> None:
         self._compacted = compacted
         self._compacted_turns = compacted_turns
+        # Propagate the configured BudgetsConfig limits to the optimizer.
+        self.max_execution_time_ms = max_execution_time_ms
+        self.max_input_bytes = max_input_bytes
 
     def supports(self, context: OptimizationContext, content: Any) -> bool:
         return isinstance(content, str)
@@ -268,31 +279,60 @@ class ConversationContextManager:
                 audit=audit,
             )
 
-        compacted = [(turn_id(i), work[i]) for i in plan]
-        preserved: list[dict[str, Any]] = []
-        for index in plan:
-            preserved.extend(extract_preserved_facts(work[index], index=index))
+        eligible = eligible_indices(
+            work, protected=protected, keep_recent_turns=settings.keep_recent_turns
+        )
+        summary_index = plan[0]
+
+        def build_plan_output(
+            indices: list[int],
+        ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[tuple[str, dict[str, Any]]]]:
+            compacted_local = [(turn_id(k), work[k]) for k in indices]
+            preserved_local: list[dict[str, Any]] = []
+            for k in indices:
+                preserved_local.extend(extract_preserved_facts(work[k], index=k))
+            summary_local = build_summary(
+                compacted_local,
+                preserved_local,
+                recovery_ref=None,
+                max_chars=settings.summary_max_chars,
+            )
+            chosen = set(indices)
+            out: list[dict[str, Any]] = []
+            inserted_local = False
+            for k, message in enumerate(work):
+                if k in chosen:
+                    if not inserted_local:
+                        out.append(summary_local)
+                        inserted_local = True
+                    continue
+                out.append(message)
+            return out, preserved_local, compacted_local
+
+        compacted_messages, preserved, compacted = build_plan_output(plan)
+        tokens_after = conversation_tokens(compacted_messages)
+        # The summary itself costs tokens: keep extending the plan (oldest
+        # eligible first) until the delivered conversation fits the effective
+        # budget or no eligible turn remains.
+        while tokens_after > effective:
+            remaining = [k for k in eligible if k not in plan]
+            if not remaining:
+                break
+            plan = [*plan, remaining[0]]
+            compacted_messages, preserved, compacted = build_plan_output(plan)
+            tokens_after = conversation_tokens(compacted_messages)
+        expected_savings = audit["tokens_before"] - tokens_after
         audit["compacted_turn_ids"] = [tid for tid, _m in compacted]
         audit["preserved_facts"] = preserved
-
-        preset = set(plan)
-        summary = build_summary(
-            compacted, preserved, recovery_ref=None, max_chars=settings.summary_max_chars
-        )
-        compacted_messages: list[dict[str, Any]] = []
-        inserted = False
-        for index, message in enumerate(work):
-            if index in preset:
-                if not inserted:
-                    compacted_messages.append(summary)
-                    inserted = True
-                continue
-            compacted_messages.append(message)
-        tokens_after = conversation_tokens(compacted_messages)
-        expected_savings = audit["tokens_before"] - tokens_after
-        audit["tokens_after"] = tokens_after
-        audit["tokens_saved"] = max(0, expected_savings)
-        audit["summary_turn_id"] = turn_id(plan[0])
+        audit["summary_turn_id"] = turn_id(summary_index)
+        audit["over_budget"] = tokens_after > effective
+        audit["over_budget_tokens"] = max(0, tokens_after - effective)
+        audit["preview_tokens_after"] = tokens_after
+        audit["would_save_tokens"] = max(0, expected_savings)
+        # Returned counts stay at what is actually returned (the dedup-only
+        # conversation) until compaction is applied.
+        audit["tokens_after"] = tokens_after_dedup
+        audit["tokens_saved"] = dedup_saved
 
         if expected_savings < self.budgets.minimum_expected_token_savings:
             audit["not_applied_reason"] = "below_minimum_savings"
@@ -323,7 +363,12 @@ class ConversationContextManager:
 
         original_json = json.dumps(original, ensure_ascii=False, sort_keys=True)
         compacted_json = json.dumps(compacted_messages, ensure_ascii=False, sort_keys=True)
-        selector = _ConversationCompactor(compacted_json, len(plan))
+        selector = _ConversationCompactor(
+            compacted_json,
+            len(plan),
+            max_execution_time_ms=self.budgets.max_optimization_ms,
+            max_input_bytes=self.budgets.max_request_bytes,
+        )
         context = OptimizationContext(
             tenant_id=tenant,
             request_id=rid,
@@ -364,7 +409,9 @@ class ConversationContextManager:
                 evidence_preview=compacted_messages,
             )
 
-        # Label the summary with its recovery reference now that one exists.
+        # Replace the generated summary at its known compacted output position
+        # (the first planned turn's slot) — never by matching source text, so a
+        # source or protected turn that merely starts with the label is kept.
         final_json = run.content if isinstance(run.content, str) else compacted_json
         final_messages = [dict(m) for m in json.loads(final_json) if isinstance(m, dict)]
         labelled = build_summary(
@@ -373,15 +420,17 @@ class ConversationContextManager:
             recovery_ref=run.recovery_ref,
             max_chars=settings.summary_max_chars,
         )
-        for index, message in enumerate(final_messages):
-            if is_summary_message(message):
-                final_messages[index] = labelled
-                break
+        if 0 <= summary_index < len(final_messages):
+            final_messages[summary_index] = labelled
         tokens_final = conversation_tokens(final_messages)
         audit["recovery_ref"] = run.recovery_ref
         audit["compaction_applied"] = True
         audit["tokens_after"] = tokens_final
         audit["tokens_saved"] = max(0, audit["tokens_before"] - tokens_final)
+        # Re-measure against the delivered text (the summary now embeds the
+        # recovery reference, which costs a few tokens).
+        audit["over_budget"] = tokens_final > effective
+        audit["over_budget_tokens"] = max(0, tokens_final - effective)
         self._record_saving(
             "compression",
             tokens_before=tokens_after_dedup,

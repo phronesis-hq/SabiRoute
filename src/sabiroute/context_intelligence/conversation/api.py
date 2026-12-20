@@ -1,7 +1,10 @@
 """SCIE-10 admin routes: conversation context management.
 
 Same ``require_admin_key`` dependency as the other ``/internal/context``
-surfaces. No route calls a provider, and no message is sent anywhere.
+surfaces. The manager is resolved once from application state with the
+configured settings, ``BudgetsConfig`` and the shared recovery store
+(``recovery.api._resolve_store`` honours ``recovery.enabled`` and the backend
+dispatch, exactly like the recovery routes). No route calls a provider.
 """
 
 from __future__ import annotations
@@ -12,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ...security.auth import require_admin_key
-from ..config import ConversationContextSettings
+from ..recovery.api import _resolve_store
 from .service import ConversationContextManager
 
 router = APIRouter(
@@ -37,18 +40,26 @@ class OriginalBody(BaseModel):
 
 
 def _manager(request: Request) -> ConversationContextManager:
-    manager: ConversationContextManager | None = getattr(
+    """Process-level manager cached on app state (real store + budgets)."""
+
+    explicit: ConversationContextManager | None = getattr(
         request.app.state, "conversation_manager", None
     )
-    if manager is not None:
-        return manager
+    if explicit is not None:
+        return explicit
+    cached: ConversationContextManager | None = getattr(
+        request.app.state, "_scie_conversation_manager", None
+    )
+    if cached is not None:
+        return cached
     gateway = getattr(request.app.state, "gateway", None)
-    settings = ConversationContextSettings()
-    config = getattr(gateway, "config", None)
-    ci = getattr(config, "context_intelligence", None)
-    if ci is not None and getattr(ci, "conversation_context", None) is not None:
-        settings = ci.conversation_context
-    return ConversationContextManager(settings)
+    ci = getattr(getattr(gateway, "config", None), "context_intelligence", None)
+    settings = getattr(ci, "conversation_context", None)
+    budgets = getattr(ci, "budgets", None)
+    store, _unavailable = _resolve_store(request)
+    manager = ConversationContextManager(settings, budgets=budgets, store=store)
+    request.app.state._scie_conversation_manager = manager
+    return manager
 
 
 @router.get("/status")

@@ -2,7 +2,7 @@
 
 Spec: §9 SCIE-10, §6.9. Plan: `SCIE/plans/WAVE_D_BUILD_PLAN.md` §2 Phase 73.
 Package: `src/sabiroute/context_intelligence/conversation/`. Tests:
-`tests/test_scie_10_conversation_management.py` (19 tests).
+`tests/test_scie_10_conversation_management.py` (25 tests).
 
 ## What it does
 
@@ -12,11 +12,11 @@ instructions or facts, and keeps the complete original retrievable.
 | Module | Role |
 | --- | --- |
 | `dedup.py` | Exact duplicate-turn detection after the cache prefix (`compression.deduplicator._canonical` identity). The later copy is replaced by `[DUPLICATE of turn tN — identical content elided; lossless reference]` only when that stub is smaller; lossless because the content is still present at the retained turn. Duplicates whose retained turn is inside the protected prefix are left untouched. |
-| `preservation.py` | Protected turns (`system`/`developer`, any `cache_control`, at or before the last `cache_control`) are never rewritten. `extract_preserved_facts` quotes verbatim lines matching unresolved tasks (`TODO`, `unresolved`, `pending decision`, …), decisions, constraints (`must`, `never`, `only use`, `no new dependenc*`, …), errors (`*Error`, `*Exception`, `Traceback`), file paths and code identifiers. |
-| `budget.py` | `model_context_window(provider, model, overrides)` (anthropic 200k, openai 128k, google 1M, bedrock/vertex 200k; overrides keyed `provider/model`, `model` or `provider`), `effective_budget` = min(request, window − reserve), `plan_compaction` selects the oldest eligible turns (after the prefix, not protected, outside the `keep_recent_turns` tail) until within budget. |
-| `summary.py` | Deterministic extractive summary message: `[SESSION SUMMARY — generated, not a substitute for the original messages`, `provenance=deterministic-extractive; recovery_ref=…`, one line per compacted turn `- [tN role=…] …`, then `PRESERVED [kind] (tN): <verbatim fact>`. Clearly distinguishable from source turns. |
+| `preservation.py` | Protected turns (`system`/`developer`, any `cache_control`, at or before the last `cache_control`) are never rewritten. `extract_preserved_facts` quotes the full matching sentence verbatim — never truncated, so a path, identifier or error at the end of a long line survives — matching unresolved tasks (`TODO`, `unresolved`, `pending decision`, …), decisions, constraints (`must`, `never`, `only use`, `no new dependenc*`, …), errors (`*Error`, `*Exception`, `Traceback`), file paths and code identifiers. |
+| `budget.py` | `model_context_window(provider, model, overrides)` (anthropic 200k, openai 128k, google 1M, bedrock/vertex 200k; overrides keyed `provider/model`, `model` or `provider`), `effective_budget` = min(request, window − reserve), `plan_compaction` gives the initial oldest-first eligible turn plan (after the prefix, not protected, outside the `keep_recent_turns` tail); the service then re-measures the candidate output including the summary's own tokens and keeps extending the plan until the delivered conversation fits the effective budget or no eligible turn remains. If it still does not fit, the outcome is applied with the loss bounded as far as policy allows and `audit.over_budget=True`, `audit.over_budget_tokens` state the remainder explicitly. |
+| `summary.py` | Deterministic extractive summary message: `[SESSION SUMMARY — generated, not a substitute for the original messages`, `provenance=deterministic-extractive; recovery_ref=…`, one line per compacted turn `- [tN role=…] …`, then `PRESERVED [kind] (tN): <verbatim fact>`. Clearly distinguishable from source turns. When the recovery reference is added, the generated summary is replaced at its known compacted output slot (the first planned turn's index) — never by text matching, so a protected or source turn that merely starts with the label is kept intact. |
 | `service.py` | `ConversationContextManager.manage(...)` → `ConversationOutcome`; `original(recovery_ref, tenant)`; `savings_by_bucket()`; bounded `audit_log`; `status()`. |
-| `api.py` | Admin routes `/internal/context/conversation`: `GET /status`, `POST /manage`, `POST /original` behind `require_admin_key`. |
+| `api.py` | Admin routes `/internal/context/conversation`: `GET /status`, `POST /manage`, `POST /original` behind `require_admin_key`. A process-level manager is cached on app state and resolved from the gateway's `context_intelligence.conversation_context` settings, `BudgetsConfig` (propagated to the optimizer's time/byte limits) and the shared recovery store via `recovery.api._resolve_store` (honours `recovery.enabled` and backend dispatch), so applied summaries are recoverable through the same store as the other routes. |
 
 ## Acceptance behaviour
 
@@ -36,9 +36,11 @@ instructions or facts, and keeps the complete original retrievable.
    `BudgetsConfig.minimum_expected_token_savings` (compaction below it is skipped as
    `below_minimum_savings`). Every outcome carries `audit` with what was compacted
    (`compacted_turn_ids`), what was preserved, `tokens_before`/`tokens_after`/`tokens_saved`,
-   `recovery_ref`, `summary_provenance` and placement of the summary (`summary_turn_id`).
-   Without a store the originals are returned with the summary previewed
-   (`evidence_preview`, `recovery_unavailable`).
+   `recovery_ref`, `summary_provenance`, `over_budget`/`over_budget_tokens`, and placement of
+   the summary (`summary_turn_id`). `tokens_after`/`tokens_saved` always describe what is
+   actually returned; when compaction is refused (no store, below minimum savings, expanded
+   output) the preview estimate is reported separately as `preview_tokens_after` /
+   `would_save_tokens` and `evidence_preview` holds the would-be conversation.
 6. **Summary format and provenance.** Summaries are labelled generated content, never
    presented as a source turn; `model_assisted_summary=True` is an explicit opt-in that is
    never used on the hot path — the summary stays deterministic, `model_assisted_used=False`,
@@ -66,8 +68,8 @@ instructions or facts, and keeps the complete original retrievable.
 
 ## Evidence for this phase
 
-* `uv run --offline pytest -q tests/test_scie_10_conversation_management.py` → 19 passed.
+* `uv run --offline pytest -q tests/test_scie_10_conversation_management.py` → 25 passed.
 * `uv run --offline ruff check src tests` → All checks passed.
-* `uv run --offline mypy src` → clean (338 source files).
+* `uv run --offline mypy src` → clean (344 source files).
 * `pyproject.toml` / `uv.lock` unchanged (stdlib only; reuses SCIE-04 dedup canonical identity,
   SCIE-05 recovery, SCIE-03 cache prefix helper, BudgetsConfig).

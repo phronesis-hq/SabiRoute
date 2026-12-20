@@ -2,5 +2,6 @@
 
 from __future__ import annotations
 
-SUMMARY_LABEL = "[SESSION SUMMARY"
+#: Full label prefix; only generated summaries carry it verbatim at the start.
+SUMMARY_LABEL = "[SESSION SUMMARY — generated, not a substitute for the original messages"
 SUMMARY_PROVENANCE = "deterministic-extractive"

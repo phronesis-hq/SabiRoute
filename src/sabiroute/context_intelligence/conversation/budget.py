@@ -71,6 +71,20 @@ def conversation_tokens(messages: list[dict[str, Any]]) -> int:
     return sum(message_tokens(m) for m in messages)
 
 
+def eligible_indices(
+    messages: list[dict[str, Any]],
+    *,
+    protected: frozenset[int],
+    keep_recent_turns: int,
+) -> list[int]:
+    """Compactable indices, oldest first (prefix/role-protected and recent tail excluded)."""
+
+    tail_start = len(messages) - max(0, keep_recent_turns)
+    return [
+        index for index in range(len(messages)) if index < tail_start and index not in protected
+    ]
+
+
 def plan_compaction(
     messages: list[dict[str, Any]],
     *,
@@ -78,18 +92,22 @@ def plan_compaction(
     protected: frozenset[int],
     keep_recent_turns: int,
 ) -> list[int]:
-    """Indices of turns to compact, oldest first, until within budget."""
+    """Initial source-turn plan, oldest first.
+
+    This is only the starting estimate: the service re-measures the candidate
+    output including summary overhead and extends the plan until the delivered
+    conversation fits or no eligible turn remains.
+    """
 
     total = conversation_tokens(messages)
     if total <= budget_tokens:
         return []
-    tail_start = len(messages) - max(0, keep_recent_turns)
     planned: list[int] = []
-    for index in range(len(messages)):
+    for index in eligible_indices(
+        messages, protected=protected, keep_recent_turns=keep_recent_turns
+    ):
         if total <= budget_tokens:
             break
-        if index >= tail_start or index in protected:
-            continue
         total -= message_tokens(messages[index])
         planned.append(index)
     return planned

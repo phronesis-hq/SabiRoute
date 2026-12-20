@@ -13,7 +13,7 @@ from typing import Any
 from ..cache.prefix import has_cache_control
 
 PROTECTED_ROLES = frozenset({"system", "developer"})
-MAX_FACT_CHARS = 300
+_SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+")
 
 _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
@@ -86,21 +86,24 @@ def extract_preserved_facts(message: dict[str, Any], *, index: int) -> list[dict
     facts: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
     for line in message_text(message).splitlines():
-        stripped = line.strip()
-        if not stripped:
-            continue
-        for kind, pattern in _PATTERNS:
-            if not pattern.search(stripped):
+        for sentence in _SENTENCE_BREAK.split(line.strip()):
+            stripped = sentence.strip()
+            if not stripped:
                 continue
-            key = (kind, stripped)
-            if key in seen:
-                continue
-            seen.add(key)
-            facts.append(
-                {
-                    "kind": kind,
-                    "turn_id": f"t{index}",
-                    "text": stripped[:MAX_FACT_CHARS],
-                }
-            )
+            for kind, pattern in _PATTERNS:
+                if not pattern.search(stripped):
+                    continue
+                key = (kind, stripped)
+                if key in seen:
+                    continue
+                seen.add(key)
+                facts.append(
+                    {
+                        "kind": kind,
+                        "turn_id": f"t{index}",
+                        # The full matching sentence, verbatim and never
+                        # truncated: a path, identifier or error is kept whole.
+                        "text": stripped,
+                    }
+                )
     return facts

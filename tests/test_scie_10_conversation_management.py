@@ -35,7 +35,7 @@ from sabiroute.context_intelligence.recovery import LocalRecoveryStore, cipher_f
 from sabiroute.security.auth import require_admin_key
 
 KEY = b"k" * 32
-BIG = "We discussed the gateway_worker pipeline and its retry behaviour in detail. " * 30
+BIG = "We discussed the pipeline and its retry behaviour in detail. " * 30
 
 
 def _store() -> LocalRecoveryStore:
@@ -209,8 +209,9 @@ def test_unresolved_tasks_decisions_and_constraints_are_preserved() -> None:
     summary = outcome.messages[2]["content"]
     assert (
         "PRESERVED [unresolved_task] (t2): TODO: finish the parser in src/gateway.py; "
-        "must not add new dependencies. Error: ValueError: bad gateway_worker token."
+        "must not add new dependencies."
     ) in summary
+    assert "PRESERVED [error] (t2): Error: ValueError: bad gateway_worker token." in summary
     decision = "PRESERVED [decision] (t3): Pending decision on cache layout."
     assert decision in summary
     kinds = {(f["kind"], f["turn_id"]) for f in outcome.audit["preserved_facts"]}
@@ -368,6 +369,167 @@ def test_conversation_management_is_deterministic_and_makes_no_network_call(
     assert first.reason == second.reason == "applied_summary_compaction"
     assert first.audit["tokens_after"] == second.audit["tokens_after"]
     assert first.audit["compacted_turn_ids"] == second.audit["compacted_turn_ids"]
+
+
+# --- review regressions (PR #305) --------------------------------------------
+
+
+def test_summary_relabel_never_overwrites_protected_or_source_turns() -> None:
+    # HIGH-1: replacement happens at the known compacted slot, never by text match.
+    label = SUMMARY_LABEL
+    protected = label + " but this is a real system instruction and must survive."
+    lookalike = label + " — a user's own quoted text kept in the recent tail."
+    messages = [
+        {"role": "system", "content": protected},
+        {"role": "developer", "content": "Developer rule: keep identifiers."},
+        {"role": "user", "content": "TODO: finish retry_helper. " + BIG},
+        {"role": "assistant", "content": "Pending decision on layout. " + BIG},
+        {"role": "user", "content": "Continue. " + BIG},
+        {"role": "user", "content": lookalike},
+    ]
+    manager = ConversationContextManager(
+        _enabled(keep_recent_turns=1), store=_store(), tenant_id="t"
+    )
+    outcome = manager.manage(messages, budget_tokens=300)
+    assert outcome.applied is True and outcome.reason == "applied_summary_compaction"
+    assert outcome.messages[0] == messages[0]  # protected label-looking turn intact
+    assert outcome.messages[1] == messages[1]
+    assert outcome.messages[-1] == messages[5]  # source lookalike in recent tail intact
+    assert outcome.messages[2]["content"].startswith(label)
+    assert f"recovery_ref={outcome.recovery_ref}" in outcome.messages[2]["content"]
+    generated = [
+        m for m in outcome.messages if "provenance=deterministic-extractive" in m["content"]
+    ]
+    assert len(generated) == 1 and generated[0] is outcome.messages[2]
+    # A second pass over the already-summarised conversation never overwrites the
+    # protected or lookalike turns; re-summarising would grow (the facts are
+    # quoted verbatim) so the original of that pass is returned unchanged.
+    again = ConversationContextManager(_enabled(keep_recent_turns=0), store=_store(), tenant_id="t")
+    second = again.manage(outcome.messages, budget_tokens=200)
+    assert second.applied is False and second.reason == "below_minimum_savings"
+    assert second.messages == outcome.messages
+    assert second.messages[0] == messages[0]
+    assert second.evidence_preview is not None
+
+
+def test_preserved_fact_keeps_the_full_long_sentence_verbatim() -> None:
+    # MEDIUM-1: no 300-char truncation; the identifier at the end survives.
+    long_prefix = "We went through " + "several implementation details and history " * 8
+    line = long_prefix + "TODO: the follow-up fix must update retry_helper_super_long_identifier."
+    assert len(line) > 300
+    facts = extract_preserved_facts({"role": "user", "content": line}, index=4)
+    texts = [f["text"] for f in facts if f["kind"] == "unresolved_task"]
+    assert texts == [line]
+    assert texts[0].endswith("retry_helper_super_long_identifier.")
+    named = [f for f in facts if f["kind"] == "identifier"]
+    assert any("retry_helper_super_long_identifier" in f["text"] for f in named)
+    messages = [{"role": "user", "content": line}, {"role": "assistant", "content": "ok"}]
+    manager = ConversationContextManager(
+        _enabled(keep_recent_turns=1), store=_store(), tenant_id="t"
+    )
+    outcome = manager.manage(messages, budget_tokens=40)
+    # The preserved sentence outweighs the summary here, so applying it is refused
+    # rather than losing the fact; the original is always returned.
+    assert outcome.applied is False and outcome.reason == "below_minimum_savings"
+    assert outcome.messages == messages
+    expected = [{**f, "turn_id": "t0"} for f in facts]
+    assert outcome.audit["preserved_facts"] == expected
+    assert "retry_helper_super_long_identifier." in outcome.evidence_preview[0]["content"]
+
+
+def test_compaction_plan_accounts_for_summary_overhead() -> None:
+    # MEDIUM-2: the delivered conversation fits the budget once eligible turns
+    # are compacted, including the summary's own tokens.
+    messages = [{"role": "system", "content": "System rule: never drop this."}]
+    for i in range(6):
+        messages.append(
+            {"role": "user" if i % 2 == 0 else "assistant", "content": BIG + f" step {i}."}
+        )
+    messages.append({"role": "assistant", "content": "Recent tail reply. " + BIG})
+    manager = ConversationContextManager(
+        _enabled(keep_recent_turns=1), store=_store(), tenant_id="t"
+    )
+    budget = 900
+    outcome = manager.manage(messages, budget_tokens=budget)
+    assert outcome.applied is True and outcome.reason == "applied_summary_compaction"
+    from sabiroute.context_intelligence.conversation.budget import conversation_tokens
+
+    delivered = conversation_tokens(outcome.messages)
+    assert delivered <= budget
+    assert outcome.audit["tokens_after"] == delivered <= budget
+    assert outcome.audit["over_budget"] is False and outcome.audit["over_budget_tokens"] == 0
+    assert len(outcome.audit["compacted_turn_ids"]) > 3  # more than the source-only plan
+
+
+def test_unavoidable_over_budget_is_explicit_in_the_audit() -> None:
+    huge_tail = "Uncompacted recent turn. " * 200
+    messages = [
+        {"role": "user", "content": "Old turn. " + BIG},
+        {"role": "assistant", "content": huge_tail},
+    ]
+    manager = ConversationContextManager(
+        _enabled(keep_recent_turns=1), store=_store(), tenant_id="t"
+    )
+    outcome = manager.manage(messages, budget_tokens=100)
+    assert outcome.reason == "applied_summary_compaction"
+    assert outcome.audit["over_budget"] is True
+    assert outcome.audit["over_budget_tokens"] == outcome.audit["tokens_after"] - 100 > 0
+
+
+def test_rejected_compaction_reports_actual_returned_counts_not_preview() -> None:
+    # LOW-1: when compaction is refused, tokens_after/tokens_saved describe what
+    # was returned; the preview estimate lives in its own fields.
+    messages = _conversation()
+    manager = ConversationContextManager(_enabled(keep_recent_turns=1))
+    outcome = manager.manage(messages, budget_tokens=400, tenant_id="t")
+    assert outcome.reason == "recovery_unavailable" and outcome.applied is False
+    assert outcome.messages == messages
+    assert outcome.audit["tokens_after"] == outcome.audit["tokens_before"]
+    assert outcome.audit["tokens_saved"] == 0
+    assert outcome.audit["preview_tokens_after"] < outcome.audit["tokens_before"]
+    assert outcome.audit["would_save_tokens"] == (
+        outcome.audit["tokens_before"] - outcome.audit["preview_tokens_after"]
+    )
+    assert outcome.audit["compaction_applied"] is False
+
+
+def test_app_level_route_uses_configured_recovery_store_and_budgets() -> None:
+    # HIGH-2: no injected manager; the route resolves settings, BudgetsConfig
+    # and app.state.recovery_store (recovery.api._resolve_store).
+    from types import SimpleNamespace
+
+    store = _store()
+    ci = ContextIntelligenceSettings(
+        conversation_context=_enabled(keep_recent_turns=1),
+        budgets=BudgetsConfig(minimum_expected_token_savings=1),
+    )
+    app = FastAPI()
+    app.include_router(conversation_router)
+    app.state.gateway = SimpleNamespace(config=SimpleNamespace(context_intelligence=ci))
+    app.state.recovery_store = store
+    app.dependency_overrides[require_admin_key] = lambda: "admin"
+    client = TestClient(app)
+    messages = _conversation()
+    out = client.post(
+        "/internal/context/conversation/manage",
+        json={"messages": messages, "budget_tokens": 400, "tenant_id": "tenant-a"},
+    ).json()
+    assert out["applied"] is True and out["recovery_ref"]
+    original = client.post(
+        "/internal/context/conversation/original",
+        json={"recovery_ref": out["recovery_ref"], "tenant_id": "tenant-a"},
+    ).json()
+    assert original["messages"] == messages
+    status = client.get("/internal/context/conversation/status").json()
+    assert status["enabled"] is True and status["audit_entries"] == 1
+    assert status["savings_by_bucket"]["compression"] > 0
+    # Same cached manager is reused across requests.
+    second = client.post(
+        "/internal/context/conversation/manage",
+        json={"messages": messages, "budget_tokens": 400, "tenant_id": "tenant-a"},
+    ).json()
+    assert second["applied"] is True
+    assert client.get("/internal/context/conversation/status").json()["audit_entries"] == 2
 
 
 # --- admin routes ------------------------------------------------------------
