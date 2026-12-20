@@ -140,6 +140,29 @@ full-context baselines present (`docs/benchmarks/scie-08-query-retrieval.json`);
 licenses reviewed (stdlib only); every lossy operation has a recovery object;
 savings per bucket visible; safe mode default; `training_authorized` false.
 
+## Wave E status (phases 74, 75)
+
+Wave E is **Complete** on `main` at `3d928ed` (2026-12-20); gate report
+`SCIE-WaveE-gate-report-main-3d928ed-orchlead-2026-12-20.md` PASSED.
+
+| Phase | Work package | PR -> merge SHA | Tests |
+|---|---|---|---|
+| 74 | SCIE-11 Semantic compression backend | #309 -> `4e596f2` | `tests/test_scie_11_semantic_backend.py` (56) |
+| 75 | SCIE-12 Self-host control-plane hooks | #310 -> `3d928ed` | `tests/test_scie_12_control_plane_hooks.py` (33) |
+
+Evidence (clean archive of `3d928ed`): ruff clean, mypy `src` clean (356 files),
+full suite 5016 passed / 18 skipped excluding the pre-existing
+`tests/test_harness_conformance_r2b.py` pin-drift, `tests/test_scie_*.py` 529
+passed, zero new runtime dependencies (`pyproject.toml` / `uv.lock` identical
+to `f3ed202`), `training_authorized` false, safe mode default
+(`enabled=False`, `mode=OBSERVE`).
+
+Gate items: semantic backend protocol with optional lazy LLMLingua-2 adapter
+off by default; protected classes never sent to a backend; quality gate and
+budgets enforced; recovery refs mandatory; net savings with unknown=None and
+never summed; self-host control-plane hooks only, no tenant/quota/org
+semantics.
+
 ## Sequencing
 
 SCIE does **not** start until remediation waves 0–9 are declared COMPLETED.

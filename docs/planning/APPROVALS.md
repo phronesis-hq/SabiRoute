@@ -1211,3 +1211,12 @@ Approved by: SabiRoute owner Date: 2026-12-16 Conditions: full SCIE build phases
 - **Gate report:** `SCIE-WaveD-gate-report-main-f3ed202-orchlead-2026-12-20.md` (factory state/review).
 - **Next:** Wave E (phases 74-75) starts from `f3ed202`; plan `SCIE/plans/WAVE_E_BUILD_PLAN.md` (phase 75 rescoped to self-host hooks/interfaces only; multi-user control plane deferred per AGENDA_SETTLEMENT §6).
 
+
+## SCIE Wave E — Advanced and Cloud (phases 74, 75): **COMPLETED (2026-12-20)**
+
+- **Declared:** 2026-12-20 by orch-lead@factory after the Wave E gate report PASSED on a clean archive of `origin/main` `3d928ed`, per the owner instruction relayed 2026-12-20 (PRs #309 and #310 merged at `4e596f2` and `3d928ed`).
+- **Merges:** 74 SCIE-11 #309 `4e596f2`; 75 SCIE-12 #310 `3d928ed` (phase 75 rebased onto `4e596f2` at `2db0779`, merged after owner merge).
+- **Gate (OPERATION_PRAXIS):** semantic backend protocol with optional lazy LLMLingua-2 adapter off by default; protected classes never sent to a backend; quality gate and budgets enforced; recovery_ref mandatory with originals retrievable; net savings with model + infra overhead and unknown=None; per-bucket savings never summed; self-host control-plane hooks only, no tenant/quota/org semantics; savings buckets never summed; read-only admin status route; multi-user control plane deferred per AGENDA_SETTLEMENT §6.
+- **Evidence:** ruff clean; mypy `src` 356 files clean; full suite 5016 passed / 18 skipped excluding pre-existing `test_harness_conformance_r2b.py` pin-drift (the 2 known pin-drift tests fail only in that file); `tests/test_scie_*.py` 529 passed; phase 74 tests 56, phase 75 tests 33; zero new runtime deps (`pyproject.toml` / `uv.lock` identical to `f3ed202`).
+- **Gate report:** `SCIE-WaveE-gate-report-main-3d928ed-orchlead-2026-12-20.md` (factory state/review).
+- **Next:** none for SCIE; multi-user control plane deferred pending owner amendment of §6; phase 76+ per PHASE_MAP as planned.
