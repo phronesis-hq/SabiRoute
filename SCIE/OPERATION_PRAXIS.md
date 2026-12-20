@@ -22,8 +22,8 @@
 | A — Observe | 64–66 | **COMPLETED** (2026-12-18) | #284 `7d9793c`, #285 `077a186`, #287 `119572c` |
 | B — Safe deterministic optimization | 67, 68, 76, 77 | **COMPLETED** (2026-12-19) | #289 `429b422`, #290/#293 `9dd0046`, #291/#294 `bae09b1`, #292/#295 `cf1e720`; gate report PASSED on clean archive of `cf1e720` |
 | C — Agent and MCP integrations | 69, 70 | **COMPLETED** (2026-12-20) | #297 `75abf3a`, #298 `dab5fc8`; gate report PASSED on clean archive of `7b7e60f` |
-| D — Retrieval intelligence | 71–73 | Planned — Wave C gate accepted 2026-12-20; base `7b7e60f` | plan: `SCIE/plans/WAVE_D_BUILD_PLAN.md` |
-| E — Advanced and Cloud | 74, 75 | Planned | — |
+| D — Retrieval intelligence | 71–73 | **COMPLETED** (2026-12-20) | #303 `d020898`, #304 `d02b37e`, #305 `f3ed202`; gate report PASSED on clean archive of `f3ed202` |
+| E — Advanced and Cloud | 74, 75 | Planned — Wave D gate accepted 2026-12-20; base `f3ed202` | plan: `SCIE/plans/WAVE_E_BUILD_PLAN.md` (phase 75 = self-host hooks/interfaces only) |
 
 Wave B gate evidence (clean archive of `cf1e720`, `SCIE-WaveB-gate-report-main-cf1e720-orchlead-2026-12-19.md`):
 every lossy transform has a recovery object; savings are attributed per bucket
@@ -36,6 +36,13 @@ benchmarks present and honestly labelled (`rtk_not_available`,
 `mcp-compressor-approximation`); portable agent skill packs present; every lossy
 output has a recovery object; savings reported per bucket; safe mode default
 (`enabled=False`, `mode=OBSERVE`); `training_authorized` false.
+
+Wave D gate evidence (clean archive of `f3ed202`, `SCIE-WaveD-gate-report-main-f3ed202-orchlead-2026-12-20.md`):
+every extracted span carries provenance; index freshness visible; originals
+retrievable via recovery objects; relevance evaluation vs full-context baselines
+present; licenses reviewed (stdlib only, zero new runtime dependencies); every
+lossy operation has a recovery object; savings per bucket visible; safe mode
+default (`enabled=False`, `mode=OBSERVE`); `training_authorized` false.
 
 ## Non-negotiable rules
 

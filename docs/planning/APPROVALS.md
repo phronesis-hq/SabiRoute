@@ -1202,3 +1202,12 @@ Approved by: SabiRoute owner Date: 2026-12-16 Conditions: full SCIE build phases
 - **Gate report:** `SCIE-WaveC-gate-report-main-7b7e60f-orchlead-2026-12-20.md` (factory state/review).
 - **Next:** Wave D (phases 71-73) starts from `7b7e60f`; plan `SCIE/plans/WAVE_D_BUILD_PLAN.md`.
 
+## SCIE Wave D — Retrieval intelligence (phases 71, 72, 73): **COMPLETED (2026-12-20)**
+
+- **Declared:** 2026-12-20 by orch-lead@factory after the Wave D gate report PASSED on a clean archive of `origin/main` `f3ed202`, per the owner instruction relayed 2026-12-20 (PR #305 merged at `f3ed202`).
+- **Merges:** 71 SCIE-08 #303 `d020898`; 72 SCIE-09 #304 `d02b37e`; 73 SCIE-10 #305 `f3ed202`.
+- **Gate (OPERATION_PRAXIS):** every extracted span carries provenance; index freshness visible; originals retrievable; relevance evaluation vs full-context baselines present; licenses reviewed (stdlib only, zero new deps); every lossy operation has a recovery object; savings per bucket visible; safe mode default; `training_authorized` false.
+- **Evidence:** ruff clean; mypy `src` 344 files clean; full suite 4927 passed / 18 skipped excluding pre-existing `test_harness_conformance_r2b.py` pin-drift (the 2 known pin-drift tests fail only in that file); `tests/test_scie_*.py` 440 passed; zero new runtime deps (`pyproject.toml` / `uv.lock` identical to `cf1e720`).
+- **Gate report:** `SCIE-WaveD-gate-report-main-f3ed202-orchlead-2026-12-20.md` (factory state/review).
+- **Next:** Wave E (phases 74-75) starts from `f3ed202`; plan `SCIE/plans/WAVE_E_BUILD_PLAN.md` (phase 75 rescoped to self-host hooks/interfaces only; multi-user control plane deferred per AGENDA_SETTLEMENT §6).
+
