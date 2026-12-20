@@ -92,6 +92,7 @@ class QueryRetrievalService:
         savings_sink: Any | None = None,
         provider: str | None = None,
         model: str | None = None,
+        hooks: Any | None = None,
     ) -> None:
         self.settings = settings or QueryRetrievalSettings()
         self.store = store
@@ -100,6 +101,8 @@ class QueryRetrievalService:
         # Optional SCIE-11 semantic hook; None keeps deterministic defaults.
         self.semantic = semantic
         self.savings_sink = savings_sink
+        # Optional SCIE-12 self-host hook registry; None wires the no-op defaults.
+        self.hooks: Any = hooks if hooks is not None else _default_hooks()
         self.provider = provider
         self.model = model
         self.ledger: list[dict[str, Any]] = []
@@ -188,6 +191,7 @@ class QueryRetrievalService:
         *,
         policy: RetrievalPolicy | None = None,
     ) -> RetrievalOutcome:
+        _notify_hooks(self.hooks, "retrieval", self.request_id, self.tenant_id, self.settings)
         docs = _documents(documents)
         full = render_full_text(docs)
         if not self.settings.enabled:
@@ -297,3 +301,27 @@ class QueryRetrievalService:
             recovery_ref=run.recovery_ref,
             reason="applied_extracted",
         )
+
+
+def _default_hooks() -> Any:
+    from ..control_plane import ControlPlaneHooks
+
+    return ControlPlaneHooks()
+
+
+def _notify_hooks(
+    hooks: Any, service: str, request_id: str, tenant_id: str | None, settings: Any
+) -> None:
+    try:
+        from ..control_plane.integration import notify_hooks
+
+        platform = settings.model_dump() if hasattr(settings, "model_dump") else {}
+        notify_hooks(
+            hooks,
+            service=service,
+            request_id=request_id,
+            scope_id=tenant_id,
+            platform_settings=platform,
+        )
+    except Exception:  # noqa: BLE001 - observation never breaks the request
+        pass
