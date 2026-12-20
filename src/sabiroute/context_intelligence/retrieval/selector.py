@@ -32,20 +32,26 @@ class RetrievalResult:
     omitted_spans: int
     not_exhaustive: bool
     contradictions: list[dict[str, Any]] = field(default_factory=list)
+    unresolved_contradictions: list[dict[str, Any]] = field(default_factory=list)
     sources: list[dict[str, Any]] = field(default_factory=list)
     tokens: int = 0
+    budget_tokens: int = 0
+    budget_used: int = 0
 
     def metadata(self) -> dict[str, Any]:
         return {
             "query": self.query.query_text,
             "phrases": list(self.query.phrases),
-            "budget_tokens": self.query.budget_tokens,
+            "query_budget_tokens": self.query.budget_tokens,
             "total_spans": self.total_spans,
             "selected_spans": len(self.spans),
             "omitted_spans": self.omitted_spans,
             "not_exhaustive": self.not_exhaustive,
             "contradictions": self.contradictions,
+            "unresolved_contradictions": self.unresolved_contradictions,
             "tokens": self.tokens,
+            "budget_tokens": self.budget_tokens,
+            "budget_used": self.budget_used,
             "sources": self.sources,
             "instruction_like_spans": [s.span_id for s in self.spans if s.instruction_like],
             "uncertain_spans": [s.span_id for s in self.spans if s.uncertainty],
@@ -58,29 +64,45 @@ def _polarity(text: str) -> bool:
     return bool(_NEGATION.search(text))
 
 
-def _numeric_claims(text: str) -> dict[str, set[str]]:
+def _negative_claim(text: str, term: str) -> bool:
+    """True when a negation sits just before ``term`` (e.g. "is not capped")."""
+
+    pattern = _NEGATION.pattern + r"(?:\W+\w+){0,3}\W+" + re.escape(term)
+    return bool(re.search(pattern, text, re.I))
+
+
+def _claims_for_term(text: str, term: str) -> dict[str, set[str]]:
+    """Numbers directly bound to ``term`` ("timeout is 10 seconds", "10 months retention")."""
+
+    t = re.escape(term)
     claims: dict[str, set[str]] = {}
-    for value, unit in _NUMBER.findall(text):
-        key = (unit or "").lower()
-        claims.setdefault(key, set()).add(value)
+    bound_after = re.compile(
+        t + r"\b\W*(?:is|are|was|were|of|to|=|:)?\s*(\d+(?:\.\d+)?)\s*([a-z%]*)", re.I
+    )
+    bound_before = re.compile(r"(\d+(?:\.\d+)?)\s*([a-z%]*)\s+(?:of\s+)?" + t + r"\b", re.I)
+    for match in bound_after.finditer(text):
+        claims.setdefault(match.group(2).lower(), set()).add(match.group(1))
+    for match in bound_before.finditer(text):
+        claims.setdefault(match.group(2).lower(), set()).add(match.group(1))
     return claims
 
 
 def _contradiction_reason(a: Span, b: Span, terms: Sequence[str]) -> str | None:
     """Deterministic, conservative heuristic: same subject term, opposite
-    polarity or conflicting numbers for the same unit."""
+    polarity next to that term, or conflicting numbers bound to that term."""
 
     ta, tb = a.text.lower(), b.text.lower()
     shared = [t for t in terms if t in ta and t in tb]
     if not shared:
         return None
-    if _polarity(a.text) != _polarity(b.text):
-        return f"opposite polarity on '{shared[0]}'"
-    ca, cb = _numeric_claims(a.text), _numeric_claims(b.text)
-    for unit, values in ca.items():
-        other = cb.get(unit)
-        if other and values != other:
-            return f"conflicting {unit or 'number'} values on '{shared[0]}'"
+    for term in shared:
+        if _negative_claim(a.text, term) != _negative_claim(b.text, term):
+            return f"opposite polarity on '{term}'"
+        ca, cb = _claims_for_term(a.text, term), _claims_for_term(b.text, term)
+        for unit, values in ca.items():
+            other = cb.get(unit)
+            if other and values != other:
+                return f"conflicting {unit or 'number'} values on '{term}'"
     return None
 
 
@@ -91,9 +113,13 @@ def select_spans(
 ) -> RetrievalResult:
     """Pick the best spans for ``query`` within ``policy.max_tokens``.
 
-    Contradicting spans are both preserved: if one is kept, its partner is
-    kept too (replacing the lowest-ranked unrelated span if the budget is
-    tight). Anything not sent makes the result ``not_exhaustive``.
+    The effective budget is ``min(query.budget_tokens, policy.max_tokens)`` so
+    the policy always binds. Contradicting spans are both preserved: pairs are
+    detected over every relevant (score > 0) span, independently of ``top_k``;
+    a partner of a selected span is pulled in when it fits the budget, or by
+    replacing the lowest-ranked unrelated span only when the net cost still
+    fits. A pair that cannot fit is reported in ``unresolved_contradictions``
+    and its omitted partner keeps the result ``not_exhaustive``.
     """
 
     if not spans:
@@ -110,66 +136,86 @@ def select_spans(
     raw = index.scores(query.terms, query.phrases)
     scored = [s.with_score(score) for s, score in zip(spans, raw, strict=True)]
     ranked = sorted(range(len(scored)), key=lambda i: (-scored[i].score, i))
-    candidates = [scored[i] for i in ranked if scored[i].score > 0.0][: max(0, policy.top_k)]
-    budget = max(1, query.budget_tokens)
+    relevant = [scored[i] for i in ranked if scored[i].score > 0.0]
+    budget = max(1, min(query.budget_tokens, policy.max_tokens))
 
     chosen: list[int] = []
     used = 0
-    for pos, span in enumerate(candidates):
+    for pos, span in enumerate(relevant[: max(0, policy.top_k)]):
         cost = span_tokens(span.text)
         if used + cost <= budget:
             chosen.append(pos)
             used += cost
-    selected = [candidates[p] for p in chosen]
 
-    # Preserve contradictions among the selected candidates, and pull in a
-    # contradicting partner of any selected span even if it ranked lower.
+    # Contradiction pairs over every relevant span, not only the top_k slice.
     pairs: list[tuple[int, int, str]] = []
-    candidate_ids = {s.span_id: i for i, s in enumerate(candidates)}
-    for i in range(len(candidates)):
-        for j in range(i + 1, len(candidates)):
-            reason = _contradiction_reason(candidates[i], candidates[j], query.terms)
+    for i in range(len(relevant)):
+        for j in range(i + 1, len(relevant)):
+            reason = _contradiction_reason(relevant[i], relevant[j], query.terms)
             if reason:
                 pairs.append((i, j, reason))
     partner_of: dict[int, set[int]] = {}
     for i, j, _ in pairs:
         partner_of.setdefault(i, set()).add(j)
         partner_of.setdefault(j, set()).add(i)
-    for i in list(chosen):
-        for partner in sorted(partner_of.get(i, set())):
-            if partner in chosen:
-                continue
-            cost = span_tokens(candidates[partner].text)
-            if used + cost <= budget:
-                chosen.append(partner)
-                used += cost
-            elif chosen:
-                # Replace the lowest-ranked non-partner span.
-                victim = next((p for p in reversed(chosen) if p != i), None)
-                if victim is not None and victim not in partner_of.get(i, set()):
-                    chosen.remove(victim)
-                    used -= span_tokens(candidates[victim].text)
+
+    def _cost(pos: int) -> int:
+        return span_tokens(relevant[pos].text)
+
+    # Rescue partners of selected spans without ever exceeding the budget.
+    changed = True
+    while changed and chosen:
+        changed = False
+        protected: set[int] = set()
+        for c in chosen:
+            protected |= partner_of.get(c, set())
+        for i in list(chosen):
+            for partner in sorted(partner_of.get(i, set())):
+                if partner in chosen:
+                    continue
+                cost = _cost(partner)
+                if used + cost <= budget:
                     chosen.append(partner)
                     used += cost
+                    changed = True
+                    continue
+                victims = [c for c in reversed(chosen) if c != i and c not in protected]
+                for victim in victims:
+                    if used - _cost(victim) + cost <= budget:
+                        chosen.remove(victim)
+                        used -= _cost(victim)
+                        chosen.append(partner)
+                        used += cost
+                        changed = True
+                        break
+
     chosen_set = set(chosen)
     selected = sorted(
-        [candidates[p] for p in chosen_set], key=lambda s: (-s.score, candidates.index(s))
+        [relevant[p] for p in chosen_set], key=lambda s: (-s.score, relevant.index(s))
     )
-    conflicting = {i for i, j, _ in pairs if i in chosen_set and j in chosen_set} | {
-        j for i, j, _ in pairs if i in chosen_set and j in chosen_set
-    }
+    conflicting = {c for i, j, _ in pairs if i in chosen_set and j in chosen_set for c in (i, j)}
     selected = [
-        s.with_flags(contradiction=True) if candidate_ids[s.span_id] in conflicting else s
+        s.with_flags(contradiction=True) if relevant.index(s) in conflicting else s
         for s in selected
     ]
     contradictions = [
         {
-            "a": candidates[i].span_id,
-            "b": candidates[j].span_id,
+            "a": relevant[i].span_id,
+            "b": relevant[j].span_id,
             "reason": reason,
         }
         for i, j, reason in pairs
         if i in chosen_set and j in chosen_set
+    ]
+    unresolved = [
+        {
+            "selected": relevant[i].span_id if i in chosen_set else relevant[j].span_id,
+            "omitted": relevant[j].span_id if i in chosen_set else relevant[i].span_id,
+            "reason": reason,
+            "why": "partner_does_not_fit_budget",
+        }
+        for i, j, reason in pairs
+        if (i in chosen_set) != (j in chosen_set)
     ]
     sources = [
         {
@@ -188,6 +234,9 @@ def select_spans(
         omitted_spans=total - len(selected),
         not_exhaustive=len(selected) < total,
         contradictions=contradictions,
+        unresolved_contradictions=unresolved,
         sources=sources,
         tokens=sum(span_tokens(s.text) for s in selected),
+        budget_used=used,
+        budget_tokens=budget,
     )

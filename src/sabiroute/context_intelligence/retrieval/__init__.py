@@ -19,7 +19,7 @@ from .query import QueryPlan, extract_query
 from .render import EVIDENCE_CLOSE, EVIDENCE_OPEN, render_evidence, render_full_text
 from .selector import RetrievalPolicy, RetrievalResult, select_spans
 from .service import QueryRetrievalService, RetrievalOutcome
-from .spans import SourceDocument, Span, segment_document
+from .spans import SourceDocument, Span, segment_document, span_tokens
 
 __all__ = [
     "AdapterNotApproved",
@@ -40,6 +40,7 @@ __all__ = [
     "render_full_text",
     "resolve_adapters",
     "segment_document",
+ "span_tokens",
     "select_spans",
     "tokenize",
 ]

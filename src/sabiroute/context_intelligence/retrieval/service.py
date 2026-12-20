@@ -27,7 +27,7 @@ from .adapters import resolve_adapters
 from .query import QueryPlan, extract_query
 from .render import render_evidence, render_full_text
 from .selector import RetrievalPolicy, RetrievalResult, select_spans
-from .spans import SourceDocument, Span, segment_document
+from .spans import SourceDocument, Span, segment_document, span_tokens
 
 
 @dataclass(frozen=True)
@@ -144,16 +144,21 @@ class QueryRetrievalService:
         metadata = result.metadata()
         metadata["full_sources"] = sources
         rendered = render_evidence(result, full_sources=sources)
-        # The evidence block exists (with its NOT EXHAUSTIVE marker) either way.
-        # It is applied only via recovery, which stores the full original and
-        # refuses output that is not smaller than the original.
-        if self.store is None or not self.tenant_id:
+        metadata["rendered_tokens"] = span_tokens(rendered)
+        metadata["full_tokens"] = span_tokens(full)
+        if len(rendered) >= len(full):
+            # The evidence block is never applied when it is not smaller than
+            # the sources it would replace — whether or not anything was
+            # omitted. The complete sources are returned instead and the
+            # marked evidence block is only offered as a preview.
+            metadata["not_applied_reason"] = "not_smaller_than_sources"
+            metadata["recovery_required"] = bool(result.not_exhaustive)
             return RetrievalOutcome(
                 content=full,
                 metadata=metadata,
                 applied=False,
                 recovery_ref=None,
-                reason="recovery_unavailable",
+                reason="not_smaller_than_sources",
                 evidence_preview=rendered,
             )
         if not result.not_exhaustive:
@@ -166,12 +171,15 @@ class QueryRetrievalService:
                 reason="applied_lossless",
             )
         if self.store is None or not self.tenant_id:
+            metadata["not_applied_reason"] = "recovery_unavailable"
+            metadata["recovery_required"] = True
             return RetrievalOutcome(
                 content=full,
-                metadata={},
+                metadata=metadata,
                 applied=False,
                 recovery_ref=None,
                 reason="recovery_unavailable",
+                evidence_preview=rendered,
             )
         selector = _EvidenceSelector(rendered, len(result.spans))
         context = OptimizationContext(
