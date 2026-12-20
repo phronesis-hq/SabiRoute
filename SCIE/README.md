@@ -94,6 +94,28 @@ Note: #290/#291/#292 were first merged into their stacked bases; the re-open PRs
 #293/#294/#295 carried the same reviewed trees onto `main` (tree equality
 confirmed by review-r1).
 
+## Wave C status (phases 69, 70)
+
+Wave C is **Complete** on `main` at `7b7e60f` (2026-12-20); gate report
+`SCIE-WaveC-gate-report-main-7b7e60f-orchlead-2026-12-20.md` PASSED.
+
+| Phase | Work package | PR -> merge SHA | Tests |
+|---|---|---|---|
+| 69 | SCIE-06 Developer Output Optimizer | #297 -> `75abf3a` | `tests/test_scie_06_developer_output.py` |
+| 70 | SCIE-07 MCP Context Optimizer | #298 -> `dab5fc8` | `tests/test_scie_07_mcp_optimizer.py` |
+
+Evidence (clean archive of `7b7e60f`): ruff clean, mypy `src` clean (320 files),
+full suite 4834 passed / 18 skipped excluding the pre-existing
+`tests/test_harness_conformance_r2b.py` pin-drift, `tests/test_scie_*.py` 347
+passed, zero new runtime dependencies (`pyproject.toml` / `uv.lock` identical
+to `cf1e720`).
+
+Gate items: exit codes and stderr preserved; tool contracts unchanged;
+benchmarked against RTK (`rtk_not_available`) and MCP alternatives
+(`mcp-compressor-approximation`), honestly labelled; portable agent skills
+present; every lossy output has a recovery object; savings per bucket visible;
+safe mode is the default; `training_authorized` false.
+
 ## Sequencing
 
 SCIE does **not** start until remediation waves 0–9 are declared COMPLETED.

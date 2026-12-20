@@ -74,7 +74,7 @@ carries a `recovery_ref`.
 
 ## Tests
 
-`tests/test_scie_07_mcp_optimizer.py` (35 tests) — defaults off, disabled byte-identical
+`tests/test_scie_07_mcp_optimizer.py` (37 tests) — defaults off, disabled byte-identical
 passthrough (service and routes), contract fidelity against every fixture
 declaration, schema dedup safety/integrity/pruning, changed + removed
 invalidation, server-scoped identity, allowlist, lossless projection,
