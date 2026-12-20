@@ -20,6 +20,7 @@ from sabiroute.context_intelligence.config import (
 )
 from sabiroute.context_intelligence.conversation.api import router as conversation_router
 from sabiroute.context_intelligence.conversation.budget import (
+    conversation_tokens,
     effective_budget,
     model_context_window,
 )
@@ -55,7 +56,7 @@ def _conversation() -> list[dict[str, Any]]:
             "content": "TODO: finish the parser in src/gateway.py; must not add new "
             "dependencies. Error: ValueError: bad gateway_worker token.\n\n" + BIG,
         },
-        {"role": "assistant", "content": "Pending decision on cache layout. " + BIG},
+        {"role": "assistant", "content": "Pending decision on cache layout.\n" + BIG},
         {"role": "user", "content": "Continue the retry work. " + BIG},
         {"role": "assistant", "content": "Working on retry_helper now. " + BIG},
     ]
@@ -207,11 +208,12 @@ def test_unresolved_tasks_decisions_and_constraints_are_preserved() -> None:
     )
     outcome = manager.manage(_conversation(), budget_tokens=200)
     summary = outcome.messages[2]["content"]
-    assert (
-        "PRESERVED [unresolved_task] (t2): TODO: finish the parser in src/gateway.py; "
-        "must not add new dependencies."
-    ) in summary
-    assert "PRESERVED [error] (t2): Error: ValueError: bad gateway_worker token." in summary
+    line = (
+        "TODO: finish the parser in src/gateway.py; must not add new dependencies. "
+        "Error: ValueError: bad gateway_worker token."
+    )
+    assert f"PRESERVED [unresolved_task] (t2): {line}" in summary
+    assert f"PRESERVED [error] (t2): {line}" in summary
     decision = "PRESERVED [decision] (t3): Pending decision on cache layout."
     assert decision in summary
     kinds = {(f["kind"], f["turn_id"]) for f in outcome.audit["preserved_facts"]}
@@ -382,7 +384,7 @@ def test_summary_relabel_never_overwrites_protected_or_source_turns() -> None:
     messages = [
         {"role": "system", "content": protected},
         {"role": "developer", "content": "Developer rule: keep identifiers."},
-        {"role": "user", "content": "TODO: finish retry_helper. " + BIG},
+        {"role": "user", "content": "TODO: finish retry_helper.\n" + BIG},
         {"role": "assistant", "content": "Pending decision on layout. " + BIG},
         {"role": "user", "content": "Continue. " + BIG},
         {"role": "user", "content": lookalike},
@@ -459,6 +461,87 @@ def test_compaction_plan_accounts_for_summary_overhead() -> None:
     assert outcome.audit["tokens_after"] == delivered <= budget
     assert outcome.audit["over_budget"] is False and outcome.audit["over_budget_tokens"] == 0
     assert len(outcome.audit["compacted_turn_ids"]) > 3  # more than the source-only plan
+
+
+def test_zero_eligible_over_budget_is_reported_from_returned_tokens() -> None:
+    # MEDIUM residual: nothing eligible (all protected / recent tail) and over
+    # budget -> explicit over-budget reason with actual returned token counts.
+    messages = [
+        {"role": "system", "content": "System rule."},
+        {"role": "user", "content": "User question. " + BIG},
+        {"role": "assistant", "content": "Answer. " + BIG},
+    ]
+    manager = ConversationContextManager(
+        _enabled(keep_recent_turns=3), store=_store(), tenant_id="t"
+    )
+    outcome = manager.manage(messages, budget_tokens=50)
+    assert outcome.applied is False and outcome.reason == "over_budget_no_eligible_turns"
+    assert outcome.messages == messages
+    assert outcome.audit["tokens_after"] == outcome.audit["tokens_before"]
+    assert outcome.audit["over_budget"] is True
+    assert outcome.audit["over_budget_tokens"] == outcome.audit["tokens_before"] - 50 > 0
+    assert "preview_tokens_after" not in outcome.audit
+
+
+def test_duplicate_only_result_still_over_budget_is_honest() -> None:
+    dup = "Duplicated long question. " + BIG
+    messages = [
+        {"role": "system", "content": "System rule."},
+        {"role": "user", "content": dup},
+        {"role": "user", "content": dup},
+        {"role": "assistant", "content": "Tail. " + BIG},
+    ]
+    manager = ConversationContextManager(
+        _enabled(keep_recent_turns=4), store=_store(), tenant_id="t"
+    )
+    outcome = manager.manage(messages, budget_tokens=80)
+    assert outcome.applied is True and outcome.reason == "applied_dedup_lossless"
+    assert outcome.audit["tokens_after"] == conversation_tokens(outcome.messages)
+    assert outcome.audit["over_budget"] is True
+    assert outcome.audit["over_budget_tokens"] == outcome.audit["tokens_after"] - 80 > 0
+
+
+def test_rejected_compaction_over_budget_tracks_returned_not_preview() -> None:
+    # MEDIUM residual: preview fits the budget but compaction is refused (no
+    # store) -> returned conversation is over budget; audit says so and keeps
+    # the preview verdict separately.
+    messages = _conversation()
+    manager = ConversationContextManager(_enabled(keep_recent_turns=1))
+    outcome = manager.manage(messages, budget_tokens=1000, tenant_id="t")
+    assert outcome.reason == "recovery_unavailable"
+    audit = outcome.audit
+    assert audit["tokens_after"] == audit["tokens_before"] == conversation_tokens(outcome.messages)
+    assert audit["over_budget"] is True
+    assert audit["over_budget_tokens"] == audit["tokens_after"] - 1000 > 0
+    assert audit["preview_tokens_after"] <= 1000
+    assert audit["preview_over_budget"] is False
+    assert audit["preview_over_budget_tokens"] == 0
+
+
+def test_preserved_line_keeps_continuation_after_abbreviation() -> None:
+    # LOW residual: an abbreviation such as "e.g." no longer splits the fact;
+    # the whole matching line, beyond the 160-character extract, is preserved.
+    line = (
+        "TODO: "
+        + ("background detail " * 12)
+        + "e.g. support nested blocks and rotate staging keys."
+    )
+    assert len(line) > 160
+    messages = [
+        {"role": "system", "content": "System rule: never drop this."},
+        {"role": "user", "content": line + "\n" + BIG + BIG},
+        {"role": "assistant", "content": "Acknowledged.\n" + BIG},
+    ]
+    manager = ConversationContextManager(
+        _enabled(keep_recent_turns=1), store=_store(), tenant_id="t"
+    )
+    outcome = manager.manage(messages, budget_tokens=700)
+    assert outcome.applied is True and outcome.reason == "applied_summary_compaction"
+    summary = outcome.messages[1]["content"]
+    assert f"PRESERVED [unresolved_task] (t1): {line}" in summary
+    assert "support nested blocks and rotate staging keys." in summary
+    facts = [f for f in outcome.audit["preserved_facts"] if f["kind"] == "unresolved_task"]
+    assert facts == [{"kind": "unresolved_task", "turn_id": "t1", "text": line}]
 
 
 def test_unavoidable_over_budget_is_explicit_in_the_audit() -> None:

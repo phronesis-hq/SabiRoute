@@ -267,7 +267,15 @@ class ConversationContextManager:
             keep_recent_turns=settings.keep_recent_turns,
         )
         if not plan:
-            reason = "applied_dedup_lossless" if manifest else "within_budget"
+            # Nothing is eligible for compaction (all turns protected or in the
+            # recent tail): the budget verdict describes what is returned.
+            over = tokens_after_dedup > effective
+            audit["over_budget"] = over
+            audit["over_budget_tokens"] = max(0, tokens_after_dedup - effective)
+            if over and not manifest:
+                reason = "over_budget_no_eligible_turns"
+            else:
+                reason = "applied_dedup_lossless" if manifest else "within_budget"
             audit["tokens_after"] = tokens_after_dedup
             audit["tokens_saved"] = dedup_saved
             self._remember_audit(audit)
@@ -325,14 +333,17 @@ class ConversationContextManager:
         audit["compacted_turn_ids"] = [tid for tid, _m in compacted]
         audit["preserved_facts"] = preserved
         audit["summary_turn_id"] = turn_id(summary_index)
-        audit["over_budget"] = tokens_after > effective
-        audit["over_budget_tokens"] = max(0, tokens_after - effective)
+        # Preview-only budget fields describe the would-be compacted output;
+        # over_budget/over_budget_tokens and tokens_after/tokens_saved always
+        # describe the conversation actually returned (here: dedup-only).
         audit["preview_tokens_after"] = tokens_after
+        audit["preview_over_budget"] = tokens_after > effective
+        audit["preview_over_budget_tokens"] = max(0, tokens_after - effective)
         audit["would_save_tokens"] = max(0, expected_savings)
-        # Returned counts stay at what is actually returned (the dedup-only
-        # conversation) until compaction is applied.
         audit["tokens_after"] = tokens_after_dedup
         audit["tokens_saved"] = dedup_saved
+        audit["over_budget"] = tokens_after_dedup > effective
+        audit["over_budget_tokens"] = max(0, tokens_after_dedup - effective)
 
         if expected_savings < self.budgets.minimum_expected_token_savings:
             audit["not_applied_reason"] = "below_minimum_savings"
