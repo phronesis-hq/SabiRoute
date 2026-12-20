@@ -72,12 +72,15 @@ class CodebaseIntelligenceService:
         store: RecoveryStore | None = None,
         tenant_id: str | None = None,
         request_id: str = "codebase",
+        hooks: Any | None = None,
     ) -> None:
         self.settings = settings or CodebaseIntelligenceSettings()
         self.index = index or CodeIndex()
         self.store = store
         self.tenant_id = tenant_id
         self.request_id = request_id
+        # Optional SCIE-12 self-host hook registry; None wires the no-op defaults.
+        self.hooks: Any = hooks if hooks is not None else _default_hooks()
 
     def sync(self, snapshot: Sequence[Any]) -> dict[str, Any]:
         return self.index.sync(snapshot)
@@ -99,6 +102,7 @@ class CodebaseIntelligenceService:
         budget_tokens: int | None = None,
         top_k: int | None = None,
     ) -> CodebaseOutcome:
+        _notify_hooks(self.hooks, "codebase", self.request_id, self.tenant_id, self.settings)
         snapshot = [
             {"path": rec.path, "text": text}
             for rec in self.index.files()
@@ -244,3 +248,27 @@ class CodebaseIntelligenceService:
 
     def _file_text(self, path: str) -> str:
         return self.index._texts.get(path, "")
+
+
+def _default_hooks() -> Any:
+    from ..control_plane import ControlPlaneHooks
+
+    return ControlPlaneHooks()
+
+
+def _notify_hooks(
+    hooks: Any, service: str, request_id: str, tenant_id: str | None, settings: Any
+) -> None:
+    try:
+        from ..control_plane.integration import notify_hooks
+
+        platform = settings.model_dump() if hasattr(settings, "model_dump") else {}
+        notify_hooks(
+            hooks,
+            service=service,
+            request_id=request_id,
+            scope_id=tenant_id,
+            platform_settings=platform,
+        )
+    except Exception:  # noqa: BLE001 - observation never breaks the request
+        pass
