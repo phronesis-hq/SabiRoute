@@ -34,6 +34,9 @@ from .context_intelligence.conversation.api import (
 from .context_intelligence.mcp.api import router as scie_mcp_router
 from .context_intelligence.recovery.api import router as scie_recovery_router
 from .context_intelligence.retrieval.api import router as scie_retrieval_router
+from .context_intelligence.semantic.api import (
+    router as scie_semantic_router,
+)
 from .gateway import GatewayState, build_gateway_state, empty_gateway_state
 from .security.audit import AuditTrail
 from .security.redaction import redact_secrets
@@ -428,6 +431,7 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
     app.include_router(scie_codebase_router)
     # SCIE-10 (phase 73): admin-authenticated conversation context routes.
     app.include_router(scie_conversation_router)
+    app.include_router(scie_semantic_router)
     app.include_router(model_discovery_router)
     app.include_router(admin_router)
     # FS-002. Read-only capability and decision-record surface; carries its own
