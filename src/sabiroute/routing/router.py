@@ -41,6 +41,19 @@ class RouteExplanation:
 
 
 @dataclass(frozen=True, slots=True)
+class SourceFilter:
+    """C0: routing filter on declared deployment source identity.
+
+    Disabled by default. When enabled, ``evaluate_candidates`` excludes a
+    deployment whose declared ``source_type`` (absent means ``first_party``)
+    is not in the route's allowed set, with reason ``source:<declared>``.
+    It reads only the declared identity; an aggregator's real upstream is
+    never inspected.
+    """
+
+    enabled: bool = False
+
+@dataclass(frozen=True, slots=True)
 class RouteDecision:
     """Selected deployment choice returned by the router."""
 
@@ -87,6 +100,7 @@ class Router:
         scoring_settings: ScoringSettings | None = None,
         latency: LatencyTracker | None = None,
         evidence: CapabilityEvidence | None = None,
+        source_filter: SourceFilter | None = None,
     ) -> None:
         self.registry = registry
         self.health = health or HealthRegistry()
@@ -98,6 +112,8 @@ class Router:
         # Configuring any evidence switches required capabilities onto the
         # stricter rule (declaration AND live evidence).
         self.evidence = evidence or CapabilityEvidence()
+        # C0: off unless an enabled filter is injected.
+        self.source_filter = source_filter or SourceFilter()
 
     def choose_deployment(
         self,
@@ -109,11 +125,13 @@ class Router:
         request_type: RequestType | None = None,
         strategy: str = "priority",
         scoring_as_of: datetime | None = None,
+        allowed_source_types: Iterable[str] | None = None,
     ) -> RouteDecision:
         evaluation = self.evaluate_candidates(
             candidates,
             required_capabilities=required_capabilities,
             attempted=attempted,
+            allowed_source_types=allowed_source_types,
         )
         if not evaluation.capability_eligible_deployments:
             raise NoCapableDeploymentError(
@@ -267,6 +285,7 @@ class Router:
         required_capabilities: Iterable[Capability] = (),
         attempted: Iterable[str] | None = None,
         evidence_now: datetime | None = None,
+        allowed_source_types: Iterable[str] | None = None,
     ) -> CandidateEvaluation:
         """Filter in order: explicit capabilities, then health, then attempts.
 
@@ -284,11 +303,24 @@ class Router:
         attempted_set = {
             item.strip() for item in (attempted or ()) if item and item.strip()
         }
+        # C0: only an injected, enabled filter consults source identity. With
+        # the default disabled filter this set is empty and nothing changes.
+        allowed_sources = (
+            frozenset(allowed_source_types or ())
+            if self.source_filter.enabled
+            else frozenset()
+        )
 
         capability_eligible: list[str] = []
         excluded: dict[str, tuple[str, ...]] = {}
         for name in validated:
-            profile = self.registry.get(name).capabilities
+            deployment = self.registry.get(name)
+            if allowed_sources:
+                declared = getattr(deployment, "source_type", None) or "first_party"
+                if declared not in allowed_sources:
+                    excluded[name] = (f"source:{declared}",)
+                    continue
+            profile = deployment.capabilities
             unsupported, unknown = profile.missing_requirements(required)
             if unsupported or unknown:
                 reasons = [
@@ -372,6 +404,7 @@ class Router:
         required_capabilities: Iterable[Capability] = (),
         request_type: RequestType | None = None,
         strategy: str = "priority",
+        allowed_source_types: Iterable[str] | None = None,
     ) -> RouteDecision:
         return self.choose_deployment(
             candidates,
@@ -380,11 +413,13 @@ class Router:
             required_capabilities=required_capabilities,
             request_type=request_type,
             strategy=strategy,
+            allowed_source_types=allowed_source_types,
         )
 
 
 __all__ = [
     "CandidateEvaluation",
+    "SourceFilter",
     "NoCapableDeploymentError",
     "NoHealthyDeploymentError",
     "NoRemainingDeploymentError",

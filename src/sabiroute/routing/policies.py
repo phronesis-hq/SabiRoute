@@ -17,6 +17,13 @@ class RoutingPolicy:
     strategy: str = "priority"
     max_attempts: int = 2
     required_capabilities: frozenset[Capability] = frozenset()
+    #: C0: optional source-type restriction for this route. Empty means no
+    #: restriction. Consulted by the router only when source_typing is on.
+    allowed_source_types: frozenset[str] = frozenset()
+
+SOURCE_TYPES: frozenset[str] = frozenset(
+    {"first_party", "upstream_aggregator", "local", "byok"}
+)
 
 
 DEFAULT_POLICIES = {
@@ -95,6 +102,7 @@ class PolicyRegistry:
             strategy = raw.get("strategy", "priority")
             max_attempts = raw.get("max_attempts", 1)
             raw_requirements = raw.get("required_capabilities", [])
+            raw_allowed_sources = raw.get("allowed_source_types", [])
             if not isinstance(name, str) or not name.strip():
                 raise ValueError(f"Route name must be a non-empty string: {path}")
             name = name.strip().lower()
@@ -128,6 +136,14 @@ class PolicyRegistry:
                 ) from exc
             if len(requirements) != len(set(requirements)):
                 raise ValueError(f"Route {name!r} repeats a required capability.")
+            if not isinstance(raw_allowed_sources, list):
+                raise ValueError(f"Route {name!r} allowed_source_types must be a list.")
+            if any(item not in SOURCE_TYPES for item in raw_allowed_sources):
+                raise ValueError(
+                    f"Route {name!r} contains an unknown allowed_source_types value."
+                )
+            if len(raw_allowed_sources) != len(set(raw_allowed_sources)):
+                raise ValueError(f"Route {name!r} repeats an allowed_source_types value.")
 
             policies[name] = RoutingPolicy(
                 name=name,
@@ -135,6 +151,7 @@ class PolicyRegistry:
                 strategy=strategy,
                 max_attempts=max_attempts,
                 required_capabilities=frozenset(requirements),
+                allowed_source_types=frozenset(raw_allowed_sources),
             )
 
         if not policies:

@@ -276,6 +276,16 @@ class ChatCompletionRequest(BaseModel):
     sabi_route_request_type: RequestType | None = None
 
 
+def _route_source_filter(policy: Any) -> dict[str, Any]:
+    """C0: pass a route's allowed source types only when the route declares them.
+
+    Empty routes pass no keyword at all, so default-off behaviour and any
+    router test double keep the pre-C0 call shape.
+    """
+    allowed = getattr(policy, "allowed_source_types", ())
+    return {"allowed_source_types": allowed} if allowed else {}
+
+
 def _resolve_target(
     state: GatewayState, model: str, protocol: str | None = None
 ) -> tuple[list[str], RoutingPolicy]:
@@ -1972,6 +1982,7 @@ async def chat_completions(
             free_pool_eligibility = state.router.evaluate_candidates(
                 free_pool_decision.eligible_candidates,
                 required_capabilities=classification.required_capabilities,
+                **_route_source_filter(policy),
             )
         except (KeyError, ValueError):
             return await finish(
@@ -2094,6 +2105,7 @@ async def chat_completions(
         eligibility = state.router.evaluate_candidates(
             candidates,
             required_capabilities=classification.required_capabilities,
+            **_route_source_filter(policy),
         )
     except (KeyError, ValueError):
         return await finish(
@@ -2759,6 +2771,7 @@ async def chat_completions(
                 required_capabilities=classification.required_capabilities,
                 request_type=classification.request_type,
                 strategy=policy.strategy,
+                **_route_source_filter(policy),
             )
         except (NoCapableDeploymentError, NoHealthyDeploymentError, ValueError):
             break  # every candidate has been attempted

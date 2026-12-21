@@ -60,6 +60,12 @@ class ProviderDeployment:
     #: FS-010: ``"local"`` means the call carries no provider cost. It is not a
     #: free cloud call and must not be summed into cloud spend (spec §7).
     cost_basis: str | None = None
+    #: C0: declared origin of this deployment. ``None`` means legacy
+    #: first-party behaviour. Never inferred from an aggregator's real upstream.
+    source_type: str | None = None
+    aggregator: str | None = None
+    credential_owner: str | None = None
+    price_source: str | None = None
 
     @property
     def is_local(self) -> bool:

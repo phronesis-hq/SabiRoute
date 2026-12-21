@@ -216,6 +216,21 @@ class DeploymentConfig(BaseModel):
     #: FS-010: how a call's cost is accounted. ``local`` means "no provider
     #: cost", which is not the same as a free cloud call (spec §7).
     cost_basis: str | None = None
+    #: C0 (Operation Compass, Phase 57 boundary): declared origin of this
+    #: deployment. Absent means legacy ``first_party``. Validated at load;
+    #: never inferred from the upstream provider's real identity.
+    source_type: Literal["first_party", "upstream_aggregator", "local", "byok"] | None = None
+    #: Upstream aggregator identifier when ``source_type`` is
+    #: ``upstream_aggregator`` (for example ``openrouter``). Null otherwise.
+    aggregator: str | None = None
+    #: Who holds the upstream credential. Required for aggregator and BYOK
+    #: sources. Aggregator credentials with owner ``sabiroute`` must be
+    #: environment references, never literals in config.
+    credential_owner: Literal["sabiroute", "upstream", "tenant"] | None = None
+    #: Where the declared price numbers came from. Absent stays unknown.
+    price_source: (
+        Literal["litellm_map", "config_declared", "provider_reported", "none"] | None
+    ) = None
     model_config = ConfigDict(extra="allow", frozen=True)
 
     @field_validator("kind")
@@ -241,6 +256,81 @@ class DeploymentConfig(BaseModel):
                 "cost_basis must be 'local' when set; omit it for a priced provider"
             )
         return normalized
+
+    @model_validator(mode="after")
+    def validate_source_typing(self) -> DeploymentConfig:
+        """C0: declared source identity rules (AR-OD-A3, AR-OD-A5)."""
+        source_type = self.source_type
+        if source_type is None:
+            if self.aggregator is not None:
+                raise ValueError(
+                    f"deployment {self.model_name!r} declares an aggregator "
+                    "without source_type 'upstream_aggregator'"
+                )
+            return self
+        aggregator = self.aggregator
+        if aggregator is not None:
+            aggregator = aggregator.strip().lower()
+            if not aggregator or not all(
+                part and part.replace("_", "").replace("-", "").isalnum()
+                for part in aggregator.split(".")
+            ):
+                raise ValueError(
+                    f"deployment {self.model_name!r} has an invalid aggregator identifier"
+                )
+            object.__setattr__(self, "aggregator", aggregator)
+        if source_type == "upstream_aggregator":
+            if aggregator is None:
+                raise ValueError(
+                    f"deployment {self.model_name!r} with source_type "
+                    "'upstream_aggregator' must declare aggregator"
+                )
+            if self.credential_owner not in {"sabiroute", "upstream"}:
+                raise ValueError(
+                    f"deployment {self.model_name!r} with source_type "
+                    "'upstream_aggregator' must declare credential_owner "
+                    "'sabiroute' or 'upstream'"
+                )
+            if self.credential_owner == "sabiroute":
+                reference = self.litellm_params.api_key
+                if not isinstance(reference, str) or not reference.startswith("os.environ/"):
+                    raise ValueError(
+                        f"deployment {self.model_name!r}: SabiRoute-held aggregator "
+                        "credentials must be environment references (os.environ/NAME)"
+                    )
+                if not reference.removeprefix("os.environ/").strip():
+                    raise ValueError(
+                        f"deployment {self.model_name!r}: aggregator credential "
+                        "environment reference is empty"
+                    )
+        else:
+            if aggregator is not None:
+                raise ValueError(
+                    f"deployment {self.model_name!r} declares aggregator but "
+                    "source_type is not 'upstream_aggregator'"
+                )
+            if source_type == "byok" and self.credential_owner != "tenant":
+                raise ValueError(
+                    f"deployment {self.model_name!r} with source_type 'byok' "
+                    "must declare credential_owner 'tenant'"
+                )
+            if source_type == "local":
+                if self.credential_owner not in {None, "tenant"}:
+                    raise ValueError(
+                        f"deployment {self.model_name!r} with source_type 'local' "
+                        "cannot declare that credential owner"
+                    )
+                if self.price_source not in {None, "none"}:
+                    raise ValueError(
+                        f"deployment {self.model_name!r} with source_type 'local' "
+                        "must use price_source 'none' or omit it"
+                    )
+            if source_type == "first_party" and self.credential_owner not in {None, "sabiroute"}:
+                raise ValueError(
+                    f"deployment {self.model_name!r} with source_type 'first_party' "
+                    "cannot declare that credential owner"
+                )
+        return self
 
     @model_validator(mode="after")
     def validate_local_deployment(self) -> DeploymentConfig:
@@ -586,6 +676,17 @@ class ResponseCacheSettings(BaseModel):
     semantic: SemanticCacheSettings = Field(default_factory=SemanticCacheSettings)
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+
+class SourceTypingSettings(BaseModel):
+    """C0 source typing routing filter. Off by default.
+
+    Off means the router never consults ``source_type``. The declaration is
+    still validated and recorded on every deployment, so labels exist before
+    any routing decision uses them.
+    """
+
+    enabled: bool = False
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
 class ConsoleSettings(BaseModel):
     """TBR-14: the dashboard's write half. Off unless an operator says so.
@@ -1050,6 +1151,7 @@ class SabiRouteConfig(BaseModel):
     hedging: HedgingConfig = Field(default_factory=HedgingConfig)
     oidc: OidcSettings = Field(default_factory=OidcSettings)
     audit: AuditConfig = Field(default_factory=AuditConfig)
+    source_typing: SourceTypingSettings = Field(default_factory=SourceTypingSettings)
     cloud_account: CloudAccountSettings = Field(default_factory=CloudAccountSettings)
     billing: BillingSettings = Field(default_factory=BillingSettings)
     free_pool: FreePoolSettings = Field(default_factory=FreePoolSettings)
