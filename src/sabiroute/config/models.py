@@ -522,6 +522,12 @@ class ToolFirewallSettings(BaseModel):
     policy: ToolFirewallPolicy = Field(default_factory=ToolFirewallPolicy)
     #: ADR-003 open question 3: 30 days, matching the seat journal (FS-008 D-4).
     audit_retention_days: int = Field(default=30, ge=1)
+    #: PL15-T1-04: per-seat forwarded-call budget and time window.
+    #: ``None`` (the default) means that dimension is unlimited.
+    max_calls_per_seat: int | None = Field(default=None, ge=1)
+    window_seconds: float | None = Field(default=None, gt=0)
+    #: PL15-T5-03: when true, no call executes until an operator clears it.
+    emergency_stop: bool = False
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
