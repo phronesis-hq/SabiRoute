@@ -1,0 +1,96 @@
+{
+  "note": "C-WP-05 (Phase 86) post-build hashes. 'previous' = hash recorded by the C-WP-04 evidence; for protected paths the value is unchanged. C-WP-05 touched files (web/compass/compass.js, web/compass/index.html, web/compass/compass.css, scripts/compass_a11y_tree_verify.mjs, tests/test_compass_*.py, tests/conftest.py, docs/planning/APPROVALS.md, docs/planning/C_WP05_WORKSPACE_BUDGETS_SCOPE_SPEC.md, tests/test_compass_budgets_contract.py) are the only ones whose hashes changed or that are new. The four accepted specs listed under accepted_specs_not_edited were never hashed by the C-WP-04 evidence; their current hashes are recorded here and they were not edited by C-WP-05 (the only accepted spec touched is C-WP05's own status line and \u00a711 ticks, per the owner instruction).",
+  "protected": {
+    "config/config.yaml": {
+      "previous": "16d03e796ce2b16ed0dfe87509c553975fc15f6eaab8823939764c04dbd6d487",
+      "now": "16d03e796ce2b16ed0dfe87509c553975fc15f6eaab8823939764c04dbd6d487",
+      "unchanged": true
+    },
+    "docs/planning/PHASE_MAP.md": {
+      "previous": "997de3e13abf4a8bb7e385072539bd93c0f08edda52bddbafa0dfae6d49d9fa1",
+      "now": "997de3e13abf4a8bb7e385072539bd93c0f08edda52bddbafa0dfae6d49d9fa1",
+      "unchanged": true
+    },
+    "src/sabiroute/api/admin.py": {
+      "previous": "852b8f125691cac1e217f4458e310b3cdbed06ca23cfc0e8f0c1b8ee93e06db3",
+      "now": "852b8f125691cac1e217f4458e310b3cdbed06ca23cfc0e8f0c1b8ee93e06db3",
+      "unchanged": true
+    },
+    "src/sabiroute/api/tenant_admin.py": {
+      "previous": "b48937879ecf75e5a2cd302a6b9badb45a17cdd174c56428ee4b488731d7f0fa",
+      "now": "b48937879ecf75e5a2cd302a6b9badb45a17cdd174c56428ee4b488731d7f0fa",
+      "unchanged": true
+    },
+    "web/dashboard/dashboard.css": {
+      "previous": "3098ebb8b6184839693d7b0dfd12add010ef25586729407f79fe7201f7c1f83d",
+      "now": "3098ebb8b6184839693d7b0dfd12add010ef25586729407f79fe7201f7c1f83d",
+      "unchanged": true
+    },
+    "web/dashboard/dashboard.js": {
+      "previous": "1326609e2598750c7987959dd94a24ac6d9edf911ef5c2610f32094912af1abf",
+      "now": "1326609e2598750c7987959dd94a24ac6d9edf911ef5c2610f32094912af1abf",
+      "unchanged": true
+    },
+    "web/dashboard/index.html": {
+      "previous": "3a761992ff9be74394b3061b9dd8d7a7d4b30c3a87e7911da0efe188bf31dfd1",
+      "now": "3a761992ff9be74394b3061b9dd8d7a7d4b30c3a87e7911da0efe188bf31dfd1",
+      "unchanged": true
+    }
+  },
+  "touched": {
+    "web/compass/compass.js": {
+      "previous": "3cac8b6f6fea701fdda572bc491eaf4b8fc3d7b098a77466f8dd3db58ec6d3c4",
+      "now": "3b3ee2103152e2a59a6f5e7fced395d8b0ba25c6917e12e7aa32b35e04ef1c6c"
+    },
+    "web/compass/index.html": {
+      "previous": "601ef620bc5a0b97587c261798a3e774e61bab08286e7570496c5f1b5b7bb5d7",
+      "now": "80e9fa5859b9dafa7a338b00000656d143370595ffa7b87b67fe50885cda805f"
+    },
+    "web/compass/compass.css": {
+      "previous": "81ea7c554575c3016acb1ac0c4dd0df5fa8a93e0ab3706a090284ff55344292f",
+      "now": "9f95bb774aefb0d18f824ae88efbedb3388a0978e5411f1277b5087def280169"
+    },
+    "scripts/compass_a11y_tree_verify.mjs": {
+      "previous": "6ed5d89aa4f8f2a6ce04053eae080b02ec63f1be5141b719958a472f0f9d2f43",
+      "now": "0e0283f6377d82b8caf371a844e83d58b768d6c7ce92f87ecb859bc14f9a4c43"
+    },
+    "tests/conftest.py": {
+      "previous": null,
+      "now": "b9aae7ce25a0e16e807b93623e57098c65fda6049ebc0516d7033603faccea85"
+    },
+    "tests/test_compass_webapp_static.py": {
+      "previous": null,
+      "now": "2972932307e8480fdcdd84c8bfbdd98e7384836ce48dccd5c694c5ece9754dbb"
+    },
+    "tests/test_compass_route_registry.py": {
+      "previous": null,
+      "now": "2db20792b7b2667a20b5746512d3dbda16f9609efa059748a9ac4027b96dcb2a"
+    },
+    "tests/test_compass_a11y_contract.py": {
+      "previous": null,
+      "now": "08b8a43255a9a41009af37ea0be044eab88d06b9ef028e8c8042555cc3ea60a8"
+    },
+    "tests/test_compass_a11y_tree.py": {
+      "previous": null,
+      "now": "606a854213d95d47e6ff6a0781d4c2e37fb643e8bc2f77257e7cf82123816349"
+    },
+    "tests/test_compass_budgets_contract.py": {
+      "previous": null,
+      "now": "ed45e368b8557b0e2d2268416dc1db1647f608602c292390664713d7ad549c53"
+    },
+    "docs/planning/APPROVALS.md": {
+      "previous": null,
+      "now": "6f361d71cc979bbd2d49194db7435cfbc91b8bcd3794ddca215b86ec0cb16a1d"
+    },
+    "docs/planning/C_WP05_WORKSPACE_BUDGETS_SCOPE_SPEC.md": {
+      "previous": null,
+      "now": "e009654df9a3d82533236f5b14d6e3b7ad054d59d3929e32741cdbfc8af6bdfa"
+    }
+  },
+  "accepted_specs_not_edited": {
+    "docs/planning/S3_WORKSPACE_BUDGETS_SCOPE_SPEC.md": "a83d7cf9a9e0c09e8f90fb471c1080bf440cfb35675cdb0c5b1345d946823202",
+    "docs/planning/S4A_WALLET_LEDGER_SCOPE_SPEC.md": "bcd421b617c1d9d1bd3d6d7d00702a448169954b7e450b77fc4edf4cc62eb92e",
+    "docs/planning/C_WP04_KEYS_SCOPE_SPEC.md": "479f4bac9ebbbaf7d969563b14e09da264b0e858314ad9adf4a21b9edc3bd24c",
+    "docs/planning/C_WP03_OVERVIEW_ACTIVITY_SCOPE_SPEC.md": "87d2a671ec2378460e34fdd319873c89c183bf9092fcdce296a8243bb98da9f7"
+  }
+}
