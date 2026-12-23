@@ -449,6 +449,7 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
     from sabiroute.api.agent_admin import router as agent_admin_router
     from sabiroute.api.cache_admin import router as cache_admin_router
     from sabiroute.api.config_admin import router as config_admin_router
+    from sabiroute.api.config_summary_admin import router as config_summary_admin_router
     from sabiroute.api.conversations_admin import router as conversations_admin_router
     from sabiroute.api.memory_admin import router as memory_admin_router
 
@@ -468,6 +469,7 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
 
     app.include_router(agent_admin_router)
     app.include_router(config_admin_router)
+    app.include_router(config_summary_admin_router)
     app.include_router(memory_admin_router)
     app.include_router(memory_lifecycle_router)
     app.include_router(memory_proposal_router)

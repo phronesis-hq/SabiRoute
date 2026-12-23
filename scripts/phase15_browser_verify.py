@@ -23,7 +23,9 @@ Then open http://127.0.0.1:8099/admin/dashboard/ and paste the same key.
 
 from __future__ import annotations
 
+import hashlib
 import os
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -40,6 +42,12 @@ from sabiroute.gateway import (
 from sabiroute.main import create_app
 from sabiroute.routing.combos import ComboRegistry
 from sabiroute.routing.policies import PolicyRegistry
+from sabiroute.security.keys import (
+    ApiKeyBudget,
+    ApiKeyRateLimit,
+    ApiKeyRecord,
+    RequestUsageEvent,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -96,6 +104,69 @@ def seed(state: GatewayState) -> None:
 # the UI harness; it makes no claim about any provider and writes no real
 # telemetry. A fresh harness process starts with an empty ring.
 TRACE_FIXTURE_IDS: tuple[str, ...] = ("trc-failed-001", "trc-fallback-002", "trc-served-003")
+
+
+# TBR-19 WP-07 live fixture: one active key so the Keys expand has data to
+# read. FIXTURE only — the hash is a digest of a placeholder string, not of
+# any credential, and nothing here authenticates a request.
+KEY_FIXTURE_ID = "key-fixture-wave4-001"
+KEY_FIXTURE_PROJECT = "harness"
+
+
+def seed_keys(state: GatewayState) -> None:
+    """Seed one active API key with a budget, a rate limit and one usage row.
+
+    Uses the configured key store (the throwaway Postgres in the live run).
+    A harness with no key store records nothing; the panel then shows its
+    honest "No key inventory" state.
+    """
+    store = getattr(state, "key_store", None)
+    if store is None:
+        print("key fixture: no key store configured; skipped")
+        return
+    try:
+        if store.get(KEY_FIXTURE_ID) is not None:
+            print("key fixture: already present")
+            return
+        now = datetime.now(UTC)
+        store.create(
+            ApiKeyRecord(
+                key_id=KEY_FIXTURE_ID,
+                key_hash=hashlib.sha256(b"phase15-wave4-harness-fixture-not-a-credential").hexdigest(),
+                project_id=KEY_FIXTURE_PROJECT,
+                name="Harness key",
+                created_at=now,
+            )
+        )
+        store.set_budget(
+            KEY_FIXTURE_ID,
+            ApiKeyBudget(
+                daily_tokens=100_000,
+                monthly_tokens=2_000_000,
+                daily_cost_usd=Decimal("1.00"),
+            ),
+        )
+        store.set_rate_limit(
+            KEY_FIXTURE_ID, ApiKeyRateLimit(requests_per_minute=60, burst_capacity=10)
+        )
+        store.create_usage_event(
+            RequestUsageEvent(
+                request_id="usage-fixture-wave4-001",
+                key_id=KEY_FIXTURE_ID,
+                project_id=KEY_FIXTURE_PROJECT,
+                created_at=now,
+                requested_alias="cheap",
+                final_deployment="sabiroute-groq",
+                final_status=200,
+                prompt_tokens=40,
+                completion_tokens=12,
+                total_tokens=52,
+                actual_cost_usd=Decimal("0.0004"),
+            )
+        )
+        print("key fixture: one active harness key seeded")
+    except Exception as exc:  # harness must still start; record, never print secrets
+        print(f"key fixture: skipped ({type(exc).__name__})")
 
 
 def seed_traces() -> None:
@@ -178,6 +249,7 @@ def main() -> int:
     state.policies = PolicyRegistry.from_directory(DEFAULT_ROUTES_PATH, state.registry)
     state.combos = ComboRegistry.from_directory(DEFAULT_COMBOS_PATH, state.registry)
     seed(state)
+    seed_keys(state)
     app = create_app(state=state)
 
     print(f"dashboard: http://{HOST}:{PORT}/admin/dashboard/")

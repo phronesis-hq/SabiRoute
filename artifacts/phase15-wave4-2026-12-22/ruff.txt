@@ -1,0 +1,179 @@
+F401 [*] `datetime.timedelta` imported but unused
+  --> tests/test_s3_workspace_budgets.py:10:37
+   |
+ 8 | import asyncio
+ 9 | import threading
+10 | from datetime import UTC, datetime, timedelta
+   |                                     ^^^^^^^^^
+11 | from decimal import Decimal
+12 | from typing import Any
+   |
+help: Remove unused import: `datetime.timedelta`
+   |
+9  | import threading
+   - from datetime import UTC, datetime, timedelta
+10 + from datetime import UTC, datetime
+11 | from decimal import Decimal
+   |
+
+F401 [*] `sabiroute.api.tenant_admin.COOKIE_NAME` imported but unused
+  --> tests/test_s3_workspace_budgets.py:20:40
+   |
+18 | from sqlalchemy.pool import StaticPool
+19 |
+20 | from sabiroute.api.tenant_admin import COOKIE_NAME, CSRF_HEADER
+   |                                        ^^^^^^^^^^^
+21 | from sabiroute.config.models import CloudAccountSettings, SabiRouteConfig
+22 | from sabiroute.config.validation import validate_config
+   |
+help: Remove unused import: `sabiroute.api.tenant_admin.COOKIE_NAME`
+   |
+19 |
+   - from sabiroute.api.tenant_admin import COOKIE_NAME, CSRF_HEADER
+20 + from sabiroute.api.tenant_admin import CSRF_HEADER
+21 | from sabiroute.config.models import CloudAccountSettings, SabiRouteConfig
+   |
+
+E501 Line too long (110 > 100)
+   --> tests/test_s3_workspace_budgets.py:137:101
+    |
+135 |     ("items", "ok"),
+136 |     [
+137 |         ([{"interval": "daily", "limit_micro_usd": 5}, {"interval": "monthly", "limit_micro_usd": 4}], False),
+    |                                                                                                     ^^^^^^^^^^
+138 |         ([{"interval": "daily", "limit_micro_usd": 5}, {"interval": "monthly", "limit_micro_usd": 5}], True),
+139 |         ([{"interval": "weekly", "limit_micro_usd": 10}, {"interval": "lifetime", "limit_micro_usd": 9}], False),
+    |
+
+E501 Line too long (109 > 100)
+   --> tests/test_s3_workspace_budgets.py:138:101
+    |
+136 |     [
+137 |         ([{"interval": "daily", "limit_micro_usd": 5}, {"interval": "monthly", "limit_micro_usd": 4}], False),
+138 |         ([{"interval": "daily", "limit_micro_usd": 5}, {"interval": "monthly", "limit_micro_usd": 5}], True),
+    |                                                                                                     ^^^^^^^^^
+139 |         ([{"interval": "weekly", "limit_micro_usd": 10}, {"interval": "lifetime", "limit_micro_usd": 9}], False),
+140 |         ([{"interval": "monthly", "limit_micro_usd": 100}], True),
+    |
+
+E501 Line too long (113 > 100)
+   --> tests/test_s3_workspace_budgets.py:139:101
+    |
+137 |         ([{"interval": "daily", "limit_micro_usd": 5}, {"interval": "monthly", "limit_micro_usd": 4}], False),
+138 |         ([{"interval": "daily", "limit_micro_usd": 5}, {"interval": "monthly", "limit_micro_usd": 5}], True),
+139 |         ([{"interval": "weekly", "limit_micro_usd": 10}, {"interval": "lifetime", "limit_micro_usd": 9}], False),
+    |                                                                                                     ^^^^^^^^^^^^^
+140 |         ([{"interval": "monthly", "limit_micro_usd": 100}], True),
+141 |         (
+    |
+
+E501 Line too long (108 > 100)
+   --> tests/test_s3_workspace_budgets.py:150:101
+    |
+148 |             True,
+149 |         ),
+150 |         ([{"interval": "daily", "limit_micro_usd": 1}, {"interval": "daily", "limit_micro_usd": 2}], False),
+    |                                                                                                     ^^^^^^^^
+151 |         ([{"interval": "daily", "limit_micro_usd": 0}], False),
+152 |         ([{"interval": "daily", "limit_micro_usd": -1}], False),
+    |
+
+E501 Line too long (195 > 100)
+   --> tests/test_s3_workspace_budgets.py:217:101
+    |
+216 | …
+217 | …ate_limit": gate("rate_limit"), "key_budget": gate("key_budget"), "workspace_budget": gate("workspace_budget")}))
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+218 | …
+219 | …
+    |
+
+E501 Line too long (208 > 100)
+   --> tests/test_s3_workspace_budgets.py:221:101
+    |
+219 | …
+220 | …
+221 | …mit": gate("rate_limit"), "key_budget": gate("key_budget", refuse=True), "workspace_budget": gate("workspace_budget")}))
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+222 | …
+223 | …
+    |
+
+E501 Line too long (220 > 100)
+   --> tests/test_s3_workspace_budgets.py:225:101
+    |
+223 | …
+224 | …
+225 | …pace_id="ws"), {"routing": gate("routing", refuse=True), "rate_limit": gate("rate_limit"), "key_budget": gate("key_budget")}))
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+226 | …
+227 | …
+    |
+
+E501 Line too long (108 > 100)
+   --> tests/test_s3_workspace_budgets.py:232:101
+    |
+230 | def test_workspace_refusal_body_matches_golden_fixture() -> None:
+231 |     body = workspace_refusal_body(
+232 |         WorkspaceBudgetRefusal(interval="monthly", limit_micro_usd=500_000_000, spent_micro_usd=501_234_567)
+    |                                                                                                     ^^^^^^^^
+233 |     )
+234 |     assert body == {
+    |
+
+E501 Line too long (111 > 100)
+   --> tests/test_s3_workspace_budgets.py:283:101
+    |
+281 |     org, ws = env.tenancy.create_organisation("Acme", "acme", now=NEVER)
+282 |     store = env.key_store
+283 |     store.set_workspace_budgets(ws.id, [("daily", 1_000), ("monthly", 2_000)], actor_member_id=None, now=NEVER)
+    |                                                                                                     ^^^^^^^^^^^
+284 |     rows = store.get_workspace_budgets(ws.id)
+285 |     assert sorted(r["interval"] for r in rows) == ["daily", "monthly"]
+    |
+
+E501 Line too long (107 > 100)
+   --> tests/test_s3_workspace_budgets.py:308:101
+    |
+306 |     _, ws = env.tenancy.create_organisation("Acme", "acme", now=NEVER)
+307 |     store = env.key_store
+308 |     store.set_workspace_budgets(ws.id, [("daily", 150), ("monthly", 200)], actor_member_id=None, now=NEVER)
+    |                                                                                                     ^^^^^^^
+309 |     assert store.reserve_workspace_budget(ws.id, "r1", 100, NEVER) is None
+310 |     denial = store.reserve_workspace_budget(ws.id, "r2", 110, NEVER)
+    |
+
+E501 Line too long (105 > 100)
+   --> tests/test_s3_workspace_budgets.py:332:101
+    |
+330 |         try:
+331 |             results.append(store.reserve_workspace_budget(ws.id, rid, 600, NEVER))
+332 |         except Exception as exc:  # sqlite may raise "database is locked"; treat as errored, not admitted
+    |                                                                                                     ^^^^^
+333 |             results.append({"error": type(exc).__name__})
+    |
+
+E501 Line too long (119 > 100)
+   --> tests/test_s3_workspace_budgets.py:374:101
+    |
+372 |     put = owner_client.put(
+373 |         f"/admin/workspaces/{ws}/budgets",
+374 |         json={"budgets": [{"interval": "daily", "limit_micro_usd": 5}, {"interval": "monthly", "limit_micro_usd": 4}]},
+    |                                                                                                     ^^^^^^^^^^^^^^^^^^^
+375 |         headers=CSRF,
+376 |     )
+    |
+
+E501 Line too long (119 > 100)
+   --> tests/test_s3_workspace_budgets.py:381:101
+    |
+379 |     ok = owner_client.put(
+380 |         f"/admin/workspaces/{ws}/budgets",
+381 |         json={"budgets": [{"interval": "daily", "limit_micro_usd": 5}, {"interval": "monthly", "limit_micro_usd": 9}]},
+    |                                                                                                     ^^^^^^^^^^^^^^^^^^^
+382 |         headers=CSRF,
+383 |     )
+    |
+
+Found 15 errors.
+[*] 2 fixable with the `--fix` option.

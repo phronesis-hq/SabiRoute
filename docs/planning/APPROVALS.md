@@ -1471,3 +1471,28 @@ Basis: the owner's acceptance and build instruction of 2026-12-22, verbatim (as 
 - **Committed result:** none — implementation runs on `feat/operation-compass-c0-source-typing` @ `e3c0730` with no commit, branch, merge, rebase, or push.
 
 Approved by: SabiRoute owner (verbatim message above) Date: 2026-12-22 Conditions: as accepted — Wave 3 only (WP-02 then WP-10), under TBR-19 and D1–D7, phase retained at Phase 15, `focus=` deferred, no branch/commit/merge/rebase/push.
+
+## TBR-19 Wave 4 scope (WP-07, WP-08, WP-09): **Accepted (2026-12-22, owner)**
+
+Basis: the owner's acceptance and build instruction of 2026-12-22, verbatim (as received; line breaks as sent):
+
+> Operation Lantern — Wave 4 acceptance and build instruction.
+>
+> I, owner, accept `docs/planning/TBR-19_WAVE4_SCOPE_SPEC.md` as drafted, retaining Phase 15, with all §9 items confirmed as proposed and these amendments: WP-09 is in scope because D5 holds, but the raw latency sample buffer must be bounded before percentiles ship (proposed cap: 10,000 most recent samples per tracker); WP-08's fixed allowlist is approved as the D4 security sign-off and must never read, store or echo env values, with a planted-value test. Confirm A22–A24 / `EXPECTED_CHECKS = 26`, the 104-image capture matrix, the evidence directory `artifacts/phase15-wave4-<date>/`, and the single Wave 3 count-pin update.
+>
+> Record this acceptance verbatim in `APPROVALS.md`, set the spec Status to Accepted (2026-12-22, owner) — Phase 15, and tick its gate. Then build Wave 4 exactly per the spec and blueprint: WP-07 Keys read-only depth (on-demand, cached, never in the 15 s poll), WP-08 `GET /admin/config/summary` allowlist-only, WP-09 p50/p95 with bounded samples and nearest-rank. Exclude WP-11, WP-06 part B, Glasshouse, Compass, backend writes, new flags, migrations and `aria-sort`.
+>
+> Gates: extended static and `dashboard.js`-reading tests, new `test_tbr19_wave4_scope.py`, unchanged routing-table tests; full pytest excluding `test_harness_conformance_r2b.py`; `ruff`; `mypy src`; `node --check`; live a11y 26/26; 104-shot capture; evidence and COMPLETED ledger under `artifacts/phase15-wave4-<date>/`.
+>
+> Constraints: stay on the current branch; no commit/branch/merge/rebase/push; leave Waves 1–3, Glasshouse S1–S3, Compass and `.impeccable/config.json` untouched; no edits to `PHASE_MAP.md` or accepted specs beyond this entry/status/ticks.
+
+*Recording note 2026-12-22: transcribed verbatim from the owner's acceptance and build instruction as relayed to this session; the acceptance is the owner's and this entry records it and adds no condition of its own.*
+
+- **Spec:** `docs/planning/TBR-19_WAVE4_SCOPE_SPEC.md` (Status line updated to Accepted (2026-12-22, owner) — Phase 15; §9 W4-A…W4-G ticked).
+- **Covers:** Wave 4 only — WP-07 (Keys read-only expand: on-demand and cached budget/usage, rate-limit, recent-usage count; no write control), WP-08 (`GET /admin/config/summary`, allowlist-only: env-var names + set/empty booleans, never values; providers credential header with fail-closed fallback) and WP-09 (latency `p50_ms`/`p95_ms` nearest-rank from the tracker samples, buffer bounded to 10,000 most recent samples per tracker before percentiles ship); phase retained at Phase 15.
+- **Amendments (owner, 2026-12-22):** WP-09 in scope because D5 holds, with the raw latency sample buffer bounded before percentiles ship (proposed cap 10,000 most recent samples per tracker); WP-08 fixed allowlist approved as the D4 security sign-off, never reading/storing/echoing env values, with a planted-value test; A22–A24 / `EXPECTED_CHECKS = 26`, 104-image capture matrix, `artifacts/phase15-wave4-<date>/`, and the single Wave 3 count-pin update confirmed.
+- **Does not cover:** WP-11 (D6), WP-06 part B, Glasshouse, Compass, backend writes, new flags, migrations, `aria-sort`, config editing, any env value.
+- **Committed result:** none — implementation runs on `feat/operation-compass-c0-source-typing` @ `e3c0730` with no commit, branch, merge, rebase, or push.
+
+Approved by: SabiRoute owner (verbatim message above) Date: 2026-12-22 Conditions: as accepted — Wave 4 only (WP-07, WP-08, WP-09), under TBR-19 and D1–D7, phase retained at Phase 15, sample buffer capped at 10,000 per tracker, D4 security sign-off = the fixed allowlist, no branch/commit/merge/rebase/push.
+

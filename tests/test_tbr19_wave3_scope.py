@@ -609,7 +609,8 @@ def test_wave3_sticky_header_and_row_ring_are_pinned_in_css() -> None:
 
 def test_wave3_harness_contract() -> None:
     src = HARNESS.read_text(encoding="utf-8")
-    assert "const EXPECTED_CHECKS = 23;" in src
+    # TBR-19 Wave 4 added A22-A24 (single count-pin update, owner-confirmed).
+    assert "const EXPECTED_CHECKS = 26;" in src
     assert '"A20"' in src and '"A21"' in src
     assert '"Routes sections"' in src
     assert 'a[href="#routes?tab=deployments"][data-deployment]' in src

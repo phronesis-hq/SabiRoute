@@ -1,0 +1,281 @@
+........................................................................ [  1%]
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  5%]
+...............F.F............F.F...FF.................................. [  6%]
+........................................................................ [  8%]
+........................................................................ [  9%]
+........................................................................ [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 13%]
+........................................................................ [ 14%]
+........................................................................ [ 16%]
+........................................................................ [ 17%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+........................................................................ [ 21%]
+........................................................................ [ 23%]
+........................................................................ [ 24%]
+........................................................................ [ 25%]
+........................................................................ [ 27%]
+........................................................................ [ 28%]
+........................................................................ [ 29%]
+........................................................................ [ 31%]
+........................................................................ [ 32%]
+........................................................................ [ 33%]
+........................................................................ [ 35%]
+........................................................................ [ 36%]
+........................................................................ [ 37%]
+........................................................................ [ 39%]
+.............................................................sssss...... [ 40%]
+........................................................................ [ 42%]
+........................................................................ [ 43%]
+........................................................................ [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 47%]
+........................................................................ [ 48%]
+........................................................................ [ 50%]
+........................................................................ [ 51%]
+........................................................................ [ 52%]
+........................................................................ [ 54%]
+........................................................................ [ 55%]
+........................................................................ [ 56%]
+........................................................................ [ 58%]
+....................................s................................... [ 59%]
+........................................................................ [ 61%]
+................s....................................................... [ 62%]
+..............................................................ssss...... [ 63%]
+........................................................................ [ 65%]
+........................................................................ [ 66%]
+........................................................................ [ 67%]
+........................................................................ [ 69%]
+........................................................................ [ 70%]
+........................................................................ [ 71%]
+........................................................................ [ 73%]
+........................................................................ [ 74%]
+........................................................................ [ 75%]
+........................................................................ [ 77%]
+........................................................................ [ 78%]
+........................................................................ [ 80%]
+........................................................................ [ 81%]
+........................................................................ [ 82%]
+........................................................................ [ 84%]
+........................................................................ [ 85%]
+........................................................................ [ 86%]
+........................................................................ [ 88%]
+........................................................................ [ 89%]
+........................................................................ [ 90%]
+........................................................................ [ 92%]
+........................................................................ [ 93%]
+........................................................................ [ 94%]
+........................................................................ [ 96%]
+........................................................................ [ 97%]
+........................................................................ [ 99%]
+...................................................                      [100%]
+=================================== FAILURES ===================================
+___________________________ test_a11y_script_census ____________________________
+
+    def test_a11y_script_census():
+        script = _read(SCRIPT)
+>       assert "EXPECTED_CHECKS = 20" in script
+E       assert 'EXPECTED_CHECKS = 20' in '#!/usr/bin/env node\n/**\n * C-WP-01 — customer webapp foundation accessibility-tree verification.\n *\n * WHAT THIS ...> {\n    console.error("setup error: " + (err && err.stack ? err.stack : String(err)));\n    process.exit(2);\n  });\n'
+
+tests/test_compass_a11y_contract.py:137: AssertionError
+____________________ test_compass_accessibility_tree_census ____________________
+
+    def test_compass_accessibility_tree_census() -> None:
+        chrome = os.environ.get("COMPASS_CHROME") or os.environ.get("PHASE15_CHROME") or ""
+        if not chrome and Path(DEFAULT_CHROME).exists():
+            chrome = DEFAULT_CHROME
+        _require("chrome", chrome)
+    
+        import uvicorn
+    
+        app = _seed_enabled_app()
+        port = _free_port()
+        config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error")
+        server = uvicorn.Server(config)
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        try:
+            deadline = time.time() + 30
+            while time.time() < deadline and not server.started:
+                time.sleep(0.1)
+            if not server.started:
+                pytest.fail("preview server did not start within 30s")
+    
+            proc = _run_harness(port, chrome, login=True)
+            if proc.returncode == 2 and "SKIP" in proc.stdout:
+                _require("chrome", "")
+            if proc.returncode != 0:
+                failures = [ln for ln in proc.stdout.splitlines() if ln.startswith("FAIL")]
+>               pytest.fail(
+                    "customer accessibility-tree census failed\n"
+                    + "\n".join(failures)
+                    + f"\n--- stdout ---\n{proc.stdout[-4000:]}\n--- stderr ---\n{proc.stderr[-2000:]}"
+                )
+E               Failed: customer accessibility-tree census failed
+E               FAIL C24 Not-found detail is an honest 404 read, no secret ever in DOM/storage, leaving Keys restores the tab title, and the whole run used only accepted S1 and S2 paths and verbs
+E               --- stdout ---
+E               PASS C01 document has a title and lang=en
+E               PASS C02 banner, navigation, main and contentinfo landmarks are exposed
+E               PASS C03 skip link names and targets #main-content
+E               PASS C04 primary navigation has named links and one aria-current page
+E               PASS C05 one h1 and a polite atomic route announcer exist
+E               PASS C06 all 23 registry routes resolve and unknown hash is neutral not-found
+E               PASS C07 overview shows an honest disabled or signed-out state and fabricates no metric value
+E               PASS C08 auth routes render the live named forms or the honest disabled/unavailable pages, never an action form
+E               PASS C09 all visible interactive controls have accessible names
+E               PASS C10 no broken IDREFs, duplicate ids or focusable aria-hidden content
+E               PASS C11 mobile 390px nav disclosure toggles, closes on Escape and restores focus
+E               PASS C12 only the accepted S1 relative paths are requested; no /v1, /app, other /admin or external request
+E               PASS C13 sign-in form has named Email/Password fields and a focused assertive validation alert
+E               PASS C14 invitation acceptance keeps the token out of the URL and shows only the masked invitation email
+E               PASS C15 scope switcher exposes listbox semantics, one selected option, arrow navigation and Escape focus return
+E               PASS C16 sign-up, OIDC and MFA entry states are honest text with no active fake controls
+E               PASS C17 Activity tablist exposes three tabs, arrow keys switch tab and keep the URL filters
+E               PASS C18 invalid tab, unknown keys and a bad date are ignored; the hash keeps only allowlisted keys
+E               PASS C19 signed-in Overview and Activity render the honest unavailable state with no fabricated metric and a disabled export control
+E               PASS C20 Activity route re-audit: all controls named, no broken IDREFs or duplicate ids, one h1, announcer and nav reflect the route
+E               PASS C21 Keys list: signed-in nav/announcer/title, query clamped to allowlisted limit and offset (unknown keys dropped), empty state named, and an invalid key id never reaches the API
+E               PASS C22 Create key: one-time reveal with a checkbox-gated Done, secret cleared and absent from DOM/storage/globals after close, list shows key_id only
+E               PASS C23 Detail: key_id as sole identifier, rate limit save and remove, typed-name revoke gate, revoked view disables actions, only accepted S2 verbs called
+E               FAIL C24 Not-found detail is an honest 404 read, no secret ever in DOM/storage, leaving Keys restores the tab title, and the whole run used only accepted S1 and S2 paths and verbs
+E                {"leakRoute":{"hash":"#/keys/sr_live_000000000000000000000000_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","routeId":"not-found"},"notFound":{"state":"not-found","text":"Back to keysKey not found.Back to keys"},"nfReq":{"method":"GET","status":404,"path":"/admin/api-keys/does-not-exist-000"},"cleanTitle":{"title":"Overview — SabiRoute Customer Console","current":"Overview","count":10,"keysAttr":"null","raws":"overview:page|activity:null|keys:null|budgets:null|wallet:null|members:null|notifications:null|privacy:null|audit:null|settings:null"},"store":{"ls":0,"ss":0,"cookie":""},"secretFormatEverInDom":false,"finalBad":[],"keyMethods":["GET","GET","POST","GET","GET","GET","PUT","GET","DELETE","GET","POST","GET","GET"],"forbiddenWrite":false,"registry":{"hasOffset":true,"nameMax":128,"rateMin":1,"rateMax":1000000,"pageDefault":50,"pageMax":200,"projectIdFrom":"workspace","mutating":"budget_write,create,rate_limit_write,revoke,rotate","budgetFields":4}}
+E               
+E               23/24 checks passed, 1 failed
+E               
+E               --- stderr ---
+
+tests/test_compass_a11y_tree.py:137: Failed
+____________________ test_registry_header_and_exact_routes _____________________
+
+    def test_registry_header_and_exact_routes() -> None:
+        reg = _registry()
+        assert reg["version"] == 1
+        assert reg["base"] == "/portal/"
+        assert reg["default"] == "overview"
+>       assert reg["queryKeys"] == QUERY_KEYS
+E       AssertionError: assert ['from', 'to'...', 'key', ...] == ['from', 'to'...', 'key', ...]
+E         
+E         At index 14 diff: 'offset' != 'workspace'
+E         Left contains one more item: 'tab'
+E         Use -v to get more diff
+
+tests/test_compass_route_registry.py:104: AssertionError
+______ test_no_route_makes_unapproved_network_requests_or_mutates_storage ______
+
+    def test_no_route_makes_unapproved_network_requests_or_mutates_storage() -> None:
+        js = JS.read_text(encoding="utf-8")
+        for marker in (
+            "XMLHttpRequest",
+            "WebSocket",
+            "EventSource",
+            "sendBeacon",
+            "localStorage",
+            "sessionStorage",
+            "document.cookie",
+            "serviceWorker",
+        ):
+            assert marker not in js, marker
+        assert "fetch(" in js
+        assert "innerHTML" not in js
+        # C-WP-02: the only API targets are the accepted S1 relative paths.
+        paths = set(re.findall(r'"(/admin/[^"]*)"', js))
+        assert paths, "no S1 client path found"
+>       assert paths <= ALLOWED_S1_PATHS, paths - ALLOWED_S1_PATHS
+E       AssertionError: {'/admin/api-keys'}
+E       assert {'/admin/acti...ations/', ...} <= {'/admin/acti.../accept', ...}
+E         
+E         Extra items in the left set:
+E         '/admin/api-keys'
+
+tests/test_compass_route_registry.py:159: AssertionError
+__________________ test_no_unapproved_network_or_storage_apis __________________
+
+    def test_no_unapproved_network_or_storage_apis() -> None:
+        text = _all_text()
+        for marker in (
+            "XMLHttpRequest",
+            "WebSocket",
+            "EventSource",
+            "sendBeacon",
+            "localStorage",
+            "sessionStorage",
+            "document.cookie",
+            "serviceWorker",
+        ):
+            assert marker not in text, marker
+        assert re.search(r"https?://", text) is None
+        js = _text("compass.js")
+        assert 'credentials: "same-origin"' in js
+        assert "fetch(" in js
+        paths = set(re.findall(r'"(/admin/[^"]*)"', js))
+>       assert paths and paths <= ALLOWED_S1_PATHS, paths - ALLOWED_S1_PATHS
+E       AssertionError: {'/admin/api-keys'}
+E       assert ({'/admin/activity/explore', '/admin/activity/export', '/admin/activity/overview', '/admin/activity/trends', '/admin/api-keys', '/admin/auth/invitations/', ...} and {'/admin/acti...ations/', ...} <= {'/admin/acti.../accept', ...}
+E         
+E         Extra items in the left set:
+E         '/admin/api-keys')
+
+tests/test_compass_webapp_static.py:77: AssertionError
+_____________________ test_no_admin_key_or_secret_markers ______________________
+
+    def test_no_admin_key_or_secret_markers() -> None:
+        text = _all_text()
+        for marker in (
+            "SABIROUTE_ADMIN_KEY",
+            "sr_live_",
+            "sk-",
+            "api_key",
+            "LITELLM_MASTER_KEY",
+            "Begin PRIVATE KEY",
+            "Authorization",
+            "/admin/dashboard",
+            "/admin/console",
+            "/admin/api-keys",
+            "/v1/",
+            "/app",
+        ):
+>           assert marker not in text, marker
+E           AssertionError: api_key
+E           assert 'api_key' not in '<!doctype h...>\n</html>\n'
+E             
+E             'api_key' is contained here:
+E               ue = body.api_key;
+E             ?           +++++++
+E               if (typeof value !== "string" || !value) return null;
+E               return value;
+E               }...
+E             
+E             ...Full output truncated (1219 lines hidden), use '-vv' to show
+
+tests/test_compass_webapp_static.py:96: AssertionError
+=============================== warnings summary ===============================
+tests/test_migrate.py::test_running_the_module_exits_with_the_main_return_code
+  <frozen runpy>:128: RuntimeWarning: 'sabiroute.migrate' found in sys.modules after import of package 'sabiroute', but prior to execution of 'sabiroute.migrate'; this may result in unpredictable behaviour
+
+tests/test_s2_tenant_scoped_keys.py::test_tenant_routes_absent_or_403_when_cloud_account_disabled
+  /Users/airm2/My ML Hub/SabiRoute/.venv/lib/python3.11/site-packages/starlette/testclient.py:463: DeprecationWarning: Setting per-request cookies=<...> is being deprecated, because the expected behaviour on cookie persistence is ambiguous. Set cookies directly on the client instance instead.
+    return super().request(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_phase12_persistence_redis.py:110: SABIROUTE_TEST_REDIS_URL is not set; Redis persistence tests skipped
+SKIPPED [1] tests/test_phase12_persistence_redis.py:132: SABIROUTE_TEST_REDIS_URL is not set; Redis persistence tests skipped
+SKIPPED [1] tests/test_phase12_persistence_redis.py:157: SABIROUTE_TEST_REDIS_URL is not set; Redis persistence tests skipped
+SKIPPED [1] tests/test_phase12_persistence_redis.py:176: SABIROUTE_TEST_REDIS_URL is not set; Redis persistence tests skipped
+SKIPPED [1] tests/test_phase12_persistence_redis.py:189: SABIROUTE_TEST_REDIS_URL is not set; Redis persistence tests skipped
+SKIPPED [1] tests/test_r3_real_service_controls.py:373: SABIROUTE_TEST_REDIS_URL is not set; real Redis control skipped
+SKIPPED [1] tests/test_r6_registration_digest_conformance.py:570: awaiting authorised ledger instantiation
+SKIPPED [1] tests/test_rate_limit_redis.py:81: SABIROUTE_TEST_REDIS_URL is not set; Redis integration tests skipped
+SKIPPED [1] tests/test_rate_limit_redis.py:92: SABIROUTE_TEST_REDIS_URL is not set; Redis integration tests skipped
+SKIPPED [1] tests/test_rate_limit_redis.py:103: SABIROUTE_TEST_REDIS_URL is not set; Redis integration tests skipped
+SKIPPED [1] tests/test_rate_limit_redis.py:114: SABIROUTE_TEST_REDIS_URL is not set; Redis integration tests skipped
+FAILED tests/test_compass_a11y_contract.py::test_a11y_script_census - assert ...
+FAILED tests/test_compass_a11y_tree.py::test_compass_accessibility_tree_census
+FAILED tests/test_compass_route_registry.py::test_registry_header_and_exact_routes
+FAILED tests/test_compass_route_registry.py::test_no_route_makes_unapproved_network_requests_or_mutates_storage
+FAILED tests/test_compass_webapp_static.py::test_no_unapproved_network_or_storage_apis
+FAILED tests/test_compass_webapp_static.py::test_no_admin_key_or_secret_markers
+6 failed, 5290 passed, 11 skipped, 2 warnings in 240.90s (0:04:00)

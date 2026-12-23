@@ -93,7 +93,8 @@ def test_accessibility_tree_census() -> None:
     _spec.loader.exec_module(_harness)
     _harness.seed_traces()
 
-    config = uvicorn.Config(create_app(), host="127.0.0.1", port=port, log_level="error")
+    app = create_app()
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error")
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -104,6 +105,15 @@ def test_accessibility_tree_census() -> None:
             time.sleep(0.1)
         if not server.started:
             pytest.fail("the application did not start within 30s")
+
+        # TBR-19 WP-07 (A22). The census app has no key store (DATABASE_URL is
+        # unset), so the Keys view would have no active row to expand. Give it
+        # the harness's in-memory store and seed the same one FIXTURE key the
+        # browser harness seeds (seed_keys writes FIXTURE data only).
+        from conftest import InMemoryApiKeyStore
+
+        app.state.gateway.key_store = InMemoryApiKeyStore()
+        _harness.seed_keys(app.state.gateway)
 
         proc = subprocess.run(
             [node, str(SCRIPT), "--url", f"http://127.0.0.1:{port}/admin/dashboard/"],

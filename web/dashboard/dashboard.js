@@ -543,6 +543,11 @@ var ENDPOINTS = {
       access: false, configuration: false, developer: false
     },
     routesFocusTab: "",
+    // TBR-19 WP-07/WP-08. In-memory only: which key rows are expanded, the
+    // per-key detail cache (invalidated when a poll changes the stamp), and
+    // the on-demand config summary. Never polled, never written to storage.
+    keyDetail: { open: {}, cache: {} },
+    configSummary: null,
     railFocusToggle: "",
     errPrev: {},
     errInitialised: false,
@@ -2692,6 +2697,10 @@ function buildVerdict() {
     for (var c = 0; c < COLUMNS.length; c++) {
       htr.appendChild(el("th", COLUMNS[c].cls || null, COLUMNS[c].label));
     }
+    if (opts && opts.percentiles) {
+      htr.appendChild(msHeader("p50"));
+      htr.appendChild(msHeader("p95"));
+    }
     thead.appendChild(htr);
     t.appendChild(thead);
 
@@ -2714,6 +2723,10 @@ function buildVerdict() {
       if (opts && opts.bars) { latencyBar(avgCell, r, opts.p95); }
       tr.appendChild(avgCell);
       tr.appendChild(numCell(pick(r, ["last_ms", "last_latency_ms", "latest_ms"])));
+      if (opts && opts.percentiles) {
+        tr.appendChild(numCell(pick(r, ["p50_ms"])));
+        tr.appendChild(numCell(pick(r, ["p95_ms"])));
+      }
       tr.appendChild(numCell(holdSeconds(r)));
 
       tbody.appendChild(tr);
@@ -2735,6 +2748,22 @@ function buildVerdict() {
      scaled on X, never an animated width. The stage is rebuilt every poll, so
      a CSS transition would have nothing to transition FROM; the growth is
      played explicitly from the previous fraction instead. */
+  /* TBR-19 WP-09: p50/p95 are additive fields on the existing latency read
+     (per-deployment request percentiles, nearest-rank). Columns appear only
+     when the payload carries them; otherwise the panel says "avg only". */
+  function msHeader(label) {
+    var th = el("th", "num");
+    var ab = el("abbr", null, label);
+    ab.title = "milliseconds";
+    th.appendChild(ab);
+    return th;
+  }
+  function latencyHasPercentiles(rows) {
+    for (var i = 0; i < rows.length; i++) {
+      if (pick(rows[i], ["p50_ms", "p95_ms"]) !== null) { return true; }
+    }
+    return false;
+  }
   function latencyBar(cell, rec, p95) {
     var v = num(pick(rec, ["average_ms", "avg_ms", "mean_ms"]));
     if (v === null) { return; }
@@ -2873,13 +2902,16 @@ function buildVerdict() {
     var panel = el("section", "panel");
     var head = el("div", "panel-head");
     var left = el("div");
+    var rows = routeRecords();
+    var withPct = latencyHasPercentiles(rows);
     left.appendChild(el("h2", "panel-title", "Latency"));
-    left.appendChild(el("div", "panel-sub", "Per-model averages, slowest first."));
+    left.appendChild(el("div", "panel-sub", withPct
+      ? "Per-model averages, slowest first. p50 and p95 are per-deployment request percentiles from the tracker's most recent samples; the Avg bar ring still compares deployment averages."
+      : "Per-model averages, slowest first. avg only."));
     head.appendChild(left);
     freshHead(panel, head, "latency");
     panel.appendChild(head);
 
-    var rows = routeRecords();
     rows.sort(function (a, b) {
       var av = num(pick(a, ["average_ms", "avg_ms", "mean_ms"]));
       var bv = num(pick(b, ["average_ms", "avg_ms", "mean_ms"]));
@@ -2891,7 +2923,9 @@ function buildVerdict() {
     // RR-9 item 5: the bar scale is the slowest row this poll, and the p95 is
     // computed from the real samples rather than assumed, so both are
     // statement about the data on screen. Geometry is computed once here, not
-    // read back inside a frame loop.
+    // read back inside a frame loop. TBR-19 WP-09: this ring stays the
+    // across-deployment-averages threshold; the p50/p95 columns are the
+    // request-level percentiles the tracker reports.
     var vals = [];
     for (var vi = 0; vi < rows.length; vi++) {
       var av2 = num(pick(rows[vi], ["average_ms", "avg_ms", "mean_ms"]));
@@ -2902,7 +2936,7 @@ function buildVerdict() {
     var p95 = vals.length
       ? vals[Math.min(vals.length - 1, Math.floor((vals.length - 1) * 0.95))]
       : null;
-    panel.appendChild(routeTable(rows, { bars: true, p95: p95 }));
+    panel.appendChild(routeTable(rows, { bars: true, p95: p95, percentiles: withPct }));
     stageEl.appendChild(panel);
   }
 
@@ -4341,6 +4375,7 @@ cols, out, "request rows");
       "unknown price is an em dash, never zero.",
       "radar"
     );
+    panel.appendChild(buildCredentialStatus());
     var rows = radarRows("radar");
     if (!rows) {
       tierEmpty(panel, "Providers unavailable",
@@ -4418,6 +4453,73 @@ cols, out, "request rows");
   /* TBR-19 WP-01. The seat and plugin routes mount only while the seat
      dashboard flag is on (main._seat_dashboard_enabled), so both views
      share one gate: no nav row, no poll, no hash route while it is off. */
+  /* TBR-19 WP-08: provider credential status, read on demand from
+     /admin/config/summary. The client reads only provider, env_var and set —
+     names and set/empty booleans — and never prints any other key from the
+     payload. Not polled, no write control, nothing stored. */
+  function credentialStatusWord(set) {
+    if (set === true) { return "set"; }
+    if (set === false) { return "empty"; }
+    return DASH;
+  }
+  function credentialRow(p) {
+    return {
+      provider: p && p.provider !== undefined && p.provider !== null ? String(p.provider) : DASH,
+      env_var: p && typeof p.env_var === "string" ? p.env_var : null,
+      set: p && p.set === true ? true : (p && p.set === false ? false : null)
+    };
+  }
+  function credentialRows(payload) {
+    var list = payload && Array.isArray(payload.providers) ? payload.providers : [];
+    var out = [];
+    for (var i = 0; i < list.length; i++) { out.push(credentialRow(list[i])); }
+    return out;
+  }
+  function buildCredentialStatus() {
+    var box = el("section", "credential-head");
+    box.setAttribute("aria-label", "Provider credential status");
+    box.appendChild(el("h3", null, "Credential status"));
+    var cur = state.configSummary;
+    if (!cur) {
+      state.configSummary = { status: "loading" };
+      getJSON("/admin/config/summary").then(function (v) {
+        state.configSummary = { status: "ok", rows: credentialRows(v && v.value) };
+        renderStage();
+      }, function (e) {
+        state.configSummary = { status: "error", why: e && e.status ? "HTTP " + e.status : "network" };
+        renderStage();
+      });
+      cur = state.configSummary;
+    }
+    if (cur.status === "ok" && cur.rows.length) {
+      var wrap = dataTable([
+        { key: "provider", label: "Provider" },
+        { key: "env_var", label: "Credential variable",
+          cell: function (r) {
+            if (!r.env_var) { return el("td", null, DASH); }
+            var td = el("td");
+            td.appendChild(el("code", null, r.env_var));
+            return td;
+          } },
+        { key: "set", label: "Status",
+          cell: function (r) { return credentialStatusWord(r.set); } }
+      ], cur.rows);
+      var t = wrap.querySelector("table");
+      if (t) { t.setAttribute("aria-label", "Provider credential status"); }
+      box.appendChild(wrap);
+      box.appendChild(el("p", "panel-note",
+        "Names and set/empty only. No credential value is read into this page."));
+    } else if (cur.status === "error") {
+      box.appendChild(el("p", "panel-note",
+        "credential status not reported by this gateway (" + cur.why + ")."));
+    } else if (cur.status === "ok") {
+      box.appendChild(el("p", "panel-note", "credential status not reported by this gateway."));
+    } else {
+      box.appendChild(el("p", "panel-note", "Reading credential status…"));
+    }
+    return box;
+  }
+
   function gatedViewOff(id) {
     return (id === "seats" || id === "plugins") && !seatDashboardEnabled();
   }
@@ -4969,6 +5071,169 @@ cols, out, "request rows");
     return parts.length ? parts.join(", ") : "none";
   }
 
+  /* TBR-19 WP-07: Keys read-only depth. Expanding an active row reads the
+     three existing GETs on demand (budget, rate limit, recent usage), caches
+     them in memory, and never adds a poll entry or a write control. */
+  function keyDetailId(id) {
+    return "key-detail-" + String(id === undefined || id === null ? "" : id)
+      .replace(/[^A-Za-z0-9_-]/g, "_");
+  }
+  function keyDetailLabel(row) {
+    return "Budget and rate limit for " + (row.name || row.key_id);
+  }
+  function keyExpandCell(row) {
+    var td = el("td", "key-expand");
+    if (row.revoked_at) { return td; }
+    var btn = el("button", "btn quiet", "Show");
+    btn.type = "button";
+    btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-controls", keyDetailId(row.key_id));
+    btn.setAttribute("aria-label", "Show budget and rate limit for " + (row.name || row.key_id));
+    btn.addEventListener("click", function () { toggleKeyDetail(row, btn); });
+    td.appendChild(btn);
+    return td;
+  }
+  function keyDetailSection(row) {
+    var sec = el("section", "key-detail");
+    sec.id = keyDetailId(row.key_id);
+    sec.setAttribute("role", "region");
+    sec.setAttribute("aria-label", keyDetailLabel(row));
+    return sec;
+  }
+  function toggleKeyDetail(row, btn) {
+    var id = row.key_id;
+    var open = !state.keyDetail.open[id];
+    state.keyDetail.open[id] = open;
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    btn.textContent = open ? "Hide" : "Show";
+    var wrap = btn.closest ? btn.closest(".table-wrap") : null;
+    var detailTr = wrap
+      ? wrap.querySelector('tr[data-detail-for="' + keyDetailId(id) + '"]')
+      : null;
+    if (detailTr) { detailTr.hidden = !open; }
+    if (open && detailTr) {
+      var sec = detailTr.querySelector("section.key-detail");
+      if (sec) { ensureKeyDetail(row, sec, false); }
+    }
+  }
+  function attachKeyDetailRows(wrap, rows) {
+    var tbody = wrap.querySelector("tbody");
+    if (!tbody) { return; }
+    var trs = tbody.querySelectorAll("tr");
+    for (var i = 0; i < rows.length && i < trs.length; i++) {
+      var row = rows[i];
+      var detailTr = el("tr", "key-detail-row");
+      detailTr.setAttribute("data-detail-for", keyDetailId(row.key_id));
+      detailTr.hidden = true;
+      var td = el("td");
+      td.colSpan = 9;
+      var sec = row.revoked_at ? null : keyDetailSection(row);
+      if (sec) { td.appendChild(sec); }
+      detailTr.appendChild(td);
+      if (trs[i].parentNode) { trs[i].parentNode.insertBefore(detailTr, trs[i].nextSibling); }
+      if (sec && state.keyDetail.open[row.key_id]) {
+        var btn = trs[i].querySelector("button[aria-expanded]");
+        if (btn) {
+          btn.setAttribute("aria-expanded", "true");
+          btn.textContent = "Hide";
+        }
+        detailTr.hidden = false;
+        ensureKeyDetail(row, sec, false);
+      }
+    }
+  }
+  function keyDetailFailure(label) {
+    return function (e) {
+      if (e && e.status === 404) { return { ok: false, missing: true, label: label }; }
+      var why = e && e.status ? "HTTP " + e.status
+        : (e && e.code === "TIMEOUT" ? "timed out"
+        : (e && e.code === "AUTH" ? "401/403" : "network"));
+      return { ok: false, missing: false, label: label, why: why };
+    };
+  }
+  function ensureKeyDetail(row, sec, force) {
+    var id = row.key_id;
+    var cached = state.keyDetail.cache[id];
+    if (!force && cached && cached.stamp === state.updatedAt) {
+      renderKeyDetail(sec, cached, row);
+      return;
+    }
+    clear(sec);
+    sec.appendChild(el("p", "panel-note", "Loading budget and rate limit…"));
+    var base = "/admin/api-keys/" + encodeURIComponent(id);
+    var stamp = state.updatedAt;
+    function ok(v) { return { ok: true, value: v && v.value !== undefined ? v.value : v }; }
+    Promise.all([
+      getJSON(base + "/budget").then(ok, keyDetailFailure("Budget")),
+      getJSON(base + "/rate-limit").then(ok, keyDetailFailure("Rate limit")),
+      getJSON(base + "/usage?limit=50&offset=0").then(ok, keyDetailFailure("Usage"))
+    ]).then(function (res) {
+      var entry = { stamp: stamp, budget: res[0], rateLimit: res[1], usage: res[2] };
+      state.keyDetail.cache[id] = entry;
+      var cur = document.getElementById(sec.id) || sec;
+      renderKeyDetail(cur, entry, row);
+    });
+  }
+  function keyDetailWords(entry) {
+    var facts = [];
+    var b = entry.budget;
+    if (!b.ok) {
+      facts.push(["Budget", b.missing ? "Key no longer exists" : "Budget read failed (" + b.why + ")"]);
+    } else if (!b.value.budget) {
+      facts.push(["Budget", "No budget set"]);
+    } else {
+      facts.push(["Budget", budgetSummary(b.value.budget)]);
+      var used = b.value.usage && b.value.usage.period ? b.value.usage.period : null;
+      if (used) {
+        var cost = used.cost_usd !== null && used.cost_usd !== undefined ? "$" + used.cost_usd : DASH;
+        facts.push(["Budget used", fmt(used.tokens) + " tokens, " + cost + " this period"]);
+      }
+    }
+    var rl = entry.rateLimit;
+    if (!rl.ok) {
+      facts.push(["Rate limit", rl.missing ? "Key no longer exists" : "Rate limit read failed (" + rl.why + ")"]);
+    } else if (rl.value.requests_per_minute === null || rl.value.requests_per_minute === undefined) {
+      facts.push(["Rate limit", rl.value.burst_capacity
+        ? "burst " + fmt(rl.value.burst_capacity)
+        : "Not configured"]);
+    } else {
+      var burst = rl.value.burst_capacity !== null && rl.value.burst_capacity !== undefined
+        ? ", burst " + fmt(rl.value.burst_capacity) : "";
+      facts.push(["Rate limit", fmt(rl.value.requests_per_minute) + " req/min" + burst]);
+    }
+    var us = entry.usage;
+    if (!us.ok) {
+      facts.push(["Recent usage", us.missing ? "Key no longer exists" : "Usage read failed (" + us.why + ")"]);
+    } else {
+      facts.push(["Recent usage", fmt(us.value.total) + " recorded requests"]);
+    }
+    return facts;
+  }
+  function renderKeyDetail(sec, entry, row) {
+    clear(sec);
+    var dl = el("dl", "facts");
+    var facts = keyDetailWords(entry);
+    for (var i = 0; i < facts.length; i++) {
+      dl.appendChild(el("dt", null, facts[i][0]));
+      dl.appendChild(el("dd", null, facts[i][1]));
+    }
+    sec.appendChild(dl);
+    var us = entry.usage;
+    if (us.ok && Array.isArray(us.value.items) && us.value.items.length) {
+      sec.appendChild(dataTable([
+        { key: "request_id", label: "Request",
+          cell: function (r) { return String(r.request_id || DASH); } },
+        { key: "created_at", label: "When", num: true,
+          cell: function (r) { return r.created_at ? when(r.created_at) : DASH; } }
+      ], us.value.items.slice(0, 50)));
+    }
+    var refresh = el("button", "btn quiet", "Refresh");
+    refresh.type = "button";
+    refresh.setAttribute("aria-label", "Refresh budget and rate limit for " + (row.name || row.key_id));
+    refresh.addEventListener("click", function () { ensureKeyDetail(row, sec, true); });
+    sec.appendChild(refresh);
+  }
+
   function buildKeysPanel() {
     var panel = el("section", "panel");
     tierHead(
@@ -5001,7 +5266,9 @@ cols, out, "request rows");
     panel.appendChild(strip);
 
     // TBR-19 WP-10: the key inventory table is built by the shared dataTable().
-    panel.appendChild(dataTable([
+    var keysTable = dataTable([
+      { key: "expand", label: "Details",
+        cell: function (row) { return keyExpandCell(row); } },
       { key: "key_id", label: "Key",
         cell: function (row) { return String(row.key_id || DASH); } },
       { key: "project_id", label: "Project",
@@ -5030,7 +5297,9 @@ cols, out, "request rows");
         cell: function (row) { return row.revoked_at ? "revoked" : "active"; } },
       { key: "created_at", label: "Created", num: true,
         cell: function (row) { return row.created_at ? when(row.created_at) : DASH; } }
-    ], rows));
+    ], rows, { rowKey: function (row) { return row.key_id; } });
+    attachKeyDetailRows(keysTable, rows);
+    panel.appendChild(keysTable);
 
     panel.appendChild(el("p", "panel-note",
       "Restriction is set when a key is issued, through the admin allowlist " +

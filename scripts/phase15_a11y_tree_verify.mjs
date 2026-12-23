@@ -1559,7 +1559,142 @@ record(
  { a21 },
 );
 
-const EXPECTED_CHECKS = 23;
+/* ---- TBR-19 Wave 4 (A22): Keys read-only expand ----
+The active fixture row carries one expand button with aria-expanded and
+aria-controls; activating it flips aria-expanded to "true", keeps focus on the
+button, and fills the named region with on-demand budget / rate-limit words. */
+await evaluate(cdp, sessionId, `(() => { window.location.hash = "#keys"; return true; })()`);
+await waitFor(cdp, sessionId, `!!document.querySelector('#stage button[aria-controls^="key-detail-"]') && !!document.querySelector('#stage table.data')`);
+await sleep(200);
+const a22Open = await evaluate(
+ cdp,
+ sessionId,
+ `(() => {
+ const btn = document.querySelector('#stage button[aria-controls^="key-detail-"]');
+ if (!btn) return null;
+ const before = btn.getAttribute("aria-expanded");
+ btn.focus();
+ btn.click();
+ return { before, controls: btn.getAttribute("aria-controls") };
+ })()`,
+);
+await waitFor(
+ cdp,
+ sessionId,
+ `(() => {
+ const btn = document.querySelector('#stage button[aria-controls^="key-detail-"]');
+ const region = btn ? document.getElementById(btn.getAttribute("aria-controls")) : null;
+ return !!region && !/Loading budget and rate limit/.test(region.textContent) && region.textContent.length > 0;
+ })()`,
+);
+const a22 = await evaluate(
+ cdp,
+ sessionId,
+ `(() => {
+ const btn = document.querySelector('#stage button[aria-controls^="key-detail-"]');
+ const region = btn ? document.getElementById(btn.getAttribute("aria-controls")) : null;
+ return {
+ btn: !!btn,
+ expanded: btn ? btn.getAttribute("aria-expanded") : null,
+ focusOnBtn: document.activeElement === btn,
+ controlsMatch: !!(btn && region && region.id === btn.getAttribute("aria-controls")),
+ regionRole: region ? region.getAttribute("role") : null,
+ regionName: region ? region.getAttribute("aria-label") : null,
+ text: region ? region.textContent : "",
+ };
+ })()`,
+);
+a22.before = a22Open ? a22Open.before : null;
+const a22Ok =
+ !!a22.btn &&
+ a22.before === "false" &&
+ a22.expanded === "true" &&
+ a22.focusOnBtn === true &&
+ a22.controlsMatch === true &&
+ a22.regionRole === "region" &&
+ typeof a22.regionName === "string" &&
+ a22.regionName.indexOf("Budget and rate limit for") === 0 &&
+ /Budget/.test(a22.text) &&
+ /(req\/min|Not configured|Rate limit read failed)/.test(a22.text) &&
+ /recorded requests/.test(a22.text);
+record(
+ "A22",
+ "Keys: an active row's expand button toggles aria-expanded under aria-controls, keeps focus, and fills the named region with budget, rate-limit and usage words",
+ a22Ok,
+ { a22, a22Open },
+);
+
+/* ---- TBR-19 Wave 4 (A23): Providers credential status ----
+The providers tab renders the on-demand credential header: a table named
+"Provider credential status" carrying env-var NAMES and set/empty words, or
+the honest fallback sentence when the summary read is unavailable. */
+await evaluate(cdp, sessionId, `(() => { window.location.hash = "#routes?tab=providers"; return true; })()`);
+await waitFor(
+ cdp,
+ sessionId,
+ `(() => {
+ const box = document.querySelector("#stage .credential-head");
+ return !!box && !/Reading credential status/.test(box.textContent);
+ })()`,
+);
+await sleep(150);
+const a23 = await evaluate(
+ cdp,
+ sessionId,
+ `(() => {
+ const box = document.querySelector("#stage .credential-head");
+ if (!box) return null;
+ const table = box.querySelector("table.data");
+ return {
+ box: true,
+ tableName: table ? table.getAttribute("aria-label") : null,
+ text: box.textContent,
+ words: /\\b(set|empty)\\b/.test(box.textContent),
+ fallback: /credential status not reported by this gateway/.test(box.textContent),
+ };
+ })()`,
+);
+const a23Ok =
+ !!a23 &&
+ ((a23.tableName === "Provider credential status" && a23.words === true) ||
+ (a23.tableName === null && a23.fallback === true));
+record(
+ "A23",
+ "Providers: the credential status table is named and shows set/empty words from the allowlist-only summary, or the plain-text fallback sentence",
+ a23Ok,
+ { a23 },
+);
+
+/* ---- TBR-19 Wave 4 (A24): Latency percentile columns ----
+The latency table shows p50 and p95 columns when the payload carries them
+(seeded samples always do), otherwise the panel states "avg only". */
+await evaluate(cdp, sessionId, `(() => { window.location.hash = "#latency"; return true; })()`);
+await waitFor(cdp, sessionId, `!!document.querySelector("#stage table.data thead th")`);
+await sleep(150);
+const a24 = await evaluate(
+ cdp,
+ sessionId,
+ `(() => {
+ const heads = Array.from(document.querySelectorAll("#stage table.data thead th")).map((th) => th.textContent.trim());
+ const panel = document.querySelector("#stage section.panel");
+ const text = panel ? panel.textContent : "";
+ return {
+ heads,
+ hasP50: heads.indexOf("p50") !== -1,
+ hasP95: heads.indexOf("p95") !== -1,
+ avgOnly: /\\bavg only\\b/.test(text),
+ };
+ })()`,
+);
+const a24Ok = (a24.hasP50 && a24.hasP95) || (a24.avgOnly === true);
+record(
+ "A24",
+ "Latency: the table shows p50 and p95 columns when the payload carries them, otherwise the panel states avg only",
+ a24Ok,
+ { a24 },
+);
+
+const EXPECTED_CHECKS = 26;
     if (results.length + 1 !== EXPECTED_CHECKS) {
       results.push({
         id: "Z0",

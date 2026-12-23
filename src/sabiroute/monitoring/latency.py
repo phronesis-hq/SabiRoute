@@ -1,10 +1,21 @@
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from uuid import uuid4
 
 from .signals_store import InMemoryBackend, SignalsBackend
+
+# TBR-19 WP-09 (owner amendment 2026-12-22): the raw latency sample buffer is
+# bounded before percentiles ship -- the 10,000 most recent samples per tracker.
+MAX_SAMPLES = 10_000
+
+
+def _nearest_rank(ordered: list[float], q: float) -> float:
+    """Nearest-rank percentile of an already sorted list (no interpolation)."""
+    index = math.ceil(q * len(ordered)) - 1
+    return ordered[min(max(index, 0), len(ordered) - 1)]
 
 
 @dataclass
@@ -33,6 +44,7 @@ class LatencyTracker:
             self.samples.setdefault(model, []).extend(values)
             self._totals[model] = self._totals.get(model, 0.0) + sum(values)
             self._last_observed[model] = ordered[-1][0]
+            self._trim(model)
 
     def record(self, model: str, latency_ms: float) -> None:
         observed_at = datetime.now(UTC)
@@ -41,6 +53,16 @@ class LatencyTracker:
         self._last_observed[model] = observed_at
         self._observations.setdefault(model, []).append((observed_at, latency_ms))
         self.backend.append_latency(model, observed_at, latency_ms)
+        self._trim(model)
+
+    def _trim(self, model: str) -> None:
+        """Keep only the newest MAX_SAMPLES raw samples for a model."""
+        values = self.samples.get(model)
+        if values is not None and len(values) > MAX_SAMPLES:
+            del values[: len(values) - MAX_SAMPLES]
+        observations = self._observations.get(model)
+        if observations is not None and len(observations) > MAX_SAMPLES:
+            del observations[: len(observations) - MAX_SAMPLES]
 
     def scoring_observation(
         self, model: str, as_of: datetime | None = None
@@ -63,12 +85,16 @@ class LatencyTracker:
         return sum(values) / len(values)
 
     def snapshot(self) -> dict[str, dict[str, float | int]]:
-        return {
-            model: {
-                "samples": len(values),
-                "average_ms": sum(values) / len(values),
+        result: dict[str, dict[str, float | int]] = {}
+        for model, values in self.samples.items():
+            if not values:
+                continue
+            ordered = sorted(values)
+            result[model] = {
+                "samples": len(ordered),
+                "average_ms": sum(ordered) / len(ordered),
                 "last_ms": values[-1],
+                "p50_ms": round(_nearest_rank(ordered, 0.50), 2),
+                "p95_ms": round(_nearest_rank(ordered, 0.95), 2),
             }
-            for model, values in self.samples.items()
-            if values
-        }
+        return result

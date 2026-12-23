@@ -29,8 +29,15 @@ def test_snapshot_reports_count_average_and_last() -> None:
     tracker.record("model-a", 10.0)
     tracker.record("model-a", 30.0)
 
+    # TBR-19 WP-09: p50_ms/p95_ms are additive (nearest-rank over the samples).
     assert tracker.snapshot() == {
-        "model-a": {"samples": 2, "average_ms": 20.0, "last_ms": 30.0}
+        "model-a": {
+            "samples": 2,
+            "average_ms": 20.0,
+            "last_ms": 30.0,
+            "p50_ms": 10.0,
+            "p95_ms": 30.0,
+        }
     }
 
 
