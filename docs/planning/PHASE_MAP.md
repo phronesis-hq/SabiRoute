@@ -131,27 +131,28 @@ recorded it and did not author it.*
 | 59 | Billing & checkout (D13 §51) | Implemented (#203) | `billing` off by default; USD-only, Paystack injected |
 | 60 | Free Pool abuse controls (D13 §52) | Implemented (#203) | `free_pool` off by default; kill switch |
 | 61 | Production-readiness gate (D13 §53) | Implemented (#203) | Load drill + backup/restore drill |
-| 62 | MCP packs PL-1/PL-4 (D13 §54) | Accepted 2026-12-13 — OWNER PARALLEL | Agent skips; validate together |
+| 62 | MCP packs PL-1/PL-4 (D13 §54) | PL-1 COMPLETE 2026-12-23 (owner-approved); PL-4 owner-held, NOT STARTED | Agent skips PL-4; validate PL-4 with owner |
 | 63 | Route packs/TS PL-2/PL-8 (D13 §55) | Accepted 2026-12-13 — OWNER PARALLEL | Agent skips; validate together |
 
-### Owner-held plugin work (R2-P06, 2026-12-16)
+### Owner-held plugin work (R2-P06, 2026-12-16; PL-1 completed 2026-12-23)
 
-The tier register lists PL-1 through PL-16 uniformly, which reads as if every
-plugin tier is agent work in the same queue. It is not. Four tiers are
-owner-held and NOT STARTED by the agent:
+The tier register lists PL-1 through PL-16 uniformly. Four tiers are owner-held.
+PL-1 was implemented on the owner's direction and approved/closed by the owner
+on 2026-12-23; PL-2, PL-4 and PL-8 remain NOT STARTED and are not counted as
+delivered:
 
 | Tier | Phase | State | Who builds it |
 |---|---|---|---|
-| PL-1 | 62 | NOT STARTED (owner-held) | Owner |
+| PL-1 | 62 | COMPLETE 2026-12-23 (owner-approved) | Owner + agent |
 | PL-2 | 63 | NOT STARTED (owner-held) | Owner |
 | PL-4 | 62 | NOT STARTED (owner-held) | Owner |
 | PL-8 | 63 | NOT STARTED (owner-held) | Owner |
 
-`APPROVALS.md` records these as owner-parallel skips (D13 §54/§55, and the
-PL-5 exclusion note). The agent does not build them and does not count them as
-delivered. They are validated together with the owner once the owner's plugin
-work lands. The remaining PL tiers are ordinary agent work and are tracked on
-their own rows.
+`APPROVALS.md` records the owner-parallel skips (D13 §54/§55, and the PL-5
+exclusion note) and PL-1's acceptance and completion. PL-1 is validated and
+closed; PL-2, PL-4 and PL-8 remain owner-held and are validated with the owner
+when they land. The remaining PL tiers are ordinary agent work and are tracked
+on their own rows.
 
 ## SCIE phases 64–77 (accepted 2026-12-16, owner; append-only)
 
