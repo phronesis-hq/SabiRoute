@@ -49,6 +49,13 @@
       <section id="session-panel" class="session-panel" hidden>
         <h2 id="session-panel-title">Your sessions</h2>
       </section>
+      <div id="keys-create-dialog" class="dialog" role="dialog" aria-modal="true" hidden></div>
+      <div id="key-reveal-dialog" class="dialog reveal-dialog" role="dialog" aria-modal="true" tabindex="-1" hidden></div>
+      <div id="key-rotate-dialog" class="dialog" role="dialog" aria-modal="true" hidden></div>
+      <div id="key-revoke-dialog" class="dialog" role="dialog" aria-modal="true" hidden></div>
+      <div id="keys-confirm-dialog" class="dialog" role="dialog" aria-modal="true" hidden></div>
+      <div id="budget-edit-dialog" class="dialog" role="dialog" aria-modal="true" hidden></div>
+      <div id="budget-remove-dialog" class="dialog" role="dialog" aria-modal="true" hidden></div>
     </main>
 
     <footer class="app-footer" role="contentinfo">
@@ -61,14 +68,54 @@
     "version": 1,
     "base": "/portal/",
     "default": "overview",
-    "queryKeys": ["from", "to", "tz", "model", "provider", "key", "member", "status", "group", "metric", "rollup", "tab"],
+    "queryKeys": ["from", "to", "tz", "model", "provider", "key", "member", "status", "group", "metric", "rollup", "bucket", "subgroup", "limit", "offset", "workspace", "trace", "tab"],
     "activityTabs": ["overview", "trends", "explore"],
+    "activityContract": {
+      "metrics": ["spend", "requests", "tokens"],
+      "buckets": ["hour", "day", "week"],
+      "groups": [],
+      "subgroups": [],
+      "rollups": [],
+      "defaultMetric": "requests",
+      "defaultBucket": "day",
+      "exportRoles": ["org_owner", "org_admin", "org_viewer"],
+      "limitDefault": 50,
+      "limitMax": 200,
+      "maxRangeDays": 366,
+      "defaultRangeHours": 24,
+      "tracePattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "keysContract": {
+      "nameMax": 128,
+      "projectIdFrom": "workspace",
+      "rateLimitMin": 1,
+      "rateLimitMax": 1000000,
+      "budgetFields": ["daily_tokens", "monthly_tokens", "daily_cost_usd", "monthly_cost_usd"],
+      "pageSizeDefault": 50,
+      "pageSizeMax": 200,
+      "keyIdPattern": "^[A-Za-z0-9_-]{1,64}$",
+      "mutatingRoles": {
+        "create": ["org_owner", "org_admin", "workspace_admin", "workspace_member"],
+        "rotate": ["org_owner", "org_admin", "workspace_admin", "workspace_member"],
+        "revoke": ["org_owner", "org_admin", "workspace_admin", "workspace_member"],
+        "rate_limit_write": ["org_owner", "org_admin", "workspace_admin"],
+        "budget_write": ["org_owner", "org_admin", "workspace_admin"]
+      }
+    },
+    "budgetsContract": {
+      "intervals": ["daily", "weekly", "monthly", "lifetime"],
+      "intervalOrder": ["lifetime", "monthly", "weekly", "daily"],
+      "workspaceIdPattern": "^[A-Za-z0-9_-]{1,64}$",
+      "editRoles": ["org_owner", "org_admin"],
+      "microUsdScale": 1000000,
+      "contract": "budgets-v1"
+    },
     "routes": [
-      {"id": "overview", "hash": "#/overview", "title": "Overview", "slice": "C-WP-03", "state": "disabled", "roles": ["org_owner", "org_admin", "org_viewer", "workspace_admin", "workspace_member", "workspace_viewer"]},
-      {"id": "activity", "hash": "#/activity", "title": "Activity", "slice": "C-WP-03", "state": "disabled", "roles": ["org_owner", "org_admin", "org_viewer", "workspace_admin", "workspace_member", "workspace_viewer"]},
-      {"id": "keys", "hash": "#/keys", "title": "Keys", "slice": "C-WP-04", "state": "disabled", "roles": ["org_owner", "org_admin", "org_viewer", "workspace_admin", "workspace_member", "workspace_viewer"]},
-      {"id": "key-detail", "hash": "#/keys/{key_id}", "title": "Key detail", "slice": "C-WP-04", "state": "disabled", "roles": ["org_owner", "org_admin", "org_viewer", "workspace_admin", "workspace_member", "workspace_viewer"]},
-      {"id": "budgets", "hash": "#/budgets", "title": "Budgets", "slice": "C-WP-05", "state": "disabled", "roles": ["org_owner", "org_admin", "org_viewer", "workspace_admin", "workspace_member", "workspace_viewer"]},
+      {"id": "overview", "hash": "#/overview", "title": "Overview", "slice": "C-WP-03", "state": "disabled", "contract": "activity-v1", "roles": ["org_owner", "org_admin", "org_viewer", "workspace_admin", "workspace_member", "workspace_viewer"]},
+      {"id": "activity", "hash": "#/activity", "title": "Activity", "slice": "C-WP-03", "state": "disabled", "contract": "activity-v1", "roles": ["org_owner", "org_admin", "org_viewer", "workspace_admin", "workspace_member", "workspace_viewer"]},
+      {"id": "keys", "hash": "#/keys", "title": "Keys", "slice": "C-WP-04", "state": "disabled", "contract": "keys-v2", "roles": ["org_owner", "org_admin", "org_viewer", "workspace_admin", "workspace_member", "workspace_viewer"]},
+      {"id": "key-detail", "hash": "#/keys/{key_id}", "title": "Key detail", "slice": "C-WP-04", "state": "disabled", "contract": "keys-v2", "roles": ["org_owner", "org_admin", "org_viewer", "workspace_admin", "workspace_member", "workspace_viewer"]},
+      {"id": "budgets", "hash": "#/budgets", "title": "Budgets", "slice": "C-WP-05", "state": "disabled", "contract": "budgets-v1", "roles": ["org_owner", "org_admin", "org_viewer", "workspace_admin", "workspace_member", "workspace_viewer"]},
       {"id": "wallet", "hash": "#/wallet", "title": "Wallet & Billing", "slice": "C-WP-06", "state": "disabled", "roles": ["org_owner", "org_admin", "org_viewer"]},
       {"id": "wallet-top-up", "hash": "#/wallet/top-up", "title": "Top up", "slice": "C-WP-06", "state": "disabled", "roles": ["org_owner", "org_admin"]},
       {"id": "wallet-invoices", "hash": "#/wallet/invoices", "title": "Invoices", "slice": "C-WP-06", "state": "disabled", "roles": ["org_owner", "org_admin", "org_viewer"]},

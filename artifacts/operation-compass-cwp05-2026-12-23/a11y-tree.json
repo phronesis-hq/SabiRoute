@@ -1,0 +1,849 @@
+{
+  "generatedAt": "2026-12-23T06:04:08.034Z",
+  "url": "http://127.0.0.1:54429/portal/",
+  "chrome": "Chrome/159.0.8154.113",
+  "expectedChecks": 28,
+  "checks": [
+    {
+      "id": "C01",
+      "title": "document has a title and lang=en",
+      "ok": true,
+      "detail": {
+        "title": "Overview — SabiRoute Customer Console",
+        "lang": "en"
+      }
+    },
+    {
+      "id": "C02",
+      "title": "banner, navigation, main and contentinfo landmarks are exposed",
+      "ok": true,
+      "detail": {
+        "landmarks": {
+          "banner": true,
+          "navigation": true,
+          "main": true,
+          "contentinfo": true
+        },
+        "axRoles": [
+          "banner",
+          "navigation",
+          "main",
+          "contentinfo"
+        ]
+      }
+    },
+    {
+      "id": "C03",
+      "title": "skip link names and targets #main-content",
+      "ok": true,
+      "detail": {
+        "text": "Skip to main content",
+        "href": "#main-content",
+        "targetExists": true
+      }
+    },
+    {
+      "id": "C04",
+      "title": "primary navigation has named links and one aria-current page",
+      "ok": true,
+      "detail": {
+        "navLinks": 10,
+        "navCurrent": [
+          "Overview"
+        ]
+      }
+    },
+    {
+      "id": "C05",
+      "title": "one h1 and a polite atomic route announcer exist",
+      "ok": true,
+      "detail": {
+        "h1s": [
+          "Overview"
+        ],
+        "announcer": {
+          "id": "route-announcer",
+          "role": "status",
+          "live": "polite",
+          "atomic": "true"
+        }
+      }
+    },
+    {
+      "id": "C06",
+      "title": "all 23 registry routes resolve and unknown hash is neutral not-found",
+      "ok": true,
+      "detail": {
+        "routeCount": 23,
+        "routeFailures": [],
+        "unknown": "not-found"
+      }
+    },
+    {
+      "id": "C07",
+      "title": "overview shows an honest disabled or signed-out state and fabricates no metric value",
+      "ok": true,
+      "detail": {
+        "disabledState": null,
+        "metricValues": []
+      }
+    },
+    {
+      "id": "C08",
+      "title": "auth routes render the live named forms or the honest disabled/unavailable pages, never an action form",
+      "ok": true,
+      "detail": {
+        "authFailures": []
+      }
+    },
+    {
+      "id": "C09",
+      "title": "all visible interactive controls have accessible names",
+      "ok": true,
+      "detail": {
+        "interactive": 12,
+        "unnamed": []
+      }
+    },
+    {
+      "id": "C10",
+      "title": "no broken IDREFs, duplicate ids or focusable aria-hidden content",
+      "ok": true,
+      "detail": {
+        "missingIdrefs": [],
+        "duplicateIds": [],
+        "focusableHidden": []
+      }
+    },
+    {
+      "id": "C11",
+      "title": "mobile 390px nav disclosure toggles, closes on Escape and restores focus",
+      "ok": true,
+      "detail": {
+        "mobileBefore": {
+          "toggleVisible": true,
+          "expanded": "false",
+          "navDisplay": "none"
+        },
+        "mobileOpen": {
+          "expanded": "true",
+          "navDisplay": "flex"
+        },
+        "mobileClosed": {
+          "expanded": "false",
+          "navDisplay": "none",
+          "focusId": "nav-toggle"
+        }
+      }
+    },
+    {
+      "id": "C12",
+      "title": "only the accepted S1 relative paths are requested; no /v1, /app, other /admin or external request",
+      "ok": true,
+      "detail": {
+        "requestCount": 5,
+        "badRequests": []
+      }
+    },
+    {
+      "id": "C13",
+      "title": "sign-in form has named Email/Password fields and a focused assertive validation alert",
+      "ok": true,
+      "detail": {
+        "emailOk": true,
+        "passOk": true,
+        "alert": {
+          "id": "auth-error",
+          "live": "assertive",
+          "text": "Enter a valid email address."
+        },
+        "alertId": "auth-error",
+        "activeElementId": "auth-error"
+      }
+    },
+    {
+      "id": "C14",
+      "title": "invitation acceptance keeps the token out of the URL and shows only the masked invitation email",
+      "ok": true,
+      "detail": {
+        "before": {
+          "hash": "#/invitations/accept",
+          "tokenInUrl": false,
+          "hasTokenInput": true
+        },
+        "c14parts": {
+          "beforeOk": true,
+          "found": true,
+          "masked": true,
+          "noLeak": true,
+          "hashOk": true
+        },
+        "found": true,
+        "masked": true,
+        "maskedParts": {
+          "stars": true,
+          "pattern": true,
+          "noToken": true,
+          "noFull": true,
+          "noBare": true
+        },
+        "noLeak": true,
+        "hash": "#/invitations/accept",
+        "text": "Accept invitationInvitation tokenFind invitationEmaili***@example.comOrganisationAcmeRoleorg_viewerExpiresPasswordConfirm passwordAccept invitationUse 8–256 characters.",
+        "metaLen": 58,
+        "meta": "Emaili***@example.comOrganisationAcmeRoleorg_viewerExpires"
+      }
+    },
+    {
+      "id": "C15",
+      "title": "scope switcher exposes listbox semantics, one selected option, arrow navigation and Escape focus return",
+      "ok": true,
+      "detail": {
+        "sw": {
+          "hidden": false,
+          "haspopup": "listbox",
+          "expanded": "false",
+          "controls": "scope-listbox",
+          "controlsExists": true,
+          "text": "Scope: Organisation: Acme",
+          "listHidden": true,
+          "options": []
+        },
+        "open": {
+          "expanded": "true",
+          "listHidden": false,
+          "options": [
+            {
+              "text": "Organisation: Acme",
+              "selected": "true",
+              "disabled": ""
+            },
+            {
+              "text": "Workspace: default",
+              "selected": "false",
+              "disabled": ""
+            },
+            {
+              "text": "Workspace: Second",
+              "selected": "false",
+              "disabled": ""
+            }
+          ],
+          "selectedCount": 1
+        },
+        "closed": {
+          "expanded": "false",
+          "activeElementId": "scope-switcher"
+        },
+        "arrowFocusId": "scope-option-1"
+      }
+    },
+    {
+      "id": "C16",
+      "title": "sign-up, OIDC and MFA entry states are honest text with no active fake controls",
+      "ok": true,
+      "detail": {
+        "signUp": "Create your accountSign-up is not available yet. Ask an organisation owner or admin for an invitation.Accept an invitation",
+        "oidcOk": true,
+        "mfaOk": true,
+        "fakeControls": []
+      }
+    },
+    {
+      "id": "C17",
+      "title": "Activity tablist exposes three tabs, arrow keys switch tab and keep the URL filters",
+      "ok": true,
+      "detail": {
+        "tabs": [
+          {
+            "id": "activity-tab-overview",
+            "text": "Overview",
+            "selected": "true",
+            "controls": "activity-panel-overview",
+            "tabindex": "0"
+          },
+          {
+            "id": "activity-tab-trends",
+            "text": "Trends",
+            "selected": "false",
+            "controls": null,
+            "tabindex": "-1"
+          },
+          {
+            "id": "activity-tab-explore",
+            "text": "Explore",
+            "selected": "false",
+            "controls": null,
+            "tabindex": "-1"
+          }
+        ],
+        "selectedCount": 1,
+        "panelExists": true,
+        "panelVisible": true,
+        "hash": "#/activity?from=2026-12-22T00%3A00%3A00Z&model=alpha&tab=overview",
+        "afterArrow": {
+          "hash": "#/activity?from=2026-12-22T00%3A00%3A00Z&model=alpha&tab=trends",
+          "selected": [
+            "activity-tab-trends"
+          ],
+          "activeId": "activity-tab-trends"
+        }
+      }
+    },
+    {
+      "id": "C18",
+      "title": "invalid tab, unknown keys and a bad date are ignored; the hash keeps only allowlisted keys",
+      "ok": true,
+      "detail": {
+        "hash": "#/activity?tab=overview",
+        "routeId": "activity",
+        "selected": [
+          "activity-tab-overview"
+        ],
+        "state": "unavailable"
+      }
+    },
+    {
+      "id": "C19",
+      "title": "signed-in Overview and Activity render the honest unavailable state with no fabricated metric and a disabled export control",
+      "ok": true,
+      "detail": {
+        "overview": {
+          "state": "unavailable",
+          "role": "status",
+          "text": "Activity analytics are not available yet. This page will show data once the analytics service is enabled for your organisation.",
+          "metricValues": [],
+          "exportId": "export-overview",
+          "exportDisabled": true,
+          "exportHint": "Available when analytics are enabled"
+        },
+        "activity": {
+          "state": "unavailable",
+          "role": "status",
+          "text": "Activity analytics are not available yet. This page will show data once the analytics service is enabled for your organisation.",
+          "metricValues": [],
+          "exportId": "export-trends",
+          "exportDisabled": true,
+          "exportHint": "Available when analytics are enabled"
+        }
+      }
+    },
+    {
+      "id": "C20",
+      "title": "Activity route re-audit: all controls named, no broken IDREFs or duplicate ids, one h1, announcer and nav reflect the route",
+      "ok": true,
+      "detail": {
+        "interactive": 27,
+        "unnamed": [],
+        "missingIdrefs": [],
+        "duplicateIds": [],
+        "focusableHidden": [],
+        "h1s": [
+          "Activity"
+        ],
+        "pageTitle": "Activity",
+        "announcer": "Activity — not available yet",
+        "navCurrent": [
+          "Activity"
+        ]
+      }
+    },
+    {
+      "id": "C21",
+      "title": "Keys list signed in: honest empty state with no rows, Create key named and enabled, only allowlisted /admin/api-keys request, invalid key id never reaches the API",
+      "ok": true,
+      "detail": {
+        "listState": {
+          "hash": "#/keys?limit=200",
+          "exists": true,
+          "state": "empty",
+          "rows": 0,
+          "text": "Create keyShowing 0 of 0 keysNo keys yet.",
+          "navCurrent": [
+            "Keys"
+          ],
+          "announcer": "Keys — no keys yet",
+          "createExists": true,
+          "createDisabled": false,
+          "createName": "Create key"
+        },
+        "listAudit": {
+          "duplicateIds": [],
+          "missingIdrefs": [],
+          "focusableHidden": [],
+          "h1s": [
+            "Keys"
+          ],
+          "pageTitle": "Keys",
+          "unnamed": 0
+        },
+        "listReq": {
+          "id": "48691.18",
+          "method": "GET",
+          "path": "/admin/api-keys",
+          "query": "?limit=200&offset=0",
+          "status": 200,
+          "mime": "application/json",
+          "bodyBytes": 45
+        },
+        "badId": {
+          "hash": "#/keys/not!a-valid-id",
+          "routeId": "not-found",
+          "dataState": "not-found",
+          "text": "Page not foundThat customer console route is not available. Choose a destination from the navigation.Go to Overview"
+        },
+        "badIdRequests": 0
+      }
+    },
+    {
+      "id": "C22",
+      "title": "Create key: one-time reveal modal (role, aria-modal, secret format, focus inside, no secret in URL), checkbox-gated Done, secret cleared and absent from document/storage, list row shows the name and Active status",
+      "ok": true,
+      "detail": {
+        "createOpen": {
+          "visible": true,
+          "focusInside": true,
+          "title": "Create key"
+        },
+        "reveal": {
+          "visible": true,
+          "role": "dialog",
+          "modal": "true",
+          "secretFormat": true,
+          "doneDisabled": true,
+          "focusInside": true,
+          "title": "Save your new key now",
+          "desc": "This is the only time the secret is shown. Copy it and store it safely; it cannot be shown again.",
+          "secretInHref": false
+        },
+        "revealAudit": {
+          "duplicateIds": [],
+          "missingIdrefs": [],
+          "focusableHidden": [],
+          "unnamed": 0
+        },
+        "doneEnabled": true,
+        "afterDone": {
+          "dialogHidden": true,
+          "secretNodeGone": true,
+          "rowCount": 1,
+          "firstRowText": "A11y key7e6c4b77c7e1f721536eb238Active2026-12-23T06:03:07ZNot used yetNeverUnrestricted / UnrestrictedNot setNot set",
+          "firstRowHref": "#/keys/7e6c4b77c7e1f721536eb238",
+          "notice": "The key secret was shown once and is no longer available.",
+          "state": "ready",
+          "storage": {
+            "ls": 0,
+            "ss": 0,
+            "cookie": "",
+            "win": 0
+          },
+          "secretFormatInDom": false
+        },
+        "secretSeenInCreateResponse": true,
+        "createStatus": 201,
+        "harnessKeyId": "7e6c4b77c7e1f721536eb238"
+      }
+    },
+    {
+      "id": "C23",
+      "title": "Key detail: name/status Active/rate limit and budget Not set, Rotate and Revoke enabled, rate-limit fields labelled, re-audit clean (no unnamed controls, broken IDREFs, duplicate ids), one h1, nav current Keys, announcer starts Key detail",
+      "ok": true,
+      "detail": {
+        "detailState": {
+          "state": "ready",
+          "keyId": "7e6c4b77c7e1f721536eb238",
+          "text": "Back to keysNameA11y keyKey ID7e6c4b77c7e1f721536eb238StatusActiveCreated2026-12-23T06:03:07ZLast usedNot used yetExpiresNeverRevoked—Lineagec85506c6-71f4-44db-831c-1f3318674da2WorkspacedefaultOwner memberb1722b3f-bc8b-4e7b-b755-23f268541b24Project987378e3-2ad5-4bdf-98ea-cfcd705c6eb8AllowlistsModelsUnrestrictedProvidersUnrestrictedAllowlists and expiry are set when a key is created or rotated. Editing them afterwards is not available yet.Rate limitNot setRequests per minuteBurst capacitySave rate limitRemove rate limitKey budgetNot setUsage daily0 tokens / $0Usage monthly0 tokens / $0Daily token limitMonthly token limitDaily cost limit (USD)Monthly cost limit (USD)Save budgetRemove budgetEnter at least one limit, or use Remove budget.ActionsRotate keyRevoke key",
+          "meta": {
+            "Name": "A11y key",
+            "Key ID": "7e6c4b77c7e1f721536eb238",
+            "Status": "Active",
+            "Created": "2026-12-23T06:03:07Z",
+            "Last used": "Not used yet",
+            "Expires": "Never",
+            "Revoked": "—",
+            "Lineage": "c85506c6-71f4-44db-831c-1f3318674da2",
+            "Workspace": "default",
+            "Owner member": "b1722b3f-bc8b-4e7b-b755-23f268541b24",
+            "Project": "987378e3-2ad5-4bdf-98ea-cfcd705c6eb8",
+            "Models": "Unrestricted",
+            "Providers": "Unrestricted",
+            "Usage daily": "0 tokens / $0",
+            "Usage monthly": "0 tokens / $0"
+          },
+          "secretInText": false,
+          "prefixWordsInText": false,
+          "rotateDisabled": false,
+          "revokeDisabled": false,
+          "rateInputs": [
+            "Requests per minute",
+            "Burst capacity"
+          ],
+          "title": "Key detail — SabiRoute Customer Console",
+          "navCurrent": [
+            "Keys"
+          ],
+          "announcer": "Key detail"
+        },
+        "detailAudit": {
+          "duplicateIds": [],
+          "missingIdrefs": [],
+          "focusableHidden": [],
+          "h1s": [
+            "Key detail"
+          ],
+          "unnamed": 0
+        },
+        "afterCancel": {
+          "hidden": true,
+          "current": "Not set"
+        }
+      }
+    },
+    {
+      "id": "C24",
+      "title": "Revoke key: typed-name gate, revoked state disables Rotate and Revoke with the reason; Escape closes the rotate dialog and returns focus; unknown id is a 404 read shown as not found; no secret in DOM; only accepted S1 and S2 paths and verbs",
+      "ok": true,
+      "detail": {
+        "rotateOpen": {
+          "visible": true,
+          "focusInside": true,
+          "activeId": "rotate-providers"
+        },
+        "rotateClosed": {
+          "hidden": true,
+          "activeId": "key-rotate"
+        },
+        "revokeOpen": {
+          "visible": true,
+          "confirmDisabled": true,
+          "focusOnInput": true
+        },
+        "wrongTyped": true,
+        "rightTyped": false,
+        "afterRevoke": {
+          "dialogHidden": true,
+          "showsRevoked": true,
+          "rotateDisabled": true,
+          "rotateReason": "Key is already revoked",
+          "revokeDisabled": true,
+          "revokeReason": "Key is already revoked",
+          "secretInDom": false
+        },
+        "notFound": {
+          "state": "not-found",
+          "text": "Back to keysKey not found.Back to keys"
+        },
+        "nfReq": {
+          "method": "GET",
+          "status": 404
+        },
+        "writes": [
+          "POST /admin/api-keys",
+          "POST /admin/api-keys/7e6c4b77c7e1f721536eb238/revoke"
+        ],
+        "cleanTitle": {
+          "title": "Overview — SabiRoute Customer Console",
+          "current": "Overview"
+        },
+        "store": {
+          "ls": 0,
+          "ss": 0,
+          "cookie": ""
+        },
+        "finalBad": [],
+        "forbiddenWrite": false
+      }
+    },
+    {
+      "id": "C25",
+      "title": "Budgets signed in: h1 Budgets, named workspace select showing Default, honest empty state, Add budget named and enabled, no fabricated rows, one allowlisted GET budgets request, nav current Budgets, announcer starts Budgets",
+      "ok": true,
+      "detail": {
+        "emptyState": {
+          "exists": true,
+          "state": "empty",
+          "text": "WorkspaceWorkspace: defaultWorkspace: SecondAdd budgetInclude BYOK spend: OffBYOK credentials are not available in this version; this setting has no effect.No workspace budgets set.This workspace has no spend ceiling.",
+          "h1": "Budgets",
+          "h1s": 1,
+          "hash": "#/budgets",
+          "selectExists": true,
+          "selectLabel": "Workspace",
+          "selectValue": "987378e3-2ad5-4bdf-98ea-cfcd705c6eb8",
+          "selectedOptionText": "Workspace: default",
+          "addExists": true,
+          "addDisabled": false,
+          "addName": "Add budget",
+          "rows": 0,
+          "navCurrent": [
+            "Budgets"
+          ],
+          "announcer": "Budgets — no workspace budgets set"
+        },
+        "reqs": [
+          "GET /admin/workspaces/987378e3-2ad5-4bdf-98ea-cfcd705c6eb8/budgets"
+        ]
+      }
+    },
+    {
+      "id": "C26",
+      "title": "Add budget: full-set dialog with inline ordering validation (Save disabled), one PUT with the exact three-interval body, rows in server order with progressbar ARIA and Resets time, dialog closes, announcer confirms, no settings/activity/keys request",
+      "ok": true,
+      "detail": {
+        "dlgOpen": {
+          "visible": true,
+          "role": "dialog",
+          "modal": "true",
+          "labelledby": "budget-edit-title",
+          "describedby": "budget-edit-desc",
+          "title": "Add workspace budget",
+          "focusInside": true,
+          "fields": [
+            {
+              "id": "budget-daily",
+              "exists": true,
+              "label": "Daily limit (USD)",
+              "type": "text",
+              "inputmode": "decimal",
+              "describedby": "budget-edit-hint"
+            },
+            {
+              "id": "budget-weekly",
+              "exists": true,
+              "label": "Weekly limit (USD)",
+              "type": "text",
+              "inputmode": "decimal",
+              "describedby": "budget-edit-hint"
+            },
+            {
+              "id": "budget-monthly",
+              "exists": true,
+              "label": "Monthly limit (USD)",
+              "type": "text",
+              "inputmode": "decimal",
+              "describedby": "budget-edit-hint"
+            },
+            {
+              "id": "budget-lifetime",
+              "exists": true,
+              "label": "Lifetime limit (USD)",
+              "type": "text",
+              "inputmode": "decimal",
+              "describedby": "budget-edit-hint"
+            }
+          ]
+        },
+        "invalidOrder": {
+          "error": "Monthly limit must be greater than or equal to the daily limit.",
+          "errorRole": "alert",
+          "saveDisabled": true
+        },
+        "putsAfterInvalid": 0,
+        "validDraft": {
+          "error": "",
+          "saveDisabled": false
+        },
+        "added": {
+          "state": "ready",
+          "rows": [
+            {
+              "interval": "monthly",
+              "heading": "Monthly",
+              "bar": {
+                "label": "Monthly budget usage",
+                "min": "0",
+                "max": "20000000",
+                "now": "0",
+                "text": "$0.00 of $20.00"
+              },
+              "time": {
+                "datetime": "2027-01-01T00:00:00Z",
+                "title": "2027-01-01T00:00:00Z",
+                "text": "01/01/2027, 01:00:00"
+              },
+              "resetText": "Resets 01/01/2027, 01:00:00",
+              "chip": null
+            },
+            {
+              "interval": "weekly",
+              "heading": "Weekly",
+              "bar": {
+                "label": "Weekly budget usage",
+                "min": "0",
+                "max": "10000000",
+                "now": "0",
+                "text": "$0.00 of $10.00"
+              },
+              "time": {
+                "datetime": "2026-12-28T00:00:00Z",
+                "title": "2026-12-28T00:00:00Z",
+                "text": "28/12/2026, 01:00:00"
+              },
+              "resetText": "Resets 28/12/2026, 01:00:00",
+              "chip": null
+            },
+            {
+              "interval": "daily",
+              "heading": "Daily",
+              "bar": {
+                "label": "Daily budget usage",
+                "min": "0",
+                "max": "5000000",
+                "now": "0",
+                "text": "$0.00 of $5.00"
+              },
+              "time": {
+                "datetime": "2026-12-24T00:00:00Z",
+                "title": "2026-12-24T00:00:00Z",
+                "text": "24/12/2026, 01:00:00"
+              },
+              "resetText": "Resets 24/12/2026, 01:00:00",
+              "chip": null
+            }
+          ],
+          "dialogHidden": true,
+          "summary": "3 budgets configured",
+          "addName": "Add budget",
+          "text": "WorkspaceWorkspace: defaultWorkspace: SecondAdd budgetWorkspace budgets saved.3 budgets configuredInclude BYOK spend: OffBYOK credentials are not available in this version; this setting has no effect.When a limit is reached, requests in this workspace are refused with HTTP 403 naming the exceeded interval.MonthlyLimit$20.00Spent$0.00Usage: 0%Resets 01/01/2027, 01:00:00EditRemoveWeeklyLimit$10.00Spent$0.00Usage: 0%Resets 28/12/2026, 01:00:00EditRemoveDailyLimit$5.00Spent$0.00Usage: 0%Resets 24/12/2026, 01:00:00EditRemove",
+          "announcer": "Workspace budgets saved."
+        },
+        "puts": [
+          {
+            "method": "PUT",
+            "path": "/admin/workspaces/987378e3-2ad5-4bdf-98ea-cfcd705c6eb8/budgets",
+            "postData": "{\"budgets\":[{\"interval\":\"daily\",\"limit_micro_usd\":5000000},{\"interval\":\"weekly\",\"limit_micro_usd\":10000000},{\"interval\":\"monthly\",\"limit_micro_usd\":20000000}]}"
+          }
+        ],
+        "reqs": [
+          "PUT /admin/workspaces/987378e3-2ad5-4bdf-98ea-cfcd705c6eb8/budgets",
+          "GET /admin/workspaces/987378e3-2ad5-4bdf-98ea-cfcd705c6eb8/budgets"
+        ],
+        "forbiddenReqs": []
+      }
+    },
+    {
+      "id": "C27",
+      "title": "Edit and remove: full-set edit prefilled and sent as one PUT, remove confirmation dialog sends the remaining set only, Daily row gone, re-audit clean",
+      "ok": true,
+      "detail": {
+        "editOpen": {
+          "visible": true,
+          "title": "Edit workspace budgets",
+          "values": {
+            "daily": "5",
+            "weekly": "10",
+            "monthly": "20",
+            "lifetime": ""
+          },
+          "saveDisabled": true,
+          "focusInside": true
+        },
+        "editPut": {
+          "path": "/admin/workspaces/987378e3-2ad5-4bdf-98ea-cfcd705c6eb8/budgets",
+          "postData": "{\"budgets\":[{\"interval\":\"daily\",\"limit_micro_usd\":8000000},{\"interval\":\"weekly\",\"limit_micro_usd\":10000000},{\"interval\":\"monthly\",\"limit_micro_usd\":20000000}]}"
+        },
+        "afterEdit": {
+          "max": "8000000",
+          "text": "DailyLimit$8.00Spent$0.00Usage: 0%Resets 24/12/2026, 01:00:00EditRemove",
+          "announcer": "Workspace budgets saved."
+        },
+        "removeOpen": {
+          "visible": true,
+          "role": "dialog",
+          "modal": "true",
+          "labelledby": "budget-remove-title",
+          "title": "Remove workspace budget",
+          "desc": "Remove the daily workspace budget ($8.00)? Requests will no longer be checked against this limit.",
+          "confirmText": "Remove budget",
+          "focusInside": true
+        },
+        "removePut": {
+          "path": "/admin/workspaces/987378e3-2ad5-4bdf-98ea-cfcd705c6eb8/budgets",
+          "postData": "{\"budgets\":[{\"interval\":\"weekly\",\"limit_micro_usd\":10000000},{\"interval\":\"monthly\",\"limit_micro_usd\":20000000}]}"
+        },
+        "afterRemove": {
+          "state": "ready",
+          "intervals": [
+            "monthly",
+            "weekly"
+          ],
+          "dialogHidden": true,
+          "announcer": "Workspace budget removed.",
+          "summary": "2 budgets configured"
+        },
+        "afterAudit": {
+          "unnamed": 0,
+          "missingIdrefs": [],
+          "duplicateIds": [],
+          "h1s": [
+            "Budgets"
+          ],
+          "focusableHidden": []
+        }
+      }
+    },
+    {
+      "id": "C28",
+      "title": "Workspace switch updates the hash and reads the second workspace, unknown workspace id is a neutral 404 not-found state with a Back to budgets link, signed-out #/budgets makes no request and shows the sign-in prompt, only GET/PUT budgets paths in the whole run",
+      "ok": true,
+      "detail": {
+        "options": [
+          {
+            "value": "987378e3-2ad5-4bdf-98ea-cfcd705c6eb8",
+            "text": "Workspace: default"
+          },
+          {
+            "value": "d564d9e2-1d84-4358-bc54-f918cbbb3633",
+            "text": "Workspace: Second"
+          }
+        ],
+        "switched": {
+          "hash": "#/budgets?workspace=d564d9e2-1d84-4358-bc54-f918cbbb3633",
+          "state": "empty",
+          "value": "d564d9e2-1d84-4358-bc54-f918cbbb3633",
+          "text": "WorkspaceWorkspace: defaultWorkspace: SecondAdd budgetInclude BYOK spend: OffBYOK credentials are not available in this version; this setting has no effect.No workspace budgets set.This workspace has no spend ceiling.",
+          "announcer": "Budgets — no workspace budgets set"
+        },
+        "switchReqs": [
+          "GET /admin/workspaces/d564d9e2-1d84-4358-bc54-f918cbbb3633/budgets"
+        ],
+        "notFound": {
+          "state": "not-found",
+          "text": "WorkspaceWorkspace: defaultWorkspace: SecondWorkspace not found.Back to budgets",
+          "linkHref": "#/budgets",
+          "linkText": "Back to budgets",
+          "hash": "#/budgets?workspace=missing_ws_cwp05"
+        },
+        "nfReq": {
+          "method": "GET",
+          "path": "/admin/workspaces/missing_ws_cwp05/budgets",
+          "status": 404
+        },
+        "signedOutNow": true,
+        "signedOutView": {
+          "state": "signed-out",
+          "text": "Sign in to view this page.This page needs a signed-in customer session.Sign in",
+          "routeId": "budgets"
+        },
+        "afterSignoutReqs": 0,
+        "backIn": true,
+        "badPaths": [],
+        "badMethods": [],
+        "forbiddenRun": [],
+        "budgetReqs": [
+          "GET /admin/workspaces/987378e3-2ad5-4bdf-98ea-cfcd705c6eb8/budgets",
+          "PUT /admin/workspaces/987378e3-2ad5-4bdf-98ea-cfcd705c6eb8/budgets",
+          "GET /admin/workspaces/987378e3-2ad5-4bdf-98ea-cfcd705c6eb8/budgets",
+          "PUT /admin/workspaces/987378e3-2ad5-4bdf-98ea-cfcd705c6eb8/budgets",
+          "GET /admin/workspaces/987378e3-2ad5-4bdf-98ea-cfcd705c6eb8/budgets",
+          "PUT /admin/workspaces/987378e3-2ad5-4bdf-98ea-cfcd705c6eb8/budgets",
+          "GET /admin/workspaces/987378e3-2ad5-4bdf-98ea-cfcd705c6eb8/budgets",
+          "GET /admin/workspaces/d564d9e2-1d84-4358-bc54-f918cbbb3633/budgets",
+          "GET /admin/workspaces/missing_ws_cwp05/budgets"
+        ]
+      }
+    }
+  ],
+  "passed": 28,
+  "failed": 0,
+  "scope": "Automated customer shell accessibility-tree inspection only. Not a human screen-reader pass; C-WP-02 auth/session/scope states, C-WP-03 Overview/Activity shell states, C-WP-04 Keys states against the accepted S2 tenant key routes (no live analytics: S5 absent, so C19 proves only the honest unavailable path) and C-WP-05 Budgets states against the accepted S3 workspace-budget GET/PUT routes only; no secret is retained in this output."
+}

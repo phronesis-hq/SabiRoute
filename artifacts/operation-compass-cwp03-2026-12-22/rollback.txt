@@ -1,0 +1,8 @@
+C-WP-03 rollback (Operation Compass, Phase 81)
+
+- Customer UI: revert only the C-WP-03 edits in web/compass/index.html (queryKeys, activityContract, contract:"activity-v1" on overview/activity), web/compass/compass.js (C-WP-03 activity helpers/renderers, resetActivity, selectScope/hashchange/init hooks, Compass exports), web/compass/compass.css (C-WP-03 block at end). C-WP-01/C-WP-02 assets and auth stay as accepted.
+- Harness: restore scripts/compass_a11y_tree_verify.mjs EXPECTED_CHECKS = 16, the 9-regex ALLOWED_ADMIN, and remove C17-C20 + the signed-in activity screenshots; the C-WP-02 16/16 evidence (artifacts/operation-compass-cwp02-2026-12-22/a11y-tree.json) still holds.
+- Tests: revert tests/test_compass_webapp_static.py, test_compass_route_registry.py, test_compass_a11y_contract.py, test_compass_a11y_tree.py to their C-WP-02 state; delete tests/test_compass_activity_contract.py.
+- No backend, schema, migration, config or flag was changed by C-WP-03; nothing to roll back there. /portal/ mount and cloud_account.enabled=False default unchanged. S5/WP-07 is untouched.
+- Client state is in-memory + hash query only; rolling back loses nothing persistent.
+- Evidence: keep artifacts/operation-compass-cwp03-2026-12-22/ with this file; owner records status in APPROVALS.md and PHASE_MAP.md (owner act).
