@@ -1,0 +1,9 @@
+ M docs/planning/APPROVALS.md
+ M plugins/README.md
+ M plugins/index.json
+ M src/sabiroute/api/model_discovery.py
+ M src/sabiroute/mcp/server.py
+ M tests/test_tbr08_mcp_server.py
+?? artifacts/plugins-pl1-pl16-2026-12-23/
+?? plugins/sabiroute-mcp/
+?? tests/test_pl1_sabiroute_mcp.py

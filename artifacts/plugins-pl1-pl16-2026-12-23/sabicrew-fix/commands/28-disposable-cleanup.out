@@ -1,0 +1,5 @@
+### cleanup
+supervisor: stopped via control socket op=stop
+postgres: pg_ctl -D /tmp/sabicrew-pg.ptjtKw/data -m fast stop
+temp dirs removed: /tmp/sabicrew-pg.ptjtKw /tmp/sabicrew-exec.H5Cp9o
+owner database 127.0.0.1:5432: never connected, untouched

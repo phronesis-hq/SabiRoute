@@ -131,3 +131,28 @@ def test_connect_source_calls_gate_before_home_write() -> None:
     assert src.index("_check_exec_approval") < src.index("_seat_home(")
     assert _fingerprint("x")  # keep import used
     assert expire_stale([], now=_now()) == ([], [])
+
+def test_approval_store_reads_the_file_the_daemon_writes(tmp_path) -> None:
+    """The gate's store and the supervisor daemon share one payload file."""
+    from sabiroute.harness.supervisor import SupervisorStore
+
+    request = plan_request(
+        seat="dev", project="proj", action=ACTION, now=_now(), ttl_s=900.0
+    )
+    decided = plan_answer(request, "allow-once", answered_by="owner", now=_now())
+    daemon_store = SupervisorStore(tmp_path / "supervisor" / "supervisor.json")
+    with daemon_store.transaction() as payload:
+        payload["pending_approvals"] = [decided.as_dict()]
+
+    store = seat_cli._build_approval_store(tmp_path)
+    assert store is not None
+    assert store.path == daemon_store.path
+
+    class _DepsWithStore:
+        def __init__(self) -> None:
+            self.store = store
+
+        def now(self):
+            return _now()
+
+    _check_exec_approval(_DepsWithStore(), seat_name="dev", action=ACTION)

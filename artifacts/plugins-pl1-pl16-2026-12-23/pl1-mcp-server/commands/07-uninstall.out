@@ -1,0 +1,10 @@
+$ $V/bin/python -m pip uninstall -y sabiroute-mcp
+Found existing installation: sabiroute-mcp 0.1.0
+Uninstalling sabiroute-mcp-0.1.0:
+  Successfully uninstalled sabiroute-mcp-0.1.0
+$ ls $V/bin/sabiroute-mcp  (expect absent)
+ls: /tmp/pl1-proof.sRznnu/venv/bin/sabiroute-mcp: No such file or directory
+ls-exit=1
+$ $V/bin/python -c 'import sabiroute_mcp'  (expect ModuleNotFoundError)
+ModuleNotFoundError: No module named 'sabiroute_mcp'
+(eval):23: PIPESTATUS[0]: parameter not set

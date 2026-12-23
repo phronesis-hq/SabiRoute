@@ -1,0 +1,9 @@
+### command: /tmp/sabicrew-readme-verify.BlBdfl/venv/bin/pip uninstall -y sabicrew
+### cwd: /Users/airm2/My ML Hub/SabiRoute
+### venv python: Python 3.11.16
+### started: 2026-12-23T11:53:31Z
+--- output ---
+Found existing installation: sabicrew 0.1.0
+Uninstalling sabicrew-0.1.0:
+  Successfully uninstalled sabicrew-0.1.0
+--- exit code: 0 ---

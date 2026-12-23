@@ -1,0 +1,51 @@
+$ $V/bin/sabiroute-mcp --version
+sabiroute-mcp 0.1.0
+$ $V/bin/python -m pip show mcp sabiroute-mcp
+Name: mcp
+Version: 2.4.1
+Summary: Model Context Protocol SDK
+Home-page: https://modelcontextprotocol.io
+Author: Model Context Protocol a Series of LF Projects, LLC.
+Author-email: 
+License: MIT
+Location: /tmp/pl1-proof.sRznnu/venv/lib/python3.11/site-packages
+Requires: anyio, httpx2, jsonschema, mcp-types, opentelemetry-api, pydantic, pyjwt, python-multipart, sse-starlette, starlette, typing-extensions, typing-inspection, uvicorn
+Required-by: sabiroute-mcp
+---
+Name: sabiroute-mcp
+Version: 0.1.0
+Summary: SabiRoute MCP server: stdio bridge to the SabiRoute gateway MCP surface
+Home-page: 
+Author: 
+Author-email: 
+License: Proprietary
+Location: /tmp/pl1-proof.sRznnu/venv/lib/python3.11/site-packages
+Requires: mcp
+Required-by: 
+$ $V/bin/python -c "...entry point + import paths..."
+python 3.11.16
+mcp 2.4.1
+mcp import path /tmp/pl1-proof.sRznnu/venv/lib/python3.11/site-packages/mcp/__init__.py
+httpx2 2.18.1 /tmp/pl1-proof.sRznnu/venv/lib/python3.11/site-packages/httpx2/__init__.py
+sabiroute_mcp 0.1.0 /tmp/pl1-proof.sRznnu/venv/lib/python3.11/site-packages/sabiroute_mcp/__init__.py
+entry points [('sabiroute-mcp', 'sabiroute_mcp.plugin:plugin')]
+descriptor HarnessPlugin(name='sabiroute-mcp', version='0.1.0', api_version=1, cli_command='sabiroute-mcp', description='SabiRoute MCP server: stdio bridge to the gateway MCP surface')
+$ $V/bin/sabiroute-mcp print-config claude-code
+{
+  "mcpServers": {
+    "sabiroute": {
+      "command": "sabiroute-mcp",
+      "args": [
+        "serve"
+      ]
+    }
+  }
+}$ $V/bin/sabiroute-mcp print-config cursor
+{
+  "mcpServers": {
+    "sabiroute": {
+$ $V/bin/sabiroute-mcp print-config codex
+mcp_servers.sabiroute = { command = "sabiroute-mcp", args = ["serve"] }
+$ env -u SABIROUTE_API_KEY $V/bin/sabiroute-mcp serve  (expect exit 2)
+sabiroute-mcp: SABIROUTE_API_KEY is required
+exit=2

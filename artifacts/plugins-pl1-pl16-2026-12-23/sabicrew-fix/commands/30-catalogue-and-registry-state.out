@@ -1,0 +1,16 @@
+### catalogue contents (plugins/)
+README.md
+index.json
+sabicrew
+### plugins/index.json plugins array
+[{"name": "sabicrew", "version": "0.1.0", "folder": "sabicrew", "registered": true, "readme": "README.md"}]
+### sabiroute plugins index --check
+plugins index: ok (/Users/airm2/My ML Hub/SabiRoute/plugins/index.json)
+rc=0
+### sabiroute plugins
+sabicrew	0.1.0	api=1	command=seat	registered	readme=README.md	SabiRoute harness connector: seats for OpenCode, Claude Code, Codex
+rc=0
+### sabiroute registry list (Phase 50 registry, separate from plugins/)
+chef-p-security-toolkit 3.1.0 skill security stale=no
+sabiroute-demo-routes 1.0.0 skill demo-pack stale=no
+rc=0

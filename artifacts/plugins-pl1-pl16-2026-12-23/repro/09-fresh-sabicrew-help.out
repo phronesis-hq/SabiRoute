@@ -1,0 +1,1 @@
+sabicrew: sabicrew host not configured: the gateway adapter must call sabicrew.host_shim.configure() before host-dependent verbs run

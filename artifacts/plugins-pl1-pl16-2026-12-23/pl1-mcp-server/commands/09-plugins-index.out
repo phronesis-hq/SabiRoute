@@ -1,0 +1,8 @@
+$ $G/bin/sabiroute plugins index --check   # before index update (expect digest drift: new folder not indexed)
+plugins index: index is stale vs plugins/ folder (regenerate with --write)
+check-exit=0
+$ $G/bin/sabiroute plugins index --write
+wrote /Users/airm2/My ML Hub/SabiRoute/plugins/index.json
+$ $G/bin/sabiroute plugins index --check
+plugins index: ok (/Users/airm2/My ML Hub/SabiRoute/plugins/index.json)
+check-exit=0

@@ -1,0 +1,12 @@
+$ python3 -m venv $V
+$ $V/bin/python -m pip install --upgrade pip
+Requirement already satisfied: pip in /tmp/pl1-proof.sRznnu/venv/lib/python3.11/site-packages (24.0)
+Collecting pip
+  Using cached pip-26.3.1-py3-none-any.whl.metadata (4.6 kB)
+Using cached pip-26.3.1-py3-none-any.whl (2.0 MB)
+Installing collected packages: pip
+  Attempting uninstall: pip
+    Found existing installation: pip 24.0
+    Uninstalling pip-24.0:
+      Successfully uninstalled pip-24.0
+Successfully installed pip-26.3.1

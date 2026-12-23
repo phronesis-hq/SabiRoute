@@ -1,0 +1,90 @@
+== work dir: /tmp/pl1-live-proof.rNJxwg ==
+== 1. fresh clean venv + literal install of plugins/sabiroute-mcp ==
+
+Successfully installed annotated-types-0.8.0 anyio-4.16.0 attrs-26.1.0 cffi-2.1.1 click-8.5.1 cryptography-51.0.1 h11-0.16.0 httpcore2-2.18.1 httpx2-2.18.1 idna-3.22 jsonschema-4.26.0 jsonschema-specifications-2025.9.1 mcp-2.4.1 mcp-types-2.4.1 opentelemetry-api-1.46.2 pycparser-3.12 pydantic-2.14.4 pydantic-core-2.50.5 pyjwt-2.15.1 python-multipart-0.0.37 referencing-0.37.0 rpds-py-2026.9.1 sabiroute-mcp-0.1.0 sse-starlette-4.0.1 starlette-1.11.2 truststore-0.10.5 typing-extensions-4.16.0 typing-inspection-0.4.5 uvicorn-0.58.0
+httpx2                    2.18.1
+mcp                       2.4.1
+mcp-types                 2.4.1
+sabiroute-mcp             0.1.0
+sabiroute-mcp 0.1.0
+-- print-config claude-code --
+{
+  "mcpServers": {
+    "sabiroute": {
+      "command": "sabiroute-mcp",
+      "args": [
+        "serve"
+      ]
+    }
+  }
+}-- print-config codex --
+mcp_servers.sabiroute = { command = "sabiroute-mcp", args = ["serve"] }
+-- missing key refuses serve --
+exit=2
+sabiroute-mcp: SABIROUTE_API_KEY is required
+== 2. disposable test provider (127.0.0.1:63902) + real SabiRoute gateway (127.0.0.1:63903) ==
+GET /health -> {"status":"ok","service":"sabiroute"}
+tenant-a key prefix=sr_liv..., tenant-b key prefix=sr_liv...
+== 3. real /v1/models route on the running gateway ==
+key A -> {"object":"list","data":[{"id":"live-a","object":"model","owned_by":"sabiroute"}]} [status 200]
+key B -> {"object":"list","data":[{"id":"live-b","object":"model","owned_by":"sabiroute"}]} [status 200]
+admin key -> [status 403]
+no key -> [status 401]
+-- gateway /mcp tools/list as seen by key A --
+{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"gateway.chat","description":"Send a prompt through SabiRoute's v1 gateway.","inputSchema":{"type":"object","additionalProperties":false,"required":["prompt","model"],"properties":{"prompt":{"type":"string"},"model":{"type":"string"}}}},{"name":"gateway.models","description":"List the model names this API key may call.","inputSchema":{"type":"object","additionalProperties":false,"properties":{}}}]}}
+== 4. official MCP SDK client over stdio (clean venv binary) ==
+[tenant-a] server: sabiroute-mcp 0.1.0
+[tenant-a] tools: ['sabiroute_chat', 'sabiroute_models']
+[tenant-a] models: {"data": [{"id": "live-a", "object": "model", "owned_by": "sabiroute"}], "object": "list"}
+[tenant-a] chat: live provider reply to: ping from tenant-a
+[tenant-a] dotted gateway.chat: refused (MCPError)
+[tenant-a] dotted gateway.models: refused (MCPError)
+[tenant-a] unknown sabiroute_usage: refused (MCPError)
+[tenant-a] tenant argument: refused (MCPError)
+[tenant-a] model outside allowlist: refused (MCPError)
+[tenant-a] other tenant model live-b: refused (MCPError)
+[tenant-b] server: sabiroute-mcp 0.1.0
+[tenant-b] tools: ['sabiroute_chat', 'sabiroute_models']
+[tenant-b] models: {"data": [{"id": "live-b", "object": "model", "owned_by": "sabiroute"}], "object": "list"}
+[tenant-b] chat: live provider reply to: ping from tenant-b
+[tenant-b] dotted gateway.chat: refused (MCPError)
+[tenant-b] dotted gateway.models: refused (MCPError)
+[tenant-b] unknown sabiroute_usage: refused (MCPError)
+[tenant-b] tenant argument: refused (MCPError)
+[tenant-b] model outside allowlist: refused (MCPError)
+[tenant-b] other tenant model live-a: refused (MCPError)
+bad key: refused (MCPError)
+bad key chat: refused (MCPError)
+admin key: refused (MCPError)
+admin key chat: refused (MCPError)
+LIVE CLIENT CHECK PASS
+== 5. plugin stderr (content-free) ==
+INFO sabiroute_mcp tools/call tool=sabiroute_models capability=gateway.models outcome=ok latency_ms=22
+INFO sabiroute_mcp tools/call tool=sabiroute_chat capability=gateway.chat outcome=ok latency_ms=27
+WARNING sabiroute_mcp tools/call tool='gateway.chat' outcome=refused reason=unknown_tool
+WARNING sabiroute_mcp tools/call tool='gateway.models' outcome=refused reason=unknown_tool
+WARNING sabiroute_mcp tools/call tool='sabiroute_usage' outcome=refused reason=unknown_tool
+INFO sabiroute_mcp tools/call tool=sabiroute_chat capability=gateway.chat outcome=error code=-32602 latency_ms=2
+INFO sabiroute_mcp tools/call tool=sabiroute_chat capability=gateway.chat outcome=error code=-32000 latency_ms=1
+INFO sabiroute_mcp tools/call tool=sabiroute_chat capability=gateway.chat outcome=error code=-32000 latency_ms=1
+INFO sabiroute_mcp tools/call tool=sabiroute_models capability=gateway.models outcome=ok latency_ms=23
+INFO sabiroute_mcp tools/call tool=sabiroute_chat capability=gateway.chat outcome=ok latency_ms=8
+WARNING sabiroute_mcp tools/call tool='gateway.chat' outcome=refused reason=unknown_tool
+WARNING sabiroute_mcp tools/call tool='gateway.models' outcome=refused reason=unknown_tool
+WARNING sabiroute_mcp tools/call tool='sabiroute_usage' outcome=refused reason=unknown_tool
+INFO sabiroute_mcp tools/call tool=sabiroute_chat capability=gateway.chat outcome=error code=-32602 latency_ms=1
+INFO sabiroute_mcp tools/call tool=sabiroute_chat capability=gateway.chat outcome=error code=-32000 latency_ms=1
+INFO sabiroute_mcp tools/call tool=sabiroute_chat capability=gateway.chat outcome=error code=-32000 latency_ms=2
+INFO sabiroute_mcp tools/call tool=sabiroute_models capability=gateway.models outcome=error code=-32000 latency_ms=23
+INFO sabiroute_mcp tools/call tool=sabiroute_chat capability=gateway.chat outcome=error code=-32000 latency_ms=1
+INFO sabiroute_mcp tools/call tool=sabiroute_models capability=gateway.models outcome=error code=-32000 latency_ms=21
+INFO sabiroute_mcp tools/call tool=sabiroute_chat capability=gateway.chat outcome=error code=-32000 latency_ms=1
+== 6. logs carry no key and no prompt ==
+key in plugin stderr:     0
+key in gateway log:       0
+prompt in plugin stderr:  0
+prompt in gateway log:    0
+provider calls (no prompt text):
+{"model": "live-a", "prompt_chars": 18}
+{"model": "live-b", "prompt_chars": 18}
+LIVE GATEWAY PROOF PASS

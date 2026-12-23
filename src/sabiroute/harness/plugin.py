@@ -80,6 +80,39 @@ def sabicrew_plugin() -> HarnessPlugin:
     return BUILTIN_PLUGIN
 
 
+def _by_value_descriptor(value: Any) -> HarnessPlugin | None:
+    """Coerce a same-shape descriptor from another package into ours.
+
+    The standalone ``sabicrew`` distribution (SC-T7-01) carries its own
+    ``HarnessPlugin`` dataclass with the same API-v1 fields: physical
+    extraction severed the class identity. Shape parity by value is the
+    established boundary rule (cf. the plugin-owned host contract types),
+    so any object carrying name/version/api_version/cli_command (and an
+    optional string description) is accepted and re-validated here.
+    """
+    names = ("name", "version", "api_version", "cli_command")
+    if not all(hasattr(value, field) for field in names):
+        return None
+    name, version, api_version, cli_command = (
+        getattr(value, field) for field in names
+    )
+    description = getattr(value, "description", "")
+    if not all(
+        isinstance(item, str)
+        for item in (name, version, cli_command, description)
+    ):
+        return None
+    if isinstance(api_version, bool) or not isinstance(api_version, int):
+        return None
+    return HarnessPlugin(
+        name=name,
+        version=version,
+        api_version=api_version,
+        cli_command=cli_command,
+        description=description,
+    )
+
+
 def _coerce(candidate: Any, source: str) -> HarnessPlugin:
     """Resolve one loaded entry point to a descriptor, or refuse it closed."""
     if isinstance(candidate, HarnessPlugin):
@@ -91,13 +124,21 @@ def _coerce(candidate: Any, source: str) -> HarnessPlugin:
     elif callable(candidate):
         descriptor = candidate()
     else:
-        raise HarnessPluginError(
-            f"{source}: entry point must be a HarnessPlugin, a factory returning "
-            "one, or a module exposing SABIROUTE_HARNESS_PLUGIN / "
-            "get_harness_plugin()"
-        )
+        shaped = _by_value_descriptor(candidate)
+        if shaped is None:
+            raise HarnessPluginError(
+                f"{source}: entry point must be a HarnessPlugin, a factory "
+                "returning one, or a module exposing "
+                "SABIROUTE_HARNESS_PLUGIN / get_harness_plugin()"
+            )
+        descriptor = shaped
     if not isinstance(descriptor, HarnessPlugin):
-        raise HarnessPluginError(f"{source}: did not resolve to a HarnessPlugin")
+        shaped = _by_value_descriptor(descriptor)
+        if shaped is None:
+            raise HarnessPluginError(
+                f"{source}: did not resolve to a HarnessPlugin"
+            )
+        descriptor = shaped
     if descriptor.api_version != PLUGIN_API_VERSION:
         raise HarnessPluginError(
             f"{source}: plugin api_version {descriptor.api_version} is not "
@@ -126,12 +167,27 @@ def discover_plugins(
         descriptor = _coerce(loaded, point.name)
         existing = found.get(descriptor.name)
         if existing is not None and existing != descriptor:
+            # The standalone distribution ships the same plugin as the
+            # built-in (SC-T7-01): name, version, API and command agree and
+            # only the description wording differs. That is one plugin
+            # registered twice, not a conflict — keep the built-in.
+            if _same_registration(existing, descriptor):
+                continue
             raise HarnessPluginError(
                 f"{descriptor.name}: conflicting plugin registrations "
                 f"({existing.version} vs {descriptor.version})"
             )
         found[descriptor.name] = descriptor
     return tuple(sorted(found.values(), key=lambda plugin: plugin.name))
+
+
+def _same_registration(a: HarnessPlugin, b: HarnessPlugin) -> bool:
+    """True when two descriptors name the same plugin identity."""
+    return (
+        a.version == b.version
+        and a.api_version == b.api_version
+        and a.cli_command == b.cli_command
+    )
 
 
 def plugins_root(explicit: str | Path | None = None) -> Path:
@@ -369,7 +425,17 @@ def run_seat(argv: Sequence[str] | None = None) -> int:
 
 
 def sabicrew_main(argv: Sequence[str] | None = None) -> int:
-    """``sabicrew`` console script: the plugin's standalone entry point."""
+    """``sabicrew`` console script: the plugin's standalone entry point.
+
+    ``--version`` is answered here, host-free, the same way the standalone
+    distribution answers it; every other argument is the seat CLI.
+    """
+    import sys
+
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] in ("--version", "version", "-V"):
+        print(f"sabicrew {BUILTIN_PLUGIN.version}")
+        return 0
     return run_seat(argv)
 
 
@@ -624,26 +690,34 @@ def run_plugins_index_command(argv: Sequence[str] | None = None) -> int:
 
     root = plugins_root()
     as_json = "--json" in flags
-    if "--check" in flags:
-        ok, defects = check_index(root)
-        if as_json:
-            print(json.dumps({"ok": ok, "defects": defects}, indent=2, sort_keys=True))
-        elif ok:
-            print(f"plugins index: ok ({root / 'index.json'})")
-        else:
-            for defect in defects:
-                print(f"plugins index: {defect}", file=sys.stderr)
-        return 0 if ok else 1
-    if "--write" in flags:
-        path = write_index(root)
-        if as_json:
-            print(json.dumps({"wrote": str(path)}, indent=2, sort_keys=True))
-        else:
-            print(f"wrote {path}")
-        return 0
+    try:
+        if "--check" in flags:
+            ok, defects = check_index(root)
+            if as_json:
+                print(json.dumps({"ok": ok, "defects": defects}, indent=2, sort_keys=True))
+            elif ok:
+                print(f"plugins index: ok ({root / 'index.json'})")
+            else:
+                for defect in defects:
+                    print(f"plugins index: {defect}", file=sys.stderr)
+            return 0 if ok else 1
+        if "--write" in flags:
+            path = write_index(root)
+            if as_json:
+                print(json.dumps({"wrote": str(path)}, indent=2, sort_keys=True))
+            else:
+                print(f"wrote {path}")
+            return 0
+    except HarnessPluginError as exc:
+        print(f"plugins index: {exc}", file=sys.stderr)
+        return 2
     from .plugin_index import build_index
 
-    print(render_index(build_index(plugin_catalogue(), root=root)))
+    try:
+        print(render_index(build_index(plugin_catalogue(), root=root)))
+    except HarnessPluginError as exc:
+        print(f"plugins index: {exc}", file=sys.stderr)
+        return 2
     return 0
 
 

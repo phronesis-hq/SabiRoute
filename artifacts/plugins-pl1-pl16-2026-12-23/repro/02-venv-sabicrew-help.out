@@ -1,0 +1,27 @@
+Usage: sabiroute seat connect <harness> --model <virtual-model> [OPTIONS]
+       sabiroute seat send <name> --to <seat|role:NAME> --body <text>
+       sabiroute seat inbox <name> [--limit N]
+
+Create an isolated seat for a harness. The default is a dry run: it prints the
+files, environment variable names and launch command without writing a seat or
+issuing a key. Pass --exec to issue an ephemeral key, render the seat home and
+run the harness in the foreground.
+
+Options:
+  --model <name>          Virtual model the seat key is bound to (required).
+  --project <id>          Project id for the seat (default: local).
+  --project-dir <path>    Working directory for the harness (default: cwd).
+  --state-dir <path>      Seat state, homes and journals (default: XDG state).
+  --gateway-url <url>     Gateway base URL rendered into the harness config.
+  --config <path>         SabiRoute config file (default: SABIROUTE_CONFIG_PATH).
+  --allow-unverified      Record an override for unknown capability evidence.
+  --daily-cost-usd <n>    Bind a daily USD budget to the seat key.
+  --daily-tokens <n>      Bind a daily token budget to the seat key.
+  --exec                  Run the harness in the foreground.
+  --message <text> With --exec, run headlessly: the manifest's
+  launch.prompt_argv replaces the interactive launch and the text is
+  passed as one prompt argument.
+  --print                 Dry run (default).
+  --json                  Emit a machine-readable result.
+  -h, --help              Show this help.
+
