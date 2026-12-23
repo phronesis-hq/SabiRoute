@@ -1,0 +1,7 @@
+forward: S0 tables: ['sabiroute_invitations', 'sabiroute_member_roles', 'sabiroute_members', 'sabiroute_organisations', 'sabiroute_workspaces']
+forward: S0 indexes: ['ix_sabiroute_api_keys_organisation_id', 'ix_sabiroute_api_keys_workspace_id', 'ix_sabiroute_workspaces_organisation_id', 'uq_sabiroute_workspaces_one_default']
+reverse SQL executed cleanly
+reverse: s0 tables remaining: []
+reverse: api_keys ownership columns remaining: []
+reverse: legacy row survives: legacy-1
+revisions recorded before reverse: 11 S0 present: ['0010-s0-account-tenancy', '0011-s0-api-key-ownership']

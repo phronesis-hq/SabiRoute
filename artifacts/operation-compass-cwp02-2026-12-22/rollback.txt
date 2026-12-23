@@ -1,0 +1,11 @@
+C-WP-02 rollback (2026-12-22)
+Tracked edits made by this slice:
+  src/sabiroute/main.py            (import + mount_portal(app, web_dir) inside the existing web_dir block)
+  src/sabiroute/api/admin.py       (S2 coexistence repair: lazy forward of require_admin_or_tenant and getattr-safe request.state lookups; see not_proven.md)
+New untracked files:
+  src/sabiroute/api/portal.py
+  web/compass/* (auth/session/invitation/scope UI; index.html, compass.js, compass.css, design-system.html)
+  scripts/compass_a11y_tree_verify.mjs (C-WP-02 harness, 16 checks)
+  tests/test_compass_auth_contract.py, tests/test_compass_portal_mount.py, plus edits to the four C-WP-01 Compass test files
+  docs/planning/C_WP02_AUTH_ACCESS_PORTAL_SCOPE_SPEC.md
+Rollback: delete the new untracked files and revert the two tracked src files to HEAD; the S1/S2 editors' copies of src/sabiroute/api/admin.py must be preserved before reverting it.

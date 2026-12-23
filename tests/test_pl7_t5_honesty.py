@@ -111,15 +111,23 @@ def test_pl7_t5_01_loading_is_distinguishable_from_loaded_empty() -> None:
 def test_pl7_t5_01_responsive_layout_rules_exist() -> None:
     """The layout restacks at the documented breakpoints: rail collapses to
     one column at 900px, stage gutter drops at 640px, and reduced-motion
-    is honoured. Asserted like A15 asserts focus-visible stroke facts."""
+    is honoured. Asserted like A15 asserts focus-visible stroke facts.
+
+    TBR-19 WP-05 (Wave 1): the rail no longer stacks statically above the
+    stage at <=900px — it leaves the flow as an off-canvas slide-over, and
+    the shell rule is unchanged."""
     css = _read(CSS)
     assert "@media (max-width: 900px)" in css
     i900 = css.index("@media (max-width: 900px)")
-    block900 = css[i900:i900 + 600]
+    i640 = css.index("@media (max-width: 640px)", i900)
+    block900 = css[i900:i640]
     assert ".shell { grid-template-columns: 1fr; }" in block900
-    assert ".rail {" in block900 and "position: static;" in block900
+    assert ".rail {" in block900 and "position: fixed;" in block900
+    assert "transform: translateX(-100%);" in block900
+    assert "visibility: hidden;" in block900
+    assert ".rail.is-open {" in block900
+    assert "position: static;" not in block900
     assert "@media (max-width: 640px)" in css
-    i640 = css.index("@media (max-width: 640px)")
     assert ".stage { padding: 16px 16px 40px; }" in css[i640:i640 + 300]
     assert "@media (prefers-reduced-motion: reduce)" in css
 

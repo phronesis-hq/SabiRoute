@@ -1,0 +1,45 @@
+E501 Line too long (205 > 100)
+   --> tests/test_schema_validators.py:206:101
+    |
+204 | …
+205 | …
+206 | … DATETIME, reserved_tokens INTEGER, consumed_tokens INTEGER, updated_at DATETIME, PRIMARY KEY(user_id, window_start))"
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+207 | …
+208 | …
+    |
+
+E501 Line too long (228 > 100)
+   --> tests/test_schema_validators.py:211:101
+    |
+209 | …
+210 | …
+211 | …HAR(36), window_start DATETIME, estimated_tokens INTEGER, status VARCHAR(16), created_at DATETIME, PRIMARY KEY(user_id, request_id))"
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+212 | …
+213 | …
+    |
+
+E501 Line too long (134 > 100)
+   --> tests/test_schema_validators.py:223:101
+    |
+221 |         conn.execute(
+222 |             text(
+223 |                 "CREATE TABLE sabichat_quota_windows (user_id VARCHAR(36), window_start DATETIME, PRIMARY KEY(user_id, window_start))"
+    |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+224 |             )
+225 |         )  # noqa: E501
+    |
+
+E501 Line too long (156 > 100)
+   --> tests/test_schema_validators.py:239:101
+    |
+237 | …
+238 | …
+239 | …y (id VARCHAR(16) PRIMARY KEY, enabled BOOLEAN, updated_at DATETIME, updated_by VARCHAR(128))"
+    |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+240 | …
+241 | …
+    |
+
+Found 4 errors.

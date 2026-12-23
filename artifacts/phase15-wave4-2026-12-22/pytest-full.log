@@ -1,0 +1,297 @@
+........................................................................ [  1%]
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  5%]
+........................................................................ [  6%]
+........................................................................ [  8%]
+........................................................................ [  9%]
+........................................................................ [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 13%]
+........................................................................ [ 14%]
+........................................................................ [ 16%]
+........................................................................ [ 17%]
+........................................................................ [ 19%]
+........................................................................ [ 20%]
+........................................................................ [ 21%]
+........................................................................ [ 23%]
+........................................................................ [ 24%]
+........................................................................ [ 25%]
+........................................................................ [ 27%]
+........................................................................ [ 28%]
+........................................................................ [ 29%]
+........................................................................ [ 31%]
+........................................................................ [ 32%]
+........................................................................ [ 33%]
+........................................................................ [ 35%]
+........................................................................ [ 36%]
+........................................................................ [ 38%]
+........................................................................ [ 39%]
+.............................................................sssss...... [ 40%]
+........................................................................ [ 42%]
+........................................................................ [ 43%]
+........................................................................ [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 47%]
+........................................................................ [ 48%]
+........................................................................ [ 50%]
+........................................................................ [ 51%]
+........................................................................ [ 53%]
+........................................................................ [ 54%]
+........................................................................ [ 55%]
+........................................................................ [ 57%]
+........................................................................ [ 58%]
+....................................s................................... [ 59%]
+........................................................................ [ 61%]
+................s....................................................... [ 62%]
+..............................................................ssss...... [ 63%]
+........................................................................ [ 65%]
+........................................................................ [ 66%]
+........................................................................ [ 67%]
+..................................................FF..F................. [ 69%]
+........................................................................ [ 70%]
+........................................................................ [ 72%]
+........................................................................ [ 73%]
+........................................................................ [ 74%]
+........................................................................ [ 76%]
+........................................................................ [ 77%]
+........................................................................ [ 78%]
+........................................................................ [ 80%]
+........................................................................ [ 81%]
+........................................................................ [ 82%]
+........................................................................ [ 84%]
+........................................................................ [ 85%]
+........................................................................ [ 86%]
+........................................................................ [ 88%]
+........................................................................ [ 89%]
+........................................................................ [ 91%]
+........................................................................ [ 92%]
+........................................................................ [ 93%]
+........................................................................ [ 95%]
+........................................................................ [ 96%]
+........................................................................ [ 97%]
+........................................................................ [ 99%]
+..........................................                               [100%]
+=================================== FAILURES ===================================
+________________ test_workspace_refusal_names_broadest_interval ________________
+
+    def test_workspace_refusal_names_broadest_interval() -> None:
+        env = _store_env()
+        _, ws = env.tenancy.create_organisation("Acme", "acme", now=NEVER)
+        store = env.key_store
+        store.set_workspace_budgets(ws.id, [("daily", 150), ("monthly", 200)], actor_member_id=None, now=NEVER)
+>       assert store.reserve_workspace_budget(ws.id, "r1", 100, NEVER) is None
+E       AssertionError: assert {'interval': 'daily', 'limit_micro_usd': 100, 'spent_micro_usd': 0} is None
+E        +  where {'interval': 'daily', 'limit_micro_usd': 100, 'spent_micro_usd': 0} = reserve_workspace_budget('ba5a125f-b3bb-477b-9de1-be3f184346bd', 'r1', 150, datetime.datetime(2026, 12, 23, 12, 0, tzinfo=datetime.timezone.utc))
+E        +    where reserve_workspace_budget = <sabiroute.security.store.PostgresApiKeyStore object at 0x11f835910>.reserve_workspace_budget
+E        +    and   'ba5a125f-b3bb-477b-9de1-be3f184346bd' = Workspace(id='ba5a125f-b3bb-477b-9de1-be3f184346bd', organisation_id='95f46ece-c9b4-46e9-9a4e-5eab2794e5c4', name='def...ult=True, mode=None, created_at=datetime.datetime(2026, 12, 23, 12, 0, tzinfo=datetime.timezone.utc), archived_at=None).id
+
+tests/test_s3_workspace_budgets.py:309: AssertionError
+__________ test_race_two_concurrent_reservations_cannot_oversubscribe __________
+
+    def test_race_two_concurrent_reservations_cannot_oversubscribe(tmp_path: Any) -> None:
+        engine = create_engine(
+            f"sqlite:///{tmp_path / 'race.db'}",
+            connect_args={"check_same_thread": False, "timeout": 30},
+        )
+        ensure_schema(engine, groups="full")
+        tenancy = SqlTenancyStore(engine)
+        _, ws = tenancy.create_organisation("Acme", "acme", now=NEVER)
+        store = PostgresApiKeyStore("sqlite://", engine=engine)
+        store.set_workspace_budgets(ws.id, [("daily", 1_000)], actor_member_id=None, now=NEVER)
+        results: list[Any] = []
+        barrier = threading.Barrier(2)
+    
+        def worker(rid: str) -> None:
+            barrier.wait()
+            try:
+                results.append(store.reserve_workspace_budget(ws.id, rid, 600, NEVER))
+            except Exception as exc:  # sqlite may raise "database is locked"; treat as errored, not admitted
+                results.append({"error": type(exc).__name__})
+    
+        threads = [threading.Thread(target=worker, args=(f"r{i}",)) for i in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        admitted = [r for r in results if r is None]
+>       refused = [r for r in results if isinstance(r, dict) and "interval" in r]
+        ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       assert 2 <= 1
+E        +  where 2 = len([None, None])
+
+tests/test_s3_workspace_budgets.py:342: AssertionError
+_____________ test_consolidated_workspace_refusal_403_golden_body ______________
+
+    
+    def test_consolidated_workspace_refusal_403_golden_body() -> None:
+        env = Env(enabled=True)
+        cfg = _priced_config().model_copy(update={"cloud_account": CloudAccountSettings(enabled=True)})
+        env.config = cfg
+        env.state = build_gateway_state(
+            config=cfg, client=StubLiteLLMClient(), key_store=env.key_store
+        )
+        env.state.tenancy_store = env.tenancy  # type: ignore[attr-defined]
+        env.app = create_app(state=env.state)
+        env.app.state.tenant_clock = lambda: env.clock_now
+        env.client = TestClient(env.app, base_url="https://testserver")
+        o = env.owner()
+        ws = o["ws"].id
+        _, secret = issue_api_key(
+            env.key_store,
+            project_id="proj",
+            name="ws-key",
+            organisation_id=o["org"].id,
+            workspace_id=ws,
+        )
+        env.key_store.set_workspace_budgets(
+            ws, [("daily", 1), ("monthly", 2)], actor_member_id=None, now=env.clock_now
+        )
+>       before = len(env.state.client.calls)
+
+tests/test_s3_workspace_budgets.py:482: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+.venv/lib/python3.11/site-packages/httpx2/_client.py:1204: in post
+    return self.request(
+.venv/lib/python3.11/site-packages/starlette/testclient.py:463: in request
+    return super().request(
+.venv/lib/python3.11/site-packages/httpx2/_client.py:797: in request
+    return self.send(request, auth=auth, follow_redirects=follow_redirects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.11/site-packages/httpx2/_client.py:980: in send
+    response = self._send_handling_auth(
+.venv/lib/python3.11/site-packages/httpx2/_client.py:1008: in _send_handling_auth
+    response = self._send_handling_redirects(
+.venv/lib/python3.11/site-packages/httpx2/_client.py:1043: in _send_handling_redirects
+    response = self._send_single_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.11/site-packages/httpx2/_client.py:1076: in _send_single_request
+    response = transport.handle_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.11/site-packages/starlette/testclient.py:360: in handle_request
+    raise exc
+.venv/lib/python3.11/site-packages/starlette/testclient.py:357: in handle_request
+    portal.call(self.app, scope, receive, send)
+.venv/lib/python3.11/site-packages/anyio/from_thread.py:340: in call
+    return cast(T_Retval, self.start_task_soon(func, *args).result())
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../.local/share/uv/python/cpython-3.11.15-macos-aarch64-none/lib/python3.11/concurrent/futures/_base.py:456: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+../../.local/share/uv/python/cpython-3.11.15-macos-aarch64-none/lib/python3.11/concurrent/futures/_base.py:401: in __get_result
+    raise self._exception
+.venv/lib/python3.11/site-packages/anyio/from_thread.py:265: in _call_func
+    retval = await retval_or_awaitable
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.11/site-packages/fastapi/applications.py:1163: in __call__
+    await super().__call__(scope, receive, send)
+.venv/lib/python3.11/site-packages/starlette/applications.py:96: in __call__
+    await self.middleware_stack(scope, receive, send)
+.venv/lib/python3.11/site-packages/starlette/middleware/errors.py:186: in __call__
+    raise exc
+.venv/lib/python3.11/site-packages/starlette/middleware/errors.py:164: in __call__
+    await self.app(scope, receive, _send)
+src/sabiroute/main.py:123: in __call__
+    await self.app(scope, receive, send_with_headers)
+src/sabiroute/api/body_limit.py:107: in __call__
+    await self.app(scope, bounded_receive, _send_limited)
+src/sabiroute/api/deadline.py:84: in __call__
+    await self.app(scope, receive, send_wrapper)
+.venv/lib/python3.11/site-packages/starlette/middleware/exceptions.py:63: in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+.venv/lib/python3.11/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+.venv/lib/python3.11/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+.venv/lib/python3.11/site-packages/fastapi/middleware/asyncexitstack.py:18: in __call__
+    await self.app(scope, receive, send)
+.venv/lib/python3.11/site-packages/starlette/routing.py:676: in __call__
+    await self.middleware_stack(scope, receive, send)
+.venv/lib/python3.11/site-packages/fastapi/routing.py:2734: in app
+    await route.handle(scope, receive, send)
+.venv/lib/python3.11/site-packages/fastapi/routing.py:1780: in handle
+    await self.original_router.handle(scope, receive, send)
+.venv/lib/python3.11/site-packages/fastapi/routing.py:2789: in handle
+    await included_router._handle_selected(scope, receive, send)
+.venv/lib/python3.11/site-packages/fastapi/routing.py:1800: in _handle_selected
+    await original_route.handle(scope, receive, send)
+.venv/lib/python3.11/site-packages/fastapi/routing.py:1279: in handle
+    await app(scope, receive, send)
+.venv/lib/python3.11/site-packages/fastapi/routing.py:158: in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+.venv/lib/python3.11/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+.venv/lib/python3.11/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+.venv/lib/python3.11/site-packages/fastapi/routing.py:144: in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+.venv/lib/python3.11/site-packages/fastapi/routing.py:706: in app
+    raw_response = await run_endpoint_function(
+.venv/lib/python3.11/site-packages/fastapi/routing.py:352: in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/sabiroute/api/completions.py:2261: in chat_completions
+    estimated_input = estimate_input_tokens(payload.messages)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+deployments = [ProviderDeployment(name='primary', provider='openai', model='openai/gpt-4o-mini', api_key_env='OPENAI_API_KEY', api_k..._window=None, kind=None, cost_basis=None, source_type=None, aggregator=None, credential_owner=None, price_source=None)]
+input_tokens = 0, max_output_tokens = None
+
+    def estimated_cost_usd(
+        deployments: list[ProviderDeployment],
+        input_tokens: int,
+        max_output_tokens: int,
+    ) -> Decimal | None:
+        """Quote worst-case candidate cost from explicit per-million-token prices."""
+        quotes: list[Decimal] = []
+        for deployment in deployments:
+            input_price = deployment.input_cost_per_million_tokens
+            output_price = deployment.output_cost_per_million_tokens
+            if input_price is None or output_price is None:
+                return None
+            try:
+                input_price = Decimal(str(input_price))
+                output_price = Decimal(str(output_price))
+            except Exception:
+                return None
+            if not input_price.is_finite() or not output_price.is_finite():
+                return None
+            if input_price < 0 or output_price < 0:
+                return None
+            quotes.append(
+                (
+                    Decimal(input_tokens) * input_price
+>                   + Decimal(max_output_tokens) * output_price
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^
+                )
+                / Decimal(1_000_000)
+            )
+E           TypeError: conversion from NoneType to Decimal is not supported
+
+src/sabiroute/security/budgets.py:67: TypeError
+=============================== warnings summary ===============================
+tests/test_migrate.py::test_running_the_module_exits_with_the_main_return_code
+  <frozen runpy>:128: RuntimeWarning: 'sabiroute.migrate' found in sys.modules after import of package 'sabiroute', but prior to execution of 'sabiroute.migrate'; this may result in unpredictable behaviour
+
+tests/test_s2_tenant_scoped_keys.py::test_tenant_routes_absent_or_403_when_cloud_account_disabled
+  /Users/airm2/My ML Hub/SabiRoute/.venv/lib/python3.11/site-packages/starlette/testclient.py:463: DeprecationWarning: Setting per-request cookies=<...> is being deprecated, because the expected behaviour on cookie persistence is ambiguous. Set cookies directly on the client instance instead.
+    return super().request(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_phase12_persistence_redis.py:110: SABIROUTE_TEST_REDIS_URL is not set; Redis persistence tests skipped
+SKIPPED [1] tests/test_phase12_persistence_redis.py:132: SABIROUTE_TEST_REDIS_URL is not set; Redis persistence tests skipped
+SKIPPED [1] tests/test_phase12_persistence_redis.py:157: SABIROUTE_TEST_REDIS_URL is not set; Redis persistence tests skipped
+SKIPPED [1] tests/test_phase12_persistence_redis.py:176: SABIROUTE_TEST_REDIS_URL is not set; Redis persistence tests skipped
+SKIPPED [1] tests/test_phase12_persistence_redis.py:189: SABIROUTE_TEST_REDIS_URL is not set; Redis persistence tests skipped
+SKIPPED [1] tests/test_r3_real_service_controls.py:373: SABIROUTE_TEST_REDIS_URL is not set; real Redis control skipped
+SKIPPED [1] tests/test_r6_registration_digest_conformance.py:570: awaiting authorised ledger instantiation
+SKIPPED [1] tests/test_rate_limit_redis.py:81: SABIROUTE_TEST_REDIS_URL is not set; Redis integration tests skipped
+SKIPPED [1] tests/test_rate_limit_redis.py:92: SABIROUTE_TEST_REDIS_URL is not set; Redis integration tests skipped
+SKIPPED [1] tests/test_rate_limit_redis.py:103: SABIROUTE_TEST_REDIS_URL is not set; Redis integration tests skipped
+SKIPPED [1] tests/test_rate_limit_redis.py:114: SABIROUTE_TEST_REDIS_URL is not set; Redis integration tests skipped
+FAILED tests/test_s3_workspace_budgets.py::test_workspace_refusal_names_broadest_interval
+FAILED tests/test_s3_workspace_budgets.py::test_race_two_concurrent_reservations_cannot_oversubscribe
+FAILED tests/test_s3_workspace_budgets.py::test_consolidated_workspace_refusal_403_golden_body
+3 failed, 5284 passed, 11 skipped, 2 warnings in 230.68s (0:03:50)

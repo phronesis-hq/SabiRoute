@@ -1,0 +1,13 @@
+S2 role x capability matrix (S2_TENANT_KEYS_SCOPE_SPEC §5.2)
+role               key:create               key:read                 key:rotate               key:revoke               key:budget_write         key:rate_limit_write    
+org_owner          yes                      yes                      yes                      yes                      yes                      yes                     
+org_admin          yes                      yes                      yes                      yes                      yes                      yes                     
+org_viewer         -                        yes                      -                        -                        -                        -                       
+workspace_admin    yes                      yes                      yes                      yes                      yes                      yes                     
+workspace_member   yes                      yes                      yes                      yes                      -                        -                       
+workspace_viewer   -                        -                        -                        -                        -                        -                       
+
+Actions allowed by route (from tests/test_s2_tenant_scoped_keys.py ALLOWED):
+  read                     org_owner org_admin org_viewer workspace_admin workspace_member
+  create/rotate/revoke     org_owner org_admin workspace_admin workspace_member
+  budget/rate-limit write  org_owner org_admin workspace_admin

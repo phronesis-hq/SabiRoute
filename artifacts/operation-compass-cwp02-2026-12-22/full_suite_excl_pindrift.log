@@ -1,0 +1,314 @@
+........................................................................ [  1%]
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  5%]
+........................................................................ [  6%]
+........................................................................ [  8%]
+........................................................................ [  9%]
+........................................................................ [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 13%]
+........................................................................ [ 15%]
+........................................................................ [ 16%]
+........................................................................ [ 17%]
+........................................................................ [ 19%]
+........................................................................ [ 20%]
+...................................................F.................... [ 21%]
+........................................................................ [ 23%]
+........................................................................ [ 24%]
+........................FFFF.......F.F.................................. [ 26%]
+........................................................................ [ 27%]
+........................................................................ [ 28%]
+........................................................................ [ 30%]
+........................................................................ [ 31%]
+........................................................................ [ 32%]
+........................................................................ [ 34%]
+........................................................................ [ 35%]
+........................................................................ [ 37%]
+........................................................................ [ 38%]
+........................................................................ [ 39%]
+.....................................................sssss.............. [ 41%]
+........................................................................ [ 42%]
+........................................................................ [ 43%]
+........................................................................ [ 45%]
+........................................................................ [ 46%]
+........................................................................ [ 48%]
+........................................................................ [ 49%]
+........................................................................ [ 50%]
+........................................................................ [ 52%]
+........................................................................ [ 53%]
+........................................................................ [ 54%]
+........................................................................ [ 56%]
+........................................................................ [ 57%]
+........................................................................ [ 59%]
+............................s........................................... [ 60%]
+........................................................................ [ 61%]
+........s............................................................... [ 63%]
+......................................................ssss.............. [ 64%]
+........................................................................ [ 65%]
+........................................................................ [ 67%]
+............................................................F........... [ 68%]
+........................................................................ [ 70%]
+........................................................................ [ 71%]
+........................................................................ [ 72%]
+........................................................................ [ 74%]
+........................................................................ [ 75%]
+........................................................................ [ 76%]
+........................................................................ [ 78%]
+........................................................................ [ 79%]
+........................................................................ [ 81%]
+........................................................................ [ 82%]
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 86%]
+........................................................................ [ 87%]
+........................................................................ [ 89%]
+........................................................................ [ 90%]
+..........................F............................................. [ 91%]
+........................................................................ [ 93%]
+........................................................................ [ 94%]
+........................................................................ [ 96%]
+........................................................................ [ 97%]
+........................................................................ [ 98%]
+............................................................             [100%]
+=================================== FAILURES ===================================
+____________________ test_usage_row_records_ids_and_tokens _____________________
+
+harness_factory = <function harness_factory.<locals>.factory at 0x10fb1fe20>
+
+    def test_usage_row_records_ids_and_tokens(harness_factory) -> None:
+        stub = CapturingStub()
+        harness = harness_factory(stub=stub)
+        enable_memory(harness.engine)
+        _record, key = harness.issue(PROJ)
+        add_fact(harness.engine, content="recorded fact")
+        response = harness.client.post(
+            "/v1/chat/completions",
+            headers={"Authorization": f"Bearer {key}"},
+            json={"model": "primary", "messages": [dict(SYSTEM), dict(USER)]},
+        )
+        assert response.status_code == 200
+        fact_id = response.headers[INJECTION_HEADER]
+        rows = usage_rows(harness.engine)
+        memory_rows = [row for row in rows if row["memory_injected"] is not None]
+        assert len(memory_rows) == 1
+        record = memory_rows[0]["memory_injected"]
+        assert record["ids"] == [fact_id]
+        assert record["tokens"] > 0
+    
+        # A non-memory request records null.
+        harness.client.post(
+            "/v1/chat/completions",
+            headers={"Authorization": f"Bearer {key}", "X-SabiRoute-Memory-Opt-Out": "1"},
+            json={"model": "primary", "messages": [dict(SYSTEM), dict(USER)]},
+        )
+        rows = usage_rows(harness.engine)
+>       assert sum(1 for row in rows if row["memory_injected"] is None) >= 1
+E       assert 0 >= 1
+E        +  where 0 = sum(<generator object test_usage_row_records_ids_and_tokens.<locals>.<genexpr> at 0x1155df1d0>)
+
+tests/test_fs006_phase35_retrieval.py:810: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  sabiroute.api.completions:completions.py:2882 memory_context_window_unknown deployment=primary
+____________________ test_write_returns_201_and_is_readable ____________________
+
+client = <starlette.testclient.TestClient object at 0x10feaebd0>
+engine = Engine(sqlite+pysqlite:///%3Amemory%3A)
+key = 'sr_live_f9760815d9ce889a4e4b4fee_9o4aMd6CgGmI6XbdtIDJITc8fjgnhd04qd4yp2uSg98'
+
+    def test_write_returns_201_and_is_readable(client, engine, key):
+        """Acceptance 1: a valid outcome is stored and read back."""
+        _seed_decision(engine, "lr_write")
+        response = client.post(
+            "/v1/outcomes", json=_body("lr_write"), headers=_headers(key)
+        )
+        assert response.status_code == 201
+        stored = response.json()
+        assert stored["outcome"] == "success"
+        assert stored["supersedes"] is None
+    
+        read = client.get("/v1/outcomes/lr_write", headers=_headers(key))
+>       assert read.status_code == 200
+E       assert 503 == 200
+E        +  where 503 = <Response [503 Service Unavailable]>.status_code
+
+tests/test_fs011_outcomes.py:120: AssertionError
+______________________ test_identical_write_is_idempotent ______________________
+
+client = <starlette.testclient.TestClient object at 0x10ee40b90>
+engine = Engine(sqlite+pysqlite:///%3Amemory%3A)
+key = 'sr_live_98316c37e2aad0f3d55f851b_h7fRmb8Ig-Xu-ZVtFYrCiKbae_ImOCfDDW5xJYAPsJ0'
+
+    def test_identical_write_is_idempotent(client, engine, key):
+        """Acceptance 2: the same body twice stores one row and answers 200."""
+        _seed_decision(engine, "lr_idem")
+        first = client.post("/v1/outcomes", json=_body("lr_idem"), headers=_headers(key))
+        second = client.post("/v1/outcomes", json=_body("lr_idem"), headers=_headers(key))
+        assert first.status_code == 201
+>       assert second.status_code == 200
+E       assert 503 == 200
+E        +  where 503 = <Response [503 Service Unavailable]>.status_code
+
+tests/test_fs011_outcomes.py:133: AssertionError
+________________ test_correction_supersedes_and_retains_history ________________
+
+client = <starlette.testclient.TestClient object at 0x10ff17a90>
+engine = Engine(sqlite+pysqlite:///%3Amemory%3A)
+key = 'sr_live_cdfb37452138ff0aad238088_9jmDfA6GUmN7mVgFsCMrq_0xXR8ZZcsRf1oqoZgbPlM'
+
+    def test_correction_supersedes_and_retains_history(client, engine, key):
+        """Acceptance 3: a correction is appended, never overwritten."""
+        _seed_decision(engine, "lr_fix")
+        first = client.post("/v1/outcomes", json=_body("lr_fix"), headers=_headers(key))
+        correction = client.post(
+            "/v1/outcomes",
+            json=_body("lr_fix", outcome="partial"),
+            headers=_headers(key),
+        )
+>       assert correction.status_code == 201
+E       assert 503 == 201
+E        +  where 503 = <Response [503 Service Unavailable]>.status_code
+
+tests/test_fs011_outcomes.py:148: AssertionError
+__________________ test_content_field_is_refused_not_stripped __________________
+
+client = <starlette.testclient.TestClient object at 0x10f41f2d0>
+engine = Engine(sqlite+pysqlite:///%3Amemory%3A)
+key = 'sr_live_a08353252ec15e5ec3ed7bb1_2t3lmXKsJoNMe8orV338h9NGwffgTIitLZji2gwEhmo'
+
+    def test_content_field_is_refused_not_stripped(client, engine, key):
+        """Acceptance 4: content is a hard 400 naming the offending field."""
+        _seed_decision(engine, "lr_content")
+        response = client.post(
+            "/v1/outcomes",
+            json=_body("lr_content", prompt="tell me a secret"),
+            headers=_headers(key),
+        )
+        assert response.status_code == 400
+        error = response.json()["detail"]["error"]
+        assert error["type"] == "content_not_permitted"
+        assert error["field"] == "prompt"
+        read = client.get("/v1/outcomes/lr_content", headers=_headers(key))
+>       assert read.json()["records"] == []
+               ^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'records'
+
+tests/test_fs011_outcomes.py:170: KeyError
+______________________ test_invalid_cost_basis_is_refused ______________________
+
+client = <starlette.testclient.TestClient object at 0x10fa45e50>
+engine = Engine(sqlite+pysqlite:///%3Amemory%3A)
+key = 'sr_live_38bc33cea95022bd2a1746ca_Yu33Mh5uT38wLwnAYram5llHZgtW5adGe2auym13cZ8'
+
+    def test_invalid_cost_basis_is_refused(client, engine, key):
+        """F42-1: ``cost_basis`` is bounded by its column, so it is validated."""
+        _seed_decision(engine, "lr_cost")
+        for bad in ("x" * 17, 42, ""):
+            response = client.post(
+                "/v1/outcomes",
+                json=_body("lr_cost", cost_basis=bad),
+                headers=_headers(key),
+            )
+>           assert response.status_code == 400, bad
+E           AssertionError: 42
+E           assert 503 == 400
+E            +  where 503 = <Response [503 Service Unavailable]>.status_code
+
+tests/test_fs011_outcomes.py:226: AssertionError
+______________ test_aggregate_keeps_unknown_out_of_the_numerator _______________
+
+client = <starlette.testclient.TestClient object at 0x11678cc90>
+engine = Engine(sqlite+pysqlite:///%3Amemory%3A)
+key = 'sr_live_487189d38fbb468e6e48c5fb_F-NMRUlNBk-s8Aryz3Oyy66aKovSGOSKsvxB2hb_Xfs'
+
+    def test_aggregate_keeps_unknown_out_of_the_numerator(client, engine, key):
+        """Acceptance 8: ``unknown`` is separate and the denominator is stated."""
+        _seed_decision(engine, "lr_a")
+        _seed_decision(engine, "lr_b")
+        _seed_decision(engine, "lr_c")
+        client.post("/v1/outcomes", json=_body("lr_a"), headers=_headers(key))
+        client.post(
+            "/v1/outcomes",
+            json=_body("lr_b", outcome="failure", error_class="timeout"),
+            headers=_headers(key),
+        )
+        client.post(
+            "/v1/outcomes", json=_body("lr_c", outcome="unknown"), headers=_headers(key)
+        )
+    
+        summary = outcomes.aggregate(engine)
+        assert summary["counts"]["success"] == 1
+>       assert summary["counts"]["failure"] == 1
+E       assert 0 == 1
+
+tests/test_fs011_outcomes.py:257: AssertionError
+___________________ test_no_operator_route_changed_or_added ____________________
+
+env = <test_s1_sessions_and_roles.Env object at 0x11f9f0710>
+
+    def test_no_operator_route_changed_or_added(env: Env) -> None:
+        from sabiroute.api import admin as admin_module
+    
+        admin_routes = [r for r in admin_module.router.routes if hasattr(r, "methods")]
+>       assert len(admin_routes) == 37
+E       AssertionError: assert 38 == 37
+E        +  where 38 = len([APIRoute(path='/admin/health', name='deployment_health', methods=['GET']), APIRoute(path='/admin/routing/health', nam...ncy_snapshot', methods=['GET']), APIRoute(path='/admin/webhooks', name='webhook_delivery_state', methods=['GET']), ...])
+
+tests/test_s1_sessions_and_roles.py:675: AssertionError
+_____ test_valid_key_authenticates_completion_and_key_hash_only_is_stored ______
+
+    def test_valid_key_authenticates_completion_and_key_hash_only_is_stored():
+        client, state, store, stub = _client_with_store()
+        record, secret = issue_api_key(store, project_id="project-a", name="primary")
+    
+        response = client.post(
+            "/v1/chat/completions",
+            json={"model": "primary", "messages": MESSAGES},
+            headers={"Authorization": f"Bearer {secret}"},
+        )
+    
+        assert response.status_code == 200
+        assert stub.calls == ["primary"]
+        assert state.key_store is store
+>       assert store.get(record.key_id) == record
+E       AssertionError: assert ApiKeyRecord(...timezone.utc)) == ApiKeyRecord(..._used_at=None)
+E         
+E         Omitting 14 identical items, use -vv to show
+E         Differing attributes:
+E         ['last_used_at']
+E         
+E         Drill down into differing attribute last_used_at:
+E           last_used_at: datetime.datetime(2026, 12, 22, 22, 45, 34, 420561, tzinfo=datetime.timezone.utc) != None
+
+tests/test_security.py:44: AssertionError
+=============================== warnings summary ===============================
+tests/test_migrate.py::test_running_the_module_exits_with_the_main_return_code
+  <frozen runpy>:128: RuntimeWarning: 'sabiroute.migrate' found in sys.modules after import of package 'sabiroute', but prior to execution of 'sabiroute.migrate'; this may result in unpredictable behaviour
+
+tests/test_s2_tenant_scoped_keys.py::test_tenant_routes_absent_or_403_when_cloud_account_disabled
+  /Users/airm2/My ML Hub/SabiRoute/.venv/lib/python3.11/site-packages/starlette/testclient.py:463: DeprecationWarning: Setting per-request cookies=<...> is being deprecated, because the expected behaviour on cookie persistence is ambiguous. Set cookies directly on the client instance instead.
+    return super().request(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_phase12_persistence_redis.py:110: SABIROUTE_TEST_REDIS_URL is not set; Redis persistence tests skipped
+SKIPPED [1] tests/test_phase12_persistence_redis.py:132: SABIROUTE_TEST_REDIS_URL is not set; Redis persistence tests skipped
+SKIPPED [1] tests/test_phase12_persistence_redis.py:157: SABIROUTE_TEST_REDIS_URL is not set; Redis persistence tests skipped
+SKIPPED [1] tests/test_phase12_persistence_redis.py:176: SABIROUTE_TEST_REDIS_URL is not set; Redis persistence tests skipped
+SKIPPED [1] tests/test_phase12_persistence_redis.py:189: SABIROUTE_TEST_REDIS_URL is not set; Redis persistence tests skipped
+SKIPPED [1] tests/test_r3_real_service_controls.py:373: SABIROUTE_TEST_REDIS_URL is not set; real Redis control skipped
+SKIPPED [1] tests/test_r6_registration_digest_conformance.py:570: awaiting authorised ledger instantiation
+SKIPPED [1] tests/test_rate_limit_redis.py:81: SABIROUTE_TEST_REDIS_URL is not set; Redis integration tests skipped
+SKIPPED [1] tests/test_rate_limit_redis.py:92: SABIROUTE_TEST_REDIS_URL is not set; Redis integration tests skipped
+SKIPPED [1] tests/test_rate_limit_redis.py:103: SABIROUTE_TEST_REDIS_URL is not set; Redis integration tests skipped
+SKIPPED [1] tests/test_rate_limit_redis.py:114: SABIROUTE_TEST_REDIS_URL is not set; Redis integration tests skipped
+FAILED tests/test_fs006_phase35_retrieval.py::test_usage_row_records_ids_and_tokens
+FAILED tests/test_fs011_outcomes.py::test_write_returns_201_and_is_readable
+FAILED tests/test_fs011_outcomes.py::test_identical_write_is_idempotent - ass...
+FAILED tests/test_fs011_outcomes.py::test_correction_supersedes_and_retains_history
+FAILED tests/test_fs011_outcomes.py::test_content_field_is_refused_not_stripped
+FAILED tests/test_fs011_outcomes.py::test_invalid_cost_basis_is_refused - Ass...
+FAILED tests/test_fs011_outcomes.py::test_aggregate_keeps_unknown_out_of_the_numerator
+FAILED tests/test_s1_sessions_and_roles.py::test_no_operator_route_changed_or_added
+FAILED tests/test_security.py::test_valid_key_authenticates_completion_and_key_hash_only_is_stored
+9 failed, 5224 passed, 11 skipped, 2 warnings in 220.65s (0:03:40)

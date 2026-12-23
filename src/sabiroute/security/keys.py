@@ -29,6 +29,15 @@ class ApiKeyRecord:
     metadata: dict[str, Any] | None = None
     lineage_id: str | None = None
     allowed_models: tuple[str, ...] | None = None
+    # S2 (WP-03, Phase 80): optional ownership, provider allowlist and
+    # lifecycle timestamps. Every field is nullable and defaults to None, so
+    # every legacy operator key reads back exactly as before.
+    organisation_id: str | None = None
+    workspace_id: str | None = None
+    owner_member_id: str | None = None
+    allowed_providers: tuple[str, ...] | None = None
+    expires_at: datetime | None = None
+    last_used_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,13 +46,79 @@ class ApiKeyIdentity:
 
     ``allowed_models`` is the key's model allowlist (FS-003). ``None`` means
     unrestricted, which is the behaviour of every key issued before the
-    field existed.
+    field existed. ``allowed_providers`` is the S2 declared-provider
+    allowlist with the same ``None`` = unrestricted meaning.
     """
 
     key_id: str
     project_id: str
     lineage_id: str | None = None
     allowed_models: tuple[str, ...] | None = None
+    allowed_providers: tuple[str, ...] | None = None
+
+
+#: S2 (P-S2-12): a key's ``last_used_at`` is written at most once per minute.
+LAST_USED_TOUCH_SECONDS = 60
+
+
+def _as_aware_utc(value: datetime | None) -> datetime | None:
+    """S2: rows read back from SQLite carry naive datetimes; normalise to UTC."""
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
+def _provider_token(value: str) -> str:
+    return value.strip().lower()
+
+
+def deployment_declared_tokens(deployment: Any) -> frozenset[str]:
+    """S2 (P-S2-07): the declared tokens one deployment matches on.
+
+    Name, declared ``aggregator`` when non-null, and declared ``source_type``
+    (``first_party`` when absent). Never the real upstream behind an
+    aggregator: unknown stays unknown.
+    """
+    tokens = {_provider_token(str(deployment.name))}
+    aggregator = getattr(deployment, "aggregator", None)
+    if aggregator:
+        tokens.add(_provider_token(str(aggregator)))
+    tokens.add(_provider_token(str(getattr(deployment, "source_type", None) or "first_party")))
+    return frozenset(token for token in tokens if token)
+
+
+def declared_provider_identities(registry: Any) -> frozenset[str]:
+    """Union of declared tokens across the registered deployments."""
+    tokens: set[str] = set()
+    for deployment in registry.list_deployments():
+        tokens.update(deployment_declared_tokens(deployment))
+    return frozenset(tokens)
+
+
+def normalise_allowed_providers(requested: Sequence[str]) -> tuple[str, ...]:
+    """Lower-case, strip and de-duplicate an allowlist; refuse an empty one."""
+    cleaned = tuple(
+        dict.fromkeys(
+            token for token in (_provider_token(str(entry)) for entry in requested) if token
+        )
+    )
+    if not cleaned:
+        raise ValueError("allowed_providers must name at least one provider.")
+    return cleaned
+
+
+def provider_allowed(allowed_providers: Sequence[str] | None, deployment: Any) -> bool:
+    """S2 (CR-OD-W7): fail-closed declared-identity predicate.
+
+    ``None`` is unrestricted (every legacy key). A set matches a deployment
+    only when it intersects the deployment's declared tokens.
+    """
+    if allowed_providers is None:
+        return True
+    wanted = {_provider_token(str(entry)) for entry in allowed_providers}
+    return bool(wanted & deployment_declared_tokens(deployment))
 
 
 @dataclass(frozen=True, slots=True)
@@ -335,8 +410,18 @@ class ApiKeyStore(Protocol):
     def get(self, key_id: str) -> ApiKeyRecord | None: ...
 
     def list_keys(
-        self, *, limit: int, offset: int
+        self,
+        *,
+        limit: int,
+        offset: int,
+        organisation_id: str | None = None,
+        workspace_id: str | None = None,
+        workspace_ids: tuple[str, ...] | list[str] | None = None,
+        owner_member_id: str | None = None,
+        include_owned_by: str | None = None,
     ) -> tuple[list[ApiKeyRecord], int]: ...
+
+    def touch_last_used(self, key_id: str, at: datetime) -> bool: ...
 
     def revoke(self, key_id: str, at: datetime) -> bool: ...
 
@@ -418,10 +503,18 @@ class ApiKeyStore(Protocol):
     def get_quota_usage(self, user_id: str, window_start: datetime) -> dict[str, int]: ...
 
 
+_UNSET: Any = object()
+
+
 def _new_key_record(
     *, project_id: str, name: str, metadata: dict[str, Any] | None = None,
     lineage_id: str | None = None,
     allowed_models: tuple[str, ...] | None = None,
+    organisation_id: str | None = None,
+    workspace_id: str | None = None,
+    owner_member_id: str | None = None,
+    allowed_providers: tuple[str, ...] | None = None,
+    expires_at: datetime | None = None,
 ) -> tuple[ApiKeyRecord, str]:
     key_id = secrets.token_hex(12)
     secret = secrets.token_urlsafe(32)
@@ -435,6 +528,11 @@ def _new_key_record(
         metadata=metadata or {},
         lineage_id=lineage_id if lineage_id is not None else str(uuid4()),
         allowed_models=allowed_models if allowed_models is None else tuple(allowed_models),
+        organisation_id=organisation_id,
+        workspace_id=workspace_id,
+        owner_member_id=owner_member_id,
+        allowed_providers=None if allowed_providers is None else tuple(allowed_providers),
+        expires_at=expires_at,
     )
     return record, plaintext
 
@@ -446,26 +544,54 @@ def issue_api_key(
     name: str,
     metadata: dict[str, Any] | None = None,
     allowed_models: tuple[str, ...] | None = None,
+    organisation_id: str | None = None,
+    workspace_id: str | None = None,
+    owner_member_id: str | None = None,
+    allowed_providers: tuple[str, ...] | None = None,
+    expires_at: datetime | None = None,
 ) -> tuple[ApiKeyRecord, str]:
     """Create a random key and persist only its SHA-256 digest.
 
-    ``allowed_models=None`` issues an unrestricted key, which is what every
-    key issued before FS-003 was.
+    ``allowed_models=None`` and ``allowed_providers=None`` issue an
+    unrestricted key, which is what every key issued before those fields was.
     """
     record, plaintext = _new_key_record(
         project_id=project_id,
         name=name,
         metadata=metadata,
         allowed_models=allowed_models,
+        organisation_id=organisation_id,
+        workspace_id=workspace_id,
+        owner_member_id=owner_member_id,
+        allowed_providers=allowed_providers,
+        expires_at=expires_at,
     )
     store.create(record)
     return record, plaintext
 
 
-def rotate_api_key(store: ApiKeyStore, old_key_id: str) -> tuple[ApiKeyRecord, str] | None:
-    """Atomically revoke a key and issue its replacement, if it is active."""
+def rotate_api_key(
+    store: ApiKeyStore,
+    old_key_id: str,
+    *,
+    allowed_providers: Any = _UNSET,
+    expires_at: Any = _UNSET,
+    now: datetime | None = None,
+) -> tuple[ApiKeyRecord, str] | None:
+    """Atomically revoke a key and issue its replacement, if it is active.
+
+    S2 (P-S2-10): the replacement inherits the tenant columns, lineage,
+    ``allowed_providers`` and ``expires_at`` unless the caller overrides
+    the last two. An expired key is inactive, like a revoked one.
+    """
+    at = now or datetime.now(UTC)
     old_record = store.get(old_key_id)
-    if old_record is None or old_record.revoked_at is not None:
+    old_expires = _as_aware_utc(old_record.expires_at) if old_record is not None else None
+    if (
+        old_record is None
+        or old_record.revoked_at is not None
+        or (old_expires is not None and at >= old_expires)
+    ):
         return None
 
     # NULL-lineage legacy keys: establish a fresh lineage row in the same
@@ -477,8 +603,15 @@ def rotate_api_key(store: ApiKeyStore, old_key_id: str) -> tuple[ApiKeyRecord, s
         metadata=old_record.metadata,
         lineage_id=old_record.lineage_id,
         allowed_models=old_record.allowed_models,
+        organisation_id=old_record.organisation_id,
+        workspace_id=old_record.workspace_id,
+        owner_member_id=old_record.owner_member_id,
+        allowed_providers=(
+            old_record.allowed_providers if allowed_providers is _UNSET else allowed_providers
+        ),
+        expires_at=old_record.expires_at if expires_at is _UNSET else expires_at,
     )
-    if not store.rotate(old_key_id, new_record, datetime.now(UTC)):
+    if not store.rotate(old_key_id, new_record, at):
         return None
     return new_record, plaintext
 
@@ -488,18 +621,35 @@ def revoke_api_key(store: ApiKeyStore, key_id: str) -> bool:
     return store.revoke(key_id, datetime.now(UTC))
 
 
-def authenticate_api_key(store: ApiKeyStore, plaintext: str) -> ApiKeyRecord | None:
-    """Validate format, identifier, revocation state, and one-way digest."""
+def authenticate_api_key(
+    store: ApiKeyStore, plaintext: str, *, now: datetime | None = None
+) -> ApiKeyRecord | None:
+    """Validate format, identifier, revocation/expiry state, and one-way digest.
+
+    S2 (P-S2-11/12): an expired key is refused exactly like a revoked one,
+    and a successful authentication records ``last_used_at`` at most once per
+    minute. A failed touch never denies a valid request.
+    """
     match = _KEY_PATTERN.fullmatch(plaintext)
     if match is None:
         return None
 
+    at = now or datetime.now(UTC)
     key_id = match.group(1)
     record = store.get(key_id)
     if record is None or record.revoked_at is not None:
+        return None
+    expires = _as_aware_utc(record.expires_at)
+    if expires is not None and at >= expires:
         return None
 
     presented_hash = hashlib.sha256(plaintext.encode("utf-8")).hexdigest()
     if not hmac.compare_digest(record.key_hash, presented_hash):
         return None
+    last_used = _as_aware_utc(record.last_used_at)
+    if last_used is None or (at - last_used).total_seconds() >= LAST_USED_TOUCH_SECONDS:
+        try:
+            store.touch_last_used(key_id, at)
+        except Exception:  # noqa: BLE001 - a touch fault never denies a valid key
+            pass
     return record

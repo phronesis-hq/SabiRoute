@@ -1,0 +1,520 @@
+{
+  "generatedAt": "2026-12-22T17:07:40.333Z",
+  "url": "http://127.0.0.1:8099/admin/dashboard/",
+  "chrome": "Chrome/159.0.8154.113",
+  "protocol": "1.3",
+  "roleCounts": {
+    "RootWebArea": 1,
+    "generic": 105,
+    "status": 1,
+    "complementary": 1,
+    "main": 1,
+    "StaticText": 367,
+    "LabelText": 8,
+    "link": 21,
+    "group": 4,
+    "button": 32,
+    "heading": 8,
+    "region": 8,
+    "article": 14,
+    "InlineTextBox": 377,
+    "searchbox": 1,
+    "Legend": 2,
+    "paragraph": 6,
+    "time": 7,
+    "code": 1,
+    "table": 3,
+    "radio": 6,
+    "rowgroup": 3,
+    "row": 17,
+    "cell": 84,
+    "combobox": 1,
+    "columnheader": 14,
+    "MenuListPopup": 1,
+    "option": 5
+  },
+  "namedRegions": [
+    "Status",
+    "Provider topology",
+    "Recent requests",
+    "Requests per day",
+    "Quick start",
+    "Routes",
+    "Errors",
+    "Tokens by model"
+  ],
+  "headings": [
+    {
+      "level": 1,
+      "text": "Overview"
+    },
+    {
+      "level": 2,
+      "text": "Provider topology"
+    },
+    {
+      "level": 2,
+      "text": "Recent requests"
+    },
+    {
+      "level": 2,
+      "text": "Requests per day"
+    },
+    {
+      "level": 2,
+      "text": "Quick start"
+    },
+    {
+      "level": 2,
+      "text": "Routes"
+    },
+    {
+      "level": 2,
+      "text": "Errors"
+    },
+    {
+      "level": 2,
+      "text": "Tokens by model"
+    }
+  ],
+  "liveRegions": [
+    {
+      "id": "topo-strip",
+      "cls": "topo-strip",
+      "role": "",
+      "live": "polite",
+      "atomic": "true",
+      "text": "No route selected. Tab into the map, or click a node."
+    },
+    {
+      "id": "announcer",
+      "cls": "visually-hidden",
+      "role": "status",
+      "live": "polite",
+      "atomic": "true",
+      "text": "14 deployments reporting."
+    },
+    {
+      "id": "toast",
+      "cls": "toast",
+      "role": "status",
+      "live": "polite",
+      "atomic": "",
+      "text": ""
+    }
+  ],
+  "checks": [
+    {
+      "id": "A0",
+      "title": "console renders its panels",
+      "ok": true,
+      "detail": {
+        "settled": true
+      }
+    },
+    {
+      "id": "A1",
+      "title": "rail is a named landmark and marks exactly one current view",
+      "ok": true,
+      "detail": {
+        "landmarks": 1,
+        "currentLinks": [
+          {
+            "tag": "a",
+            "text": "OverviewVerdict and totals"
+          }
+        ]
+      }
+    },
+    {
+      "id": "A2",
+      "title": "every panel is labelled by its own level-2 title heading",
+      "ok": true,
+      "detail": {
+        "unnamedPanels": [],
+        "missingH2": [],
+        "panels": 7
+      }
+    },
+    {
+      "id": "A3",
+      "title": "heading levels do not skip",
+      "ok": true,
+      "detail": {
+        "skips": []
+      }
+    },
+    {
+      "id": "A4",
+      "title": "every ARIA IDREF resolves to a real element",
+      "ok": true,
+      "detail": {
+        "broken": [],
+        "checked": 9
+      }
+    },
+    {
+      "id": "A5",
+      "title": "no focusable control is inside aria-hidden",
+      "ok": true,
+      "detail": {
+        "focusableHidden": []
+      }
+    },
+    {
+      "id": "A15",
+      "title": "every keyboard-focusable control shows a computed focus indicator",
+      "ok": true,
+      "detail": {
+        "stops": 56,
+        "ringless": []
+      }
+    },
+    {
+      "id": "A6",
+      "title": "every focusable control in the accessibility tree has a name and a computed box",
+      "ok": true,
+      "detail": {
+        "focusables": 64,
+        "unnamed": [],
+        "boxless": []
+      }
+    },
+    {
+      "id": "A7",
+      "title": "#announcer is a polite, atomic status region",
+      "ok": true,
+      "detail": {
+        "announcer": {
+          "id": "announcer",
+          "cls": "visually-hidden",
+          "role": "status",
+          "live": "polite",
+          "atomic": "true",
+          "text": "14 deployments reporting."
+        }
+      }
+    },
+    {
+      "id": "A8",
+      "title": "theme control is a legend-named fieldset with exactly one checked radio",
+      "ok": true,
+      "detail": {
+        "theme": {
+          "legend": "Theme",
+          "radios": [
+            {
+              "label": "System",
+              "checked": true
+            },
+            {
+              "label": "Light",
+              "checked": false
+            },
+            {
+              "label": "Dark",
+              "checked": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "A9",
+      "title": "a failed refresh marks panels stale in text a screen reader can read",
+      "ok": true,
+      "detail": {
+        "wentStale": true,
+        "stalePanels": [
+          {
+            "title": "Provider topology",
+            "desc": "Stale. This panel is showing the last reading it received, not a current one."
+          },
+          {
+            "title": "Requests per day",
+            "desc": "Stale. This panel is showing the last reading it received, not a current one."
+          },
+          {
+            "title": "Routes",
+            "desc": "Stale. This panel is showing the last reading it received, not a current one."
+          },
+          {
+            "title": "Errors",
+            "desc": "Stale. This panel is showing the last reading it received, not a current one."
+          },
+          {
+            "title": "Tokens by model",
+            "desc": "Stale. This panel is showing the last reading it received, not a current one."
+          }
+        ]
+      }
+    },
+    {
+      "id": "A10",
+      "title": "the degraded refresh is announced through the live region",
+      "ok": true,
+      "detail": {
+        "announced": "Gateway unreachable."
+      }
+    },
+    {
+      "id": "A11",
+      "title": "Enter on a map node sets aria-pressed on that same route",
+      "ok": true,
+      "detail": {
+        "focusable": "sabiroute-cerebras",
+        "selected": "sabiroute-cerebras"
+      }
+    },
+    {
+      "id": "A12",
+      "title": "the pressed route is reported as pressed in the accessibility tree",
+      "ok": true,
+      "detail": {
+        "pressedButtons": [
+          {
+            "name": "sabiroute-cerebras",
+            "dataRoute": null
+          },
+          {
+            "name": "sabiroute-cerebras, unknown, no latency sample",
+            "dataRoute": "sabiroute-cerebras"
+          }
+        ],
+        "target": "sabiroute-cerebras"
+      }
+    },
+    {
+      "id": "A13",
+      "title": "Escape clears the selection in the DOM and in the accessibility tree",
+      "ok": true,
+      "detail": {
+        "cleared": true,
+        "stillPressed": null
+      }
+    },
+    {
+      "id": "A14",
+      "title": "no CSS animation keeps running under prefers-reduced-motion",
+      "ok": true,
+      "detail": {
+        "running": []
+      }
+    },
+    {
+      "id": "A16",
+      "title": "every Tier A view renders a panel with its own title",
+      "ok": true,
+      "detail": {
+        "views": [
+          {
+            "view": "chains",
+            "ok": true,
+            "missing": [],
+            "titles": [
+              "Fallback chains"
+            ]
+          },
+          {
+            "view": "traces",
+            "ok": true,
+            "missing": [],
+            "titles": [
+              "Request traces"
+            ]
+          },
+          {
+            "view": "spend",
+            "ok": true,
+            "missing": [],
+            "titles": [
+              "Price table",
+              "Observed spend"
+            ]
+          },
+          {
+            "view": "cooldowns",
+            "ok": true,
+            "missing": [],
+            "titles": [
+              "Health and cooldowns"
+            ]
+          },
+          {
+            "view": "protocol",
+            "ok": true,
+            "missing": [],
+            "titles": [
+              "Protocol compatibility",
+              "Compression policy"
+            ]
+          },
+          {
+            "view": "webhooks",
+            "ok": true,
+            "missing": [],
+            "titles": [
+              "Event webhooks"
+            ]
+          },
+          {
+            "view": "keys",
+            "ok": true,
+            "missing": [],
+            "titles": [
+              "API keys"
+            ]
+          },
+          {
+            "view": "endpoints",
+            "ok": true,
+            "missing": [],
+            "titles": [
+              "Endpoints"
+            ]
+          },
+          {
+            "view": "compare",
+            "ok": true,
+            "missing": [],
+            "titles": [
+              "Parallel compare"
+            ]
+          },
+          {
+            "view": "radar",
+            "ok": true,
+            "missing": [],
+            "titles": [
+              "Radar"
+            ]
+          },
+          {
+            "view": "tools",
+            "ok": true,
+            "missing": [],
+            "titles": [
+              "Tool catalog"
+            ]
+          },
+          {
+            "view": "providers",
+            "ok": true,
+            "missing": [],
+            "titles": [
+              "Providers",
+              "Concurrency gates"
+            ]
+          },
+          {
+            "view": "flags",
+            "ok": true,
+            "missing": [],
+            "titles": [
+              "Feature flags",
+              "Security",
+              "Network",
+              "Policies",
+              "Runtime",
+              "CLI",
+              "Health"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "A17",
+      "title": "the 390px mobile nav is a closed off-canvas rail until its toggle opens it; Esc closes and restores focus",
+      "ok": true,
+      "detail": {
+        "desktopToggleHidden": true,
+        "mobileClosed": {
+          "name": "Navigation menu",
+          "expanded": "false",
+          "railVisibility": "hidden",
+          "linkHidden": true,
+          "scrimHidden": true,
+          "toggleShown": true
+        },
+        "mobileOpen": {
+          "expanded": "true",
+          "openClass": true,
+          "railVisibility": "visible",
+          "scrimHidden": false,
+          "focusInRail": true
+        },
+        "mobileAfterEsc": {
+          "expanded": "false",
+          "openClass": false,
+          "scrimHidden": true,
+          "focusOnToggle": true
+        }
+      }
+    },
+    {
+      "id": "A18",
+      "title": "the request-detail drawer is a named, non-modal dialog: Enter opens it, Escape closes it to the row, and #requests/<id> deep-links it",
+      "ok": true,
+      "detail": {
+        "a18Row": {
+          "focused": true,
+          "tabindex": "0",
+          "label": "Request trc-served-003, Served"
+        },
+        "a18Open": {
+          "modal": null,
+          "name": "Request trc-served-003",
+          "stagePresent": true,
+          "privacy": true,
+          "focusOnTitle": true,
+          "hash": "#requests/trc-served-003"
+        },
+        "a18AfterEsc": {
+          "focusOnRow": true,
+          "hash": "#traces"
+        },
+        "a18DeepOpen": {
+          "modal": null,
+          "text": true,
+          "cap": true,
+          "unhealthy": true,
+          "notChosen": true
+        }
+      }
+    },
+    {
+      "id": "A19",
+      "title": "Models is a named tablist whose ArrowRight selection moves the tabpanel's accessible name; the detail table is labelled",
+      "ok": true,
+      "detail": {
+        "a19Before": {
+          "nav": true,
+          "listName": "Logical models",
+          "first": "cheap",
+          "selectedId": "models-tab-0",
+          "panelLabelledby": "models-tab-0",
+          "tableLabelled": true,
+          "tabs": 7
+        },
+        "a19After": {
+          "selectedId": "models-tab-1",
+          "selectedModel": "coding",
+          "focusOnTab": true,
+          "panelLabelledby": "models-tab-1",
+          "panelName": "coding",
+          "rows": 2,
+          "focusOnLink": true
+        }
+      }
+    },
+    {
+      "id": "Z0",
+      "ok": true,
+      "detail": "ran the declared complement of 21 checks"
+    }
+  ],
+  "passed": 21,
+  "failed": 0,
+  "scope": "Automated accessibility-tree inspection only. Not a human screen-reader pass: speech ordering, verbosity and task completion with VoiceOver/NVDA remain unverified."
+}

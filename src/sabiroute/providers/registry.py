@@ -185,6 +185,12 @@ def registry_from_config(config: SabiRouteConfig) -> ProviderRegistry:
                 # that is an ordinary cloud deployment, not an error.
                 kind=getattr(model_entry, "kind", None),
                 cost_basis=getattr(model_entry, "cost_basis", None),
+                # C0: same defensive read as kind/cost_basis for callers that
+                # pass mapping-compatible entries predating source typing.
+                source_type=getattr(model_entry, "source_type", None),
+                aggregator=getattr(model_entry, "aggregator", None),
+                credential_owner=getattr(model_entry, "credential_owner", None),
+                price_source=getattr(model_entry, "price_source", None),
                 capabilities=DeploymentCapabilities(
                     supported=frozenset(
                         capability

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en" data-cloud-account="disabled">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Customer design system preview — SabiRoute</title>
+  <link rel="stylesheet" href="compass.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header" role="banner">
+      <div class="brand-block">
+        <span class="brand-mark" aria-hidden="true">SR</span>
+        <span class="brand-name">SabiRoute</span>
+        <span class="brand-sub">Customer design system preview</span>
+      </div>
+      <div class="header-meta">
+        <span class="scope-chip" aria-label="No scope selected">No scope selected</span>
+        <span class="status-pill">Static preview</span>
+      </div>
+    </header>
+
+    <nav id="primary-nav" class="primary-nav" aria-label="Customer design system sections">
+      <a class="nav-link" href="#components" aria-current="page">Components</a>
+      <a class="nav-link" href="#states">States</a>
+      <a class="nav-link" href="#dialogs">Dialogs</a>
+    </nav>
+
+    <main id="main-content" tabindex="-1">
+      <header class="page-head">
+               <h1 id="page-title">Customer design system preview</h1>
+      </header>
+
+      <section id="components" aria-labelledby="components-heading">
+        <h2 id="components-heading">Components</h2>
+        <div class="filter-bar" role="group" aria-label="Activity filters preview">
+          <div class="field">
+            <label for="preview-range">Date range</label>
+            <select id="preview-range">
+              <option>Last 24 hours</option>
+              <option>Last 7 days</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="preview-model">Model</label>
+            <select id="preview-model">
+              <option>All models</option>
+            </select>
+          </div>
+          <button class="button button-secondary" type="button">Apply filters</button>
+        </div>
+
+        <div class="metric-card" role="group" aria-label="Metric card preview">
+          <span class="metric-value">Value</span>
+          <span class="metric-label">Metric label</span>
+          <span class="source-badge">Source: —</span>
+        </div>
+
+        <table class="data-table">
+          <caption>Data table preview — no live data</caption>
+          <thead>
+            <tr><th scope="col">Item</th><th scope="col">State</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Example row</td><td>No data yet</td></tr>
+          </tbody>
+        </table>
+
+        <div class="budget-row">
+          <span>Budget row preview</span>
+          <div class="progressbar" role="progressbar" aria-label="Workspace budget preview" aria-valuemin="0" aria-valuemax="100" aria-valuenow="48"><span></span></div>
+          <span>No data yet</span>
+        </div>
+
+        <div class="key-row">
+          <span>Key row preview</span>
+          <span class="source-badge">Prefix hidden</span>
+        </div>
+
+        <table class="ledger-table">
+          <caption>Ledger table preview — no live data</caption>
+          <thead>
+            <tr><th scope="col">Date</th><th scope="col">Kind</th><th scope="col">Amount</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>—</td><td>No data yet</td><td class="amount">—</td></tr>
+          </tbody>
+        </table>
+
+        <div class="role-gated" aria-describedby="role-note">
+          <button class="button" type="button" disabled aria-describedby="role-note">Edit budget</button>
+          <span id="role-note">Requires Org Admin</span>
+        </div>
+      </section>
+
+      <section id="states" aria-labelledby="states-heading">
+        <h2 id="states-heading">States</h2>
+        <div class="state-disabled" role="status">
+          <h2>Customer console is not enabled</h2>
+          <p>This is the static foundation for the SabiRoute customer console. Sign-in and account data are not available yet.</p>
+        </div>
+        <div class="state-empty">
+          <h2>No data yet</h2>
+          <p>Choose a range or destination to see evidence here.</p>
+        </div>
+        <div class="state-loading" role="status" aria-busy="true">
+          <h2>Loading</h2>
+          <p>Preparing this view.</p>
+        </div>
+        <div class="state-forbidden">
+          <h2>Permission required</h2>
+          <p>This view requires Org Admin. Ask your organisation owner to grant access.</p>
+        </div>
+        <div class="state-not-found">
+          <h2>Page not found</h2>
+          <p>That customer console route is not available.</p>
+        </div>
+        <div class="state-error" role="alert">
+          <h2>Something went wrong</h2>
+          <p>Request ID: —. Retry or contact your administrator.</p>
+        </div>
+      </section>
+
+      <section id="dialogs" aria-labelledby="dialogs-heading">
+        <h2 id="dialogs-heading">Dialog patterns</h2>
+        <div class="dialog reveal-dialog" role="dialog" aria-modal="true" aria-labelledby="reveal-title">
+          <h2 id="reveal-title">Reveal key</h2>
+          <p>Secret shown once in a live slice; this preview contains no secret.</p>
+          <button class="button" type="button">I have stored this key</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer" role="contentinfo">
+      <p>Static design-system preview · customer console · no live data</p>
+    </footer>
+  </div>
+</body>
+</html>

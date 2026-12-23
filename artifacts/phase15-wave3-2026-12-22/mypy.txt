@@ -1,0 +1,7 @@
+src/sabiroute/routing/router.py:332: error: Argument 1 to "provider_allowed" has incompatible type "Iterable[str]"; expected "Sequence[str] | None"  [arg-type]
+src/sabiroute/api/admin.py:367: error: Returning Any from function declared to return "bool"  [no-any-return]
+src/sabiroute/api/admin.py:1720: error: Argument 2 to "_run_store" has incompatible type "Callable[[str], ApiKeyRecord | None]"; expected "Callable[[str], ApiKeyRecord]"  [arg-type]
+src/sabiroute/api/admin.py:1986: error: Argument 2 to "_run_store" has incompatible type "Callable[[str], ApiKeyRecord | None]"; expected "Callable[[str], ApiKeyRecord]"  [arg-type]
+src/sabiroute/api/admin.py:2011: error: Argument 2 to "_run_store" has incompatible type "Callable[[str], ApiKeyRecord | None]"; expected "Callable[[str], ApiKeyRecord]"  [arg-type]
+src/sabiroute/api/admin.py:2067: error: Argument 2 to "_run_store" has incompatible type "Callable[[str], ApiKeyRecord | None]"; expected "Callable[[str], ApiKeyRecord]"  [arg-type]
+Found 6 errors in 2 files (checked 363 source files)

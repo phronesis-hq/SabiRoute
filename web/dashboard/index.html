@@ -25,17 +25,20 @@
   document.documentElement.setAttribute("data-theme", stored);
 })();
 </script>
-<link rel="stylesheet" href="dashboard.css?v=15">
+<link rel="stylesheet" href="dashboard.css?v=17">
 </head>
 <body>
 <div class="edge-glow" aria-hidden="true"></div>
 <div class="edge-glow amb-fast" aria-hidden="true"></div>
 <div class="shell">
+  <button class="rail-toggle" id="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">Navigation menu</button>
+  <div class="rail-scrim" id="rail-scrim" aria-hidden="true" hidden></div>
   <aside class="rail" id="rail" aria-label="Console navigation"></aside>
   <main class="stage" id="stage"></main>
 </div>
+<div id="drawer-root"></div>
 <div id="announcer" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-<script src="dashboard.js?v=15"></script>
+<script src="dashboard.js?v=17"></script>
 </body>
 </html>

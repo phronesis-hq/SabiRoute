@@ -65,6 +65,15 @@
         ],
         "createdAt": "2026-12-17T01:23:18.749Z",
         "reason": "Generated evidence dossier (claude:viewport-fit-sides marker, committed 0a626db as a static report artifact, not shipped UI and not served by the app). Its dense small type is the report's own design, not product chrome."
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "web/dashboard/index.html"
+        ],
+        "createdAt": "2026-12-22T09:38:46.269Z",
+        "reason": "codex reviewer: web/dashboard/index.html has no marquee element or auto-scrolling content; its only motion is ambient .edge-glow decoration on aria-hidden elements in dashboard.css, stopped under reduced motion"
       }
     ]
   }

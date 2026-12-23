@@ -198,6 +198,13 @@ model_list:
       model: openrouter/google/gemini-3.8-flash
       api_key: os.environ/OPENROUTER_API_KEY
       num_retries: 1
+    # C0 source typing (Operation Compass): upstream aggregator, SabiRoute-held
+    # credential in the environment (AR-OD-A3, AR-OD-A5). price_source says the
+    # numbers below are declared here, not a live provider feed.
+    source_type: upstream_aggregator
+    aggregator: openrouter
+    credential_owner: sabiroute
+    price_source: config_declared
     # Runtime-verified 2026-10-08: non-empty text completion through LiteLLM.
     # price source: openrouter.ai/api/v1/models: google/gemini-3.8-flash
     input_cost_per_million_tokens: 0.825

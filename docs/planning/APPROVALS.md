@@ -1220,3 +1220,279 @@ Approved by: SabiRoute owner Date: 2026-12-16 Conditions: full SCIE build phases
 - **Evidence:** ruff clean; mypy `src` 356 files clean; full suite 5016 passed / 18 skipped excluding pre-existing `test_harness_conformance_r2b.py` pin-drift (the 2 known pin-drift tests fail only in that file); `tests/test_scie_*.py` 529 passed; phase 74 tests 56, phase 75 tests 33; zero new runtime deps (`pyproject.toml` / `uv.lock` identical to `f3ed202`).
 - **Gate report:** `SCIE-WaveE-gate-report-main-3d928ed-orchlead-2026-12-20.md` (factory state/review).
 - **Next:** none for SCIE; multi-user control plane deferred pending owner amendment of §6; phase 76+ per PHASE_MAP as planned.
+
+## TBR-19 — Phase 15 console upgrade (Waves 1–4): **Accepted (2026-12-21, owner)**
+
+Basis: the owner's Phase 15 mission of 2026-12-21 (dashboard competitor
+reverse engineering, product synthesis and implementation) and the owner's
+approval of its owner approval brief, verbatim: *"I approve the Phase 15
+upgrade direction in SABIROUTE_PHASE15_DASHBOARD_OWNER_APPROVAL_BRIEF.md and
+the WP-01 P0 corrective fix (gate the `/dashboard/plugins` poll the same way
+`seats` is gated; frontend-only)."*
+
+- [x] Accept the Phase 15 dashboard upgrade direction (recorded here as the
+      missing Phase 15 APPROVALS entry via TBR-19).
+- [x] Create append-only register slice **TBR-19**, "Phase 15 console upgrade",
+      for Waves 1–4. Each wave still needs an accepted scope spec before work.
+- [x] D1: Yes — TBR-19 created for Waves 1–4; each wave still needs an
+      accepted scope spec before work.
+- [x] D2: Yes — WP-01 as an immediate corrective fix under Phase 15; no write
+      routes, no flag changes, no backend change.
+- [x] D3: Yes — backend read `/admin/models` for logical-model grouping.
+- [x] D4: Yes — `/admin/config/summary` allowlist-only (env-var names and
+      set/empty only), subject to security review.
+- [x] D5: Only if the existing tracker stores samples; otherwise keep "avg
+      only" and defer.
+- [x] D6: Defer playground/compare depth and trace → playground re-run to a
+      separate scope review under TBR-17 / TBR-18.
+- [x] D7: Move the deliverables to `docs/planning/` (spec) and
+      `artifacts/phase15-upgrade-2026-12-21/` (evidence) once WP-01 is done;
+      stay on `main`; no commit, merge, rebase or push without separate owner
+      instruction.
+
+Approved by: CHEF_P Date: 2026-12-21 Conditions: all default-off flags remain
+off; TBR-14 and the Phase 20 → 58 → 59 sequence are unchanged; the 29
+impeccable hook findings on unrelated files are out of scope and remain
+untouched; no commit, merge, rebase or push without a separate owner
+instruction.
+
+*Recording note 2026-12-21: transcribed from the owner's verbatim approval
+message. The acceptance is the owner's; the agent recorded it and did not
+author it. The agent drafted the spec (`docs/planning/TBR-19_phase15_console_upgrade.md`)
+and the Phase 15 deliverables. This entry covers TBR-19 and records the
+missing Phase 15 approval only.*
+
+## TBR-19 Wave 1 scope (WP-05, WP-06 part A): **Accepted (2026-12-22, owner)**
+
+Basis: the owner's Wave 1 acceptance message of 2026-12-22, verbatim:
+
+> Operation Lantern — Wave 1 acceptance.
+>
+> I, the owner, accept `docs/planning/TBR-19_WAVE1_SCOPE_SPEC.md` for Wave 1 only: WP-05 (mobile slide-over nav) and WP-06 part A (honest Spend window label + CSV export), including W1-A through W1-D, under TBR-19 and the already-accepted D1–D7.
+
+- **Spec:** `docs/planning/TBR-19_WAVE1_SCOPE_SPEC.md` (status line accepted 2026-12-22, §9 boxes W1-A…W1-D ticked).
+- **Covers:** Wave 1 only — WP-05 mobile slide-over nav and WP-06 part A (honest Spend window caption + client-side CSV export), within W1-A…W1-D, under TBR-19 and D1–D7.
+- **Does not cover:** Wave 2 (WP-04, WP-03), Wave 3 (WP-02, WP-10), Wave 4 (WP-07, WP-08, WP-09), WP-06 part B (window parity, URL persistence, `/admin/costs` or `/admin/latency` window support, provider rollup), WP-11 (deferred by D6). Each remains gated by its own scope spec and entry here.
+- **Next:** no implementation starts until the owner gives the separate build instruction.
+
+Approved by: owner (verbatim message above) Date: 2026-12-22 Conditions: as accepted ("for Wave 1 only … under TBR-19 and the already-accepted D1–D7")
+
+*Recording note 2026-12-22: transcribed verbatim from the owner's Wave 1 acceptance message. The acceptance is the owner's; the agent recorded it.*
+
+## TBR-19 — Wave 1 entry linkage
+- [x] Wave 1 scope accepted — see `## TBR-19 Wave 1 scope (WP-05, WP-06 part A): **Accepted (2026-12-22, owner)**` above.
+- [x] Wave 2 scope accepted — see `## TBR-19 Wave 2 scope (WP-04, WP-03): **Accepted (2026-12-22, owner)**` below.
+- [ ] Wave 3 — pending its own scope spec and owner entry.
+- [ ] Wave 4 — pending its own scope spec and owner entry.
+- [x] Build instruction — Wave 1 given 2026-12-22; Wave 2 given 2026-12-22; no Wave 3–4 build instruction given.
+
+## TBR-19 Wave 2 scope (WP-04, WP-03): **Accepted (2026-12-22, owner)**
+
+Basis: the owner's Wave 2 acceptance and build instruction of 2026-12-22, verbatim:
+
+> Operation Lantern — Wave 2 acceptance and build instruction.
+>
+> I, owner, accept `docs/planning/TBR-19_WAVE2_SCOPE_SPEC.md` for Wave 2 only (WP-04 and WP-03), including W2-A through W2-F and the §9 owner confirmations: the `#1` title/file name; `#5` in-memory `state.modelTab` with the ≤640 px `<select>` swap; `#6` deployment-row link `#routing` + `data-deployment`; and `#7` a11y A18/A19 numbering with `EXPECTED_CHECKS` 19 → 21. I approve W2-C: the single new read-only backend module `src/sabiroute/api/models_admin.py` (`GET /admin/models` per §5.1), its mount in `main.py`, and `tests/test_admin_models.py`. No other backend file, write route, flag change or migration is authorised.
+
+- **Spec:** `docs/planning/TBR-19_WAVE2_SCOPE_SPEC.md` (status accepted 2026-12-22, §9 boxes W2-A…W2-F ticked).
+- **Covers:** Wave 2 only — WP-04 (request detail drawer + Outcome column + CSV + trace seed fixture) and WP-03 (Models view + D3 `GET /admin/models`), including W2-A…W2-F, under TBR-19 and D1–D7, as narrowed by the owner's confirmations.
+- **Owner confirmations recorded:** `#1` file name and entry title; `#5` in-memory `state.modelTab` and the ≤640 px `<select>` swap; `#6` deployment-row link `#routing` + `data-deployment`; `#7` a11y A18 (WP-04) / A19 (WP-03), `EXPECTED_CHECKS` 19 → 21; W2-C backend exception: `src/sabiroute/api/models_admin.py`, its mount in `src/sabiroute/main.py`, `tests/test_admin_models.py` — no other backend file, write route, flag change or migration.
+- **Does not cover:** Wave 3 (WP-02, WP-10), Wave 4 (WP-07, WP-08, WP-09/D5), WP-06 part B, WP-11. Each remains gated by its own scope spec and entry here.
+- **Build instruction:** given in the same message as this acceptance (quoted above); implementation runs on `feat/operation-compass-c0-source-typing` @ `e3c0730`; no branch, commit, merge, rebase or push.
+
+Approved by: owner (verbatim message above) Date: 2026-12-22 Conditions: as accepted ("for Wave 2 only (WP-04 and WP-03) … No other backend file, write route, flag change or migration is authorised.")
+
+*Recording note 2026-12-22: transcribed verbatim from the owner's Wave 2 acceptance message. The acceptance and the W2-C approval are the owner's; the agent recorded them.*
+
+
+## Operation Glasshouse C0 — Source typing scope spec: **Accepted (2026-12-22, owner; original acceptance given when C0 was commissioned)**
+
+Basis: the owner's instruction of 2026-12-22 recording the acceptance already given when C0 was commissioned, verbatim:
+
+> I accept `docs/planning/C0_SOURCE_TYPING_SCOPE_SPEC.md` as the first Operation Compass slice… you may create a branch and commit C0 only; no merge, rebase or push.
+
+- **Spec:** `docs/planning/C0_SOURCE_TYPING_SCOPE_SPEC.md` (status line updated to Accepted 2026-12-22).
+- **Scope:** Operation Glasshouse C0 — declared source typing on `DeploymentConfig`/`ProviderDeployment`, validation at load, `SourceFilter` off by default, `sabiroute-openrouter` labelled `upstream_aggregator`/`openrouter`/`sabiroute`/`config_declared`, env-only aggregator credential. This is Operation Glasshouse C0; the branch name `feat/operation-compass-c0-source-typing` is a misnomer (the branch was created under the earlier "Operation Compass" name).
+- **Committed result:** `e3c0730` on `feat/operation-compass-c0-source-typing` (11 files, +578/−2), not merged, not pushed.
+- **Phase number:** pending owner assignment (AR-OD-A9). No phase number is assigned by this entry.
+- **Flags:** `source_typing.enabled`, `cloud_account.enabled`, `billing.enabled`, `console.writes_enabled` remain default-off; TBR-14 and the Phase 20 → 58 → 59 order unchanged.
+- **Explicitly not covered:** `docs/planning/S0_ACCOUNT_PERSISTENCE_SCOPE_SPEC.md` is NOT accepted by this entry and remains DRAFT — NOT ACCEPTED with no phase number; no implementation is authorised by this entry.
+
+Approved by: SabiRoute owner (verbatim instruction above) Date: 2026-12-22 Conditions: C0 only; no merge, rebase or push; phase number pending owner assignment (AR-OD-A9).
+
+*Recording note 2026-12-22: transcribed verbatim from the owner's acceptance-record instruction. The acceptance is the owner's; the agent recorded it.*
+
+
+## Operation Glasshouse S0 — Account persistence scope spec: **Accepted (2026-12-22, owner) — Phase 58**
+
+Basis: the owner's acceptance message of 2026-12-22, verbatim:
+
+> I, owner, accept `docs/planning/S0_ACCOUNT_PERSISTENCE_SCOPE_SPEC.md` for WP-01/S0 (account persistence) and assign it to Phase 58 under AR-OD-A9. Record this acceptance verbatim in `docs/planning/APPROVALS.md` and update only the S0 spec Status line; then implement S0 exactly per that spec and `docs/planning/OPERATION_GLASSHOUSE_ENGINEERING_BLUEPRINT.md`.
+
+- **Spec:** `docs/planning/S0_ACCOUNT_PERSISTENCE_SCOPE_SPEC.md` (status line updated to Accepted 2026-12-22).
+- **Slice:** WP-01/S0 — account persistence only: `sabiroute_organisations`, `sabiroute_workspaces`, `sabiroute_members`, `sabiroute_member_roles`, `sabiroute_invitations`; nullable `organisation_id`, `workspace_id`, `owner_member_id` on `sabiroute_api_keys`; revisions `0010-s0-account-tenancy`, `0011-s0-api-key-ownership`; `security/tenancy_store.py`; no route, no UI, no request-path use.
+- **Phase:** Phase 58, assigned under AR-OD-A9.
+- **Scope fence:** no S1/S2/S3 work; no write route beyond the spec; no flag flip; C0 remains untouched; `cloud_account.enabled`, `billing.enabled`, `console.writes_enabled` stay default-off; TBR-14 and the Phase 20 → 58 → 59 order unchanged.
+- **Committed result:** none — the build runs on the current branch `feat/operation-compass-c0-source-typing` @ `e3c0730` with no commit, merge, rebase or push; the result is recorded in the blueprint's COMPLETED ledger.
+
+Approved by: SabiRoute owner (verbatim message above) Date: 2026-12-22 Conditions: as accepted — S0 only, exactly per the spec and blueprint; no branch, commit, merge, rebase or push.
+
+*Recording note 2026-12-22: transcribed verbatim from the owner's acceptance message. The acceptance is the owner's; the agent recorded it.*
+
+---
+
+## WP-02/S1 — sessions, members, six roles, human auth (Phase 58)
+
+Accepted by: SabiRoute owner Date: 2026-12-22 Scope: WP-02/S1 per `docs/planning/S1_SESSIONS_AUTH_SCOPE_SPEC.md` (revision `0012-wp02-sessions-and-tenant-audit`; 24 tenant routes; six-role matrix; idle 12 h, absolute 7 d, HttpOnly/Secure/SameSite=Lax, rotate on role change; invitations 72 h single-use; tenant audit; MFA placeholder only; OIDC optional; no SCIM; no referrals; no public management API; no new write route beyond the 24; no flag flip — all flags default-off).
+Phase: 58 (assigned under AR-OD-A9). PROPOSED defaults P-S1-01 … P-S1-13 and P-01b accepted as written in the spec §10.
+
+Owner acceptance, verbatim:
+
+> Operation Glasshouse — WP-02/S1 acceptance and build instruction.
+>
+> I, owner, accept `docs/planning/S1_SESSIONS_AUTH_SCOPE_SPEC.md` as written, including the 14 PROPOSED defaults (P-S1-01 through P-S1-13 and P-01b as listed in §10), assigned to Phase 58 under AR-OD-A9. Record this acceptance verbatim in `docs/planning/APPROVALS.md` and update only the S1 spec Status line to Accepted (2026-12-22, owner) — Phase 58. Then build WP-02/S1 exactly per the accepted spec and `docs/planning/OPERATION_GLASSHOUSE_ENGINEERING_BLUEPRINT.md` §4 WP-02/S1.
+>
+> Scope: sessions, members, six roles, human auth, password/login/session lifecycle, invitations, tenant audit, OIDC/MFA per the spec, and revision `0012-wp02-sessions-and-tenant-audit` only. No S2/S3 work, no cloud-webapp UI, no new write route beyond the 24 routes in the spec, no flag flip; all flags stay default-off.
+>
+> Constraints: stay on the current branch `feat/operation-compass-c0-source-typing` @ `e3c0730`; no branch, commit, merge, rebase or push. Leave the S0 files and ledger, C0 edits, WP-01 fix, `.impeccable/config.json`, and the uncommitted Lantern Wave 1 and Wave 2 work untouched; do not edit `PHASE_MAP.md`, accepted docs or specs beyond the S1 entry above.
+>
+> Gates before reporting complete: focused S1 tests and full pytest (note known pin-drift `test_harness_conformance_r2b.py`), Postgres migration/session tests if `SABIROUTE_TEST_PG_URL` is available, migration `0012` upgrade/downgrade proof, tenant-isolation/session-lifecycle tests, `ruff`, `mypy src`. Save evidence under `artifacts/operation-glasshouse-wp02-s1-<date>/` and record the COMPLETED ledger row per the blueprint's ledger format. If any of the eight `[BE-check]` items contradicts the spec during implementation, stop and report rather than inventing a decision.
+>
+> Report: APPROVALS lines added, S1 spec status change, files changed, schema/migration `0012`, gate results with counts, evidence paths, and confirmation S0/C0/Wave 1/Wave 2/Lantern work and flags are untouched.
+
+*Recording note 2026-12-22: transcribed verbatim from the owner's acceptance message. The acceptance is the owner's; this entry records it and adds no condition of its own.*
+
+- **Owner completion note (2026-12-22, owner): WP-02/S1 (Phase 58) COMPLETE.** Basis: the owner's closure instruction of 2026-12-22, verbatim: "If and only if every S1 gate is green, record the owner-completion note under the S1 entry in `APPROVALS.md` declaring WP-02/S1 Phase 58 COMPLETE." All S1 gates are green, including the Postgres-opt-in gate run against a disposable local PostgreSQL 17.10: S0/S1/migrations/schema suites 129 passed / 0 skipped; blueprint command-4 PG files plus S1 205 passed / 1 skipped (Redis-only skip); migration `0012` upgrade x2, `check_schema`, `REVERSE_SQL_0012` and re-upgrade PASS. Evidence: `artifacts/operation-glasshouse-wp02-s1-2026-12-22/COMPLETED_LEDGER.md`. Owner confirmations recorded: (1) OIDC HTTP routes are deferred - S1 delivers only `TenantOidcSettings` + offline verifier; (2) the `test_s0_account_persistence.py` revision-tail assertion update is accepted; (3) the `test_schema_validators.py` formatter reflow is accepted. The declaration is the owner's; the agent recorded it.
+
+---
+
+## Operation Compass C-WP-01 — Customer webapp foundation: **Accepted (2026-12-22, owner) — Phase 78**
+
+Basis: the owner's acceptance and build instruction of 2026-12-22, verbatim:
+
+> Operation Compass — C-WP-01 acceptance and build instruction.
+>
+> I, owner, accept `docs/planning/C_WP01_CUSTOMER_WEBAPP_FOUNDATION_SCOPE_SPEC.md` for C-WP-01, assigned to Phase 78 under AR-OD-A9, with P-CWP01-02 through P-CWP01-07 as written and one change to P-CWP01-01: assets live under `web/compass/` and the customer route prefix is `/portal/` with hash routes (`#/overview`, `#/activity?tab=…`, etc.), not `/console/` — `/admin/console` and `/admin/dashboard` stay operator/Lantern surfaces. Amend every route reference in the spec to `/portal/` before recording it.
+>
+> Record this acceptance verbatim in `docs/planning/APPROVALS.md`, update the spec Status line to Accepted (2026-12-22, owner) — Phase 78, and tick the §11 owner checkboxes. Then build C-WP-01 exactly per the accepted spec and `docs/planning/OPERATION_COMPASS_ENGINEERING_BLUEPRINT.md`: customer-only static foundation under `web/compass/` (shell, shared customer design system, 23-route hash registry, non-submitting auth page shells, honest disabled/empty/error states with `cloud_account.enabled=false`), new static/route-registry/a11y tests, `scripts/compass_a11y_tree_verify.mjs` with `EXPECTED_CHECKS = 12`, and evidence. Do not add a FastAPI `/portal/` mount in this slice (deferred to the later integration slice).
+>
+> Constraints: frontend-only; no edits to `web/dashboard/` (Lantern) or `src/sabiroute/` (Glasshouse), no backend route, no flag change, no migration; leave all uncommitted work (C0/S0/S1, Lantern Waves 1–2, `.impeccable/config.json`) untouched; stay on the current branch `@ e3c0730`; no branch, commit, merge, rebase or push; do not edit `PHASE_MAP.md` or accepted docs beyond the acceptance entry and spec amendment above.
+>
+> Gates before reporting complete: new static, route-registry and a11y-contract tests plus full pytest baseline (note known pin-drift `test_harness_conformance_r2b.py`), `ruff`, `mypy src`, `node --check` on new JS, live a11y harness 12/12 against test-local `/portal/` preview, dark/light 1440 px and 390 px screenshots saved under `artifacts/operation-compass-cwp01-2026-12-22/`, ledger row recorded.
+>
+> Report: APPROVALS lines added, spec edits, files added/changed, gate results with counts, evidence paths, open `[BE-check]` or owner items, and confirmation Lantern/Glasshouse/uncommitted files are untouched.
+
+- **Spec:** `docs/planning/C_WP01_CUSTOMER_WEBAPP_FOUNDATION_SCOPE_SPEC.md` (Status line updated to Accepted 2026-12-22, owner — Phase 78; route references amended to `/portal/`; §11 owner checkboxes ticked).
+- **Slice:** Operation Compass C-WP-01 — customer-only static foundation under `web/compass/`; shell, shared customer design system, 23-route hash registry, non-submitting auth page shells, honest disabled/empty/error states; no live auth/data; no backend route/mount.
+- **Phase:** Phase 78, assigned under AR-OD-A9.
+- **Scope fence:** frontend-only; no edits to `web/dashboard/` (Lantern) or `src/sabiroute/` (Glasshouse); no backend route, flag change, or migration; no FastAPI `/portal/` mount (deferred); no edits to `PHASE_MAP.md`, accepted docs, or existing uncommitted work.
+- **Committed result:** none — implementation runs on `feat/operation-compass-c0-source-typing` @ `e3c0730` with no commit, merge, rebase, or push.
+
+Approved by: SabiRoute owner (verbatim message above) Date: 2026-12-22 Conditions: as accepted — C-WP-01 only, Phase 78, `/portal/` prefix, no branch/commit/merge/rebase/push.
+
+*Recording note 2026-12-22: transcribed verbatim from the owner's acceptance and build instruction. The acceptance is the owner's; this entry records it and adds no condition of its own.*
+
+
+---
+
+## Operation Glasshouse WP-03/S2 — tenant-scoped API keys: **Accepted (2026-12-22, owner) — Phase 80**
+
+Accepted by: SabiRoute owner Date: 2026-12-22 Scope: WP-03/S2 per `docs/planning/S2_TENANT_KEYS_SCOPE_SPEC.md` (revision `0013-wp03-api-key-tenant-extensions`; all P-S2-01…P-S2-20 confirmed as proposed).
+Phase: 80 (assigned under AR-OD-A9).
+
+Owner acceptance, verbatim:
+
+> Operation Glasshouse — S2 (WP-03) acceptance and build instruction.
+>
+> I, owner, accept `docs/planning/S2_TENANT_KEYS_SCOPE_SPEC.md` as drafted, assigned to Phase 80 under AR-OD-A9, with all P-S2-01…P-S2-20 confirmed as proposed. In particular: P-S2-02 include the new read `GET /admin/api-keys/{key_id}`; `PATCH /admin/api-keys/{key_id}` remains HELD; P-S2-05 tenant session access to key routes only when `cloud_account.enabled` is true; P-S2-07 lowercase declared tokens (deployment name, aggregator, source_type); P-S2-08 enforce fail-closed in `evaluate_candidates` with `provider:<declared>` and the existing no-candidate typed error; P-S2-13 accept idempotent revoke 200 for a visible already-revoked key and update the affected expectation; unknown/cross-tenant stays 404; P-S2-14 new validation failures use 422 `validation_error`; P-S2-15 no RLS in `0013`; revision `0013-wp03-api-key-tenant-extensions` adds only the three nullable columns; no key-format change or backfill.
+>
+> Record this acceptance verbatim in `docs/planning/APPROVALS.md`, set the S2 spec Status to Accepted (2026-12-22, owner) — Phase 80, and tick its owner gate. Then build WP-03/S2 exactly per the accepted spec and Glasshouse blueprint §4.4: tenant-scoped keys, `allowed_providers` validation and enforcement, list/detail scoping, expiry/revocation/`last_used_at`, budget/rate-limit fields, TBR-14 gate preserved, revision `0013` only (plus its reverse SQL), and the S2 tests. No S3+, Compass UI/backend mount, new flags, operator-console changes, or S1 rewrite.
+>
+> Gates: focused S2 and tenant-isolation/session-lifecycle tests; existing key/auth/routing tests; full pytest excluding `test_harness_conformance_r2b.py`; Postgres migration `0013` upgrade/downgrade and opt-in tests where available; `ruff`; `mypy src`; evidence and COMPLETED ledger under the accepted evidence path.
+>
+> Constraints: stay on the current branch; no commit/branch/merge/rebase/push; leave S1 closure notes/evidence, Compass, Lantern, and `.impeccable/config.json` untouched; no edits to `PHASE_MAP.md` or accepted specs beyond this entry/status/ticks. Report APPROVALS lines, migration, files, gates with counts, evidence, and confirmation flags remain default-off.
+
+*Recording note 2026-12-22: transcribed verbatim from the owner's acceptance and build instruction. The acceptance is the owner's; this entry records it and adds no condition of its own.*
+
+- **Spec:** `docs/planning/S2_TENANT_KEYS_SCOPE_SPEC.md` (Status line updated to Accepted 2026-12-22, owner — Phase 80; §10 owner gate ticked).
+- **Slice:** Operation Glasshouse WP-03/S2 — tenant-scoped API keys, `allowed_providers` validation and enforcement, expiry, `last_used_at`, idempotent revoke, revision `0013-wp03-api-key-tenant-extensions`.
+- **Phase:** Phase 80, assigned under AR-OD-A9.
+- **Committed result:** none — implementation runs on `feat/operation-compass-c0-source-typing` @ `e3c0730` with no commit, merge, rebase, or push.
+
+Approved by: SabiRoute owner (verbatim message above) Date: 2026-12-22 Conditions: as accepted — WP-03/S2 only, Phase 80, P-S2-01…P-S2-20 as proposed, no branch/commit/merge/rebase/push.
+
+---
+
+## Operation Compass C-WP-02 — Authentication, invitations, session and scope switcher: **Accepted (2026-12-22, owner) — Phase 79**
+
+Basis: the owner's acceptance and build instruction of 2026-12-22, verbatim:
+
+> Operation Compass — C-WP-02 acceptance and build instruction.
+>
+> I, owner, accept `docs/planning/C_WP02_AUTH_ACCESS_PORTAL_SCOPE_SPEC.md` as drafted, assigned to Phase 79 under AR-OD-A9, with the open choices confirmed as follows: P-CWP02-02 option A — `/portal/` is always served as a secret-free shell and renders the C-WP-01 honest disabled state when `cloud_account.enabled` is false; P-CWP02-03 keep `state:"auth-shell"` and add `liveAuth:true`; P-CWP02-04 sign-up remains an honest unavailable page and is deferred; P-CWP02-05 in-memory scope selection with the S1 role-scoped workspace lookup; P-CWP02-06 `EXPECTED_CHECKS = 16` with the stated harness command and evidence path; P-CWP02-07 evidence path `artifacts/operation-compass-cwp02-2026-12-22/`. S1 is COMPLETE.
+>
+> Record this acceptance verbatim in `docs/planning/APPROVALS.md`, set the spec Status to Accepted (2026-12-22, owner) — Phase 79, and tick the §11 owner boxes. Then build C-WP-02 exactly per the accepted spec: customer auth/session/invitation/scope UI under `web/compass/` wired only to the accepted S1 tenant API, plus the minimal FastAPI `/portal/` mount and server-side `cloud_account.enabled` gate (changes limited to the spec's mount/config points in `src/sabiroute/main.py` or config). Keep the flag default-off; no new S1 routes; no sign-up endpoint; no edits to `web/dashboard/`, Glasshouse key logic, migrations, or operator routes.
+>
+> Gates: all new static, route-registry, auth-contract, a11y-contract, backend mount and flag-off tests; existing Compass 20 tests; live a11y 16/16; dark/light 1440/390 screenshots; `node --check`; full pytest excluding known `test_harness_conformance_r2b.py`; `ruff` on touched files; `mypy src`; evidence and COMPLETED ledger under `artifacts/operation-compass-cwp02-2026-12-22/`.
+>
+> Constraints: stay on the current branch; no commit/branch/merge/rebase/push; leave uncommitted C0/S0/S1, Lantern Waves 1–2/3, and `.impeccable/config.json` untouched; no edits to `PHASE_MAP.md` or accepted specs beyond this acceptance and spec status/ticks. Report APPROVALS lines, files, gates with counts, evidence, and any `[BE-check]` left open.
+
+*Recording note 2026-12-22: transcribed verbatim from the owner's acceptance and build instruction. The acceptance is the owner's; this entry records it and adds no condition of its own.*
+
+- **Spec:** `docs/planning/C_WP02_AUTH_ACCESS_PORTAL_SCOPE_SPEC.md` (Status line updated to Accepted 2026-12-22, owner — Phase 79; §11 owner checkboxes ticked).
+- **Slice:** Operation Compass C-WP-02 — customer auth/session/invitation/scope UI under `web/compass/` wired only to the accepted S1 tenant API, minimal FastAPI `/portal/` mount and server-side `cloud_account.enabled` gate (always-served secret-free shell; honest disabled state when the flag is off).
+- **Phase:** Phase 79, assigned under AR-OD-A9.
+- **Scope fence:** no new S1 route; no sign-up endpoint; no edits to `web/dashboard/`, Glasshouse key logic, migrations, or operator routes; flag stays default-off; no commits/merges/rebase/push.
+- **Committed result:** none — implementation runs on the current branch with no commit, merge, rebase, or push.
+
+Approved by: SabiRoute owner (verbatim message above) Date: 2026-12-22 Conditions: as accepted — C-WP-02 only, Phase 79, P-CWP02-02 option A, P-CWP02-03/04/05/06/07 as confirmed, no branch/commit/merge/rebase/push.
+
+## TBR-19 Wave 3 scope (WP-02, WP-10): **Accepted (2026-12-22, owner)**
+
+Basis: the owner's acceptance and build instruction of 2026-12-22, verbatim (as received; line breaks as sent):
+
+> The owner has ACCEPTED `docs/planning/TBR-19_WAVE3_SCOPE_SPEC.md` as drafted (retaining Phase 15) with ONE amendment, and instructed a full build:
+> - Amendment: the Models deployment-row link retargets to `#routes?tab=deployments` while keeping `data-deployment`; the optional `focus=<deployment>` highlight is DEFERRED, not part of Wave 3.
+> - All other §9 choices confirmed as drafted: 7-group navigation; `traces` id with `#requests`/`#traces` aliases; A20/A21 and `EXPECTED_CHECKS = 23`; `Capabilities` tab label; horizontal Routes tab strip with no mobile `<select>`; collapsible in-memory rail groups; visible honest `playground` off-state; `--canvas-2` sticky background; focus ring only on focusable rows; `dataTable()` adopted by pricing/costs/traces/keys; the single Wave 2 test line update; 92-image capture matrix; evidence directory `artifacts/phase15-wave3-<date>/`.
+> - Required first actions: record the acceptance VERBATIM in `docs/planning/APPROVALS.md`, set the spec Status to "Accepted (2026-12-22, owner) — Phase 15", tick W3-A…W3-F in the spec.
+> - Then build Wave 3 exactly per spec+blueprint: WP-02 (nav regroup + Routes workspace/tabs/query parsing/alias redirects/ARIA/focus) FIRST, then WP-10 (token-only visual consistency, exact proposed hexes dark `--text-3 #8E8E86`, light `#66665F`, screenshot contrast evidence).
+> - EXCLUDE: Wave 4, WP-06 part B, WP-11, Glasshouse, Compass, backend/flags/migrations, `aria-sort`.
+> - Gates: extended Phase 15 static tests, new `test_tbr19_wave3_scope.py`, unchanged routing-table tests, dashboard.js-reading tests; full pytest excluding `test_harness_conformance_r2b.py`; `ruff`; `mypy src`; `node --check`; live a11y 23/23; 92-shot dark/light 1440/390 capture; evidence + COMPLETED ledger under `artifacts/phase15-wave3-<date>/`.
+> - Constraints: stay on current branch; NO commit/branch/merge/rebase/push; leave Wave 1/2, Glasshouse S1/S2, Compass C-WP-01/02 and `.impeccable/config.json` untouched; no edits to `PHASE_MAP.md` or accepted specs beyond this entry/status/ticks.
+> - Final report must list APPROVALS lines, files, gates with counts, evidence, and confirmation Waves 4/WP-06B/WP-11 were not started.
+> - Standing rules: never read `.env`/`secrets/**`, never print API keys, use `./.venv/bin/python`, evidence labels (VERIFIED BY INSPECTION / VERIFIED BY RUNTIME / STATIC-ANALYSIS FINDING / INFERRED / UNVERIFIED), never name other AI models/makers, ponytail mode (smallest complete change; end reply with 1–2 lines on what was skipped/risk), keep a task list via `mcp__ccd_turn__update_plan` and close with `mcp__ccd_turn__wrap_up`.
+
+*Recording note 2026-12-22: transcribed verbatim from the owner's acceptance and build instruction as relayed to this session; the acceptance is the owner's and this entry records it and adds no condition of its own.*
+
+- **Spec:** `docs/planning/TBR-19_WAVE3_SCOPE_SPEC.md` (Status line updated to Accepted (2026-12-22, owner) — Phase 15; §9 W3-A…W3-F ticked).
+- **Covers:** Wave 3 only — WP-02 (navigation regroup into 7 operator groups, Routes workspace with six tabs, `#routes?tab=` grammar and six legacy aliases, tablist/keyboard/focus contract) and WP-10 (token-only `--text-3` lift dark `#8E8E86` / light `#66665F`, sticky header kept and pinned, `tr:focus-visible` ring, shared `dataTable()` in pricing/costs/traces/keys); pure UI, no backend/flag/migration; phase retained at Phase 15.
+- **Amendment (owner, 2026-12-22):** the Models deployment-row link retargets to `#routes?tab=deployments` keeping `data-deployment`; the optional `focus=<deployment>` highlight is **deferred** (not Wave 3).
+- **Does not cover:** Wave 4 (WP-07–WP-09), WP-06 part B, WP-11, Glasshouse, Compass, backend/flags/migrations, `aria-sort`, design-spec redesigns beyond the regroup.
+- **Committed result:** none — implementation runs on `feat/operation-compass-c0-source-typing` @ `e3c0730` with no commit, branch, merge, rebase, or push.
+
+Approved by: SabiRoute owner (verbatim message above) Date: 2026-12-22 Conditions: as accepted — Wave 3 only (WP-02 then WP-10), under TBR-19 and D1–D7, phase retained at Phase 15, `focus=` deferred, no branch/commit/merge/rebase/push.
+
+## TBR-19 Wave 4 scope (WP-07, WP-08, WP-09): **Accepted (2026-12-22, owner)**
+
+Basis: the owner's acceptance and build instruction of 2026-12-22, verbatim (as received; line breaks as sent):
+
+> Operation Lantern — Wave 4 acceptance and build instruction.
+>
+> I, owner, accept `docs/planning/TBR-19_WAVE4_SCOPE_SPEC.md` as drafted, retaining Phase 15, with all §9 items confirmed as proposed and these amendments: WP-09 is in scope because D5 holds, but the raw latency sample buffer must be bounded before percentiles ship (proposed cap: 10,000 most recent samples per tracker); WP-08's fixed allowlist is approved as the D4 security sign-off and must never read, store or echo env values, with a planted-value test. Confirm A22–A24 / `EXPECTED_CHECKS = 26`, the 104-image capture matrix, the evidence directory `artifacts/phase15-wave4-<date>/`, and the single Wave 3 count-pin update.
+>
+> Record this acceptance verbatim in `APPROVALS.md`, set the spec Status to Accepted (2026-12-22, owner) — Phase 15, and tick its gate. Then build Wave 4 exactly per the spec and blueprint: WP-07 Keys read-only depth (on-demand, cached, never in the 15 s poll), WP-08 `GET /admin/config/summary` allowlist-only, WP-09 p50/p95 with bounded samples and nearest-rank. Exclude WP-11, WP-06 part B, Glasshouse, Compass, backend writes, new flags, migrations and `aria-sort`.
+>
+> Gates: extended static and `dashboard.js`-reading tests, new `test_tbr19_wave4_scope.py`, unchanged routing-table tests; full pytest excluding `test_harness_conformance_r2b.py`; `ruff`; `mypy src`; `node --check`; live a11y 26/26; 104-shot capture; evidence and COMPLETED ledger under `artifacts/phase15-wave4-<date>/`.
+>
+> Constraints: stay on the current branch; no commit/branch/merge/rebase/push; leave Waves 1–3, Glasshouse S1–S3, Compass and `.impeccable/config.json` untouched; no edits to `PHASE_MAP.md` or accepted specs beyond this entry/status/ticks.
+
+*Recording note 2026-12-22: transcribed verbatim from the owner's acceptance and build instruction as relayed to this session; the acceptance is the owner's and this entry records it and adds no condition of its own.*
+
+- **Spec:** `docs/planning/TBR-19_WAVE4_SCOPE_SPEC.md` (Status line updated to Accepted (2026-12-22, owner) — Phase 15; §9 W4-A…W4-G ticked).
+- **Covers:** Wave 4 only — WP-07 (Keys read-only expand: on-demand and cached budget/usage, rate-limit, recent-usage count; no write control), WP-08 (`GET /admin/config/summary`, allowlist-only: env-var names + set/empty booleans, never values; providers credential header with fail-closed fallback) and WP-09 (latency `p50_ms`/`p95_ms` nearest-rank from the tracker samples, buffer bounded to 10,000 most recent samples per tracker before percentiles ship); phase retained at Phase 15.
+- **Amendments (owner, 2026-12-22):** WP-09 in scope because D5 holds, with the raw latency sample buffer bounded before percentiles ship (proposed cap 10,000 most recent samples per tracker); WP-08 fixed allowlist approved as the D4 security sign-off, never reading/storing/echoing env values, with a planted-value test; A22–A24 / `EXPECTED_CHECKS = 26`, 104-image capture matrix, `artifacts/phase15-wave4-<date>/`, and the single Wave 3 count-pin update confirmed.
+- **Does not cover:** WP-11 (D6), WP-06 part B, Glasshouse, Compass, backend writes, new flags, migrations, `aria-sort`, config editing, any env value.
+- **Committed result:** none — implementation runs on `feat/operation-compass-c0-source-typing` @ `e3c0730` with no commit, branch, merge, rebase, or push.
+
+Approved by: SabiRoute owner (verbatim message above) Date: 2026-12-22 Conditions: as accepted — Wave 4 only (WP-07, WP-08, WP-09), under TBR-19 and D1–D7, phase retained at Phase 15, sample buffer capped at 10,000 per tracker, D4 security sign-off = the fixed allowlist, no branch/commit/merge/rebase/push.
+

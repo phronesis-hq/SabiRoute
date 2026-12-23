@@ -78,7 +78,23 @@ def test_accessibility_tree_census() -> None:
     previous_key = os.environ.get("SABIROUTE_ADMIN_KEY")
     os.environ["SABIROUTE_ADMIN_KEY"] = ADMIN_KEY
 
-    config = uvicorn.Config(create_app(), host="127.0.0.1", port=port, log_level="error")
+    # TBR-19 WP-04 (A18). The census test starts the app without the
+    # phase15_browser_verify harness, so the trace ring would be empty and the
+    # drawer check would have no row to open. Record the same three FIXTURE
+    # rows the harness seeds (seed_traces() only calls REQUEST_LOG.record in
+    # this process; no write route and no state change).
+    import importlib.util
+
+    _spec = importlib.util.spec_from_file_location(
+        "phase15_browser_verify", ROOT / "scripts" / "phase15_browser_verify.py"
+    )
+    assert _spec is not None and _spec.loader is not None
+    _harness = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_harness)
+    _harness.seed_traces()
+
+    app = create_app()
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error")
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -89,6 +105,15 @@ def test_accessibility_tree_census() -> None:
             time.sleep(0.1)
         if not server.started:
             pytest.fail("the application did not start within 30s")
+
+        # TBR-19 WP-07 (A22). The census app has no key store (DATABASE_URL is
+        # unset), so the Keys view would have no active row to expand. Give it
+        # the harness's in-memory store and seed the same one FIXTURE key the
+        # browser harness seeds (seed_keys writes FIXTURE data only).
+        from conftest import InMemoryApiKeyStore
+
+        app.state.gateway.key_store = InMemoryApiKeyStore()
+        _harness.seed_keys(app.state.gateway)
 
         proc = subprocess.run(
             [node, str(SCRIPT), "--url", f"http://127.0.0.1:{port}/admin/dashboard/"],

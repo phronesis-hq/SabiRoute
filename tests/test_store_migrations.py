@@ -15,12 +15,14 @@ import sqlalchemy
 
 from sabiroute.security import store as store_module
 from sabiroute.security.store import (
+    SCHEMA_MIGRATIONS,
     _acquire_migration_lock,
     _assert_no_product_tables,
     _connect,
     _group_tables,
     _lineage_for_key,
     _migrate_api_key_columns,
+    _migrate_api_key_ownership_columns,
     _migrate_lineage_columns,
     _migrate_usage_columns,
     apply_schema_migrations,
@@ -219,3 +221,38 @@ def test_migration_lock_falls_back_to_the_connection_dialect() -> None:
     assert "lock_timeout" in connection.executed[0][0]
     assert "pg_advisory_xact_lock" in connection.executed[1][0]
     assert connection.executed[1][1] is not None
+
+
+def test_s0_revisions_are_appended_after_0009() -> None:
+    """S0 (WP-01) adds exactly 0010 and 0011 after the previous chain end."""
+    revisions = [revision for revision, _ in SCHEMA_MIGRATIONS]
+    assert revisions[-4:] == [
+        "0010-s0-account-tenancy",
+        "0011-s0-api-key-ownership",
+        "0012-wp02-sessions-and-tenant-audit",
+        "0013-wp03-api-key-tenant-extensions",
+    ]
+    assert revisions.index("0009-fs006-memory-injected") < revisions.index(
+        "0010-s0-account-tenancy"
+    )
+
+
+def test_migrate_api_key_ownership_columns_is_defensive_on_postgres(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Missing columns are added with IF NOT EXISTS; present ones are skipped."""
+    monkeypatch.setattr(
+        sqlalchemy, "inspect", _fake_inspect([{"name": "organisation_id"}], set())
+    )
+    connection = _Connection("postgresql")
+
+    _migrate_api_key_ownership_columns(connection, _Engine("postgresql"))
+
+    added = [sql for sql in connection.driver_sql if "ADD COLUMN" in sql]
+    assert added == [
+        "ALTER TABLE sabiroute_api_keys ADD COLUMN IF NOT EXISTS workspace_id VARCHAR(36)",
+        "ALTER TABLE sabiroute_api_keys ADD COLUMN IF NOT EXISTS owner_member_id VARCHAR(36)",
+    ]
+    index_sql = [sql for sql in connection.driver_sql if "INDEX" in sql]
+    assert all(sql.startswith("CREATE INDEX IF NOT EXISTS") for sql in index_sql)
+    assert len(index_sql) == 3

@@ -9,6 +9,7 @@ from ..capabilities import Capability, RequestType
 from ..evidence import CapabilityEvidence
 from ..monitoring.latency import LatencyTracker
 from ..providers.registry import ProviderRegistry
+from ..security.keys import provider_allowed
 from .health import HealthRegistry
 from .policies import PolicyRegistry
 from .scoring import CandidateScore, DeterministicScorer, ScoringSettings
@@ -39,6 +40,19 @@ class RouteExplanation:
     selected_deployment: str
     selection_reason: str
 
+
+@dataclass(frozen=True, slots=True)
+class SourceFilter:
+    """C0: routing filter on declared deployment source identity.
+
+    Disabled by default. When enabled, ``evaluate_candidates`` excludes a
+    deployment whose declared ``source_type`` (absent means ``first_party``)
+    is not in the route's allowed set, with reason ``source:<declared>``.
+    It reads only the declared identity; an aggregator's real upstream is
+    never inspected.
+    """
+
+    enabled: bool = False
 
 @dataclass(frozen=True, slots=True)
 class RouteDecision:
@@ -87,6 +101,7 @@ class Router:
         scoring_settings: ScoringSettings | None = None,
         latency: LatencyTracker | None = None,
         evidence: CapabilityEvidence | None = None,
+        source_filter: SourceFilter | None = None,
     ) -> None:
         self.registry = registry
         self.health = health or HealthRegistry()
@@ -98,6 +113,8 @@ class Router:
         # Configuring any evidence switches required capabilities onto the
         # stricter rule (declaration AND live evidence).
         self.evidence = evidence or CapabilityEvidence()
+        # C0: off unless an enabled filter is injected.
+        self.source_filter = source_filter or SourceFilter()
 
     def choose_deployment(
         self,
@@ -109,11 +126,15 @@ class Router:
         request_type: RequestType | None = None,
         strategy: str = "priority",
         scoring_as_of: datetime | None = None,
+        allowed_source_types: Iterable[str] | None = None,
+        allowed_providers: Iterable[str] | None = None,
     ) -> RouteDecision:
         evaluation = self.evaluate_candidates(
             candidates,
             required_capabilities=required_capabilities,
             attempted=attempted,
+            allowed_source_types=allowed_source_types,
+            allowed_providers=allowed_providers,
         )
         if not evaluation.capability_eligible_deployments:
             raise NoCapableDeploymentError(
@@ -267,6 +288,8 @@ class Router:
         required_capabilities: Iterable[Capability] = (),
         attempted: Iterable[str] | None = None,
         evidence_now: datetime | None = None,
+        allowed_source_types: Iterable[str] | None = None,
+        allowed_providers: Iterable[str] | None = None,
     ) -> CandidateEvaluation:
         """Filter in order: explicit capabilities, then health, then attempts.
 
@@ -284,11 +307,41 @@ class Router:
         attempted_set = {
             item.strip() for item in (attempted or ()) if item and item.strip()
         }
+        provider_tokens = (
+            tuple(allowed_providers) if allowed_providers is not None else None
+        )
+        # C0: only an injected, enabled filter consults source identity. With
+        # the default disabled filter this set is empty and nothing changes.
+        allowed_sources = (
+            frozenset(allowed_source_types or ())
+            if self.source_filter.enabled
+            else frozenset()
+        )
 
         capability_eligible: list[str] = []
         excluded: dict[str, tuple[str, ...]] = {}
         for name in validated:
-            profile = self.registry.get(name).capabilities
+            deployment = self.registry.get(name)
+            if allowed_sources:
+                declared = getattr(deployment, "source_type", None) or "first_party"
+                if declared not in allowed_sources:
+                    excluded[name] = (f"source:{declared}",)
+                    continue
+            # S2 (P-S2-07/08/09): fail-closed declared-provider allowlist.
+            # Evaluated before health and selection, independent of the C0
+            # source-typing flag. ``None`` leaves every existing decision
+            # byte-identical.
+            if provider_tokens is not None and not provider_allowed(
+                provider_tokens, deployment
+            ):
+                declared_provider = (
+                    getattr(deployment, "aggregator", None)
+                    or getattr(deployment, "source_type", None)
+                    or "first_party"
+                )
+                excluded[name] = (f"provider:{declared_provider}",)
+                continue
+            profile = deployment.capabilities
             unsupported, unknown = profile.missing_requirements(required)
             if unsupported or unknown:
                 reasons = [
@@ -372,6 +425,8 @@ class Router:
         required_capabilities: Iterable[Capability] = (),
         request_type: RequestType | None = None,
         strategy: str = "priority",
+        allowed_source_types: Iterable[str] | None = None,
+        allowed_providers: Iterable[str] | None = None,
     ) -> RouteDecision:
         return self.choose_deployment(
             candidates,
@@ -380,11 +435,14 @@ class Router:
             required_capabilities=required_capabilities,
             request_type=request_type,
             strategy=strategy,
+            allowed_source_types=allowed_source_types,
+            allowed_providers=allowed_providers,
         )
 
 
 __all__ = [
     "CandidateEvaluation",
+    "SourceFilter",
     "NoCapableDeploymentError",
     "NoHealthyDeploymentError",
     "NoRemainingDeploymentError",

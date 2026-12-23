@@ -1,0 +1,31 @@
+.......................F................................................ [ 30%]
+........................................................................ [ 61%]
+........................................................................ [ 92%]
+..................                                                       [100%]
+=================================== FAILURES ===================================
+____ test_every_console_source_declares_freshness[/admin/usage/savings-60] _____
+
+client = <starlette.testclient.TestClient object at 0x10e8b2590>
+path = '/admin/usage/savings', expected_max_age = 60
+
+    @pytest.mark.parametrize(("path", "expected_max_age"), sorted(CONSOLE_SOURCES.items()))
+    def test_every_console_source_declares_freshness(client, path, expected_max_age):
+        """No console source may fall back to the client's own guess.
+    
+        A source that omits these headers leaves the browser measuring freshness
+        against a hardcoded threshold, which is the coupling this contract exists
+        to remove. Each one is asserted separately so a regression names itself.
+        """
+        params = {}
+        if path in ("/admin/usage/daily", "/admin/usage/savings"):
+            params = {"from": YESTERDAY.isoformat(), "to": TODAY.isoformat()}
+        response = client.get(path, params=params, headers=headers())
+>       assert response.status_code == 200, response.text
+E       AssertionError: {"detail":"Not Found"}
+E       assert 404 == 200
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_api_freshness.py:154: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_api_freshness.py::test_every_console_source_declares_freshness[/admin/usage/savings-60]
+1 failed, 233 passed in 7.74s

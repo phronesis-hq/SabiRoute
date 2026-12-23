@@ -920,21 +920,21 @@ async function main() {
     // falls back to its first view, which renders panels of its own, and the
     // check would go green on a view that never appeared.
     const TIER_A_VIEWS = [
-      { view: "chains", titles: ["Fallback chains"] },
+      { view: "chains", current: "routes", titles: ["Fallback chains"] },
       { view: "traces", titles: ["Request traces"] },
       { view: "spend", titles: ["Price table", "Observed spend"] },
-      { view: "cooldowns", titles: ["Health and cooldowns"] },
+      { view: "cooldowns", current: "routes", titles: ["Health and cooldowns"] },
       { view: "protocol", titles: ["Protocol compatibility", "Compression policy"] },
       { view: "webhooks", titles: ["Event webhooks"] },
       { view: "keys", titles: ["API keys"] },
       { view: "endpoints", titles: ["Endpoints"] },
       { view: "compare", titles: ["Parallel compare"] },
       // TBR-17: two read-only joins over state the gateway already holds.
-      { view: "radar", titles: ["Radar"] },
-      { view: "tools", titles: ["Tool catalog"] },
+      { view: "radar", current: "routes", titles: ["Radar"] },
+      { view: "tools", current: "routes", titles: ["Tool catalog"] },
       // TBR-18 slice 2: the same radar rows read by provider, plus the
       // per-gate concurrency table that must never be summed.
-      { view: "providers", titles: ["Providers", "Concurrency gates"] },
+      { view: "providers", current: "routes", titles: ["Providers", "Concurrency gates"] },
       // TBR-18 slice 3: the restart-scoped register, grouped.
       { view: "flags", titles: ["Feature flags"] },
     ];
@@ -959,11 +959,14 @@ async function main() {
       );
       // The rail marks the current view, so this also proves the nav entry
       // exists and that the view is reachable by keyboard-free navigation.
-      const current = await waitFor(
+ // TBR-19 WP-02: the six folded views resolve their legacy hash to the
+ // Routes workspace, so the current rail entry is nav:routes for them.
+ const currentKey = spec.current || spec.view;
+ const current = await waitFor(
         cdp,
         sessionId,
         `(function () {
-           var a = document.querySelector('[data-a11y-key="nav:${spec.view}"]');
+           var a = document.querySelector('[data-a11y-key="nav:${currentKey}"]');
            return Boolean(a) && a.getAttribute("aria-current") === "page";
          })()`,
         10000,
@@ -997,13 +1000,701 @@ async function main() {
       { views: tierA },
     );
 
+    /* ---- TBR-19 WP-05: mobile slide-over navigation at 390px ---- */
+
+    const desktopToggleHidden = await evaluate(
+      cdp,
+      sessionId,
+      `(() => {
+        const t = document.getElementById("rail-toggle");
+        return !!t && getComputedStyle(t).display === "none";
+      })()`,
+    );
+    await cdp.send(
+      "Emulation.setDeviceMetricsOverride",
+      { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
+      sessionId,
+    );
+    await sleep(600);
+    const mobileClosed = await evaluate(
+      cdp,
+      sessionId,
+      `(() => {
+        const t = document.getElementById("rail-toggle");
+        const r = document.getElementById("rail");
+        const s = document.getElementById("rail-scrim");
+        if (!t || !r || !s) return null;
+        const first = r.querySelector("a[href]");
+        return {
+          name: (t.textContent || "").trim(),
+          expanded: t.getAttribute("aria-expanded"),
+          railVisibility: getComputedStyle(r).visibility,
+          linkHidden: first ? getComputedStyle(first).visibility === "hidden" : null,
+          scrimHidden: s.hidden,
+          toggleShown: getComputedStyle(t).display !== "none",
+        };
+      })()`,
+    );
+    await evaluate(
+      cdp,
+      sessionId,
+      `(() => { document.getElementById("rail-toggle").click(); return true; })()`,
+    );
+    await sleep(400);
+    const mobileOpen = await evaluate(
+      cdp,
+      sessionId,
+      `(() => {
+        const t = document.getElementById("rail-toggle");
+        const r = document.getElementById("rail");
+        const s = document.getElementById("rail-scrim");
+        return {
+          expanded: t.getAttribute("aria-expanded"),
+          openClass: r.classList.contains("is-open"),
+          railVisibility: getComputedStyle(r).visibility,
+          scrimHidden: s.hidden,
+          focusInRail: r.contains(document.activeElement),
+        };
+      })()`,
+    );
+    await evaluate(
+      cdp,
+      sessionId,
+      `(() => {
+        document.dispatchEvent(new KeyboardEvent("keydown",
+          { key: "Escape", bubbles: true, cancelable: true }));
+        return true;
+      })()`,
+    );
+    await sleep(300);
+    const mobileAfterEsc = await evaluate(
+      cdp,
+      sessionId,
+      `(() => {
+        const t = document.getElementById("rail-toggle");
+        const r = document.getElementById("rail");
+        const s = document.getElementById("rail-scrim");
+        return {
+          expanded: t.getAttribute("aria-expanded"),
+          openClass: r.classList.contains("is-open"),
+          scrimHidden: s.hidden,
+          focusOnToggle: document.activeElement === t,
+        };
+      })()`,
+    );
+    await cdp.send(
+      "Emulation.setDeviceMetricsOverride",
+      { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false },
+      sessionId,
+    );
+    const mobileOk =
+      desktopToggleHidden === true &&
+      !!mobileClosed &&
+      mobileClosed.name === "Navigation menu" &&
+      mobileClosed.expanded === "false" &&
+      mobileClosed.toggleShown === true &&
+      mobileClosed.railVisibility === "hidden" &&
+      mobileClosed.linkHidden === true &&
+      mobileClosed.scrimHidden === true &&
+      !!mobileOpen &&
+      mobileOpen.expanded === "true" &&
+      mobileOpen.openClass === true &&
+      mobileOpen.railVisibility === "visible" &&
+      mobileOpen.scrimHidden === false &&
+      mobileOpen.focusInRail === true &&
+      !!mobileAfterEsc &&
+      mobileAfterEsc.expanded === "false" &&
+      mobileAfterEsc.openClass === false &&
+      mobileAfterEsc.scrimHidden === true &&
+      mobileAfterEsc.focusOnToggle === true;
+    record(
+      "A17",
+      "the 390px mobile nav is a closed off-canvas rail until its toggle opens it; Esc closes and restores focus",
+      mobileOk,
+      { desktopToggleHidden, mobileClosed, mobileOpen, mobileAfterEsc },
+    );
+
+    /* ---- TBR-19 WP-04 (A18): request-detail drawer on Traces ----
+       Uses the seeded fixture rows (trc-served-003 newest, trc-fallback-002,
+       trc-failed-001). Non-modal: no aria-modal="true", #stage stays in the
+       tree. Enter opens, the drawer is named by the request id, the privacy
+       sentence is exposed, Escape closes and focus returns to the row; the
+       #requests/<id> deep link opens the same drawer directly. */
+    await evaluate(cdp, sessionId, `(() => { window.location.hash = "#traces"; return true; })()`);
+    await waitFor(cdp, sessionId, `document.querySelectorAll("tr.trace-row").length >= 3`);
+    await evaluate(
+      cdp,
+      sessionId,
+      `(() => {
+        const row = document.querySelector('tr.trace-row[data-request-id="trc-served-003"]');
+        if (row) row.focus();
+        return true;
+      })()`,
+    );
+    const a18Row = await evaluate(
+      cdp,
+      sessionId,
+      `(() => {
+        const row = document.querySelector('tr.trace-row[data-request-id="trc-served-003"]');
+        if (!row) return null;
+        return {
+          focused: document.activeElement === row,
+          tabindex: row.getAttribute("tabindex"),
+          label: row.getAttribute("aria-label") || "",
+        };
+      })()`,
+    );
+    await evaluate(
+      cdp,
+      sessionId,
+      `(() => {
+        const row = document.querySelector('tr.trace-row[data-request-id="trc-served-003"]');
+        if (row) row.dispatchEvent(new KeyboardEvent("keydown",
+          { key: "Enter", bubbles: true, cancelable: true }));
+        return true;
+      })()`,
+    );
+    const a18Opened = await waitFor(
+      cdp,
+      sessionId,
+      `!!document.querySelector('#drawer-root .drawer[role="dialog"]')`,
+    );
+    await sleep(250);
+    const a18Open = await evaluate(
+      cdp,
+      sessionId,
+      `(() => {
+        const d = document.querySelector('#drawer-root .drawer[role="dialog"]');
+        const stage = document.getElementById("stage");
+        if (!d) return null;
+        const lb = d.getAttribute("aria-labelledby");
+        const t = lb ? document.getElementById(lb) : null;
+        return {
+          modal: d.getAttribute("aria-modal"),
+          name: t ? (t.textContent || "").trim() : "",
+          stagePresent: !!stage && stage.querySelectorAll("section.panel").length > 0,
+          privacy: (d.textContent || "").includes(
+            "This is a routing trace, not a transcript. No prompt or completion is stored."),
+          focusOnTitle: document.activeElement === t,
+          hash: window.location.hash,
+        };
+      })()`,
+    );
+    await evaluate(
+      cdp,
+      sessionId,
+      `(() => {
+        document.dispatchEvent(new KeyboardEvent("keydown",
+          { key: "Escape", bubbles: true, cancelable: true }));
+        return true;
+      })()`,
+    );
+    const a18Closed = await waitFor(
+      cdp,
+      sessionId,
+      `!document.querySelector("#drawer-root .drawer")`,
+    );
+    await sleep(250);
+    const a18AfterEsc = await evaluate(
+      cdp,
+      sessionId,
+      `(() => {
+        const row = document.querySelector('tr.trace-row[data-request-id="trc-served-003"]');
+        return {
+          focusOnRow: !!row && document.activeElement === row,
+          hash: window.location.hash,
+        };
+      })()`,
+    );
+    await evaluate(
+      cdp,
+      sessionId,
+      `(() => { window.location.hash = "#requests/trc-fallback-002"; return true; })()`,
+    );
+    const a18Deep = await waitFor(
+      cdp,
+      sessionId,
+      `(() => {
+        const d = document.querySelector('#drawer-root .drawer[role="dialog"]');
+        if (!d) return false;
+        const lb = d.getAttribute("aria-labelledby");
+        const t = lb ? document.getElementById(lb) : null;
+        return !!t && (t.textContent || "").includes("trc-fallback-002");
+      })()`,
+    );
+    const a18DeepOpen = await evaluate(
+      cdp,
+      sessionId,
+      `(() => {
+        const d = document.querySelector('#drawer-root .drawer[role="dialog"]');
+        return d ? {
+          modal: d.getAttribute("aria-modal"),
+          text: (d.textContent || "").includes("Fallback ×1"),
+          cap: (d.textContent || "").includes("capability excluded (tool_use)"),
+          unhealthy: (d.textContent || "").includes("unhealthy / held"),
+          notChosen: (d.textContent || "").includes("not reached / not chosen"),
+        } : null;
+      })()`,
+    );
+    const a18Ok =
+      !!a18Row &&
+      a18Row.focused === true &&
+      a18Row.tabindex === "0" &&
+      a18Row.label.includes("trc-served-003") &&
+      a18Row.label.includes("Served") &&
+      Boolean(a18Opened) &&
+      !!a18Open &&
+      a18Open.modal === null &&
+      a18Open.name.includes("trc-served-003") &&
+      a18Open.stagePresent === true &&
+      a18Open.privacy === true &&
+      a18Open.focusOnTitle === true &&
+      !!a18Closed &&
+      a18AfterEsc.focusOnRow === true &&
+      a18AfterEsc.hash === "#traces" &&
+      Boolean(a18Deep) &&
+      !!a18DeepOpen &&
+      a18DeepOpen.modal === null &&
+      a18DeepOpen.text === true &&
+      a18DeepOpen.cap === true &&
+      a18DeepOpen.unhealthy === true &&
+      a18DeepOpen.notChosen === true;
+    record(
+      "A18",
+      "the request-detail drawer is a named, non-modal dialog: Enter opens it, Escape closes it to the row, and #requests/<id> deep-links it",
+      a18Ok,
+      { a18Row, a18Open, a18AfterEsc, a18DeepOpen },
+    );
+
+    /* ---- TBR-19 WP-03 (A19): Models view ----
+       A named tablist, ArrowRight moves selection and the tabpanel's
+       accessible name follows, and the detail table is labelled. */
+    await waitFor(
+      cdp,
+      sessionId,
+      `(() => { window.location.hash = "#models"; return true; })()`,
+    );
+    await waitFor(cdp, sessionId, `document.querySelectorAll('#models-panel').length === 1`);
+    await sleep(200);
+    const a19Before = await evaluate(
+      cdp,
+      sessionId,
+      `(() => {
+        const tl = document.querySelector('[role="tablist"]');
+        const sel = document.querySelector('[role="tab"][aria-selected="true"]');
+        const panel = document.getElementById("models-panel");
+        const table = panel ? panel.querySelector("table") : null;
+        const navRow = document.querySelector('.nav-item[href="#models"]');
+        if (!tl || !sel || !panel) return null;
+        return {
+          nav: !!navRow,
+          listName: tl.getAttribute("aria-label"),
+          first: sel.getAttribute("data-model"),
+          selectedId: sel.id,
+          panelLabelledby: panel.getAttribute("aria-labelledby"),
+          tableLabelled: table ? !!(table.getAttribute("aria-labelledby") || table.querySelector("caption")) : false,
+          tabs: tl.querySelectorAll('[role="tab"]').length,
+        };
+      })()`,
+    );
+    await evaluate(
+      cdp,
+      sessionId,
+      `(() => {
+        const sel = document.querySelector('[role="tab"][aria-selected="true"]');
+        if (sel) sel.focus();
+        return true;
+      })()`,
+    );
+    await evaluate(
+      cdp,
+      sessionId,
+      `(() => {
+        document.activeElement.dispatchEvent(new KeyboardEvent("keydown",
+          { key: "ArrowRight", bubbles: true, cancelable: true }));
+        return true;
+      })()`,
+    );
+    await sleep(300);
+    const a19After = await evaluate(
+      cdp,
+      sessionId,
+      `(() => {
+        const sel = document.querySelector('[role="tab"][aria-selected="true"]');
+        const panel = document.getElementById("models-panel");
+        const table = panel ? panel.querySelector("table") : null;
+        const lb = panel ? panel.getAttribute("aria-labelledby") : "";
+        const lab = lb ? document.getElementById(lb) : null;
+        if (!sel || !panel) return null;
+        return {
+          selectedId: sel.id,
+          selectedModel: sel.getAttribute("data-model"),
+          focusOnTab: document.activeElement === sel,
+          panelLabelledby: lb,
+          panelName: lab ? (lab.querySelector(".models-tab-name") || lab).textContent.trim() : "",
+          rows: table ? table.querySelectorAll("tbody tr").length : 0,
+          focusOnLink: table ? !!table.querySelector('a[href="#routes?tab=deployments"][data-deployment]')
+            && table.querySelectorAll('a[href="#routes?tab=deployments"][data-deployment]').length
+              === table.querySelectorAll("tbody tr").length : false,
+        };
+      })()`,
+    );
+    const a19Ok =
+      !!a19Before &&
+      a19Before.nav === true &&
+      a19Before.listName === "Logical models" &&
+      a19Before.selectedId === "models-tab-0" &&
+      a19Before.panelLabelledby === a19Before.selectedId &&
+      a19Before.tableLabelled === true &&
+      a19Before.tabs >= 2 &&
+      !!a19After &&
+      a19After.selectedId === "models-tab-1" &&
+      a19After.selectedId !== a19Before.selectedId &&
+      a19After.focusOnTab === true &&
+      a19After.panelLabelledby === a19After.selectedId &&
+      a19After.panelName === a19After.selectedModel &&
+      a19After.rows > 0 &&
+      a19After.focusOnLink === true;
+    record(
+      "A19",
+      "Models is a named tablist whose ArrowRight selection moves the tabpanel's accessible name; the detail table is labelled",
+      a19Ok,
+      { a19Before, a19After },
+    );
+
     // The census asserts its own size. A check that silently disappears — a
     // rename, an early return, a swallowed exception — leaves the run green
     // with less coverage than it claims, which is the exact failure this suite
     // exists to catch (a11y-test-attack-2026-12-04 §2). EXPECTED_CHECKS is
     // deliberately a literal: bumping it is a conscious act, and forgetting to
     // is the thing being made impossible.
-    const EXPECTED_CHECKS = 18;
+/* ---- TBR-19 WP-02 (A20): Routes workspace tablist and legacy aliases ----
+The tablist is named "Routes sections" and horizontal, one tab is selected at
+a time, ArrowRight moves selection, focus and the hash together, and the
+tabpanel's accessible name follows the selected tab. The six legacy hashes
+still land on their tab, `#routes?tab=bogus` lands on Deployments, and an
+alias resolves in place (the hash is not rewritten). */
+await evaluate(cdp, sessionId, `(() => { window.location.hash = "#routes?tab=deployments"; return true; })()`);
+await waitFor(cdp, sessionId, `document.querySelectorAll('[role="tablist"][aria-label="Routes sections"] [role="tab"]').length === 6`);
+await sleep(250);
+const a20Before = await evaluate(
+ cdp,
+ sessionId,
+ `(() => {
+ const tl = document.querySelector('[role="tablist"][aria-label="Routes sections"]');
+ const tabs = tl ? Array.from(tl.querySelectorAll('[role="tab"]')) : [];
+ const sel = tabs.filter((t) => t.getAttribute("aria-selected") === "true");
+ const panel = document.getElementById("routes-panel");
+ const navRow = document.querySelector('[data-a11y-key="nav:routes"]');
+ return {
+ listName: tl ? tl.getAttribute("aria-label") : null,
+ orientation: tl ? tl.getAttribute("aria-orientation") : null,
+ tabs: tabs.length,
+ selectedIds: sel.map((t) => t.id),
+ selectedTabindex: sel.length ? sel[0].getAttribute("tabindex") : null,
+ othersTabindex: tabs.filter((t) => t.getAttribute("aria-selected") !== "true")
+ .map((t) => t.getAttribute("tabindex")),
+ controls: tabs.every((t) => t.getAttribute("aria-controls") === "routes-panel"),
+ panelRole: panel ? panel.getAttribute("role") : null,
+ panelLabelledby: panel ? panel.getAttribute("aria-labelledby") : null,
+ navRoutesCurrent: !!navRow && navRow.getAttribute("aria-current") === "page",
+ hash: window.location.hash,
+ };
+ })()`,
+);
+await evaluate(
+ cdp,
+ sessionId,
+ `(() => {
+ const sel = document.querySelector('[role="tablist"][aria-label="Routes sections"] [role="tab"][aria-selected="true"]');
+ if (sel) sel.focus();
+ return true;
+ })()`,
+);
+await evaluate(
+ cdp,
+ sessionId,
+ `(() => {
+ document.activeElement.dispatchEvent(new KeyboardEvent("keydown",
+ { key: "ArrowRight", bubbles: true, cancelable: true }));
+ return true;
+ })()`,
+);
+await sleep(450);
+const a20After = await evaluate(
+ cdp,
+ sessionId,
+ `(() => {
+ const sel = document.querySelector('[role="tablist"][aria-label="Routes sections"] [role="tab"][aria-selected="true"]');
+ const panel = document.getElementById("routes-panel");
+ const lb = panel ? panel.getAttribute("aria-labelledby") : "";
+ const lab = lb ? document.getElementById(lb) : null;
+ const h2 = panel ? panel.querySelector("h2.panel-title") : null;
+ return {
+ selectedId: sel ? sel.id : null,
+ focusOnTab: !!sel && document.activeElement === sel,
+ hash: window.location.hash,
+ panelLabelledby: lb,
+ panelName: lab ? (lab.textContent || "").trim() : "",
+ heading: h2 ? (h2.textContent || "").trim() : "",
+ };
+ })()`,
+);
+async function aliasLands(hash, tabId, title) {
+ await evaluate(cdp, sessionId, `(() => { window.location.hash = ${JSON.stringify(hash)}; return true; })()`);
+ const ok = await waitFor(
+ cdp,
+ sessionId,
+ `(() => {
+ const sel = document.querySelector('[role="tablist"][aria-label="Routes sections"] [role="tab"][aria-selected="true"]');
+ const panel = document.getElementById("routes-panel");
+ const nav = document.querySelector('[data-a11y-key="nav:routes"]');
+ const h2 = panel ? panel.querySelector("h2.panel-title") : null;
+ return !!sel && sel.id === ${JSON.stringify("routes-tab-" + tabId)}
+ && !!nav && nav.getAttribute("aria-current") === "page"
+ && !!h2 && (h2.textContent || "").trim() === ${JSON.stringify(title)}
+ && window.location.hash === ${JSON.stringify(hash)};
+ })()`,
+ 6000,
+ );
+ return Boolean(ok);
+}
+const alias = {};
+alias.routing = await aliasLands("#routing", "deployments", "Deployments");
+alias.tools = await aliasLands("#tools", "capabilities", "Tool catalog");
+alias.radar = await aliasLands("#radar", "radar", "Radar");
+alias.providers = await aliasLands("#providers", "providers", "Providers");
+alias.cooldowns = await aliasLands("#cooldowns", "cooldowns", "Health and cooldowns");
+alias.chains = await aliasLands("#chains", "chains", "Fallback chains");
+alias.bogus = await aliasLands("#routes?tab=bogus", "deployments", "Deployments");
+const a20Ok =
+ !!a20Before &&
+ a20Before.listName === "Routes sections" &&
+ a20Before.orientation === "horizontal" &&
+ a20Before.tabs === 6 &&
+ a20Before.selectedIds.length === 1 &&
+ a20Before.selectedIds[0] === "routes-tab-deployments" &&
+ a20Before.selectedTabindex === "0" &&
+ a20Before.othersTabindex.length === 5 &&
+ a20Before.othersTabindex.every((v) => v === "-1") &&
+ a20Before.controls === true &&
+ a20Before.panelRole === "tabpanel" &&
+ a20Before.panelLabelledby === "routes-tab-deployments" &&
+ a20Before.navRoutesCurrent === true &&
+ !!a20After &&
+ a20After.selectedId === "routes-tab-radar" &&
+ a20After.focusOnTab === true &&
+ a20After.hash === "#routes?tab=radar" &&
+ a20After.panelLabelledby === "routes-tab-radar" &&
+ a20After.panelName === "Radar" &&
+ a20After.heading === "Radar" &&
+ Object.keys(alias).every((k) => alias[k] === true);
+record(
+ "A20",
+ "Routes is a named horizontal tablist: ArrowRight moves selection, focus and hash together, and every legacy alias lands on its tab",
+ a20Ok,
+ { a20Before, a20After, alias },
+);
+
+/* ---- TBR-19 WP-10 (A21): sticky data-table header + focusable row ring ----
+Computed, not asserted from CSS: the header cell is position:sticky at top 0
+with a surface background, and a focusable data row (the traces rows) shows
+an outline in the --focus-ring colour at 2px or wider. */
+await evaluate(cdp, sessionId, `(() => { window.location.hash = "#traces"; return true; })()`);
+await waitFor(cdp, sessionId, `document.querySelectorAll("tr.trace-row").length >= 3`);
+await sleep(200);
+for (const type of ["rawKeyDown", "keyUp"]) {
+ await cdp.send(
+ "Input.dispatchKeyEvent",
+ { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 },
+ sessionId,
+ );
+}
+const a21 = await evaluate(
+ cdp,
+ sessionId,
+ `(() => {
+ const table = document.querySelector("#stage table.data");
+ const th = table ? table.querySelector("thead th") : null;
+ if (!th) return null;
+ const cs = getComputedStyle(th);
+ const spy = document.createElement("span");
+ spy.style.color = "var(--focus-ring)";
+ document.body.appendChild(spy);
+ const ring = getComputedStyle(spy).color;
+ spy.remove();
+ const row = document.querySelector("tr.trace-row");
+ let rowInfo = null;
+ if (row) {
+ try { row.focus(); } catch (e) { /* not focusable */ }
+ const rs = getComputedStyle(row);
+ rowInfo = {
+ focused: document.activeElement === row,
+ focusVisible: row.matches(":focus-visible"),
+ outlineStyle: rs.outlineStyle,
+ outlineWidth: parseFloat(rs.outlineWidth || "0"),
+ outlineColor: rs.outlineColor,
+ ringColor: ring,
+ };
+ }
+ return { sticky: cs.position, top: cs.top, bg: cs.backgroundColor, row: rowInfo };
+ })()`,
+);
+await evaluate(cdp, sessionId, "(() => { if (document.activeElement) document.activeElement.blur(); return true; })()");
+const a21Ok =
+ !!a21 &&
+ a21.sticky === "sticky" &&
+ a21.top === "0px" &&
+ !!a21.bg && a21.bg !== "rgba(0, 0, 0, 0)" && a21.bg !== "transparent" &&
+ !!a21.row &&
+ a21.row.focused === true &&
+ a21.row.focusVisible === true &&
+ a21.row.outlineStyle === "solid" &&
+ a21.row.outlineWidth >= 2 &&
+ a21.row.outlineColor === a21.row.ringColor;
+record(
+ "A21",
+ "data-table headers are sticky at top 0 on a surface token, and a focusable data row shows a --focus-ring outline of at least 2px",
+ a21Ok,
+ { a21 },
+);
+
+/* ---- TBR-19 Wave 4 (A22): Keys read-only expand ----
+The active fixture row carries one expand button with aria-expanded and
+aria-controls; activating it flips aria-expanded to "true", keeps focus on the
+button, and fills the named region with on-demand budget / rate-limit words. */
+await evaluate(cdp, sessionId, `(() => { window.location.hash = "#keys"; return true; })()`);
+await waitFor(cdp, sessionId, `!!document.querySelector('#stage button[aria-controls^="key-detail-"]') && !!document.querySelector('#stage table.data')`);
+await sleep(200);
+const a22Open = await evaluate(
+ cdp,
+ sessionId,
+ `(() => {
+ const btn = document.querySelector('#stage button[aria-controls^="key-detail-"]');
+ if (!btn) return null;
+ const before = btn.getAttribute("aria-expanded");
+ btn.focus();
+ btn.click();
+ return { before, controls: btn.getAttribute("aria-controls") };
+ })()`,
+);
+await waitFor(
+ cdp,
+ sessionId,
+ `(() => {
+ const btn = document.querySelector('#stage button[aria-controls^="key-detail-"]');
+ const region = btn ? document.getElementById(btn.getAttribute("aria-controls")) : null;
+ return !!region && !/Loading budget and rate limit/.test(region.textContent) && region.textContent.length > 0;
+ })()`,
+);
+const a22 = await evaluate(
+ cdp,
+ sessionId,
+ `(() => {
+ const btn = document.querySelector('#stage button[aria-controls^="key-detail-"]');
+ const region = btn ? document.getElementById(btn.getAttribute("aria-controls")) : null;
+ return {
+ btn: !!btn,
+ expanded: btn ? btn.getAttribute("aria-expanded") : null,
+ focusOnBtn: document.activeElement === btn,
+ controlsMatch: !!(btn && region && region.id === btn.getAttribute("aria-controls")),
+ regionRole: region ? region.getAttribute("role") : null,
+ regionName: region ? region.getAttribute("aria-label") : null,
+ text: region ? region.textContent : "",
+ };
+ })()`,
+);
+a22.before = a22Open ? a22Open.before : null;
+const a22Ok =
+ !!a22.btn &&
+ a22.before === "false" &&
+ a22.expanded === "true" &&
+ a22.focusOnBtn === true &&
+ a22.controlsMatch === true &&
+ a22.regionRole === "region" &&
+ typeof a22.regionName === "string" &&
+ a22.regionName.indexOf("Budget and rate limit for") === 0 &&
+ /Budget/.test(a22.text) &&
+ /(req\/min|Not configured|Rate limit read failed)/.test(a22.text) &&
+ /recorded requests/.test(a22.text);
+record(
+ "A22",
+ "Keys: an active row's expand button toggles aria-expanded under aria-controls, keeps focus, and fills the named region with budget, rate-limit and usage words",
+ a22Ok,
+ { a22, a22Open },
+);
+
+/* ---- TBR-19 Wave 4 (A23): Providers credential status ----
+The providers tab renders the on-demand credential header: a table named
+"Provider credential status" carrying env-var NAMES and set/empty words, or
+the honest fallback sentence when the summary read is unavailable. */
+await evaluate(cdp, sessionId, `(() => { window.location.hash = "#routes?tab=providers"; return true; })()`);
+await waitFor(
+ cdp,
+ sessionId,
+ `(() => {
+ const box = document.querySelector("#stage .credential-head");
+ return !!box && !/Reading credential status/.test(box.textContent);
+ })()`,
+);
+await sleep(150);
+const a23 = await evaluate(
+ cdp,
+ sessionId,
+ `(() => {
+ const box = document.querySelector("#stage .credential-head");
+ if (!box) return null;
+ const table = box.querySelector("table.data");
+ return {
+ box: true,
+ tableName: table ? table.getAttribute("aria-label") : null,
+ text: box.textContent,
+ words: /\\b(set|empty)\\b/.test(box.textContent),
+ fallback: /credential status not reported by this gateway/.test(box.textContent),
+ };
+ })()`,
+);
+const a23Ok =
+ !!a23 &&
+ ((a23.tableName === "Provider credential status" && a23.words === true) ||
+ (a23.tableName === null && a23.fallback === true));
+record(
+ "A23",
+ "Providers: the credential status table is named and shows set/empty words from the allowlist-only summary, or the plain-text fallback sentence",
+ a23Ok,
+ { a23 },
+);
+
+/* ---- TBR-19 Wave 4 (A24): Latency percentile columns ----
+The latency table shows p50 and p95 columns when the payload carries them
+(seeded samples always do), otherwise the panel states "avg only". */
+await evaluate(cdp, sessionId, `(() => { window.location.hash = "#latency"; return true; })()`);
+await waitFor(cdp, sessionId, `!!document.querySelector("#stage table.data thead th")`);
+await sleep(150);
+const a24 = await evaluate(
+ cdp,
+ sessionId,
+ `(() => {
+ const heads = Array.from(document.querySelectorAll("#stage table.data thead th")).map((th) => th.textContent.trim());
+ const panel = document.querySelector("#stage section.panel");
+ const text = panel ? panel.textContent : "";
+ return {
+ heads,
+ hasP50: heads.indexOf("p50") !== -1,
+ hasP95: heads.indexOf("p95") !== -1,
+ avgOnly: /\\bavg only\\b/.test(text),
+ };
+ })()`,
+);
+const a24Ok = (a24.hasP50 && a24.hasP95) || (a24.avgOnly === true);
+record(
+ "A24",
+ "Latency: the table shows p50 and p95 columns when the payload carries them, otherwise the panel states avg only",
+ a24Ok,
+ { a24 },
+);
+
+const EXPECTED_CHECKS = 26;
     if (results.length + 1 !== EXPECTED_CHECKS) {
       results.push({
         id: "Z0",

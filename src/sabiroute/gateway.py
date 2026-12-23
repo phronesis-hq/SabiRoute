@@ -40,7 +40,7 @@ from .quotas import QuotaPolicy
 from .routing.combos import ComboRegistry
 from .routing.health import HealthRegistry
 from .routing.policies import PolicyRegistry
-from .routing.router import Router
+from .routing.router import Router, SourceFilter
 from .routing.scoring import ScoringSettings
 from .security.key_audit import KeyAuditLog
 from .security.keys import ApiKeyStore
@@ -464,6 +464,8 @@ def build_gateway_state(
             (deployment.model_name, deployment.capability_evidence)
             for deployment in config.model_list
         ),
+        # C0: source filter off unless source_typing.enabled is set.
+        source_filter=SourceFilter(enabled=config.source_typing.enabled),
     )
 
     if client is None:
@@ -718,6 +720,8 @@ def empty_gateway_state(*, client: EngineClient | None = None) -> GatewayState:
             (deployment.model_name, deployment.capability_evidence)
             for deployment in config.model_list
         ),
+        # C0: source filter off unless source_typing.enabled is set.
+        source_filter=SourceFilter(enabled=config.source_typing.enabled),
     )
 
     return GatewayState(

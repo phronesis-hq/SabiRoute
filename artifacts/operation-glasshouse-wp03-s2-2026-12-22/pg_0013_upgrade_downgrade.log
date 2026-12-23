@@ -1,0 +1,4 @@
+UPGRADE x2 OK; columns: ['allowed_providers', 'expires_at', 'last_used_at']
+0013 recorded once: 1
+REVERSE SQL OK; columns dropped; 0013 row left: True
+RE-UPGRADE OK

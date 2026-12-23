@@ -24,6 +24,7 @@ from .api.deadline import DeadlineMiddleware, request_deadline_seconds
 from .api.decisions_admin import router as decisions_admin_router
 from .api.health import router as health_router
 from .api.model_discovery import router as model_discovery_router
+from .api.portal import mount_portal
 from .api.shutdown import router as shutdown_router
 from .config.remote_access import resolve_bind_host
 from .context_intelligence.api.routes import router as scie_policy_router
@@ -448,6 +449,7 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
     from sabiroute.api.agent_admin import router as agent_admin_router
     from sabiroute.api.cache_admin import router as cache_admin_router
     from sabiroute.api.config_admin import router as config_admin_router
+    from sabiroute.api.config_summary_admin import router as config_summary_admin_router
     from sabiroute.api.conversations_admin import router as conversations_admin_router
     from sabiroute.api.memory_admin import router as memory_admin_router
 
@@ -460,10 +462,14 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
     from sabiroute.api.memory_lifecycle_admin import (
         router as memory_lifecycle_router,
     )
+
+    # TBR-19 WP-03 (D3): the logical-model read — routes + combos joined to radar rows.
+    from sabiroute.api.models_admin import router as models_admin_router
     from sabiroute.api.radar_admin import router as radar_admin_router
 
     app.include_router(agent_admin_router)
     app.include_router(config_admin_router)
+    app.include_router(config_summary_admin_router)
     app.include_router(memory_admin_router)
     app.include_router(memory_lifecycle_router)
     app.include_router(memory_proposal_router)
@@ -513,6 +519,7 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
     app.include_router(audit_admin_router)
     app.include_router(conversations_admin_router)
     app.include_router(radar_admin_router)
+    app.include_router(models_admin_router)
     app.include_router(chat_router)
     from sabiroute.protocols.messages import (
         messages_protocol_enabled,
@@ -552,6 +559,14 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
         app.include_router(responses_router)
     app.include_router(mcp_router)
     app.include_router(shutdown_router)
+    # S1 (WP-02, Phase 58): tenant member routes, registered only when
+    # cloud_account.enabled is true (default false -> routes absent).
+    _cloud_cfg = getattr(getattr(state, "config", None), "cloud_account", None)
+    if bool(getattr(_cloud_cfg, "enabled", False)):
+        from sabiroute.api.tenant_admin import tenant_auth_router, tenant_org_router
+
+        app.include_router(tenant_auth_router)
+        app.include_router(tenant_org_router)
 
     web_dir = _web_dir()
     if web_dir is not None:
@@ -562,6 +577,10 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
         # Phase 15: read-only admin dashboard over the existing /admin
         # endpoints. Mounted beside, not over, the admin router.
         mount_dashboard(app, web_dir)
+        # C-WP-02: customer console. Always served as a secret-free shell;
+        # the S1 tenant routers above stay gated by cloud_account.enabled and
+        # the shell renders the honest disabled state when they are absent.
+        mount_portal(app, web_dir)
     app.add_middleware(DeadlineMiddleware, deadline_seconds=request_deadline_seconds())
     app.add_middleware(BodySizeMiddleware, max_body_bytes=request_max_body_bytes())
     # P-6 slice 3: audit admin writes when the owner opts in. Off by default,
