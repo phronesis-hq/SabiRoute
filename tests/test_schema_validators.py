@@ -31,6 +31,15 @@ def _create_core_tables(engine, *, missing_col=None, missing_table=None):
         "sabiroute_sessions": "CREATE TABLE sabiroute_sessions (id VARCHAR(36) PRIMARY KEY, member_id VARCHAR(36) NOT NULL, organisation_id VARCHAR(36) NOT NULL, token_hash VARCHAR(64) NOT NULL, created_at DATETIME NOT NULL, last_seen_at DATETIME NOT NULL, expires_at DATETIME NOT NULL, idle_expires_at DATETIME NOT NULL, revoked_at DATETIME, ip_hash VARCHAR(64), user_agent_hash VARCHAR(64))",  # noqa: E501
         "sabiroute_login_attempts": "CREATE TABLE sabiroute_login_attempts (key_hash VARCHAR(64) PRIMARY KEY, failure_count INTEGER NOT NULL, window_start DATETIME NOT NULL, last_failure_at DATETIME NOT NULL, locked_until DATETIME)",  # noqa: E501
         "sabiroute_tenant_audit": "CREATE TABLE sabiroute_tenant_audit (id VARCHAR(36) PRIMARY KEY, organisation_id VARCHAR(36) NOT NULL, workspace_id VARCHAR(36), actor_member_id VARCHAR(36), action VARCHAR(64) NOT NULL, target_type VARCHAR(32), target_id VARCHAR(64), request_id VARCHAR(36), ip_hash VARCHAR(64), created_at DATETIME NOT NULL)",  # noqa: E501
+    # S3 (WP-04, Phase 82): workspace budget tables (Core-owned).
+    "sabiroute_workspace_budgets": "CREATE TABLE sabiroute_workspace_budgets (id VARCHAR(36) PRIMARY KEY, workspace_id VARCHAR(36) NOT NULL, interval VARCHAR(16) NOT NULL, limit_micro_usd BIGINT NOT NULL, created_by_member_id VARCHAR(36), created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)", # noqa: E501
+    # S4a (WP-05, Phase 84): wallet ledger tables (Core-owned).
+    "sabiroute_wallet_ledger": "CREATE TABLE sabiroute_wallet_ledger (entry_id VARCHAR(36) PRIMARY KEY, organisation_id VARCHAR(36) NOT NULL, kind VARCHAR(16) NOT NULL, amount_micro_usd BIGINT NOT NULL, currency VARCHAR(8) NOT NULL, reference VARCHAR(128), idempotency_key VARCHAR(128) NOT NULL, supersedes VARCHAR(36), note TEXT, created_by_member_id VARCHAR(36), created_at DATETIME NOT NULL, provider VARCHAR(16), presentment_currency VARCHAR(3), presentment_minor_units SMALLINT, presentment_amount_minor BIGINT, fx_rate VARCHAR(64), fx_source VARCHAR(64), fx_as_of DATETIME, fx_locked_at DATETIME)", # noqa: E501
+    "sabiroute_wallet_reservations": "CREATE TABLE sabiroute_wallet_reservations (request_id VARCHAR(36) PRIMARY KEY, organisation_id VARCHAR(36) NOT NULL, reserved_micro_usd BIGINT NOT NULL, created_at DATETIME NOT NULL)", # noqa: E501
+    "sabiroute_checkout_intents": "CREATE TABLE sabiroute_checkout_intents (reference VARCHAR(64) PRIMARY KEY, organisation_id VARCHAR(36) NOT NULL, amount_micro_usd BIGINT NOT NULL, amount_cents INTEGER NOT NULL, currency VARCHAR(3) NOT NULL, currency_display VARCHAR(8), status VARCHAR(16) NOT NULL, idempotency_key VARCHAR(128) NOT NULL, checkout_url VARCHAR(512), created_at DATETIME NOT NULL, paid_at DATETIME, ledger_entry_id VARCHAR(36), expires_at DATETIME, provider VARCHAR(16), pack_id VARCHAR(64), provider_checkout_id VARCHAR(128), presentment_currency VARCHAR(3), presentment_minor_units SMALLINT, presentment_amount_minor BIGINT, fx_rate VARCHAR(64), fx_source VARCHAR(64), fx_as_of DATETIME, fx_locked_at DATETIME)", # noqa: E501
+    "sabiroute_payment_events": "CREATE TABLE sabiroute_payment_events (provider_event_id VARCHAR(128) PRIMARY KEY, reference VARCHAR(64), event_type VARCHAR(64) NOT NULL, payload_hash VARCHAR(64) NOT NULL, verified BOOLEAN NOT NULL, received_at DATETIME NOT NULL, provider VARCHAR(16))", # noqa: E501
+    "sabiroute_workspace_settings": "CREATE TABLE sabiroute_workspace_settings (workspace_id VARCHAR(36) PRIMARY KEY, include_byok_spend BOOLEAN, updated_at DATETIME NOT NULL, updated_by_member_id VARCHAR(36))", # noqa: E501
+    "sabiroute_workspace_budget_reservations": "CREATE TABLE sabiroute_workspace_budget_reservations (request_id VARCHAR(36) NOT NULL, workspace_id VARCHAR(36) NOT NULL, interval VARCHAR(16) NOT NULL, period_start DATETIME NOT NULL, reserved_micro_usd BIGINT NOT NULL, accounted_micro_usd BIGINT NOT NULL, created_at DATETIME NOT NULL, PRIMARY KEY(request_id, workspace_id, interval, period_start))", # noqa: E501
     }
     with engine.begin() as conn:
         for name, ddl in tables.items():
@@ -286,6 +295,15 @@ def test_od3_core_inventory_matches_contract():
         "sabiroute_sessions",
         "sabiroute_login_attempts",
         "sabiroute_tenant_audit",
+        # S3 (WP-04, Phase 82): workspace budgets, settings, reservations.
+        "sabiroute_workspace_budgets",
+        "sabiroute_workspace_settings",
+        "sabiroute_workspace_budget_reservations",
+        # S4a (WP-05, Phase 84): wallet ledger, holds, checkout intents, events.
+        "sabiroute_wallet_ledger",
+        "sabiroute_wallet_reservations",
+        "sabiroute_checkout_intents",
+        "sabiroute_payment_events",
     }
     assert sabichat_product_table_names() == {
         "sabichat_users",

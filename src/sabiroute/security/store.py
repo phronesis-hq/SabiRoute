@@ -9,9 +9,11 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
+from uuid import uuid4
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     Column,
     DateTime,
@@ -20,8 +22,10 @@ from sqlalchemy import (
     Integer,
     MetaData,
     Numeric,
+    SmallInteger,
     String,
     Table,
+    Text,
     UniqueConstraint,
     and_,
     case,
@@ -519,6 +523,27 @@ SCHEMA_MIGRATIONS: tuple[tuple[str, str], ...] = (
         "S2 (WP-03, Phase 80): add nullable allowed_providers, expires_at, "
         "last_used_at to sabiroute_api_keys. Additive; no backfill.",
     ),
+    (
+        "0014-wp04-workspace-budgets",
+        "S3 (WP-04, Phase 82): add sabiroute_workspace_budgets, "
+        "sabiroute_workspace_settings, sabiroute_workspace_budget_reservations. "
+        "Additive; no backfill.",
+    ),
+    (
+        "0015-wp05-wallet-ledger",
+        "S4a (WP-05, Phase 84): add sabiroute_wallet_ledger (append-only) and "
+        "sabiroute_wallet_reservations. Additive; no backfill.",
+    ),
+    (
+        "0016-wp05-checkout-payments",
+        "S4a (WP-05, Phase 84): add sabiroute_checkout_intents and "
+        "sabiroute_payment_events. Additive; no backfill.",
+    ),
+    (
+        "0017-wp05b-dual-gateway-fx",
+        "G-WP-05B: add nullable locked-quote/provider columns to checkout "
+        "intents, wallet ledger and payment events. Additive; no backfill.",
+    ),
 )
 
 # S1 (WP-02, Phase 58) sessions, login throttle and tenant audit. Additive
@@ -607,6 +632,252 @@ REVERSE_SQL_0013: tuple[str, ...] = (
     "ALTER TABLE sabiroute_api_keys DROP COLUMN allowed_providers",
 )
 
+# S3 (WP-04, Phase 82) workspace budgets. Additive tables behind
+# ``cloud_account.enabled`` (default false); no request path reads them while
+# the flag is off, and no existing table or column is altered.
+_WORKSPACE_BUDGETS = Table(
+    "sabiroute_workspace_budgets",
+    _METADATA,
+    Column("id", String(36), primary_key=True),
+    Column(
+        "workspace_id",
+        String(36),
+        ForeignKey("sabiroute_workspaces.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column("interval", String(16), nullable=False),
+    Column("limit_micro_usd", BigInteger, nullable=False),
+    Column("created_by_member_id", String(36), nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+    UniqueConstraint("workspace_id", "interval", name="uq_sabiroute_workspace_budgets_interval"),
+)
+Index("ix_sabiroute_workspace_budgets_workspace", _WORKSPACE_BUDGETS.c.workspace_id)
+_WORKSPACE_SETTINGS = Table(
+    "sabiroute_workspace_settings",
+    _METADATA,
+    Column(
+        "workspace_id",
+        String(36),
+        ForeignKey("sabiroute_workspaces.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("include_byok_spend", Boolean, nullable=True, default=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+    Column("updated_by_member_id", String(36), nullable=True),
+)
+_WORKSPACE_BUDGET_RESERVATIONS = Table(
+    "sabiroute_workspace_budget_reservations",
+    _METADATA,
+    Column("request_id", String(36), primary_key=True),
+    Column(
+        "workspace_id",
+        String(36),
+        ForeignKey("sabiroute_workspaces.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("interval", String(16), primary_key=True),
+    Column("period_start", DateTime(timezone=True), primary_key=True),
+    Column("reserved_micro_usd", BigInteger, nullable=False),
+    Column("accounted_micro_usd", BigInteger, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+)
+Index(
+    "ix_sabiroute_workspace_budget_reservations_period",
+    _WORKSPACE_BUDGET_RESERVATIONS.c.workspace_id,
+    _WORKSPACE_BUDGET_RESERVATIONS.c.interval,
+    _WORKSPACE_BUDGET_RESERVATIONS.c.period_start,
+)
+
+#: Reverse SQL for revision 0014 (documented rollback; P-S3-22). FK order:
+#: reservations first. The ``0014`` row in ``sabiroute_schema_versions`` is
+#: left in place.
+REVERSE_SQL_0014: tuple[str, ...] = (
+    "DROP TABLE sabiroute_workspace_budget_reservations",
+    "DROP TABLE sabiroute_workspace_settings",
+    "DROP TABLE sabiroute_workspace_budgets",
+)
+
+# S4a (WP-05, Phase 84) wallet ledger, holds, checkout intents and payment
+# events. Additive tables behind ``cloud_account.enabled`` + ``billing.enabled``
+# (default false); no request path reads them while either flag is off.
+_WALLET_LEDGER = Table(
+    "sabiroute_wallet_ledger",
+    _METADATA,
+    Column("entry_id", String(36), primary_key=True),
+    Column(
+        "organisation_id",
+        String(36),
+        ForeignKey("sabiroute_organisations.id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("kind", String(16), nullable=False),
+    Column("amount_micro_usd", BigInteger, nullable=False),
+    Column("currency", String(8), nullable=False, default="USD"),
+    Column("reference", String(128), nullable=True),
+    Column("idempotency_key", String(128), nullable=False),
+    Column("supersedes", String(36), nullable=True),
+    Column("note", Text, nullable=True),
+    Column("created_by_member_id", String(36), nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    # G-WP-05B (0017): quote/provider provenance on grant/refund/chargeback
+    # rows; spend rows keep these NULL (inference cost is USD micro-USD).
+    Column("provider", String(16), nullable=True),
+    Column("presentment_currency", String(3), nullable=True),
+    Column("presentment_minor_units", SmallInteger, nullable=True),
+    Column("presentment_amount_minor", BigInteger, nullable=True),
+    Column("fx_rate", String(64), nullable=True),
+    Column("fx_source", String(64), nullable=True),
+    Column("fx_as_of", DateTime(timezone=True), nullable=True),
+    Column("fx_locked_at", DateTime(timezone=True), nullable=True),
+    UniqueConstraint("idempotency_key", name="uq_sabiroute_wallet_ledger_idempotency"),
+)
+Index(
+    "ix_sabiroute_wallet_ledger_org_created",
+    _WALLET_LEDGER.c.organisation_id,
+    _WALLET_LEDGER.c.created_at,
+)
+Index("ix_sabiroute_wallet_ledger_supersedes", _WALLET_LEDGER.c.supersedes)
+Index(
+    "uq_sabiroute_wallet_ledger_reference",
+    _WALLET_LEDGER.c.reference,
+    unique=True,
+    sqlite_where=and_(
+        _WALLET_LEDGER.c.reference.is_not(None), _WALLET_LEDGER.c.kind == "grant"
+    ),
+    postgresql_where=and_(
+        _WALLET_LEDGER.c.reference.is_not(None), _WALLET_LEDGER.c.kind == "grant"
+    ),
+)
+_WALLET_RESERVATIONS = Table(
+    "sabiroute_wallet_reservations",
+    _METADATA,
+    Column("request_id", String(36), primary_key=True),
+    Column(
+        "organisation_id",
+        String(36),
+        ForeignKey("sabiroute_organisations.id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("reserved_micro_usd", BigInteger, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+)
+Index("ix_sabiroute_wallet_reservations_org", _WALLET_RESERVATIONS.c.organisation_id)
+_CHECKOUT_INTENTS = Table(
+    "sabiroute_checkout_intents",
+    _METADATA,
+    Column("reference", String(64), primary_key=True),
+    Column(
+        "organisation_id",
+        String(36),
+        ForeignKey("sabiroute_organisations.id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("amount_micro_usd", BigInteger, nullable=False),
+    Column("amount_cents", Integer, nullable=False),
+    Column("currency", String(3), nullable=False, default="USD"),
+    Column("currency_display", String(8), nullable=True),
+    Column("status", String(16), nullable=False),
+    Column("idempotency_key", String(128), nullable=False),
+    Column("checkout_url", String(512), nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("paid_at", DateTime(timezone=True), nullable=True),
+    Column("ledger_entry_id", String(36), nullable=True),
+    Column("expires_at", DateTime(timezone=True), nullable=True),
+    # G-WP-05B (0017): immutable locked quote and selected rail.
+    Column("provider", String(16), nullable=True),
+    Column("pack_id", String(64), nullable=True),
+    Column("provider_checkout_id", String(128), nullable=True),
+    Column("presentment_currency", String(3), nullable=True),
+    Column("presentment_minor_units", SmallInteger, nullable=True),
+    Column("presentment_amount_minor", BigInteger, nullable=True),
+    Column("fx_rate", String(64), nullable=True),
+    Column("fx_source", String(64), nullable=True),
+    Column("fx_as_of", DateTime(timezone=True), nullable=True),
+    Column("fx_locked_at", DateTime(timezone=True), nullable=True),
+    UniqueConstraint("organisation_id", "idempotency_key", name="uq_checkout_intents_org_idem"),
+)
+Index(
+    "ix_sabiroute_checkout_intents_org_created",
+    _CHECKOUT_INTENTS.c.organisation_id,
+    _CHECKOUT_INTENTS.c.created_at,
+)
+Index(
+    "uq_sabiroute_checkout_intents_one_pending",
+    _CHECKOUT_INTENTS.c.organisation_id,
+    unique=True,
+    sqlite_where=_CHECKOUT_INTENTS.c.status == "pending",
+    postgresql_where=_CHECKOUT_INTENTS.c.status == "pending",
+)
+_PAYMENT_EVENTS = Table(
+    "sabiroute_payment_events",
+    _METADATA,
+    Column("provider_event_id", String(128), primary_key=True),
+    Column(
+        "reference",
+        String(64),
+        ForeignKey("sabiroute_checkout_intents.reference", ondelete="SET NULL"),
+        nullable=True,
+    ),
+    Column("event_type", String(64), nullable=False),
+    Column("payload_hash", String(64), nullable=False),
+    Column("verified", Boolean, nullable=False),
+    Column("received_at", DateTime(timezone=True), nullable=False),
+    # G-WP-05B (0017): provider-aware handling; legacy NULL reads as Paystack.
+    Column("provider", String(16), nullable=True),
+)
+Index("ix_sabiroute_payment_events_reference", _PAYMENT_EVENTS.c.reference)
+
+#: Columns added by 0017 (G-WP-05B); shared by DDL, migration and reverse SQL.
+_WP05B_INTENT_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("provider", "VARCHAR(16)"),
+    ("pack_id", "VARCHAR(64)"),
+    ("provider_checkout_id", "VARCHAR(128)"),
+    ("presentment_currency", "VARCHAR(3)"),
+    ("presentment_minor_units", "SMALLINT"),
+    ("presentment_amount_minor", "BIGINT"),
+    ("fx_rate", "VARCHAR(64)"),
+    ("fx_source", "VARCHAR(64)"),
+    ("fx_as_of", "TIMESTAMP WITH TIME ZONE"),
+    ("fx_locked_at", "TIMESTAMP WITH TIME ZONE"),
+)
+_WP05B_LEDGER_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("provider", "VARCHAR(16)"),
+    ("presentment_currency", "VARCHAR(3)"),
+    ("presentment_minor_units", "SMALLINT"),
+    ("presentment_amount_minor", "BIGINT"),
+    ("fx_rate", "VARCHAR(64)"),
+    ("fx_source", "VARCHAR(64)"),
+    ("fx_as_of", "TIMESTAMP WITH TIME ZONE"),
+    ("fx_locked_at", "TIMESTAMP WITH TIME ZONE"),
+)
+_WP05B_EVENT_COLUMNS: tuple[tuple[str, str], ...] = (("provider", "VARCHAR(16)"),)
+
+#: Reverse SQL for revision 0017 (G-WP-05B). Drops only columns 0017 added,
+#: last-added first; the revision row stays in sabiroute_schema_versions.
+REVERSE_SQL_0017: tuple[str, ...] = (
+    *(
+        f"ALTER TABLE sabiroute_checkout_intents DROP COLUMN {name}"
+        for name, _ in reversed(_WP05B_INTENT_COLUMNS)
+    ),
+    *(
+        f"ALTER TABLE sabiroute_wallet_ledger DROP COLUMN {name}"
+        for name, _ in reversed(_WP05B_LEDGER_COLUMNS)
+    ),
+    "ALTER TABLE sabiroute_payment_events DROP COLUMN provider",
+)
+
+#: Reverse SQL for revision 0016 (documented rollback; P-S4A-25). FK order.
+REVERSE_SQL_0016: tuple[str, ...] = (
+    "DROP TABLE sabiroute_payment_events",
+    "DROP TABLE sabiroute_checkout_intents",
+)
+#: Reverse SQL for revision 0015 (documented rollback; P-S4A-25). FK order.
+REVERSE_SQL_0015: tuple[str, ...] = (
+    "DROP TABLE sabiroute_wallet_reservations",
+    "DROP TABLE sabiroute_wallet_ledger",
+)
+
 
 def _connect(database_url: str, engine: Engine | None) -> Engine:
     """Build a SQLAlchemy engine with the project's URL conventions."""
@@ -690,6 +961,35 @@ def _migrate_api_key_ownership_columns(connection: Any, engine: Engine) -> None:
             f"CREATE INDEX IF NOT EXISTS ix_{_API_KEYS.name}_{column_name} "
             f"ON {_API_KEYS.name} ({column_name})"
         )
+
+
+def _migrate_wp05b_columns(connection: Any, engine: Engine) -> None:
+    """G-WP-05B (0017): add nullable locked-quote/provider columns.
+
+    Additive and never backfilled (legacy NULL reads as Paystack/USD). Safe
+    to run twice and after a reverse: columns are re-added when missing.
+    """
+    from sqlalchemy import inspect
+
+    dialect = connection.dialect.name or engine.dialect.name
+    timestamp_type = "TIMESTAMP WITH TIME ZONE" if dialect == "postgresql" else "DATETIME"
+    inspector = inspect(connection)
+    for table, columns in (
+        (_CHECKOUT_INTENTS.name, _WP05B_INTENT_COLUMNS),
+        (_WALLET_LEDGER.name, _WP05B_LEDGER_COLUMNS),
+        (_PAYMENT_EVENTS.name, _WP05B_EVENT_COLUMNS),
+    ):
+        existing = {column["name"] for column in inspector.get_columns(table)}
+        for name, sql_type in columns:
+            if name in existing:
+                continue
+            kind = timestamp_type if sql_type.startswith("TIMESTAMP") else sql_type
+            if dialect == "postgresql":
+                connection.exec_driver_sql(
+                    f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {name} {kind}"
+                )
+            else:
+                connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
 
 
 def _migrate_api_key_tenant_extension_columns(connection: Any, engine: Engine) -> None:
@@ -895,6 +1195,14 @@ def _schema_tables() -> list[Any]:
      _TENANT_SESSIONS,
  _TENANT_LOGIN_ATTEMPTS,
  _TENANT_AUDIT,
+ # S3 (WP-04, Phase 82): workspace budgets, settings and reservations.
+ _WORKSPACE_BUDGETS,
+ _WORKSPACE_SETTINGS,
+ _WORKSPACE_BUDGET_RESERVATIONS,
+ _WALLET_LEDGER,
+ _WALLET_RESERVATIONS,
+ _CHECKOUT_INTENTS,
+ _PAYMENT_EVENTS,
  ]
 
 
@@ -906,6 +1214,49 @@ def _group_tables(resolved: str) -> list[Any]:
     if resolved == SCHEMA_GROUP_FULL:
         return _schema_tables()
     raise ValueError(f"Unknown schema group {resolved!r}.")
+
+
+def _ensure_wallet_ledger_append_only(connection: Any) -> None:
+    """S4a (P-S4A-18): DB trigger refusing UPDATE/DELETE on the wallet ledger."""
+    from sqlalchemy import text as _text
+
+    dialect = getattr(getattr(connection, "dialect", None), "name", "")
+    if dialect == "postgresql":
+        connection.execute(
+            _text(
+                "CREATE OR REPLACE FUNCTION sabiroute_wallet_ledger_append_only() "
+                "RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'sabiroute_wallet_ledger is "
+                "append-only'; END; $$ LANGUAGE plpgsql"
+            )
+        )
+        connection.execute(
+            _text(
+                "DROP TRIGGER IF EXISTS trg_sabiroute_wallet_ledger_append_only "
+                "ON sabiroute_wallet_ledger"
+            )
+        )
+        connection.execute(
+            _text(
+                "CREATE TRIGGER trg_sabiroute_wallet_ledger_append_only BEFORE UPDATE OR "
+                "DELETE ON sabiroute_wallet_ledger FOR EACH ROW EXECUTE FUNCTION "
+                "sabiroute_wallet_ledger_append_only()"
+            )
+        )
+    else:
+        connection.execute(
+            _text(
+                "CREATE TRIGGER IF NOT EXISTS trg_sabiroute_wallet_ledger_no_update "
+                "BEFORE UPDATE ON sabiroute_wallet_ledger BEGIN SELECT RAISE(ABORT, "
+                "'sabiroute_wallet_ledger is append-only'); END"
+            )
+        )
+        connection.execute(
+            _text(
+                "CREATE TRIGGER IF NOT EXISTS trg_sabiroute_wallet_ledger_no_delete "
+                "BEFORE DELETE ON sabiroute_wallet_ledger BEGIN SELECT RAISE(ABORT, "
+                "'sabiroute_wallet_ledger is append-only'); END"
+            )
+        )
 
 
 def ensure_schema_in_connection(
@@ -951,6 +1302,8 @@ def ensure_schema_in_connection(
     _migrate_api_key_columns(connection, engine)
     _migrate_api_key_ownership_columns(connection, engine)
     _migrate_api_key_tenant_extension_columns(connection, engine)
+    _migrate_wp05b_columns(connection, engine)
+    _ensure_wallet_ledger_append_only(connection)
     check_schema(connection)
     if resolved == SCHEMA_GROUP_FULL:
         check_sabichat_schema(connection)
@@ -1133,6 +1486,15 @@ CORE_TABLES: list[Any] = [
     _DEPLOYMENT_CAPABILITY,
     _ROUTE_DECISION,
     _DECISION_EVENT,
+    # S3 (WP-04, Phase 82): workspace budgets are Core-owned, both groups.
+    _WORKSPACE_BUDGETS,
+    _WORKSPACE_SETTINGS,
+    _WORKSPACE_BUDGET_RESERVATIONS,
+    # S4a (WP-05, Phase 84): wallet ledger, holds, checkout intents, events.
+    _WALLET_LEDGER,
+    _WALLET_RESERVATIONS,
+    _CHECKOUT_INTENTS,
+    _PAYMENT_EVENTS,
 ]
 
 SABICHAT_PRODUCT_TABLES: list[Any] = [
@@ -1367,6 +1729,54 @@ _REQUIRED_COLUMNS: dict[str, set[str]] = {
     },
     _TENANT_LOGIN_ATTEMPTS.name: {"key_hash", "failure_count", "locked_until"},
     _TENANT_AUDIT.name: {"id", "organisation_id", "action", "created_at"},
+    _WORKSPACE_BUDGETS.name: {"id", "workspace_id", "interval", "limit_micro_usd"},
+    _WORKSPACE_SETTINGS.name: {"workspace_id", "include_byok_spend", "updated_at"},
+    _WORKSPACE_BUDGET_RESERVATIONS.name: {
+        "request_id",
+        "workspace_id",
+        "interval",
+        "period_start",
+        "accounted_micro_usd",
+    },
+    _WALLET_LEDGER.name: {
+        "entry_id",
+        "organisation_id",
+        "kind",
+        "amount_micro_usd",
+        "idempotency_key",
+        "provider",
+        "presentment_currency",
+        "presentment_minor_units",
+        "presentment_amount_minor",
+        "fx_rate",
+        "fx_source",
+        "fx_as_of",
+        "fx_locked_at",
+    },
+    _WALLET_RESERVATIONS.name: {"request_id", "organisation_id", "reserved_micro_usd"},
+    _CHECKOUT_INTENTS.name: {
+        "reference",
+        "organisation_id",
+        "status",
+        "amount_micro_usd",
+        "provider",
+        "pack_id",
+        "provider_checkout_id",
+        "presentment_currency",
+        "presentment_minor_units",
+        "presentment_amount_minor",
+        "fx_rate",
+        "fx_source",
+        "fx_as_of",
+        "fx_locked_at",
+    },
+    _PAYMENT_EVENTS.name: {
+        "provider_event_id",
+        "event_type",
+        "payload_hash",
+        "verified",
+        "provider",
+    },
 }
 
 
@@ -1400,6 +1810,15 @@ def check_schema(bind: Any, *, tables: set[str] | None = None) -> None:
     _TENANT_SESSIONS.name,
     _TENANT_LOGIN_ATTEMPTS.name,
     _TENANT_AUDIT.name,
+    # S3 (WP-04, Phase 82): the three workspace-budget tables of revision 0014.
+    _WORKSPACE_BUDGETS.name,
+    _WORKSPACE_SETTINGS.name,
+    _WORKSPACE_BUDGET_RESERVATIONS.name,
+    # S4a (WP-05, Phase 84): the four wallet/checkout tables of 0015/0016.
+    _WALLET_LEDGER.name,
+    _WALLET_RESERVATIONS.name,
+    _CHECKOUT_INTENTS.name,
+    _PAYMENT_EVENTS.name,
     # FS-002's three tables are deliberately NOT required here. The spec's
         # documented rollback is "drop the three tables", and a hard startup
         # requirement would make that rollback brick the gateway. Their absence
@@ -1996,6 +2415,248 @@ class PostgresApiKeyStore:
                     _BUDGET_RESERVATIONS.c.request_id == request_id,
                 )
             )
+
+    # --- S3 (WP-04, Phase 82): workspace budgets -------------------------
+
+    def get_workspace_budgets(self, workspace_id: str) -> list[dict[str, Any]]:
+        with self._engine.connect() as connection:
+            rows = (
+                connection.execute(
+                    select(_WORKSPACE_BUDGETS)
+                    .where(_WORKSPACE_BUDGETS.c.workspace_id == workspace_id)
+                    .order_by(_WORKSPACE_BUDGETS.c.interval)
+                )
+                .mappings()
+                .all()
+            )
+        return [dict(row) for row in rows]
+
+    def set_workspace_budgets(
+        self,
+        workspace_id: str,
+        budgets: list[tuple[str, int]],
+        *,
+        actor_member_id: str | None,
+        now: datetime,
+    ) -> list[dict[str, Any]]:
+        """Full-set replace in one transaction (P-S3-03, P-S3-06)."""
+        rows = [
+            dict(
+                id=str(uuid4()),
+                workspace_id=workspace_id,
+                interval=interval,
+                limit_micro_usd=int(limit_micro_usd),
+                created_by_member_id=actor_member_id,
+                created_at=now,
+                updated_at=now,
+            )
+            for interval, limit_micro_usd in budgets
+        ]
+        with self._engine.begin() as connection:
+            connection.execute(
+                delete(_WORKSPACE_BUDGETS).where(
+                    _WORKSPACE_BUDGETS.c.workspace_id == workspace_id
+                )
+            )
+            if rows:
+                connection.execute(insert(_WORKSPACE_BUDGETS), rows)
+        return rows
+
+    def get_workspace_settings(self, workspace_id: str) -> dict[str, Any]:
+        with self._engine.connect() as connection:
+            row = (
+                connection.execute(
+                    select(_WORKSPACE_SETTINGS).where(
+                        _WORKSPACE_SETTINGS.c.workspace_id == workspace_id
+                    )
+                )
+                .mappings()
+                .first()
+            )
+        if row is None:
+            return {"include_byok_spend": False, "updated_at": None}
+        return {
+            "include_byok_spend": bool(row["include_byok_spend"]),
+            "updated_at": row["updated_at"],
+        }
+
+    def set_workspace_settings(
+        self,
+        workspace_id: str,
+        *,
+        include_byok_spend: bool,
+        actor_member_id: str | None,
+        now: datetime,
+    ) -> None:
+        values = dict(
+            include_byok_spend=bool(include_byok_spend),
+            updated_at=now,
+            updated_by_member_id=actor_member_id,
+        )
+        with self._engine.begin() as connection:
+            existing = connection.execute(
+                select(_WORKSPACE_SETTINGS.c.workspace_id).where(
+                    _WORKSPACE_SETTINGS.c.workspace_id == workspace_id
+                )
+            ).first()
+            if existing is None:
+                connection.execute(
+                    insert(_WORKSPACE_SETTINGS).values(workspace_id=workspace_id, **values)
+                )
+            else:
+                connection.execute(
+                    update(_WORKSPACE_SETTINGS)
+                    .where(_WORKSPACE_SETTINGS.c.workspace_id == workspace_id)
+                    .values(**values)
+                )
+
+    def reserve_workspace_budget(
+        self,
+        workspace_id: str,
+        request_id: str,
+        estimated_micro_usd: int,
+        now: datetime,
+    ) -> dict[str, Any] | None:
+        """Atomically check configured intervals (broadest first) and reserve.
+
+        Returns the broadest exceeded interval as ``{interval, limit_micro_usd,
+        spent_micro_usd}`` when the request would exceed it, else None. Locks
+        the workspace's budget rows so concurrent admissions serialize.
+        """
+        from .workspace_budgets import INTERVALS_LONGEST_FIRST, period_bounds
+
+        with self._engine.begin() as connection:
+            # Take the write lock first (SQLite serialises writers at the
+            # first write statement; PostgreSQL via the row lock below) so
+            # two concurrent admissions cannot both read the same spend.
+            connection.execute(
+                update(_WORKSPACE_BUDGETS)
+                .where(_WORKSPACE_BUDGETS.c.workspace_id == workspace_id)
+                .values(updated_at=_WORKSPACE_BUDGETS.c.updated_at)
+            )
+            budget_rows = (
+                connection.execute(
+                    select(_WORKSPACE_BUDGETS)
+                    .where(_WORKSPACE_BUDGETS.c.workspace_id == workspace_id)
+                    .with_for_update()
+                )
+                .mappings()
+                .all()
+            )
+            if not budget_rows:
+                return None
+            by_interval = {row["interval"]: row for row in budget_rows}
+            pending: list[dict[str, Any]] = []
+            for interval in INTERVALS_LONGEST_FIRST:
+                row = by_interval.get(interval)
+                if row is None:
+                    continue
+                start, _end = period_bounds(interval, now)
+                spent = int(
+                    connection.execute(
+                        select(
+                            func.coalesce(
+                                func.sum(_WORKSPACE_BUDGET_RESERVATIONS.c.accounted_micro_usd), 0
+                            )
+                        ).where(
+                            _WORKSPACE_BUDGET_RESERVATIONS.c.workspace_id == workspace_id,
+                            _WORKSPACE_BUDGET_RESERVATIONS.c.interval == interval,
+                            _WORKSPACE_BUDGET_RESERVATIONS.c.period_start == start,
+                        )
+                    ).scalar_one()
+                )
+                limit = int(row["limit_micro_usd"])
+                if spent + estimated_micro_usd > limit:
+                    return {
+                        "interval": interval,
+                        "limit_micro_usd": limit,
+                        "spent_micro_usd": spent,
+                    }
+                pending.append(
+                    dict(
+                        request_id=request_id,
+                        workspace_id=workspace_id,
+                        interval=interval,
+                        period_start=start,
+                        reserved_micro_usd=estimated_micro_usd,
+                        accounted_micro_usd=estimated_micro_usd,
+                        created_at=now,
+                    )
+                )
+            if pending:
+                connection.execute(insert(_WORKSPACE_BUDGET_RESERVATIONS), pending)
+        return None
+
+    def get_workspace_budget_spend(
+        self, workspace_id: str, interval: str, period_start: datetime
+    ) -> int:
+        with self._engine.connect() as connection:
+            return int(
+                connection.execute(
+                    select(
+                        func.coalesce(
+                            func.sum(_WORKSPACE_BUDGET_RESERVATIONS.c.accounted_micro_usd), 0
+                        )
+                    ).where(
+                        _WORKSPACE_BUDGET_RESERVATIONS.c.workspace_id == workspace_id,
+                        _WORKSPACE_BUDGET_RESERVATIONS.c.interval == interval,
+                        _WORKSPACE_BUDGET_RESERVATIONS.c.period_start == period_start,
+                    )
+                ).scalar_one()
+            )
+
+    def reconcile_workspace_budget(
+        self, workspace_id: str, request_id: str, actual_micro_usd: int | None
+    ) -> None:
+        if actual_micro_usd is None:
+            return
+        with self._engine.begin() as connection:
+            connection.execute(
+                update(_WORKSPACE_BUDGET_RESERVATIONS)
+                .where(
+                    _WORKSPACE_BUDGET_RESERVATIONS.c.workspace_id == workspace_id,
+                    _WORKSPACE_BUDGET_RESERVATIONS.c.request_id == request_id,
+                )
+                .values(accounted_micro_usd=int(actual_micro_usd))
+            )
+
+    def release_workspace_budget(self, workspace_id: str, request_id: str) -> None:
+        with self._engine.begin() as connection:
+            connection.execute(
+                delete(_WORKSPACE_BUDGET_RESERVATIONS).where(
+                    _WORKSPACE_BUDGET_RESERVATIONS.c.workspace_id == workspace_id,
+                    _WORKSPACE_BUDGET_RESERVATIONS.c.request_id == request_id,
+                )
+            )
+
+    def list_workspace_budget_activity(
+        self, workspace_id: str, *, since: datetime, limit: int = 200
+    ) -> list[dict[str, Any]]:
+        """Bounded budget-refusal rows for keys in one workspace (P-S3-17)."""
+        keys = select(_API_KEYS.c.key_id).where(_API_KEYS.c.workspace_id == workspace_id)
+        with self._engine.connect() as connection:
+            rows = (
+                connection.execute(
+                    select(
+                        _REQUEST_USAGE.c.request_id,
+                        _REQUEST_USAGE.c.key_id,
+                        _REQUEST_USAGE.c.created_at,
+                        _REQUEST_USAGE.c.failure_category,
+                        _REQUEST_USAGE.c.estimated_cost_usd,
+                        _REQUEST_USAGE.c.actual_cost_usd,
+                    )
+                    .where(
+                        _REQUEST_USAGE.c.key_id.in_(keys),
+                        _REQUEST_USAGE.c.failure_category == "budget_exceeded",
+                        _REQUEST_USAGE.c.created_at >= since,
+                    )
+                    .order_by(_REQUEST_USAGE.c.created_at.desc())
+                    .limit(limit)
+                )
+                .mappings()
+                .all()
+            )
+        return [dict(row) for row in rows]
 
     def check_and_reserve_quota(
         self,

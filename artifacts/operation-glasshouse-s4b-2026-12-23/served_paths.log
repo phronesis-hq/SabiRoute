@@ -1,0 +1,40 @@
+/Users/airm2/My ML Hub/SabiRoute/.env defines LITELLM_MASTER_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines SABIROUTE_ADMIN_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines LITELLM_MASTER_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines SABIROUTE_ADMIN_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines LITELLM_MASTER_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines SABIROUTE_ADMIN_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+== repository content dir docs/legal (no approved record exists)
+/legal/terms  404  application/json
+/legal/refunds  404  application/json
+/legal/privacy  404  application/json
+/legal/subprocessors  404  application/json
+/pricing  404  application/json
+/legal/unknown  404  application/json
+/legal/receipt  404  application/json
+/legal/assets/legal.css  200  text/css; charset=utf-8
+
+== APPROVAL PREDICATE (content.is_published) on docs/legal
+content_dir: /Users/airm2/My ML Hub/SabiRoute/docs/legal
+terms record: None
+refunds record: None
+privacy record: None
+subprocessors record: None
+pricing record: None
+published_pages: []
+
+== TEST-FIXTURE records in a temp dir (labelled FIXTURE, not owner text; proves 200 path)
+/legal/terms  200  cache-control=no-store  csp=yes
+/legal/refunds  200  cache-control=no-store  csp=yes
+/legal/privacy  200  cache-control=no-store  csp=yes
+/legal/subprocessors  200  cache-control=no-store  csp=yes
+/pricing  200  cache-control=no-store  csp=yes
+/legal/unknown  404  cache-control=None  csp=yes
+/legal/receipt  404  cache-control=None  csp=yes
+/legal/assets/legal.css  200  cache-control=no-store  csp=yes
+POST /legal/terms  405
+POST /pricing  405
+
+== FLAG-OFF PROOF
+BillingSettings().enabled = False | CloudAccountSettings().enabled = False
+config/config.yaml has billing:/cloud_account: key: False

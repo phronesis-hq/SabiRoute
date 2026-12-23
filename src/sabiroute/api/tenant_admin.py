@@ -257,6 +257,14 @@ async def resolve_key_route_caller(request: Request) -> Caller:
     """
     return await _resolve_caller(request, enforce_csrf=True)
 
+async def resolve_tenant_caller_read(request: Request) -> Caller:
+    """S3 (WP-04): public read wrapper over the S1 tenant resolver."""
+    return await _resolve_caller(request, enforce_csrf=False)
+
+async def resolve_tenant_caller_write(request: Request) -> Caller:
+    """S3 (WP-04): public write wrapper over the S1 tenant resolver (CSRF)."""
+    return await _resolve_caller(request, enforce_csrf=True)
+
 def _set_cookie(response: Response, token: str) -> None:
     response.set_cookie(
         key=COOKIE_NAME,

@@ -107,6 +107,10 @@ class InMemoryApiKeyStore:
         self.fail_quota_reads = False
         self.quota_windows: dict[tuple[str, str], tuple[int, int]] = {}
         self.quota_reservations: dict[tuple[str, str], list] = {}
+        # C-WP-05 (P-CWP05-19): test-only workspace-budget doubles mirroring
+        # PostgresApiKeyStore's S3 methods (security/store.py:2288-2473).
+        self.workspace_budgets: dict[str, dict[str, dict[str, Any]]] = {}
+        self.workspace_settings: dict[str, dict[str, Any]] = {}
         self._lock = RLock()
 
     def create(self, record: ApiKeyRecord) -> None:
@@ -279,6 +283,73 @@ class InMemoryApiKeyStore:
                 raise RuntimeError("test quota store unavailable")
             reserved, consumed = self.quota_windows.get((user_id, str(window_start)), (0, 0))
             return {"reserved_tokens": reserved, "consumed_tokens": consumed}
+
+    def get_workspace_budgets(self, workspace_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self.workspace_budgets.get(workspace_id, {})
+            return [dict(rows[interval]) for interval in sorted(rows)]
+
+    def set_workspace_budgets(
+        self,
+        workspace_id: str,
+        budgets: list[tuple[str, int]],
+        *,
+        actor_member_id: str | None,
+        now: datetime,
+    ) -> list[dict[str, Any]]:
+        """Full-set replace in one step (P-S3-03, P-S3-06)."""
+        from uuid import uuid4
+
+        rows = [
+            {
+                "id": str(uuid4()),
+                "workspace_id": workspace_id,
+                "interval": interval,
+                "limit_micro_usd": int(limit_micro_usd),
+                "created_by_member_id": actor_member_id,
+                "created_at": now,
+                "updated_at": now,
+            }
+            for interval, limit_micro_usd in budgets
+        ]
+        with self._lock:
+            self.workspace_budgets[workspace_id] = {
+                str(row["interval"]): dict(row) for row in rows
+            }
+        return rows
+
+    def get_workspace_settings(self, workspace_id: str) -> dict[str, Any]:
+        with self._lock:
+            row = self.workspace_settings.get(workspace_id)
+        if row is None:
+            return {"include_byok_spend": False, "updated_at": None}
+        return {
+            "include_byok_spend": bool(row["include_byok_spend"]),
+            "updated_at": row["updated_at"],
+        }
+
+    def set_workspace_settings(
+        self,
+        workspace_id: str,
+        *,
+        include_byok_spend: bool,
+        actor_member_id: str | None,
+        now: datetime,
+    ) -> None:
+        with self._lock:
+            self.workspace_settings[workspace_id] = {
+                "include_byok_spend": bool(include_byok_spend),
+                "updated_at": now,
+                "updated_by_member_id": actor_member_id,
+            }
+
+    def get_workspace_budget_spend(
+        self, workspace_id: str, interval: str, period_start: datetime
+    ) -> int:
+        # The live harness issues no inference, so no reservation is ever
+        # accounted; the double reports zero spend the same way the SQL store
+        # sums an empty reservation set.
+        return 0
 
     def get_budget(self, key_id: str) -> ApiKeyBudget | None:
         with self._lock:

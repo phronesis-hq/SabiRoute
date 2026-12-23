@@ -1,0 +1,9 @@
+Rollback (P-S4B-18): revert the S4b build.
+- delete src/sabiroute/legal/ (package: __init__.py, content.py, templates/page.html, templates/legal.css)
+- delete src/sabiroute/api/legal.py
+- delete docs/legal/README.md (and any future docs/legal records)
+- remove `from .api.legal import legal_router` and `app.include_router(legal_router)` in src/sabiroute/main.py
+- revert the footer comment in web/dashboard/landing.html to HEAD
+- delete tests/test_s4b_legal_pages.py; remove test_legal_paths_carry_the_same_policy from tests/test_phase17_security_headers.py
+- delete artifacts/operation-glasshouse-s4b-2026-12-23/ (evidence)
+No data, no schema, no migration, no flag. Unregistering the router restores 404 on every legal/pricing path.

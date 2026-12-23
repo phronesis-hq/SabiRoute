@@ -1,0 +1,4 @@
+upgrade x2 ok; 0014 recorded once; tables present; check_schema ok
+reverse SQL ok; three tables dropped
+re-upgrade ok; check_schema ok; 0014 count: 1
+pg race ok: admitted=1 refused=1 -> {'interval': 'daily', 'limit_micro_usd': 1000, 'spent_micro_usd': 600}
