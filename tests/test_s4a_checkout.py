@@ -90,7 +90,9 @@ class _FakePaystack:
 
 def _s4a_env(verifier: Any = None, initiator: Any = None) -> Env:
     env = Env(enabled=True)
-    env.wallet_store = WalletLedgerStore("sqlite://", engine=env.engine, clock=lambda: env.clock_now)
+    env.wallet_store = WalletLedgerStore(
+        "sqlite://", engine=env.engine, clock=lambda: env.clock_now
+    )
     cfg = env.config.model_copy(
         update={
             "cloud_account": CloudAccountSettings(enabled=True),

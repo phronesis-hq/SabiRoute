@@ -35,7 +35,9 @@ def _env(*, billing: bool = True, limiter: Any = None, cloud: bool = True) -> En
             "billing": BillingSettings(enabled=billing),
         }
     )
-    env.wallet_store = WalletLedgerStore("sqlite://", engine=env.engine, clock=lambda: env.clock_now)
+    env.wallet_store = WalletLedgerStore(
+        "sqlite://", engine=env.engine, clock=lambda: env.clock_now
+    )
     env.state = build_gateway_state(
         config=cfg,
         client=env.state.client,

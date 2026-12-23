@@ -110,7 +110,9 @@ def _billing_golden_env(limiter: Any = None) -> tuple[TestClient, Any, str, str,
     from sabiroute.config.models import BillingSettings, CloudAccountSettings
 
     env = Env(enabled=True)
-    env.wallet_store = WalletLedgerStore("sqlite://", engine=env.engine, clock=lambda: env.clock_now)
+    env.wallet_store = WalletLedgerStore(
+        "sqlite://", engine=env.engine, clock=lambda: env.clock_now
+    )
     from test_s3_workspace_budgets import _priced_config
 
     cfg = _priced_config().model_copy(
