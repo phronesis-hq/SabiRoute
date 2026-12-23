@@ -23,6 +23,7 @@ from .api.dashboard import mount_dashboard
 from .api.deadline import DeadlineMiddleware, request_deadline_seconds
 from .api.decisions_admin import router as decisions_admin_router
 from .api.health import router as health_router
+from .api.legal import legal_router
 from .api.model_discovery import router as model_discovery_router
 from .api.portal import mount_portal
 from .api.shutdown import router as shutdown_router
@@ -564,9 +565,20 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
     _cloud_cfg = getattr(getattr(state, "config", None), "cloud_account", None)
     if bool(getattr(_cloud_cfg, "enabled", False)):
         from sabiroute.api.tenant_admin import tenant_auth_router, tenant_org_router
+        from sabiroute.api.tenant_budgets import router as tenant_budgets_router
 
         app.include_router(tenant_auth_router)
         app.include_router(tenant_org_router)
+        app.include_router(tenant_budgets_router)
+
+        # S4a (WP-05, Phase 84): wallet/checkout routes require BOTH flags.
+        _billing_cfg = getattr(getattr(state, "config", None), "billing", None)
+        if bool(getattr(_billing_cfg, "enabled", False)):
+            from sabiroute.api.tenant_wallet import router as tenant_wallet_router
+            from sabiroute.api.tenant_wallet import webhook_router as billing_webhook_router
+
+            app.include_router(tenant_wallet_router)
+            app.include_router(billing_webhook_router)
 
     web_dir = _web_dir()
     if web_dir is not None:
@@ -581,6 +593,11 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
         # the S1 tenant routers above stay gated by cloud_account.enabled and
         # the shell renders the honest disabled state when they are absent.
         mount_portal(app, web_dir)
+        # S4b (WP-06, Phase 85): public legal/pricing pages. GET-only router
+        # beside the static mounts, outside the cloud_account/billing gates;
+        # it reads owner-approved content records (docs/legal/) per request,
+        # so an unapproved page stays 404 even with every flag on. No new flag.
+        app.include_router(legal_router)
     app.add_middleware(DeadlineMiddleware, deadline_seconds=request_deadline_seconds())
     app.add_middleware(BodySizeMiddleware, max_body_bytes=request_max_body_bytes())
     # P-6 slice 3: audit admin writes when the owner opts in. Off by default,
@@ -644,6 +661,20 @@ def main(argv: Sequence[str] | None = None) -> None:
         from .seat_cli import run as run_seat_cli
 
         raise SystemExit(run_seat_cli(args[1:]))
+    if args and args[0] in {"help", "--help", "-h"}:
+        print(CLI_USAGE)
+        return
+    if args and args[0] in {"version", "--version", "-V"}:
+        # Stable line for scripts/checkouts; works from a source checkout
+        # without install, mirroring ``sabicrew --version``.
+        from importlib.metadata import PackageNotFoundError, version
+
+        try:
+            version_line = version("sabiroute")
+        except PackageNotFoundError:
+            version_line = "0.1.0"
+        print(f"sabiroute {version_line}")
+        return
     if args and args[0] == "plugins":
         from .harness.plugin import run_plugins_command
 

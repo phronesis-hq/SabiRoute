@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import re
 from decimal import Decimal
 from typing import Any, Literal, cast
 
@@ -10,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from ..agent_protocols.a2a import A2ASettings
 from ..agent_protocols.acp import AcpSettings
+from ..billing.currency import is_iso_currency
 from ..capabilities import Capability, CapabilityDeclaration
 from ..context_intelligence.cache import CacheAlignmentConfig
 from ..context_intelligence.config import ContextIntelligenceSettings
@@ -985,17 +987,190 @@ class SeatMessagingSettings(BaseModel):
         return value
 
 
-class BillingSettings(BaseModel):
-    """Phase 59 (D13 billing & checkout). Off by default.
+class BillingPackPrice(BaseModel):
+    """G-WP-05B: one provider/currency price entry for a credit pack."""
 
-    Off means: no checkout initiation and no credit-wallet debit path.
-    When on: one USD list price; Paystack initiation is injected by the
-    deployment (this gateway never charges cards directly).
+    provider: Literal["polar", "paystack"]
+    currency: str
+    #: Polar: the fixed provider amount in ISO minor units. Paystack entries
+    #: derive their amount from the locked FX quote and carry no amount.
+    amount_minor: int | None = None
+    #: Polar: the one-time product/price reference for this currency.
+    polar_product_id: str | None = None
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class BillingPackSettings(BaseModel):
+    """G-WP-05B: server-owned fixed credit pack. No client-chosen amount."""
+
+    id: str
+    credit_micro_usd: int
+    list_price_micro_usd: int
+    prices: tuple[BillingPackPrice, ...] = ()
+    active: bool = True
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class FxSourceSettings(BaseModel):
+    """G-WP-05B: one FX snapshot source. Bounds are enforced in BillingSettings."""
+
+    enabled: bool = True
+    base_url: str | None = None
+    snapshot_path: str | None = None
+    cache_seconds: int = 21_600
+    max_age_seconds: int = 259_200
+    #: Name of the environment variable holding this source's credential.
+    credential_env: str | None = None
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+def _default_fx_sources() -> dict[str, FxSourceSettings]:
+    return {
+        "exchange_api": FxSourceSettings(
+            base_url="https://latest.currency-api.pages.dev",
+            snapshot_path="/v1/currencies/usd.json",
+        ),
+        "frankfurter": FxSourceSettings(
+            base_url="https://api.frankfurter.dev",
+            snapshot_path="/v1/latest?base=USD",
+        ),
+        "open_exchange_rates": FxSourceSettings(
+            enabled=False,
+            base_url="https://openexchangerates.org",
+            snapshot_path="/api/latest.json",
+            cache_seconds=21_600,
+            max_age_seconds=21_600,
+            credential_env="SABIROUTE_OXR_APP_ID",
+        ),
+    }
+
+
+_PACK_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+
+
+class BillingSettings(BaseModel):
+    """Phase 59 (D13 billing & checkout) + G-WP-05B dual-gateway FX.
+
+    Off by default. When on: fixed USD-credit packs are sold in an explicit
+    configured currency, routed to exactly one provider; USD wallet credits
+    remain the accounting unit. No flag here enables a live provider call by
+    itself; credentials and entitlements are deployment data.
     """
 
     enabled: bool = False
     currency: str = "USD"
+    paystack_secret_key: str | None = None
+    paystack_public_key: str | None = None
+    #: G-WP-05B configuration (all inert while ``enabled`` is false).
+    paystack_currency_allowlist: tuple[str, ...] = ()
+    polar_currency_allowlist: tuple[str, ...] = ()
+    currency_routes: dict[str, Literal["polar", "paystack"]] = Field(default_factory=dict)
+    packs: tuple[BillingPackSettings, ...] = ()
+    polar_access_token: str | None = None
+    polar_webhook_secret: str | None = None
+    polar_api_base_url: str = "https://api.polar.sh"
+    fx_provider_order: tuple[str, ...] = (
+        "exchange_api",
+        "frankfurter",
+        "open_exchange_rates",
+    )
+    fx_sources: dict[str, FxSourceSettings] = Field(default_factory=_default_fx_sources)
+    fx_max_disagreement_bps: int = 200
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+    @model_validator(mode="after")
+    def _validate_double_gateway(self) -> BillingSettings:
+        if not self.enabled:
+            return self
+        for label, codes in (
+            ("paystack_currency_allowlist", self.paystack_currency_allowlist),
+            ("polar_currency_allowlist", self.polar_currency_allowlist),
+        ):
+            for code in codes:
+                if not is_iso_currency(code):
+                    raise ValueError(f"{label}: unknown ISO 4217 currency {code!r}")
+            if len(set(codes)) != len(codes):
+                raise ValueError(f"{label}: duplicate currency")
+        allowlists = {
+            "paystack": set(self.paystack_currency_allowlist),
+            "polar": set(self.polar_currency_allowlist),
+        }
+        for code, provider in self.currency_routes.items():
+            if not is_iso_currency(code):
+                raise ValueError(f"currency_routes: unknown ISO 4217 currency {code!r}")
+            if provider not in allowlists:
+                raise ValueError(f"currency_routes[{code}]: unsupported provider {provider!r}")
+            if code not in allowlists[provider]:
+                raise ValueError(
+                    f"currency_routes[{code}]: {provider} is not entitled for {code}"
+                )
+        seen: set[str] = set()
+        for pack in self.packs:
+            if not _PACK_ID_PATTERN.match(pack.id):
+                raise ValueError(f"packs: invalid pack id {pack.id!r}")
+            if pack.id in seen:
+                raise ValueError(f"packs: duplicate pack id {pack.id!r}")
+            seen.add(pack.id)
+            if pack.credit_micro_usd <= 0 or pack.list_price_micro_usd <= 0:
+                raise ValueError(f"pack {pack.id!r}: amounts must be positive")
+            if pack.credit_micro_usd != pack.list_price_micro_usd:
+                raise ValueError(f"pack {pack.id!r}: list price must equal credit (D02)")
+            if pack.credit_micro_usd < 5_000_000 or pack.credit_micro_usd % 10_000 != 0:
+                raise ValueError(
+                    f"pack {pack.id!r}: credit must be >= $5 and cent-aligned"
+                )
+            price_keys: set[tuple[str, str]] = set()
+            for price in pack.prices:
+                key = (price.provider, price.currency)
+                if key in price_keys:
+                    raise ValueError(f"pack {pack.id!r}: duplicate price {key}")
+                price_keys.add(key)
+                if not is_iso_currency(price.currency):
+                    raise ValueError(
+                        f"pack {pack.id!r}: unknown ISO 4217 currency {price.currency!r}"
+                    )
+                if price.currency not in allowlists[price.provider]:
+                    raise ValueError(
+                        f"pack {pack.id!r}: {price.provider} is not entitled for "
+                        f"{price.currency}"
+                    )
+                if price.provider == "polar":
+                    if not price.polar_product_id or not price.polar_product_id.strip():
+                        raise ValueError(
+                            f"pack {pack.id!r}: Polar price {price.currency} needs "
+                            "polar_product_id"
+                        )
+                    if price.amount_minor is None or price.amount_minor <= 0:
+                        raise ValueError(
+                            f"pack {pack.id!r}: Polar price {price.currency} needs a "
+                            "positive amount_minor"
+                        )
+                elif price.amount_minor is not None:
+                    raise ValueError(
+                        f"pack {pack.id!r}: Paystack price {price.currency} derives from "
+                        "the locked FX quote; amount_minor is not allowed"
+                    )
+        if not (0 <= self.fx_max_disagreement_bps <= 10_000):
+            raise ValueError("fx_max_disagreement_bps must be 0..10000")
+        if len(set(self.fx_provider_order)) != len(self.fx_provider_order):
+            raise ValueError("fx_provider_order: duplicate source")
+        for name in self.fx_provider_order:
+            if name not in self.fx_sources:
+                raise ValueError(f"fx_provider_order: unknown source {name!r}")
+        for name, source in self.fx_sources.items():
+            if not (1 <= source.cache_seconds <= 21_600):
+                raise ValueError(f"fx_sources[{name}]: cache_seconds must be 1..21600")
+            if not (1 <= source.max_age_seconds <= 259_200):
+                raise ValueError(f"fx_sources[{name}]: max_age_seconds must be 1..259200")
+            if source.credential_env is not None and not source.credential_env.strip():
+                raise ValueError(f"fx_sources[{name}]: credential_env is empty")
+            if name == "open_exchange_rates" and (
+                source.enabled and not source.credential_env
+            ):
+                raise ValueError(
+                    "fx_sources[open_exchange_rates]: enabled without a credential_env"
+                )
+        return self
 
 
 class FreePoolSettings(BaseModel):
