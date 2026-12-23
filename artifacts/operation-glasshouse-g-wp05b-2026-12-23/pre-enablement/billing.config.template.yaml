@@ -1,0 +1,107 @@
+# G-WP-05B production billing configuration — TEMPLATE (owner direction 2026-12-23)
+#
+# NOT an active config file. Nothing here is wired into config/config.yaml.
+# Billing and cloud_account stay DISABLED. Phase 87 §11.4 pre-enablement gate
+# stays OPEN. Replace each <OWNER_...> token with values the owner supplies;
+# do not treat any token as a production ID. There is exactly ONE pack: the
+# already-approved $5 plan. Do not add a second pack or change pricing.
+#
+# Where this block goes when (and only when) the owner enables it:
+#   top-level `billing:` key in config/config.yaml (SabiRouteConfig.billing).
+#
+# Loader facts (VERIFIED BY INSPECTION, src/sabiroute/config/loader.py +
+# models.py):
+#   - load_config() does NOT expand `os.environ/NAME` inside `billing:`; every
+#     non-credential value below is literal YAML supplied by the owner.
+#   - Credentials fall back to environment variables read directly by the
+#     adapters (src/sabiroute/billing/providers/*.py, api/tenant_wallet.py):
+#       SABIROUTE_PAYSTACK_SECRET_KEY     -> paystack_secret_key
+#       SABIROUTE_POLAR_ACCESS_TOKEN      -> PolarAdapter access_token
+#       SABIROUTE_POLAR_WEBHOOK_SECRET    -> PolarAdapter webhook_secret
+#       SABIROUTE_OXR_APP_ID              -> optional OXR (stays disabled)
+#     Prefer the env variables and leave the secret fields unset in YAML.
+#   - No settlement configuration key exists in BillingSettings today.
+#     Paystack settlement currency/payout account are properties of the
+#     merchant account, not config; the wallet accounting unit stays USD
+#     micro-credit. Do not add a settlement key without an owner decision.
+#   - No implicit provider fallback: every enabled currency has exactly one
+#     provider in currency_routes and must be in that provider's allowlist.
+
+billing:
+  # Activation — default false. Owner flips only after §11.4 pre-enablement
+  # gate is closed (all owner gates satisfied).
+  enabled: false
+
+  # Compatibility wallet/list-price currency (USD accounting unit).
+  currency: USD
+
+  # --- Merchant entitlements (owner evidence required per currency) --------
+  # Paystack: NGN is the sole launch-approved currency (owner 2026-12-23).
+  # GHS, KES, ZAR, RWF, XOF, USD and all others stay OUT until the merchant
+  # account proves entitlement (see paystack-currency-research.md).
+  paystack_currency_allowlist: [NGN]
+  # Polar: empty until sandbox proof and product/price existence are recorded
+  # (see polar-sandbox-verification.md). No currency is entitled today.
+  # polar_currency_allowlist: [<OWNER_POLAR_CURRENCY>]
+
+  # --- Provider routing — one provider per currency, no implicit fallback --
+  currency_routes:
+    NGN: paystack
+
+  # --- The single approved $5 plan -----------------------------------------
+  # Pack id: stable slug owned by the owner (pattern ^[a-z0-9][a-z0-9-]{0,63}$).
+  # No production pack id exists yet — replace the token.
+  packs:
+    - id: "<OWNER_PACK_ID>"
+      # USD-cent aligned; list price equals credit (D02 top-up rule).
+      # $5 plan: 5.00 USD = 5_000_000 micro-USD. Included-credit wording for
+      # the Starter plan is residual R-02 (unset) — do not quote a number
+      # until the owner supplies it.
+      credit_micro_usd: 5000000
+      list_price_micro_usd: 5000000
+      active: false
+      prices:
+        # Paystack entries carry no amount (derived from the locked FX quote).
+        - provider: paystack
+          currency: NGN
+        # Polar entries need owner-supplied product id + amount in ISO minor
+        # units. Leave commented until sandbox proof + product ids exist.
+        # - provider: polar
+        #   currency: <OWNER_POLAR_CURRENCY>
+        #   amount_minor: <OWNER_SUPPLIED_INT>
+        #   polar_product_id: "<OWNER_POLAR_PRODUCT_ID>"
+
+  # --- Provider endpoints --------------------------------------------------
+  polar_api_base_url: "https://api.polar.sh"   # sandbox host only if documented
+
+  # --- FX sources (owner direction: no hard-coded/averaged fallback) -------
+  fx_provider_order: [exchange_api, frankfurter, open_exchange_rates]
+  fx_max_disagreement_bps: 200
+  fx_sources:
+    exchange_api:
+      enabled: true
+      base_url: "https://latest.currency-api.pages.dev"
+      snapshot_path: "/v1/currencies/usd.json"
+      cache_seconds: 21600
+      max_age_seconds: 259200
+    frankfurter:
+      enabled: true
+      base_url: "https://api.frankfurter.dev"
+      snapshot_path: "/v1/latest?base=USD"
+      cache_seconds: 21600
+      max_age_seconds: 259200
+    open_exchange_rates:
+      enabled: false                        # stays disabled unless owner configures SABIROUTE_OXR_APP_ID
+      base_url: "https://openexchangerates.org"
+      snapshot_path: "/api/latest.json"
+      cache_seconds: 21600
+      max_age_seconds: 21600
+      credential_env: SABIROUTE_OXR_APP_ID
+
+  # Credentials: leave unset here; supply via environment variables
+  #   SABIROUTE_PAYSTACK_SECRET_KEY, SABIROUTE_POLAR_ACCESS_TOKEN,
+  #   SABIROUTE_POLAR_WEBHOOK_SECRET, optional SABIROUTE_OXR_APP_ID.
+  # paystack_secret_key: (unset — env)
+  # paystack_public_key: (unset — env / owner)
+  # polar_access_token: (unset — env)
+  # polar_webhook_secret: (unset — env)

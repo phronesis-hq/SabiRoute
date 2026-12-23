@@ -1,0 +1,9 @@
+# DRAFT — NOT APPROVED — NOT SERVED
+page: subprocessors
+candidate version: 1
+
+Subprocessors used by the hosted service:
+
+Paystack — payment processor. Purpose: card payments and checkout at the point of top-up. Data: billing contact and transaction reference; never card data. [OWNER INPUT REQUIRED: confirm wording.]
+
+Email provider — reserved, unnamed. Purpose: transactional email. Data: [OWNER INPUT REQUIRED].

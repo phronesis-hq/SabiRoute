@@ -55,6 +55,11 @@ class ApiKeyIdentity:
     lineage_id: str | None = None
     allowed_models: tuple[str, ...] | None = None
     allowed_providers: tuple[str, ...] | None = None
+    # S3 (WP-04, P-S3-10): workspace-scoped keys are the only ones that use
+    # the consolidated admission order. Legacy operator keys are None.
+    workspace_id: str | None = None
+    # S4a (WP-05, P-S4A-17): organisation owning the wallet; None for legacy keys.
+    organisation_id: str | None = None
 
 
 #: S2 (P-S2-12): a key's ``last_used_at`` is written at most once per minute.
@@ -455,6 +460,24 @@ class ApiKeyStore(Protocol):
     ) -> None: ...
 
     def release_budget(self, key_id: str, request_id: str) -> None: ...
+
+    # S3 (WP-04, Phase 82): workspace budgets (used only on the consolidated
+    # admission path when cloud_account.enabled is true).
+    def get_workspace_budgets(self, workspace_id: str) -> list[dict[str, Any]]: ...
+
+    def reserve_workspace_budget(
+        self,
+        workspace_id: str,
+        request_id: str,
+        estimated_micro_usd: int,
+        now: datetime,
+    ) -> dict[str, Any] | None: ...
+
+    def reconcile_workspace_budget(
+        self, workspace_id: str, request_id: str, actual_micro_usd: int | None
+    ) -> None: ...
+
+    def release_workspace_budget(self, workspace_id: str, request_id: str) -> None: ...
 
     def create_usage_event(self, event: RequestUsageEvent) -> None: ...
 

@@ -158,6 +158,12 @@ def test_migrations_rerun_idempotently(tmp_path):
             # S1 (WP-02, Phase 58): sessions, login throttle, tenant audit.
             "0012-wp02-sessions-and-tenant-audit",
             "0013-wp03-api-key-tenant-extensions",
+            # S3 (WP-04, Phase 82): workspace budgets.
+            "0014-wp04-workspace-budgets",
+            # S4a (WP-05, Phase 84): wallet ledger and checkout payments.
+            "0015-wp05-wallet-ledger",
+            "0016-wp05-checkout-payments",
+            "0017-wp05b-dual-gateway-fx",
         ]
     finally:
         second.close()

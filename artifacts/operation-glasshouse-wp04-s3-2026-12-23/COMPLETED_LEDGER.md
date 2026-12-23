@@ -1,0 +1,29 @@
+# Operation Glasshouse WP-04/S3 — COMPLETED ledger (Phase 82)
+
+Status: **DONE_WITH_CONCERNS** (see "Deviations / not verified").
+Date: 2026-12-23. Branch `feat/operation-compass-c0-source-typing` @ `e3c0730` + uncommitted working tree. No commit/branch/merge/rebase/push.
+Spec: `docs/planning/S3_WORKSPACE_BUDGETS_SCOPE_SPEC.md` (Accepted 2026-12-22, owner — Phase 82). APPROVALS entry appended (verbatim) at end of `docs/planning/APPROVALS.md`.
+
+## Built
+- `security/workspace_budgets.py` — INTERVALS, `validate_budget_set`, `period_bounds`, `usd_to_micro_usd`, `WorkspaceBudgetRefusal`, `workspace_refusal_body` (doc 09 §2 golden), `admission_order`, async `evaluate_admission` (single order: workspace_budget → key_budget → rate_limit → routing).
+- `security/store.py` — tables `sabiroute_workspace_budgets`, `sabiroute_workspace_settings`, `sabiroute_workspace_budget_reservations`; revision `0014-wp04-workspace-budgets`; `REVERSE_SQL_0014`; CORE_TABLES / `_schema_tables` / check_schema / `_REQUIRED_COLUMNS`; methods `get/set_workspace_budgets`, `get/set_workspace_settings`, `reserve_workspace_budget` (write-lock first, broadest interval named), `get_workspace_budget_spend`, `reconcile_workspace_budget`, `release_workspace_budget`, `list_workspace_budget_activity`.
+- `api/tenant_budgets.py` — 4 tenant routes (`GET/PUT /admin/workspaces/{id}/budgets`, `PATCH …/settings`, `GET …/budgets/activity`), mounted in `main.py` only under `cloud_account.enabled`; S1 error envelope; audit rows `workspace.budget_updated`, `workspace.settings_updated`.
+- `api/completions.py` — consolidated path only when `cloud_account.enabled=true` AND `identity.workspace_id` set; flag-off / legacy NULL-workspace path untouched; workspace reservation reconciled/released alongside the key reservation in finish(), snapshot-failure and cancellation cleanups; 403 golden refusal + `budget.exhausted` webhook with `scope="workspace"`.
+- `security/keys.py` — `ApiKeyIdentity.workspace_id`; `ApiKeyStore` protocol workspace methods. `security/auth.py` — populates `workspace_id`.
+- `security/tenant_authorize.py` — `WORKSPACE_BUDGET_ACTIVITY` (org_owner, org_admin, workspace_admin). `security/tenancy_store.py` — two audit actions. `api/tenant_admin.py` — `resolve_tenant_caller_read/write` wrappers.
+- Tests: `tests/test_s3_workspace_budgets.py` (26 tests); migration tails updated in `tests/test_store_migrations.py`, `tests/test_usage_source.py`, `tests/test_s0_account_persistence.py`; `tests/test_schema_validators.py` table inventory + DDL fixtures.
+
+## Gates
+- `tests/test_s3_workspace_budgets.py`: 26 passed.
+- Focused suites (S3 + S2 + S1 + budgets/settlement/quota/rate-limit + migrations/schema/S0/usage): 211 passed (focused.log).
+- Full pytest excluding `tests/test_harness_conformance_r2b.py`: 5287 passed, 11 skipped (Redis/PG opt-in skipped).
+- `ruff check src tests`: all checks passed (ruff.log).
+- `mypy src`: no issues, 366 files (mypy.log).
+- gstack-checks: see run output.
+
+## Closure pass (2026-12-23) — deviations closed
+1. **Golden-test-first — CLOSED.** Disposable worktree at `69ddbe5` (S3 absent); behavioral test `tests/test_s3_golden_evaluation_order.py` (drives `/v1/chat/completions` through the real app; imports no S3 helper) run there against the unmodified path: **4 passed** (`golden_order_pre_edit_69ddbe5.log`). Same test copied into this tree and run flag-off after the edit: **4 passed** (`golden_order_post_edit_flag_off.log`). Worktree removed; no production code edited in the old checkout.
+2. **Postgres — CLOSED.** Throwaway cluster (PG 17, `127.0.0.1:55434`, `/tmp/s3-pg-data`, stopped after the run). `postgres_0014_migration_and_race.log`: `0014` upgrade x2, `check_schema` ok, `REVERSE_SQL_0014` drops the three tables, re-upgrade + `check_schema` ok, `0014` recorded once; PG race: two concurrent reservations at the limit boundary → admitted=1, refused=1. `postgres_opt_in_pytest.log`: S3 + golden + S1/S2 + S0/fs003/shared-inference/user-quotas/tbr06/migrations/schema with `SABIROUTE_TEST_PG_URL`: **254 passed** (Redis-only test deselected by its own skip in the earlier combined run).
+3. **Coverage — CLOSED.** Added to `tests/test_s3_workspace_budgets.py`: key budget refused 429 before rate limit under consolidated admission (`_DenyAllLimiter` injected); workspace reservation released after routing 503 `no_healthy_deployment` (spend back to 0); `budget.exhausted` webhook payload asserted (`scope=workspace`, `workspace_id`, `window=monthly`, `limit_micro_usd`, `spent_micro_usd`, `key_id`, `request_id`); activity route returns only the workspace's recent `budget_exceeded` rows and is 200 for org_owner/workspace_admin, 403 for member/viewer/org_viewer.
+4. **max_tokens — CLOSED.** Consolidated path now refuses `400 budget_output_cap_required` when a workspace budget applies and `max_tokens` is absent/non-positive (same message/type as the key-budget path); no workspace budget → admitted as before. Tested, including zero spend after the refusal. Flag-off / legacy path unchanged (golden flag-off run green).
+5. **Final gates (2026-12-23).** `tests/test_s3_workspace_budgets.py` 31 + golden 4 = **35 passed**; focused suites **220 passed** (`focused.log`); `ruff check src tests` clean (`ruff.log`); `mypy src` clean (`mypy.log`); full pytest excluding `tests/test_harness_conformance_r2b.py`: **5291 passed, 11 skipped, 5 failed** (`full.log`) — all 5 failures are Compass tests (`test_compass_a11y_tree`, `test_compass_route_registry` x2, `test_compass_webapp_static` x2) caused by uncommitted `web/compass/*` edits and new `artifacts/operation-compass-cwp03/04-*` present on disk from outside S3 (`git status`); S3 touched nothing under `web/compass`. Same 5 tests passed earlier on the pre-window tree. gstack `/build-check` still reports NOT_READY on repo-wide `ruff check .` / `mypy .` / unmapped pregate files (pre-existing, not S3).

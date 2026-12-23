@@ -117,6 +117,8 @@ async def require_client_key(
         lineage_id=record.lineage_id,
         allowed_models=record.allowed_models,
         allowed_providers=record.allowed_providers,
+        workspace_id=record.workspace_id,
+        organisation_id=record.organisation_id,
     )
     return record
 

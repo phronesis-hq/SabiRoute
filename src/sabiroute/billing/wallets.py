@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 
 @dataclass
@@ -19,10 +19,24 @@ class CreditWallet:
         return self.balance_micro_usd
 
     def debit_at_cost(self, cost_usd: Decimal) -> bool:
-        """Debit exactly the provider cost. False (no charge) if insufficient."""
-        micro = int((cost_usd * Decimal(1_000_000)).to_integral_value())
-        if micro < 0:
+        """Debit exactly the provider cost. False (no charge) if insufficient.
+
+        S4a (E-2, I-05): the negative check runs before conversion, rounding
+        is explicit ROUND_HALF_UP, and a float/bool cost is refused.
+        """
+        if isinstance(cost_usd, bool) or isinstance(cost_usd, float):
+            raise ValueError("cost must be a Decimal, int or str")
+        if not isinstance(cost_usd, (Decimal, int, str)):
+            raise ValueError("cost must be a Decimal, int or str")
+        if isinstance(cost_usd, str):
+            cost_usd = Decimal(cost_usd)
+        elif isinstance(cost_usd, int):
+            cost_usd = Decimal(cost_usd)
+        if not cost_usd.is_finite():
+            raise ValueError("cost must be finite")
+        if cost_usd < 0:
             raise ValueError("cost must be >= 0")
+        micro = int((cost_usd * Decimal(1_000_000)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
         if micro > self.balance_micro_usd:
             return False
         self.balance_micro_usd -= micro

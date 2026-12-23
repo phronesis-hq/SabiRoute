@@ -1,0 +1,9 @@
+# DRAFT — NOT APPROVED — NOT SERVED
+page: privacy
+candidate version: 1
+
+SabiRoute stores account data (organisation, members, keys and settings), routing telemetry (which route served each request, latency, errors) and cost provenance (what each request cost). Prompt content is not stored by default; storing it is opt-in only.
+
+Data region: default region only. SabiRoute makes no regional-hosting claim.
+
+See the subprocessor list at /legal/subprocessors and the Terms at /legal/terms.

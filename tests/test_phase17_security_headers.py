@@ -95,6 +95,28 @@ def test_served_uis_carry_the_same_policy() -> None:
             assert response.headers["x-content-type-options"] == "nosniff", path
 
 
+def test_legal_paths_carry_the_same_policy() -> None:
+    # S4b (P-S4B-15): the public legal/pricing paths and their same-origin
+    # stylesheet answer 200 (owner-approved text) or 404 (no approved record
+    # yet), and every response carries the strict policy either way.
+    with _client() as client:
+        for path in (
+            "/legal/terms",
+            "/legal/refunds",
+            "/legal/privacy",
+            "/legal/subprocessors",
+            "/pricing",
+            "/legal/assets/legal.css",
+        ):
+            response = client.get(path)
+            assert response.status_code in (200, 404), path
+            assert (
+                response.headers["content-security-policy"] == CONTENT_SECURITY_POLICY
+            ), path
+            assert response.headers["x-content-type-options"] == "nosniff", path
+            assert response.headers["strict-transport-security"] == STRICT_TRANSPORT_SECURITY
+
+
 def test_static_ui_assets_are_same_origin_and_csp_safe() -> None:
     """The policy is safe only if the pages load assets from their own mount."""
     sabichat = (WEB_DIR / "index.html").read_text(encoding="utf-8")
