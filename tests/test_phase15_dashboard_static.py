@@ -290,7 +290,7 @@ def test_dashboard_respects_stated_preferences_and_tab_visibility():
 
     The base surface is dark and a light override is derived from the stated
     scheme, so either direction proves the page honours it. Since C13 the
-    scheme is resolved once by the inline bootstrap instead of by a media query
+    scheme is resolved once by the theme bootstrap script instead of by a media query
     in the stylesheet: the token layer keys off one explicit `data-theme`, so
     "System" and an explicit Light/Dark choice can never disagree. The other
     two are separate promises an operator cannot see being broken: a console
@@ -300,7 +300,9 @@ def test_dashboard_respects_stated_preferences_and_tab_visibility():
     css = read("dashboard.css")
     script = read("dashboard.js")
     html = read("index.html")
-    assert 'matchMedia("(prefers-color-scheme: light)")' in html, (
+    boot = read("theme-boot.js")
+    assert "theme-boot.js" in html, "the shell no longer loads the theme bootstrap"
+    assert 'matchMedia("(prefers-color-scheme: light)")' in boot, (
         "nothing consults the stated scheme, so System would not follow the OS"
     )
     assert ':root[data-theme="light"]' in css, (
@@ -1556,22 +1558,29 @@ def test_c13_theme_toggle_is_three_way_and_resolves_before_first_paint():
     an edge case.
     """
     html = read("index.html")
-    read_at = html.find("sabiroute.theme")
+    boot = read("theme-boot.js")
+    boot_at = html.find("theme-boot.js")
     css_at = html.find("dashboard.css")
-    assert read_at != -1, "the stored theme choice is never read"
+    assert boot_at != -1, "the stored theme choice is never read"
     assert css_at != -1, "index.html no longer links the stylesheet"
-    assert read_at < css_at, (
+    assert boot_at < css_at, (
         "the theme script runs at or after the stylesheet, so the page paints "
         "the wrong theme first and corrects on every load"
     )
-    assert "<script>" in html[:css_at], (
-        "the bootstrap must be a literal inline script in the head, not a "
-        "deferred module: deferring it reintroduces the flash"
+    boot_tag = re.search(r'<script\b[^>]*theme-boot\.js[^>]*>', html[:css_at])
+    assert boot_tag, (
+        "the bootstrap must be a synchronous same-origin script in the head "
+        "before the stylesheet: a deferred module reintroduces the flash, and "
+        "an inline script is blocked by the strict Phase 17 CSP"
     )
-    assert "try { stored = localStorage.getItem" in html, (
+    assert "defer" not in boot_tag.group(0) and "async" not in boot_tag.group(0), (
+        "an async/defer bootstrap runs after the stylesheet and reintroduces "
+        "the flash"
+    )
+    assert "try { stored = localStorage.getItem" in boot, (
         "the storage read is unguarded, so a private window would throw"
     )
-    assert 'setAttribute("data-theme"' in html
+    assert 'setAttribute("data-theme"' in boot
 
     script = read("dashboard.js")
     assert 'THEME_KEY = "sabiroute.theme"' in script, (
@@ -1600,6 +1609,32 @@ def test_c13_theme_toggle_is_three_way_and_resolves_before_first_paint():
         "choice are two sources of truth for the same token"
     )
 
+
+def test_dashboard_shell_has_no_inline_script():
+    """The strict Phase 17 CSP is ``script-src 'self'`` with no nonce or hash.
+
+    Every script the dashboard shell loads must therefore be a same-origin
+    external file: an inline block is blocked at runtime and leaves a console
+    CSP violation on every load.
+    """
+    html = read("index.html")
+    tags = re.findall(r"<script\b[^>]*>", html)
+    assert tags, "the shell loads no script at all"
+    for tag in tags:
+        src = re.search(r'\bsrc="([^"]+)"', tag)
+        assert src, f"inline script remains in the dashboard shell: {tag}"
+        assert not re.match(r"^(?:[a-z][a-z0-9+.-]*:)?//", src.group(1), re.I), (
+            f"the dashboard loads a script from another origin: {src.group(1)}"
+        )
+    node = shutil.which("node")
+    if node is not None:
+        result = subprocess.run(
+            [node, "--check", str(DASHBOARD_DIR / "theme-boot.js")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 0, result.stderr
 
 def test_the_recent_requests_footer_states_the_bound_that_is_actually_hiding_rows():
     """STAGE-5 §10 truncation contract: a bounded table says so.

@@ -1,0 +1,27 @@
+PASS  A0  console renders its panels
+PASS  A1  rail is a named landmark and marks exactly one current view
+PASS  A2  every panel is labelled by its own level-2 title heading
+PASS  A3  heading levels do not skip
+PASS  A4  every ARIA IDREF resolves to a real element
+PASS  A5  no focusable control is inside aria-hidden
+PASS  A15  every keyboard-focusable control shows a computed focus indicator
+PASS  A6  every focusable control in the accessibility tree has a name and a computed box
+PASS  A7  #announcer is a polite, atomic status region
+PASS  A8  theme control is a legend-named fieldset with exactly one checked radio
+PASS  A9  a failed refresh marks panels stale in text a screen reader can read
+PASS  A10  the degraded refresh is announced through the live region
+PASS  A11  Enter on a map node sets aria-pressed on that same route
+PASS  A12  the pressed route is reported as pressed in the accessibility tree
+PASS  A13  Escape clears the selection in the DOM and in the accessibility tree
+PASS  A14  no CSS animation keeps running under prefers-reduced-motion
+PASS  A16  every Tier A view renders a panel with its own title
+PASS  A17  the 390px mobile nav is a closed off-canvas rail until its toggle opens it; Esc closes and restores focus
+PASS  A18  the request-detail drawer is a named, non-modal dialog: Enter opens it, Escape closes it to the row, and #requests/<id> deep-links it
+PASS  A19  Models is a named tablist whose ArrowRight selection moves the tabpanel's accessible name; the detail table is labelled
+PASS  A20  Routes is a named horizontal tablist: ArrowRight moves selection, focus and hash together, and every legacy alias lands on its tab
+PASS  A21  data-table headers are sticky at top 0 on a surface token, and a focusable data row shows a --focus-ring outline of at least 2px
+PASS  A22  Keys: an active row's expand button toggles aria-expanded under aria-controls, keeps focus, and fills the named region with budget, rate-limit and usage words
+PASS  A23  Providers: the credential status table is named and shows set/empty words from the allowlist-only summary, or the plain-text fallback sentence
+PASS  A24  Latency: the table shows p50 and p95 columns when the payload carries them, otherwise the panel states avg only
+
+26/26 checks passed

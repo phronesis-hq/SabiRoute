@@ -1,0 +1,1615 @@
+{
+  "url": "http://127.0.0.1:8098/admin/dashboard/",
+  "capturedAt": "2026-12-23T10:28:26.431Z",
+  "matrix": {
+    "destinations": 17,
+    "tabs": 6,
+    "wave4States": 3,
+    "combos": 4
+  },
+  "combos": {
+    "dark-1440": {
+      "views": {
+        "overview": {
+          "title": "Overview",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Provider topology",
+            "Recent requests",
+            "Requests per day",
+            "Quick start",
+            "Routes",
+            "Errors",
+            "Tokens by model"
+          ],
+          "tables": 4,
+          "rows": 15,
+          "routesTab": null,
+          "activeNav": "nav:overview",
+          "hash": "#overview"
+        },
+        "traces": {
+          "title": "Requests",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Request traces"
+          ],
+          "tables": 1,
+          "rows": 3,
+          "routesTab": null,
+          "activeNav": "nav:traces",
+          "hash": "#traces"
+        },
+        "errors": {
+          "title": "Errors",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Errors"
+          ],
+          "tables": 1,
+          "rows": 2,
+          "routesTab": null,
+          "activeNav": "nav:errors",
+          "hash": "#errors"
+        },
+        "latency": {
+          "title": "Latency",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Latency"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": null,
+          "activeNav": "nav:latency",
+          "hash": "#latency"
+        },
+        "routes": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Deployments"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": "routes-tab-deployments",
+          "activeNav": "nav:routes",
+          "hash": "#routes"
+        },
+        "models": {
+          "title": "Models",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Models"
+          ],
+          "tables": 1,
+          "rows": 1,
+          "routesTab": null,
+          "activeNav": "nav:models",
+          "hash": "#models"
+        },
+        "tokens": {
+          "title": "Tokens",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Tokens by model"
+          ],
+          "tables": 1,
+          "rows": 4,
+          "routesTab": null,
+          "activeNav": "nav:tokens",
+          "hash": "#tokens"
+        },
+        "spend": {
+          "title": "Spend",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Price table",
+            "Observed spend"
+          ],
+          "tables": 2,
+          "rows": 15,
+          "routesTab": null,
+          "activeNav": "nav:spend",
+          "hash": "#spend"
+        },
+        "keys": {
+          "title": "Keys",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "API keys"
+          ],
+          "tables": 1,
+          "rows": 2,
+          "routesTab": null,
+          "activeNav": "nav:keys",
+          "hash": "#keys"
+        },
+        "endpoints": {
+          "title": "Endpoints",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Endpoints"
+          ],
+          "tables": 1,
+          "rows": 21,
+          "routesTab": null,
+          "activeNav": "nav:endpoints",
+          "hash": "#endpoints"
+        },
+        "flags": {
+          "title": "Flags",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Feature flags",
+            "Security",
+            "Network",
+            "Policies",
+            "Runtime",
+            "CLI",
+            "Health"
+          ],
+          "tables": 6,
+          "rows": 14,
+          "routesTab": null,
+          "activeNav": "nav:flags",
+          "hash": "#flags"
+        },
+        "playground": {
+          "title": "Playground",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Playground"
+          ],
+          "tables": 0,
+          "rows": 0,
+          "routesTab": null,
+          "activeNav": "nav:playground",
+          "hash": "#playground"
+        },
+        "seats": {
+          "title": "Overview",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Provider topology",
+            "Recent requests",
+            "Requests per day",
+            "Quick start",
+            "Routes",
+            "Errors",
+            "Tokens by model"
+          ],
+          "tables": 4,
+          "rows": 15,
+          "routesTab": null,
+          "activeNav": "nav:overview",
+          "hash": "#seats"
+        },
+        "plugins": {
+          "title": "Overview",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Provider topology",
+            "Recent requests",
+            "Requests per day",
+            "Quick start",
+            "Routes",
+            "Errors",
+            "Tokens by model"
+          ],
+          "tables": 4,
+          "rows": 15,
+          "routesTab": null,
+          "activeNav": "nav:overview",
+          "hash": "#plugins"
+        },
+        "protocol": {
+          "title": "Protocol",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Protocol compatibility",
+            "Compression policy"
+          ],
+          "tables": 1,
+          "rows": 8,
+          "routesTab": null,
+          "activeNav": "nav:protocol",
+          "hash": "#protocol"
+        },
+        "webhooks": {
+          "title": "Webhooks",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Event webhooks"
+          ],
+          "tables": 0,
+          "rows": 0,
+          "routesTab": null,
+          "activeNav": "nav:webhooks",
+          "hash": "#webhooks"
+        },
+        "compare": {
+          "title": "Compare",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Parallel compare"
+          ],
+          "tables": 0,
+          "rows": 0,
+          "routesTab": null,
+          "activeNav": "nav:compare",
+          "hash": "#compare"
+        }
+      },
+      "tabs": {
+        "deployments": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Deployments"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": "routes-tab-deployments",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=deployments"
+        },
+        "radar": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Radar"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": "routes-tab-radar",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=radar"
+        },
+        "providers": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Providers",
+            "Concurrency gates"
+          ],
+          "tables": 3,
+          "rows": 29,
+          "routesTab": "routes-tab-providers",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=providers"
+        },
+        "cooldowns": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Health and cooldowns"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": "routes-tab-cooldowns",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=cooldowns"
+        },
+        "chains": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Fallback chains"
+          ],
+          "tables": 1,
+          "rows": 1,
+          "routesTab": "routes-tab-chains",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=chains"
+        },
+        "capabilities": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Tool catalog"
+          ],
+          "tables": 1,
+          "rows": 13,
+          "routesTab": "routes-tab-capabilities",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=capabilities"
+        }
+      },
+      "states": {
+        "keys-expanded": {
+          "title": "Keys",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "API keys"
+          ],
+          "tables": 2,
+          "rows": 4,
+          "routesTab": null,
+          "activeNav": "nav:keys",
+          "hash": "#keys"
+        },
+        "routes-providers-credential": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Providers",
+            "Concurrency gates"
+          ],
+          "tables": 3,
+          "rows": 29,
+          "routesTab": "routes-tab-providers",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=providers"
+        },
+        "latency-percentiles": {
+          "title": "Latency",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Latency"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": null,
+          "activeNav": "nav:latency",
+          "hash": "#latency"
+        }
+      }
+    },
+    "light-1440": {
+      "views": {
+        "overview": {
+          "title": "Overview",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Provider topology",
+            "Recent requests",
+            "Requests per day",
+            "Quick start",
+            "Routes",
+            "Errors",
+            "Tokens by model"
+          ],
+          "tables": 4,
+          "rows": 15,
+          "routesTab": null,
+          "activeNav": "nav:overview",
+          "hash": "#overview"
+        },
+        "traces": {
+          "title": "Requests",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Request traces"
+          ],
+          "tables": 1,
+          "rows": 3,
+          "routesTab": null,
+          "activeNav": "nav:traces",
+          "hash": "#traces"
+        },
+        "errors": {
+          "title": "Errors",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Errors"
+          ],
+          "tables": 1,
+          "rows": 2,
+          "routesTab": null,
+          "activeNav": "nav:errors",
+          "hash": "#errors"
+        },
+        "latency": {
+          "title": "Latency",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Latency"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": null,
+          "activeNav": "nav:latency",
+          "hash": "#latency"
+        },
+        "routes": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Deployments"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": "routes-tab-deployments",
+          "activeNav": "nav:routes",
+          "hash": "#routes"
+        },
+        "models": {
+          "title": "Models",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Models"
+          ],
+          "tables": 1,
+          "rows": 1,
+          "routesTab": null,
+          "activeNav": "nav:models",
+          "hash": "#models"
+        },
+        "tokens": {
+          "title": "Tokens",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Tokens by model"
+          ],
+          "tables": 1,
+          "rows": 4,
+          "routesTab": null,
+          "activeNav": "nav:tokens",
+          "hash": "#tokens"
+        },
+        "spend": {
+          "title": "Spend",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Price table",
+            "Observed spend"
+          ],
+          "tables": 2,
+          "rows": 15,
+          "routesTab": null,
+          "activeNav": "nav:spend",
+          "hash": "#spend"
+        },
+        "keys": {
+          "title": "Keys",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "API keys"
+          ],
+          "tables": 1,
+          "rows": 2,
+          "routesTab": null,
+          "activeNav": "nav:keys",
+          "hash": "#keys"
+        },
+        "endpoints": {
+          "title": "Endpoints",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Endpoints"
+          ],
+          "tables": 1,
+          "rows": 21,
+          "routesTab": null,
+          "activeNav": "nav:endpoints",
+          "hash": "#endpoints"
+        },
+        "flags": {
+          "title": "Flags",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Feature flags",
+            "Security",
+            "Network",
+            "Policies",
+            "Runtime",
+            "CLI",
+            "Health"
+          ],
+          "tables": 6,
+          "rows": 14,
+          "routesTab": null,
+          "activeNav": "nav:flags",
+          "hash": "#flags"
+        },
+        "playground": {
+          "title": "Playground",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Playground"
+          ],
+          "tables": 0,
+          "rows": 0,
+          "routesTab": null,
+          "activeNav": "nav:playground",
+          "hash": "#playground"
+        },
+        "seats": {
+          "title": "Overview",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Provider topology",
+            "Recent requests",
+            "Requests per day",
+            "Quick start",
+            "Routes",
+            "Errors",
+            "Tokens by model"
+          ],
+          "tables": 4,
+          "rows": 15,
+          "routesTab": null,
+          "activeNav": "nav:overview",
+          "hash": "#seats"
+        },
+        "plugins": {
+          "title": "Overview",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Provider topology",
+            "Recent requests",
+            "Requests per day",
+            "Quick start",
+            "Routes",
+            "Errors",
+            "Tokens by model"
+          ],
+          "tables": 4,
+          "rows": 15,
+          "routesTab": null,
+          "activeNav": "nav:overview",
+          "hash": "#plugins"
+        },
+        "protocol": {
+          "title": "Protocol",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Protocol compatibility",
+            "Compression policy"
+          ],
+          "tables": 1,
+          "rows": 8,
+          "routesTab": null,
+          "activeNav": "nav:protocol",
+          "hash": "#protocol"
+        },
+        "webhooks": {
+          "title": "Webhooks",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Event webhooks"
+          ],
+          "tables": 0,
+          "rows": 0,
+          "routesTab": null,
+          "activeNav": "nav:webhooks",
+          "hash": "#webhooks"
+        },
+        "compare": {
+          "title": "Compare",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Parallel compare"
+          ],
+          "tables": 0,
+          "rows": 0,
+          "routesTab": null,
+          "activeNav": "nav:compare",
+          "hash": "#compare"
+        }
+      },
+      "tabs": {
+        "deployments": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Deployments"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": "routes-tab-deployments",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=deployments"
+        },
+        "radar": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Radar"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": "routes-tab-radar",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=radar"
+        },
+        "providers": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Providers",
+            "Concurrency gates"
+          ],
+          "tables": 3,
+          "rows": 29,
+          "routesTab": "routes-tab-providers",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=providers"
+        },
+        "cooldowns": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Health and cooldowns"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": "routes-tab-cooldowns",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=cooldowns"
+        },
+        "chains": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Fallback chains"
+          ],
+          "tables": 1,
+          "rows": 1,
+          "routesTab": "routes-tab-chains",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=chains"
+        },
+        "capabilities": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Tool catalog"
+          ],
+          "tables": 1,
+          "rows": 13,
+          "routesTab": "routes-tab-capabilities",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=capabilities"
+        }
+      },
+      "states": {
+        "keys-expanded": {
+          "title": "Keys",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "API keys"
+          ],
+          "tables": 2,
+          "rows": 4,
+          "routesTab": null,
+          "activeNav": "nav:keys",
+          "hash": "#keys"
+        },
+        "routes-providers-credential": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Providers",
+            "Concurrency gates"
+          ],
+          "tables": 3,
+          "rows": 29,
+          "routesTab": "routes-tab-providers",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=providers"
+        },
+        "latency-percentiles": {
+          "title": "Latency",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Latency"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": null,
+          "activeNav": "nav:latency",
+          "hash": "#latency"
+        }
+      }
+    },
+    "dark-390": {
+      "views": {
+        "overview": {
+          "title": "Overview",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Provider topology",
+            "Recent requests",
+            "Requests per day",
+            "Quick start",
+            "Routes",
+            "Errors",
+            "Tokens by model"
+          ],
+          "tables": 4,
+          "rows": 15,
+          "routesTab": null,
+          "activeNav": "nav:overview",
+          "hash": "#overview"
+        },
+        "traces": {
+          "title": "Requests",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Request traces"
+          ],
+          "tables": 1,
+          "rows": 3,
+          "routesTab": null,
+          "activeNav": "nav:traces",
+          "hash": "#traces"
+        },
+        "errors": {
+          "title": "Errors",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Errors"
+          ],
+          "tables": 1,
+          "rows": 2,
+          "routesTab": null,
+          "activeNav": "nav:errors",
+          "hash": "#errors"
+        },
+        "latency": {
+          "title": "Latency",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Latency"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": null,
+          "activeNav": "nav:latency",
+          "hash": "#latency"
+        },
+        "routes": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Deployments"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": "routes-tab-deployments",
+          "activeNav": "nav:routes",
+          "hash": "#routes"
+        },
+        "models": {
+          "title": "Models",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Models"
+          ],
+          "tables": 1,
+          "rows": 1,
+          "routesTab": null,
+          "activeNav": "nav:models",
+          "hash": "#models"
+        },
+        "tokens": {
+          "title": "Tokens",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Tokens by model"
+          ],
+          "tables": 1,
+          "rows": 4,
+          "routesTab": null,
+          "activeNav": "nav:tokens",
+          "hash": "#tokens"
+        },
+        "spend": {
+          "title": "Spend",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Price table",
+            "Observed spend"
+          ],
+          "tables": 2,
+          "rows": 15,
+          "routesTab": null,
+          "activeNav": "nav:spend",
+          "hash": "#spend"
+        },
+        "keys": {
+          "title": "Keys",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "API keys"
+          ],
+          "tables": 1,
+          "rows": 2,
+          "routesTab": null,
+          "activeNav": "nav:keys",
+          "hash": "#keys"
+        },
+        "endpoints": {
+          "title": "Endpoints",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Endpoints"
+          ],
+          "tables": 1,
+          "rows": 21,
+          "routesTab": null,
+          "activeNav": "nav:endpoints",
+          "hash": "#endpoints"
+        },
+        "flags": {
+          "title": "Flags",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Feature flags",
+            "Security",
+            "Network",
+            "Policies",
+            "Runtime",
+            "CLI",
+            "Health"
+          ],
+          "tables": 6,
+          "rows": 14,
+          "routesTab": null,
+          "activeNav": "nav:flags",
+          "hash": "#flags"
+        },
+        "playground": {
+          "title": "Playground",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Playground"
+          ],
+          "tables": 0,
+          "rows": 0,
+          "routesTab": null,
+          "activeNav": "nav:playground",
+          "hash": "#playground"
+        },
+        "seats": {
+          "title": "Overview",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Provider topology",
+            "Recent requests",
+            "Requests per day",
+            "Quick start",
+            "Routes",
+            "Errors",
+            "Tokens by model"
+          ],
+          "tables": 4,
+          "rows": 15,
+          "routesTab": null,
+          "activeNav": "nav:overview",
+          "hash": "#seats"
+        },
+        "plugins": {
+          "title": "Overview",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Provider topology",
+            "Recent requests",
+            "Requests per day",
+            "Quick start",
+            "Routes",
+            "Errors",
+            "Tokens by model"
+          ],
+          "tables": 4,
+          "rows": 15,
+          "routesTab": null,
+          "activeNav": "nav:overview",
+          "hash": "#plugins"
+        },
+        "protocol": {
+          "title": "Protocol",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Protocol compatibility",
+            "Compression policy"
+          ],
+          "tables": 1,
+          "rows": 8,
+          "routesTab": null,
+          "activeNav": "nav:protocol",
+          "hash": "#protocol"
+        },
+        "webhooks": {
+          "title": "Webhooks",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Event webhooks"
+          ],
+          "tables": 0,
+          "rows": 0,
+          "routesTab": null,
+          "activeNav": "nav:webhooks",
+          "hash": "#webhooks"
+        },
+        "compare": {
+          "title": "Compare",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Parallel compare"
+          ],
+          "tables": 0,
+          "rows": 0,
+          "routesTab": null,
+          "activeNav": "nav:compare",
+          "hash": "#compare"
+        }
+      },
+      "tabs": {
+        "deployments": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Deployments"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": "routes-tab-deployments",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=deployments"
+        },
+        "radar": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Radar"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": "routes-tab-radar",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=radar"
+        },
+        "providers": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Providers",
+            "Concurrency gates"
+          ],
+          "tables": 3,
+          "rows": 29,
+          "routesTab": "routes-tab-providers",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=providers"
+        },
+        "cooldowns": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Health and cooldowns"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": "routes-tab-cooldowns",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=cooldowns"
+        },
+        "chains": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Fallback chains"
+          ],
+          "tables": 1,
+          "rows": 1,
+          "routesTab": "routes-tab-chains",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=chains"
+        },
+        "capabilities": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Tool catalog"
+          ],
+          "tables": 1,
+          "rows": 13,
+          "routesTab": "routes-tab-capabilities",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=capabilities"
+        }
+      },
+      "states": {
+        "keys-expanded": {
+          "title": "Keys",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "API keys"
+          ],
+          "tables": 2,
+          "rows": 4,
+          "routesTab": null,
+          "activeNav": "nav:keys",
+          "hash": "#keys"
+        },
+        "routes-providers-credential": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Providers",
+            "Concurrency gates"
+          ],
+          "tables": 3,
+          "rows": 29,
+          "routesTab": "routes-tab-providers",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=providers"
+        },
+        "latency-percentiles": {
+          "title": "Latency",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "dark",
+          "text3": "#8E8E86",
+          "panels": [
+            "Latency"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": null,
+          "activeNav": "nav:latency",
+          "hash": "#latency"
+        }
+      }
+    },
+    "light-390": {
+      "views": {
+        "overview": {
+          "title": "Overview",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Provider topology",
+            "Recent requests",
+            "Requests per day",
+            "Quick start",
+            "Routes",
+            "Errors",
+            "Tokens by model"
+          ],
+          "tables": 4,
+          "rows": 15,
+          "routesTab": null,
+          "activeNav": "nav:overview",
+          "hash": "#overview"
+        },
+        "traces": {
+          "title": "Requests",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Request traces"
+          ],
+          "tables": 1,
+          "rows": 3,
+          "routesTab": null,
+          "activeNav": "nav:traces",
+          "hash": "#traces"
+        },
+        "errors": {
+          "title": "Errors",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Errors"
+          ],
+          "tables": 1,
+          "rows": 2,
+          "routesTab": null,
+          "activeNav": "nav:errors",
+          "hash": "#errors"
+        },
+        "latency": {
+          "title": "Latency",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Latency"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": null,
+          "activeNav": "nav:latency",
+          "hash": "#latency"
+        },
+        "routes": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Deployments"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": "routes-tab-deployments",
+          "activeNav": "nav:routes",
+          "hash": "#routes"
+        },
+        "models": {
+          "title": "Models",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Models"
+          ],
+          "tables": 1,
+          "rows": 1,
+          "routesTab": null,
+          "activeNav": "nav:models",
+          "hash": "#models"
+        },
+        "tokens": {
+          "title": "Tokens",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Tokens by model"
+          ],
+          "tables": 1,
+          "rows": 4,
+          "routesTab": null,
+          "activeNav": "nav:tokens",
+          "hash": "#tokens"
+        },
+        "spend": {
+          "title": "Spend",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Price table",
+            "Observed spend"
+          ],
+          "tables": 2,
+          "rows": 15,
+          "routesTab": null,
+          "activeNav": "nav:spend",
+          "hash": "#spend"
+        },
+        "keys": {
+          "title": "Keys",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "API keys"
+          ],
+          "tables": 1,
+          "rows": 2,
+          "routesTab": null,
+          "activeNav": "nav:keys",
+          "hash": "#keys"
+        },
+        "endpoints": {
+          "title": "Endpoints",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Endpoints"
+          ],
+          "tables": 1,
+          "rows": 21,
+          "routesTab": null,
+          "activeNav": "nav:endpoints",
+          "hash": "#endpoints"
+        },
+        "flags": {
+          "title": "Flags",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Feature flags",
+            "Security",
+            "Network",
+            "Policies",
+            "Runtime",
+            "CLI",
+            "Health"
+          ],
+          "tables": 6,
+          "rows": 14,
+          "routesTab": null,
+          "activeNav": "nav:flags",
+          "hash": "#flags"
+        },
+        "playground": {
+          "title": "Playground",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Playground"
+          ],
+          "tables": 0,
+          "rows": 0,
+          "routesTab": null,
+          "activeNav": "nav:playground",
+          "hash": "#playground"
+        },
+        "seats": {
+          "title": "Overview",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Provider topology",
+            "Recent requests",
+            "Requests per day",
+            "Quick start",
+            "Routes",
+            "Errors",
+            "Tokens by model"
+          ],
+          "tables": 4,
+          "rows": 15,
+          "routesTab": null,
+          "activeNav": "nav:overview",
+          "hash": "#seats"
+        },
+        "plugins": {
+          "title": "Overview",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Provider topology",
+            "Recent requests",
+            "Requests per day",
+            "Quick start",
+            "Routes",
+            "Errors",
+            "Tokens by model"
+          ],
+          "tables": 4,
+          "rows": 15,
+          "routesTab": null,
+          "activeNav": "nav:overview",
+          "hash": "#plugins"
+        },
+        "protocol": {
+          "title": "Protocol",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Protocol compatibility",
+            "Compression policy"
+          ],
+          "tables": 1,
+          "rows": 8,
+          "routesTab": null,
+          "activeNav": "nav:protocol",
+          "hash": "#protocol"
+        },
+        "webhooks": {
+          "title": "Webhooks",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Event webhooks"
+          ],
+          "tables": 0,
+          "rows": 0,
+          "routesTab": null,
+          "activeNav": "nav:webhooks",
+          "hash": "#webhooks"
+        },
+        "compare": {
+          "title": "Compare",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Parallel compare"
+          ],
+          "tables": 0,
+          "rows": 0,
+          "routesTab": null,
+          "activeNav": "nav:compare",
+          "hash": "#compare"
+        }
+      },
+      "tabs": {
+        "deployments": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Deployments"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": "routes-tab-deployments",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=deployments"
+        },
+        "radar": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Radar"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": "routes-tab-radar",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=radar"
+        },
+        "providers": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Providers",
+            "Concurrency gates"
+          ],
+          "tables": 3,
+          "rows": 29,
+          "routesTab": "routes-tab-providers",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=providers"
+        },
+        "cooldowns": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Health and cooldowns"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": "routes-tab-cooldowns",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=cooldowns"
+        },
+        "chains": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Fallback chains"
+          ],
+          "tables": 1,
+          "rows": 1,
+          "routesTab": "routes-tab-chains",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=chains"
+        },
+        "capabilities": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Tool catalog"
+          ],
+          "tables": 1,
+          "rows": 13,
+          "routesTab": "routes-tab-capabilities",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=capabilities"
+        }
+      },
+      "states": {
+        "keys-expanded": {
+          "title": "Keys",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "API keys"
+          ],
+          "tables": 2,
+          "rows": 4,
+          "routesTab": null,
+          "activeNav": "nav:keys",
+          "hash": "#keys"
+        },
+        "routes-providers-credential": {
+          "title": "Routes",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Providers",
+            "Concurrency gates"
+          ],
+          "tables": 3,
+          "rows": 29,
+          "routesTab": "routes-tab-providers",
+          "activeNav": "nav:routes",
+          "hash": "#routes?tab=providers"
+        },
+        "latency-percentiles": {
+          "title": "Latency",
+          "verdict": "14 deployments reporting2 failures since startavg 1742.2 ms",
+          "dataTheme": "light",
+          "text3": "#66665F",
+          "panels": [
+            "Latency"
+          ],
+          "tables": 1,
+          "rows": 14,
+          "routesTab": null,
+          "activeNav": "nav:latency",
+          "hash": "#latency"
+        }
+      }
+    }
+  },
+  "consoleErrors": [],
+  "failedRequests": [],
+  "shots": 104
+}

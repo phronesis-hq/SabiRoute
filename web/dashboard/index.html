@@ -6,26 +6,9 @@
 <meta name="color-scheme" content="dark light">
 <meta http-equiv="Cache-Control" content="no-store">
 <title>SabiRoute Console</title>
-<script>
-(function () {
-  "use strict";
-  /* STAGE-5 §2 C13. Resolved before the first paint and before any stylesheet,
-     so the page never renders the wrong theme and then corrects on every load.
-     Every storage call is guarded: a private window throws on access, and that
-     is the normal case here, not an edge case. An unrecognised value is treated
-     as "system" rather than trusted, so a stale key cannot pin a broken theme. */
-  var stored = null;
-  try { stored = localStorage.getItem("sabiroute.theme"); } catch (e) { stored = null; }
-  if (stored !== "light" && stored !== "dark") { stored = null; }
-  if (!stored) {
-    var light = false;
-    try { light = window.matchMedia("(prefers-color-scheme: light)").matches; } catch (e) { light = false; }
-    stored = light ? "light" : "dark";
-  }
-  document.documentElement.setAttribute("data-theme", stored);
-})();
-</script>
-<link rel="stylesheet" href="dashboard.css?v=17">
+<link rel="icon" href="data:,">
+<script src="theme-boot.js?v=18"></script>
+<link rel="stylesheet" href="dashboard.css?v=18">
 </head>
 <body>
 <div class="edge-glow" aria-hidden="true"></div>
@@ -39,6 +22,6 @@
 <div id="drawer-root"></div>
 <div id="announcer" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-<script src="dashboard.js?v=17"></script>
+<script src="dashboard.js?v=18"></script>
 </body>
 </html>

@@ -1,0 +1,2492 @@
+{
+  "url": "http://127.0.0.1:8098/admin/dashboard/",
+  "startedAt": "2026-12-23T16:44:17.217Z",
+  "freshness": {
+    "/admin/dashboard/dashboard.css": {
+      "status": 200,
+      "cacheControl": null,
+      "servedLen": 77090,
+      "diskLen": 77090,
+      "servedSha": "ec025f77d80b4dcb",
+      "diskSha": "ec025f77d80b4dcb",
+      "identical": true
+    },
+    "/admin/dashboard/dashboard.js": {
+      "status": 200,
+      "cacheControl": null,
+      "servedLen": 295806,
+      "diskLen": 295806,
+      "servedSha": "8dc3a8be7790cc54",
+      "diskSha": "8dc3a8be7790cc54",
+      "identical": true
+    },
+    "/admin/dashboard/theme-boot.js": {
+      "status": 200,
+      "cacheControl": null,
+      "servedLen": 935,
+      "diskLen": 935,
+      "servedSha": "80d6c86f61aa029a",
+      "diskSha": "80d6c86f61aa029a",
+      "identical": true
+    }
+  },
+  "checks": {
+    "dark-1440-overview": {
+      "vw": 1440,
+      "docScrollW": 1440,
+      "pageOverflow": 0,
+      "title": "SabiRoute Console",
+      "scriptSrc": "theme-boot.js?v=18",
+      "inlineScripts": 0,
+      "scriptSrcs": [
+        "theme-boot.js?v=18",
+        "dashboard.js?v=18"
+      ],
+      "favicon": "data:,",
+      "cssHrefs": [
+        "dashboard.css?v=18"
+      ],
+      "resources": [
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.css?v=18",
+          "transferSize": 77425,
+          "decoded": 77125
+        },
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.js?v=18",
+          "transferSize": 296241,
+          "decoded": 295941
+        }
+      ],
+      "epChips": 0,
+      "epText": "",
+      "topbarH": 58.8,
+      "nodeFills": {
+        "unknown": {
+          "fill": "rgb(142, 142, 134)",
+          "weight": "650"
+        },
+        "up": {
+          "fill": "rgb(200, 212, 228)",
+          "weight": "650"
+        }
+      },
+      "edges": {
+        "unknown": {
+          "stroke": "rgba(140, 140, 133, 0.2)",
+          "opacity": "1"
+        },
+        "up": {
+          "stroke": "rgba(200, 255, 122, 0.42)",
+          "opacity": "1"
+        }
+      },
+      "legendSvgOverlap": false,
+      "legend": {
+        "x": 1015.7,
+        "y": 242,
+        "w": 253.9,
+        "h": 18,
+        "right": 1269.5,
+        "bottom": 260
+      },
+      "svg": {
+        "x": 257,
+        "y": 390.8,
+        "w": 1130,
+        "h": 420,
+        "right": 1387,
+        "bottom": 810.8
+      },
+      "spineMaxRight": null,
+      "homeTwo": [
+        441.3,
+        655.1
+      ],
+      "usageCard": {
+        "x": 256,
+        "y": 1025.8,
+        "w": 744,
+        "h": 441.3,
+        "right": 1000,
+        "bottom": 1467
+      },
+      "quickCard": {
+        "x": 1016,
+        "y": 1025.8,
+        "w": 372,
+        "h": 655.1,
+        "right": 1388,
+        "bottom": 1680.9
+      },
+      "qs": {
+        "clientW": 368,
+        "scrollW": 368,
+        "bodyH": 214,
+        "clientH": 214
+      },
+      "copyBtn": {
+        "text": "Copy curl",
+        "visible": true
+      },
+      "openTable": {
+        "overlapTitle": false,
+        "sameRow": true,
+        "rect": {
+          "x": 951.9,
+          "y": 2311.4,
+          "w": 81.8,
+          "h": 44,
+          "right": 1033.7,
+          "bottom": 2355.4
+        }
+      },
+      "mapFilter": {
+        "labels": 3,
+        "minH": 44,
+        "radiosVisible": 0,
+        "checked": {
+          "text": "All routes (14)",
+          "bg": "rgba(200, 255, 122, 0.12)",
+          "color": "rgb(242, 242, 240)"
+        },
+        "legend": "Map filter",
+        "fieldset": "FIELDSET",
+        "groupRole": null
+      },
+      "latency": null,
+      "req": {
+        "inWrap": true,
+        "wrapClientW": 1130,
+        "wrapScrollW": 1130,
+        "scrolls": false,
+        "ths": [
+          {
+            "t": "Time",
+            "x": 257,
+            "right": 402
+          },
+          {
+            "t": "Requested",
+            "x": 402,
+            "right": 624.9
+          },
+          {
+            "t": "Served by",
+            "x": 624.9,
+            "right": 908.9
+          },
+          {
+            "t": "Status",
+            "x": 908.9,
+            "right": 1063.2
+          },
+          {
+            "t": "Tokens",
+            "x": 1063.2,
+            "right": 1223.3
+          },
+          {
+            "t": "Failure",
+            "x": 1223.3,
+            "right": 1387
+          }
+        ],
+        "gaps": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "tableW": 1130,
+        "rows": 1
+      },
+      "animations": [
+        {
+          "name": "pulse",
+          "target": "dot",
+          "iterations": "Infinity",
+          "duration": 2400,
+          "state": "running"
+        }
+      ],
+      "infiniteCount": 1,
+      "infinite": [
+        "pulse@dot"
+      ],
+      "liveDot": {
+        "anim": "pulse",
+        "dur": "2.4s",
+        "iter": "infinite"
+      },
+      "reducedMotion": false,
+      "activeEl": "BODY."
+    },
+    "dark-1440-latency": {
+      "vw": 1440,
+      "docScrollW": 1440,
+      "pageOverflow": 0,
+      "title": "SabiRoute Console",
+      "scriptSrc": "theme-boot.js?v=18",
+      "inlineScripts": 0,
+      "scriptSrcs": [
+        "theme-boot.js?v=18",
+        "dashboard.js?v=18"
+      ],
+      "favicon": "data:,",
+      "cssHrefs": [
+        "dashboard.css?v=18"
+      ],
+      "resources": [
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.css?v=18",
+          "transferSize": 77425,
+          "decoded": 77125
+        },
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.js?v=18",
+          "transferSize": 296241,
+          "decoded": 295941
+        }
+      ],
+      "epChips": 0,
+      "epText": "",
+      "topbarH": 58.8,
+      "nodeFills": {},
+      "edges": {},
+      "legendSvgOverlap": false,
+      "legend": null,
+      "svg": null,
+      "spineMaxRight": null,
+      "homeTwo": [],
+      "usageCard": null,
+      "quickCard": null,
+      "qs": null,
+      "copyBtn": null,
+      "openTable": null,
+      "mapFilter": null,
+      "latency": {
+        "unknownBadges": 0,
+        "dashCells": 10,
+        "rows": 14
+      },
+      "req": {
+        "inWrap": false
+      },
+      "animations": [
+        {
+          "name": "pulse",
+          "target": "dot",
+          "iterations": "Infinity",
+          "duration": 2400,
+          "state": "running"
+        }
+      ],
+      "infiniteCount": 1,
+      "infinite": [
+        "pulse@dot"
+      ],
+      "liveDot": {
+        "anim": "pulse",
+        "dur": "2.4s",
+        "iter": "infinite"
+      },
+      "reducedMotion": false,
+      "activeEl": "BODY."
+    },
+    "dark-1440-routes": {
+      "vw": 1440,
+      "docScrollW": 1440,
+      "pageOverflow": 0,
+      "title": "SabiRoute Console",
+      "scriptSrc": "theme-boot.js?v=18",
+      "inlineScripts": 0,
+      "scriptSrcs": [
+        "theme-boot.js?v=18",
+        "dashboard.js?v=18"
+      ],
+      "favicon": "data:,",
+      "cssHrefs": [
+        "dashboard.css?v=18"
+      ],
+      "resources": [
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.css?v=18",
+          "transferSize": 77425,
+          "decoded": 77125
+        },
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.js?v=18",
+          "transferSize": 296241,
+          "decoded": 295941
+        }
+      ],
+      "epChips": 0,
+      "epText": "",
+      "topbarH": 58.8,
+      "nodeFills": {},
+      "edges": {},
+      "legendSvgOverlap": false,
+      "legend": null,
+      "svg": null,
+      "spineMaxRight": null,
+      "homeTwo": [],
+      "usageCard": null,
+      "quickCard": null,
+      "qs": null,
+      "copyBtn": null,
+      "openTable": null,
+      "mapFilter": null,
+      "latency": null,
+      "req": {
+        "inWrap": false
+      },
+      "animations": [
+        {
+          "name": "pulse",
+          "target": "dot",
+          "iterations": "Infinity",
+          "duration": 2400,
+          "state": "running"
+        }
+      ],
+      "infiniteCount": 1,
+      "infinite": [
+        "pulse@dot"
+      ],
+      "liveDot": {
+        "anim": "pulse",
+        "dur": "2.4s",
+        "iter": "infinite"
+      },
+      "reducedMotion": false,
+      "activeEl": "BODY."
+    },
+    "light-1440-overview": {
+      "vw": 1440,
+      "docScrollW": 1440,
+      "pageOverflow": 0,
+      "title": "SabiRoute Console",
+      "scriptSrc": "theme-boot.js?v=18",
+      "inlineScripts": 0,
+      "scriptSrcs": [
+        "theme-boot.js?v=18",
+        "dashboard.js?v=18"
+      ],
+      "favicon": "data:,",
+      "cssHrefs": [
+        "dashboard.css?v=18"
+      ],
+      "resources": [
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.css?v=18",
+          "transferSize": 77425,
+          "decoded": 77125
+        },
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.js?v=18",
+          "transferSize": 296241,
+          "decoded": 295941
+        }
+      ],
+      "epChips": 0,
+      "epText": "",
+      "topbarH": 58.8,
+      "nodeFills": {
+        "unknown": {
+          "fill": "rgb(85, 85, 78)",
+          "weight": "650"
+        },
+        "up": {
+          "fill": "rgb(27, 36, 48)",
+          "weight": "650"
+        }
+      },
+      "edges": {
+        "unknown": {
+          "stroke": "rgb(110, 110, 102)",
+          "opacity": "1"
+        },
+        "up": {
+          "stroke": "rgb(76, 122, 11)",
+          "opacity": "1"
+        }
+      },
+      "legendSvgOverlap": false,
+      "legend": {
+        "x": 1015.7,
+        "y": 242,
+        "w": 253.9,
+        "h": 18,
+        "right": 1269.5,
+        "bottom": 260
+      },
+      "svg": {
+        "x": 257,
+        "y": 390.8,
+        "w": 1130,
+        "h": 420,
+        "right": 1387,
+        "bottom": 810.8
+      },
+      "spineMaxRight": null,
+      "homeTwo": [
+        441.3,
+        655.1
+      ],
+      "usageCard": {
+        "x": 256,
+        "y": 1025.8,
+        "w": 744,
+        "h": 441.3,
+        "right": 1000,
+        "bottom": 1467
+      },
+      "quickCard": {
+        "x": 1016,
+        "y": 1025.8,
+        "w": 372,
+        "h": 655.1,
+        "right": 1388,
+        "bottom": 1680.9
+      },
+      "qs": {
+        "clientW": 368,
+        "scrollW": 368,
+        "bodyH": 214,
+        "clientH": 214
+      },
+      "copyBtn": {
+        "text": "Copy curl",
+        "visible": true
+      },
+      "openTable": {
+        "overlapTitle": false,
+        "sameRow": true,
+        "rect": {
+          "x": 951.9,
+          "y": 2311.4,
+          "w": 81.8,
+          "h": 44,
+          "right": 1033.7,
+          "bottom": 2355.4
+        }
+      },
+      "mapFilter": {
+        "labels": 3,
+        "minH": 44,
+        "radiosVisible": 0,
+        "checked": {
+          "text": "All routes (14)",
+          "bg": "rgba(76, 122, 11, 0.1)",
+          "color": "rgb(18, 18, 16)"
+        },
+        "legend": "Map filter",
+        "fieldset": "FIELDSET",
+        "groupRole": null
+      },
+      "latency": null,
+      "req": {
+        "inWrap": true,
+        "wrapClientW": 1130,
+        "wrapScrollW": 1130,
+        "scrolls": false,
+        "ths": [
+          {
+            "t": "Time",
+            "x": 257,
+            "right": 402
+          },
+          {
+            "t": "Requested",
+            "x": 402,
+            "right": 624.9
+          },
+          {
+            "t": "Served by",
+            "x": 624.9,
+            "right": 908.9
+          },
+          {
+            "t": "Status",
+            "x": 908.9,
+            "right": 1063.2
+          },
+          {
+            "t": "Tokens",
+            "x": 1063.2,
+            "right": 1223.3
+          },
+          {
+            "t": "Failure",
+            "x": 1223.3,
+            "right": 1387
+          }
+        ],
+        "gaps": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "tableW": 1130,
+        "rows": 1
+      },
+      "animations": [
+        {
+          "name": "pulse",
+          "target": "dot",
+          "iterations": "Infinity",
+          "duration": 2400,
+          "state": "running"
+        }
+      ],
+      "infiniteCount": 1,
+      "infinite": [
+        "pulse@dot"
+      ],
+      "liveDot": {
+        "anim": "pulse",
+        "dur": "2.4s",
+        "iter": "infinite"
+      },
+      "reducedMotion": false,
+      "activeEl": "BODY."
+    },
+    "light-1440-latency": {
+      "vw": 1440,
+      "docScrollW": 1440,
+      "pageOverflow": 0,
+      "title": "SabiRoute Console",
+      "scriptSrc": "theme-boot.js?v=18",
+      "inlineScripts": 0,
+      "scriptSrcs": [
+        "theme-boot.js?v=18",
+        "dashboard.js?v=18"
+      ],
+      "favicon": "data:,",
+      "cssHrefs": [
+        "dashboard.css?v=18"
+      ],
+      "resources": [
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.css?v=18",
+          "transferSize": 77425,
+          "decoded": 77125
+        },
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.js?v=18",
+          "transferSize": 296241,
+          "decoded": 295941
+        }
+      ],
+      "epChips": 0,
+      "epText": "",
+      "topbarH": 58.8,
+      "nodeFills": {},
+      "edges": {},
+      "legendSvgOverlap": false,
+      "legend": null,
+      "svg": null,
+      "spineMaxRight": null,
+      "homeTwo": [],
+      "usageCard": null,
+      "quickCard": null,
+      "qs": null,
+      "copyBtn": null,
+      "openTable": null,
+      "mapFilter": null,
+      "latency": {
+        "unknownBadges": 0,
+        "dashCells": 10,
+        "rows": 14
+      },
+      "req": {
+        "inWrap": false
+      },
+      "animations": [
+        {
+          "name": "pulse",
+          "target": "dot",
+          "iterations": "Infinity",
+          "duration": 2400,
+          "state": "running"
+        }
+      ],
+      "infiniteCount": 1,
+      "infinite": [
+        "pulse@dot"
+      ],
+      "liveDot": {
+        "anim": "pulse",
+        "dur": "2.4s",
+        "iter": "infinite"
+      },
+      "reducedMotion": false,
+      "activeEl": "BODY."
+    },
+    "light-1440-routes": {
+      "vw": 1440,
+      "docScrollW": 1440,
+      "pageOverflow": 0,
+      "title": "SabiRoute Console",
+      "scriptSrc": "theme-boot.js?v=18",
+      "inlineScripts": 0,
+      "scriptSrcs": [
+        "theme-boot.js?v=18",
+        "dashboard.js?v=18"
+      ],
+      "favicon": "data:,",
+      "cssHrefs": [
+        "dashboard.css?v=18"
+      ],
+      "resources": [
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.css?v=18",
+          "transferSize": 77425,
+          "decoded": 77125
+        },
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.js?v=18",
+          "transferSize": 296241,
+          "decoded": 295941
+        }
+      ],
+      "epChips": 0,
+      "epText": "",
+      "topbarH": 58.8,
+      "nodeFills": {},
+      "edges": {},
+      "legendSvgOverlap": false,
+      "legend": null,
+      "svg": null,
+      "spineMaxRight": null,
+      "homeTwo": [],
+      "usageCard": null,
+      "quickCard": null,
+      "qs": null,
+      "copyBtn": null,
+      "openTable": null,
+      "mapFilter": null,
+      "latency": null,
+      "req": {
+        "inWrap": false
+      },
+      "animations": [
+        {
+          "name": "pulse",
+          "target": "dot",
+          "iterations": "Infinity",
+          "duration": 2400,
+          "state": "running"
+        }
+      ],
+      "infiniteCount": 1,
+      "infinite": [
+        "pulse@dot"
+      ],
+      "liveDot": {
+        "anim": "pulse",
+        "dur": "2.4s",
+        "iter": "infinite"
+      },
+      "reducedMotion": false,
+      "activeEl": "BODY."
+    },
+    "dark-390-overview": {
+      "vw": 390,
+      "docScrollW": 390,
+      "pageOverflow": 0,
+      "title": "SabiRoute Console",
+      "scriptSrc": "theme-boot.js?v=18",
+      "inlineScripts": 0,
+      "scriptSrcs": [
+        "theme-boot.js?v=18",
+        "dashboard.js?v=18"
+      ],
+      "favicon": "data:,",
+      "cssHrefs": [
+        "dashboard.css?v=18"
+      ],
+      "resources": [
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.css?v=18",
+          "transferSize": 77425,
+          "decoded": 77125
+        },
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.js?v=18",
+          "transferSize": 296241,
+          "decoded": 295941
+        }
+      ],
+      "epChips": 0,
+      "epText": "",
+      "topbarH": 131.8,
+      "nodeFills": {
+        "unknown": {
+          "fill": "rgb(142, 142, 134)",
+          "weight": "400"
+        },
+        "up": {
+          "fill": "rgb(200, 212, 228)",
+          "weight": "400"
+        }
+      },
+      "edges": {},
+      "legendSvgOverlap": false,
+      "legend": {
+        "x": 35,
+        "y": 440,
+        "w": 253.9,
+        "h": 18,
+        "right": 288.9,
+        "bottom": 458
+      },
+      "svg": {
+        "x": 17,
+        "y": 688.8,
+        "w": 356,
+        "h": 704.1,
+        "right": 373,
+        "bottom": 1392.9
+      },
+      "spineMaxRight": 257.2,
+      "homeTwo": [
+        553.8,
+        675.8
+      ],
+      "usageCard": {
+        "x": 16,
+        "y": 1648.9,
+        "w": 358,
+        "h": 553.8,
+        "right": 374,
+        "bottom": 2202.6
+      },
+      "quickCard": {
+        "x": 16,
+        "y": 2234.6,
+        "w": 358,
+        "h": 675.8,
+        "right": 374,
+        "bottom": 2910.4
+      },
+      "qs": {
+        "clientW": 354,
+        "scrollW": 354,
+        "bodyH": 234,
+        "clientH": 234
+      },
+      "copyBtn": {
+        "text": "Copy curl",
+        "visible": true
+      },
+      "openTable": {
+        "overlapTitle": false,
+        "sameRow": false,
+        "rect": {
+          "x": 35,
+          "y": 4707.1,
+          "w": 81.8,
+          "h": 44,
+          "right": 116.8,
+          "bottom": 4751.1
+        }
+      },
+      "mapFilter": {
+        "labels": 3,
+        "minH": 44,
+        "radiosVisible": 0,
+        "checked": {
+          "text": "All routes (14)",
+          "bg": "rgba(200, 255, 122, 0.12)",
+          "color": "rgb(242, 242, 240)"
+        },
+        "legend": "Map filter",
+        "fieldset": "FIELDSET",
+        "groupRole": null
+      },
+      "latency": null,
+      "req": {
+        "inWrap": true,
+        "wrapClientW": 356,
+        "wrapScrollW": 560,
+        "scrolls": true,
+        "ths": [
+          {
+            "t": "Time",
+            "x": 17,
+            "right": 88.9
+          },
+          {
+            "t": "Requested",
+            "x": 88.9,
+            "right": 199.3
+          },
+          {
+            "t": "Served by",
+            "x": 199.3,
+            "right": 340
+          },
+          {
+            "t": "Status",
+            "x": 340,
+            "right": 416.5
+          },
+          {
+            "t": "Tokens",
+            "x": 416.5,
+            "right": 495.9
+          },
+          {
+            "t": "Failure",
+            "x": 495.9,
+            "right": 577
+          }
+        ],
+        "gaps": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "tableW": 560,
+        "rows": 1
+      },
+      "animations": [
+        {
+          "name": "pulse",
+          "target": "dot",
+          "iterations": "Infinity",
+          "duration": 2400,
+          "state": "running"
+        }
+      ],
+      "infiniteCount": 1,
+      "infinite": [
+        "pulse@dot"
+      ],
+      "liveDot": {
+        "anim": "pulse",
+        "dur": "2.4s",
+        "iter": "infinite"
+      },
+      "reducedMotion": false,
+      "activeEl": "BODY."
+    },
+    "dark-390-latency": {
+      "vw": 390,
+      "docScrollW": 390,
+      "pageOverflow": 0,
+      "title": "SabiRoute Console",
+      "scriptSrc": "theme-boot.js?v=18",
+      "inlineScripts": 0,
+      "scriptSrcs": [
+        "theme-boot.js?v=18",
+        "dashboard.js?v=18"
+      ],
+      "favicon": "data:,",
+      "cssHrefs": [
+        "dashboard.css?v=18"
+      ],
+      "resources": [
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.css?v=18",
+          "transferSize": 77425,
+          "decoded": 77125
+        },
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.js?v=18",
+          "transferSize": 296241,
+          "decoded": 295941
+        }
+      ],
+      "epChips": 0,
+      "epText": "",
+      "topbarH": 131.8,
+      "nodeFills": {},
+      "edges": {},
+      "legendSvgOverlap": false,
+      "legend": null,
+      "svg": null,
+      "spineMaxRight": null,
+      "homeTwo": [],
+      "usageCard": null,
+      "quickCard": null,
+      "qs": null,
+      "copyBtn": null,
+      "openTable": null,
+      "mapFilter": null,
+      "latency": {
+        "unknownBadges": 0,
+        "dashCells": 10,
+        "rows": 14
+      },
+      "req": {
+        "inWrap": false
+      },
+      "animations": [
+        {
+          "name": "pulse",
+          "target": "dot",
+          "iterations": "Infinity",
+          "duration": 2400,
+          "state": "running"
+        }
+      ],
+      "infiniteCount": 1,
+      "infinite": [
+        "pulse@dot"
+      ],
+      "liveDot": {
+        "anim": "pulse",
+        "dur": "2.4s",
+        "iter": "infinite"
+      },
+      "reducedMotion": false,
+      "activeEl": "BODY."
+    },
+    "dark-390-routes": {
+      "vw": 390,
+      "docScrollW": 390,
+      "pageOverflow": 0,
+      "title": "SabiRoute Console",
+      "scriptSrc": "theme-boot.js?v=18",
+      "inlineScripts": 0,
+      "scriptSrcs": [
+        "theme-boot.js?v=18",
+        "dashboard.js?v=18"
+      ],
+      "favicon": "data:,",
+      "cssHrefs": [
+        "dashboard.css?v=18"
+      ],
+      "resources": [
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.css?v=18",
+          "transferSize": 77425,
+          "decoded": 77125
+        },
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.js?v=18",
+          "transferSize": 296241,
+          "decoded": 295941
+        }
+      ],
+      "epChips": 0,
+      "epText": "",
+      "topbarH": 131.8,
+      "nodeFills": {},
+      "edges": {},
+      "legendSvgOverlap": false,
+      "legend": null,
+      "svg": null,
+      "spineMaxRight": null,
+      "homeTwo": [],
+      "usageCard": null,
+      "quickCard": null,
+      "qs": null,
+      "copyBtn": null,
+      "openTable": null,
+      "mapFilter": null,
+      "latency": null,
+      "req": {
+        "inWrap": false
+      },
+      "animations": [
+        {
+          "name": "pulse",
+          "target": "dot",
+          "iterations": "Infinity",
+          "duration": 2400,
+          "state": "running"
+        }
+      ],
+      "infiniteCount": 1,
+      "infinite": [
+        "pulse@dot"
+      ],
+      "liveDot": {
+        "anim": "pulse",
+        "dur": "2.4s",
+        "iter": "infinite"
+      },
+      "reducedMotion": false,
+      "activeEl": "BODY."
+    },
+    "light-390-overview": {
+      "vw": 390,
+      "docScrollW": 390,
+      "pageOverflow": 0,
+      "title": "SabiRoute Console",
+      "scriptSrc": "theme-boot.js?v=18",
+      "inlineScripts": 0,
+      "scriptSrcs": [
+        "theme-boot.js?v=18",
+        "dashboard.js?v=18"
+      ],
+      "favicon": "data:,",
+      "cssHrefs": [
+        "dashboard.css?v=18"
+      ],
+      "resources": [
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.css?v=18",
+          "transferSize": 77425,
+          "decoded": 77125
+        },
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.js?v=18",
+          "transferSize": 296241,
+          "decoded": 295941
+        }
+      ],
+      "epChips": 0,
+      "epText": "",
+      "topbarH": 131.8,
+      "nodeFills": {
+        "unknown": {
+          "fill": "rgb(85, 85, 78)",
+          "weight": "400"
+        },
+        "up": {
+          "fill": "rgb(27, 36, 48)",
+          "weight": "400"
+        }
+      },
+      "edges": {},
+      "legendSvgOverlap": false,
+      "legend": {
+        "x": 35,
+        "y": 440,
+        "w": 253.9,
+        "h": 18,
+        "right": 288.9,
+        "bottom": 458
+      },
+      "svg": {
+        "x": 17,
+        "y": 688.8,
+        "w": 356,
+        "h": 704.1,
+        "right": 373,
+        "bottom": 1392.9
+      },
+      "spineMaxRight": 257.2,
+      "homeTwo": [
+        553.8,
+        675.8
+      ],
+      "usageCard": {
+        "x": 16,
+        "y": 1648.9,
+        "w": 358,
+        "h": 553.8,
+        "right": 374,
+        "bottom": 2202.6
+      },
+      "quickCard": {
+        "x": 16,
+        "y": 2234.6,
+        "w": 358,
+        "h": 675.8,
+        "right": 374,
+        "bottom": 2910.4
+      },
+      "qs": {
+        "clientW": 354,
+        "scrollW": 354,
+        "bodyH": 234,
+        "clientH": 234
+      },
+      "copyBtn": {
+        "text": "Copy curl",
+        "visible": true
+      },
+      "openTable": {
+        "overlapTitle": false,
+        "sameRow": false,
+        "rect": {
+          "x": 35,
+          "y": 4707.1,
+          "w": 81.8,
+          "h": 44,
+          "right": 116.8,
+          "bottom": 4751.1
+        }
+      },
+      "mapFilter": {
+        "labels": 3,
+        "minH": 44,
+        "radiosVisible": 0,
+        "checked": {
+          "text": "All routes (14)",
+          "bg": "rgba(76, 122, 11, 0.1)",
+          "color": "rgb(18, 18, 16)"
+        },
+        "legend": "Map filter",
+        "fieldset": "FIELDSET",
+        "groupRole": null
+      },
+      "latency": null,
+      "req": {
+        "inWrap": true,
+        "wrapClientW": 356,
+        "wrapScrollW": 560,
+        "scrolls": true,
+        "ths": [
+          {
+            "t": "Time",
+            "x": 17,
+            "right": 88.9
+          },
+          {
+            "t": "Requested",
+            "x": 88.9,
+            "right": 199.3
+          },
+          {
+            "t": "Served by",
+            "x": 199.3,
+            "right": 340
+          },
+          {
+            "t": "Status",
+            "x": 340,
+            "right": 416.5
+          },
+          {
+            "t": "Tokens",
+            "x": 416.5,
+            "right": 495.9
+          },
+          {
+            "t": "Failure",
+            "x": 495.9,
+            "right": 577
+          }
+        ],
+        "gaps": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "tableW": 560,
+        "rows": 1
+      },
+      "animations": [
+        {
+          "name": "pulse",
+          "target": "dot",
+          "iterations": "Infinity",
+          "duration": 2400,
+          "state": "running"
+        }
+      ],
+      "infiniteCount": 1,
+      "infinite": [
+        "pulse@dot"
+      ],
+      "liveDot": {
+        "anim": "pulse",
+        "dur": "2.4s",
+        "iter": "infinite"
+      },
+      "reducedMotion": false,
+      "activeEl": "BODY."
+    },
+    "light-390-latency": {
+      "vw": 390,
+      "docScrollW": 390,
+      "pageOverflow": 0,
+      "title": "SabiRoute Console",
+      "scriptSrc": "theme-boot.js?v=18",
+      "inlineScripts": 0,
+      "scriptSrcs": [
+        "theme-boot.js?v=18",
+        "dashboard.js?v=18"
+      ],
+      "favicon": "data:,",
+      "cssHrefs": [
+        "dashboard.css?v=18"
+      ],
+      "resources": [
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.css?v=18",
+          "transferSize": 77425,
+          "decoded": 77125
+        },
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.js?v=18",
+          "transferSize": 296241,
+          "decoded": 295941
+        }
+      ],
+      "epChips": 0,
+      "epText": "",
+      "topbarH": 131.8,
+      "nodeFills": {},
+      "edges": {},
+      "legendSvgOverlap": false,
+      "legend": null,
+      "svg": null,
+      "spineMaxRight": null,
+      "homeTwo": [],
+      "usageCard": null,
+      "quickCard": null,
+      "qs": null,
+      "copyBtn": null,
+      "openTable": null,
+      "mapFilter": null,
+      "latency": {
+        "unknownBadges": 0,
+        "dashCells": 10,
+        "rows": 14
+      },
+      "req": {
+        "inWrap": false
+      },
+      "animations": [
+        {
+          "name": "pulse",
+          "target": "dot",
+          "iterations": "Infinity",
+          "duration": 2400,
+          "state": "running"
+        }
+      ],
+      "infiniteCount": 1,
+      "infinite": [
+        "pulse@dot"
+      ],
+      "liveDot": {
+        "anim": "pulse",
+        "dur": "2.4s",
+        "iter": "infinite"
+      },
+      "reducedMotion": false,
+      "activeEl": "BODY."
+    },
+    "light-390-routes": {
+      "vw": 390,
+      "docScrollW": 390,
+      "pageOverflow": 0,
+      "title": "SabiRoute Console",
+      "scriptSrc": "theme-boot.js?v=18",
+      "inlineScripts": 0,
+      "scriptSrcs": [
+        "theme-boot.js?v=18",
+        "dashboard.js?v=18"
+      ],
+      "favicon": "data:,",
+      "cssHrefs": [
+        "dashboard.css?v=18"
+      ],
+      "resources": [
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.css?v=18",
+          "transferSize": 77425,
+          "decoded": 77125
+        },
+        {
+          "name": "http://127.0.0.1:8098/admin/dashboard/dashboard.js?v=18",
+          "transferSize": 296241,
+          "decoded": 295941
+        }
+      ],
+      "epChips": 0,
+      "epText": "",
+      "topbarH": 131.8,
+      "nodeFills": {},
+      "edges": {},
+      "legendSvgOverlap": false,
+      "legend": null,
+      "svg": null,
+      "spineMaxRight": null,
+      "homeTwo": [],
+      "usageCard": null,
+      "quickCard": null,
+      "qs": null,
+      "copyBtn": null,
+      "openTable": null,
+      "mapFilter": null,
+      "latency": null,
+      "req": {
+        "inWrap": false
+      },
+      "animations": [
+        {
+          "name": "pulse",
+          "target": "dot",
+          "iterations": "Infinity",
+          "duration": 2400,
+          "state": "running"
+        }
+      ],
+      "infiniteCount": 1,
+      "infinite": [
+        "pulse@dot"
+      ],
+      "liveDot": {
+        "anim": "pulse",
+        "dur": "2.4s",
+        "iter": "infinite"
+      },
+      "reducedMotion": false,
+      "activeEl": "BODY."
+    }
+  },
+  "events": [],
+  "shots": [
+    "shots/dark-1440-overview.png",
+    "shots/dark-1440-latency.png",
+    "shots/dark-1440-routes.png",
+    "shots/light-1440-overview.png",
+    "shots/light-1440-latency.png",
+    "shots/light-1440-routes.png",
+    "shots/dark-390-overview.png",
+    "shots/dark-390-latency.png",
+    "shots/dark-390-routes.png",
+    "shots/light-390-overview.png",
+    "shots/light-390-latency.png",
+    "shots/light-390-routes.png",
+    "shots/dark-1440-overview-copied.png",
+    "shots/dark-1440-node-focus.png",
+    "shots/light-1440-overview-reduced-motion.png"
+  ],
+  "motion": {
+    "frames": [
+      {
+        "f": "frame-00.png",
+        "tMs": 0
+      },
+      {
+        "f": "frame-01.png",
+        "tMs": 68
+      },
+      {
+        "f": "frame-02.png",
+        "tMs": 85
+      },
+      {
+        "f": "frame-03.png",
+        "tMs": 101
+      },
+      {
+        "f": "frame-04.png",
+        "tMs": 118
+      },
+      {
+        "f": "frame-05.png",
+        "tMs": 135
+      },
+      {
+        "f": "frame-06.png",
+        "tMs": 151
+      },
+      {
+        "f": "frame-07.png",
+        "tMs": 168
+      },
+      {
+        "f": "frame-08.png",
+        "tMs": 185
+      },
+      {
+        "f": "frame-09.png",
+        "tMs": 201
+      },
+      {
+        "f": "frame-10.png",
+        "tMs": 218
+      },
+      {
+        "f": "frame-11.png",
+        "tMs": 235
+      },
+      {
+        "f": "frame-12.png",
+        "tMs": 251
+      },
+      {
+        "f": "frame-13.png",
+        "tMs": 268
+      },
+      {
+        "f": "frame-14.png",
+        "tMs": 285
+      },
+      {
+        "f": "frame-15.png",
+        "tMs": 301
+      },
+      {
+        "f": "frame-16.png",
+        "tMs": 318
+      },
+      {
+        "f": "frame-17.png",
+        "tMs": 335
+      },
+      {
+        "f": "frame-18.png",
+        "tMs": 351
+      },
+      {
+        "f": "frame-19.png",
+        "tMs": 368
+      },
+      {
+        "f": "frame-20.png",
+        "tMs": 385
+      },
+      {
+        "f": "frame-21.png",
+        "tMs": 401
+      },
+      {
+        "f": "frame-22.png",
+        "tMs": 418
+      },
+      {
+        "f": "frame-23.png",
+        "tMs": 435
+      },
+      {
+        "f": "frame-24.png",
+        "tMs": 451
+      },
+      {
+        "f": "frame-25.png",
+        "tMs": 468
+      },
+      {
+        "f": "frame-26.png",
+        "tMs": 485
+      },
+      {
+        "f": "frame-27.png",
+        "tMs": 501
+      },
+      {
+        "f": "frame-28.png",
+        "tMs": 518
+      },
+      {
+        "f": "frame-29.png",
+        "tMs": 535
+      },
+      {
+        "f": "frame-30.png",
+        "tMs": 551
+      },
+      {
+        "f": "frame-31.png",
+        "tMs": 568
+      },
+      {
+        "f": "frame-32.png",
+        "tMs": 585
+      },
+      {
+        "f": "frame-33.png",
+        "tMs": 601
+      },
+      {
+        "f": "frame-34.png",
+        "tMs": 618
+      },
+      {
+        "f": "frame-35.png",
+        "tMs": 635
+      },
+      {
+        "f": "frame-36.png",
+        "tMs": 651
+      },
+      {
+        "f": "frame-37.png",
+        "tMs": 668
+      },
+      {
+        "f": "frame-38.png",
+        "tMs": 685
+      },
+      {
+        "f": "frame-39.png",
+        "tMs": 701
+      }
+    ],
+    "frameSpanMs": 701,
+    "afterSettle": {
+      "infiniteCount": 1,
+      "infinite": [
+        "pulse@dot"
+      ],
+      "total": 1,
+      "liveDot": {
+        "anim": "pulse",
+        "dur": "2.4s",
+        "iter": "infinite"
+      }
+    },
+    "gif": "motion/motion-overview-1440-dark.gif",
+    "mp4": "motion/motion-overview-1440-dark.mp4"
+  },
+  "focus": {
+    "sequence": [
+      {
+        "tag": "BUTTON",
+        "cls": "copy",
+        "text": "Copy",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 1327,
+        "y": 493
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "alias",
+        "text": "sabiroute-cerebras",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 1017,
+        "y": 770
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "alias",
+        "text": "sabiroute-cloudflare",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 1174,
+        "y": 770
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "alias",
+        "text": "sabiroute-cohere",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 1017,
+        "y": 803
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "alias",
+        "text": "sabiroute-deepinfra",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 1160,
+        "y": 803
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "alias",
+        "text": "sabiroute-gemini",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 1017,
+        "y": 836
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "alias",
+        "text": "sabiroute-groq",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 1160,
+        "y": 836
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "alias",
+        "text": "sabiroute-huggingface",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 1017,
+        "y": 869
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "alias",
+        "text": "sabiroute-kimi",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 1196,
+        "y": 869
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "alias",
+        "text": "sabiroute-minimax",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 1017,
+        "y": 437
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "alias",
+        "text": "sabiroute-nvidia",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 1167,
+        "y": 437
+      },
+      {
+        "tag": "A",
+        "cls": "btn",
+        "text": "Open table",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 952,
+        "y": 428
+      },
+      {
+        "tag": "SELECT",
+        "cls": "ctl-input",
+        "text": "All heldLast hourLast 24 hoursLast 7 day",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": "none",
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 849,
+        "y": 472
+      },
+      {
+        "tag": "INPUT",
+        "cls": "",
+        "text": "Search routes",
+        "outline": "none 3px rgb(242, 242, 240)",
+        "shadow": "none",
+        "labelShadow": "rgba(200, 255, 122, 0.12) 0px 0px 0px 3px",
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 45,
+        "y": 89
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "nav-group-toggle",
+        "text": "Overview▾",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 131
+      },
+      {
+        "tag": "A",
+        "cls": "nav-item is-active",
+        "text": "OverviewVerdict and totals",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 175
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "nav-group-toggle",
+        "text": "Traffic▾",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 227
+      },
+      {
+        "tag": "A",
+        "cls": "nav-item",
+        "text": "RequestsPer-request routing",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 271
+      },
+      {
+        "tag": "A",
+        "cls": "nav-item",
+        "text": "ErrorsClassified failures2",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 315
+      },
+      {
+        "tag": "A",
+        "cls": "nav-item",
+        "text": "LatencySorted by average",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 359
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "nav-group-toggle",
+        "text": "Routes▾",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 411
+      },
+      {
+        "tag": "A",
+        "cls": "nav-item",
+        "text": "RoutesDeployments, radar, providers, coo",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 455
+      },
+      {
+        "tag": "A",
+        "cls": "nav-item",
+        "text": "ModelsLogical models and deployments",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 499
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "nav-group-toggle",
+        "text": "Usage▾",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 551
+      },
+      {
+        "tag": "A",
+        "cls": "nav-item",
+        "text": "TokensUsage by model4",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 595
+      },
+      {
+        "tag": "A",
+        "cls": "nav-item",
+        "text": "SpendPrice and cost",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 639
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "nav-group-toggle",
+        "text": "Access▾",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 691
+      },
+      {
+        "tag": "A",
+        "cls": "nav-item",
+        "text": "KeysModel allowlists",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 735
+      },
+      {
+        "tag": "A",
+        "cls": "nav-item",
+        "text": "EndpointsPer-protocol aliases",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 779
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "nav-group-toggle",
+        "text": "Configuration▾",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 831
+      },
+      {
+        "tag": "A",
+        "cls": "nav-item",
+        "text": "FlagsRestart-scoped switches",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 856
+      },
+      {
+        "tag": "A",
+        "cls": "nav-item",
+        "text": "PlaygroundOne metered test call",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 428
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "nav-group-toggle",
+        "text": "Developer▾",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 480
+      },
+      {
+        "tag": "A",
+        "cls": "nav-item",
+        "text": "ProtocolTranslation score",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 524
+      },
+      {
+        "tag": "A",
+        "cls": "nav-item",
+        "text": "WebhooksEvent delivery",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 568
+      },
+      {
+        "tag": "A",
+        "cls": "nav-item",
+        "text": "CompareParallel branches",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 612
+      },
+      {
+        "tag": "INPUT",
+        "cls": "",
+        "text": "",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": "none",
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 23,
+        "y": 827
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "btn",
+        "text": "Refresh",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 12,
+        "y": 856
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "btn is-danger",
+        "text": "Forget key",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 120,
+        "y": 856
+      },
+      {
+        "tag": "INPUT",
+        "cls": "",
+        "text": "",
+        "outline": "solid 2px rgb(138, 180, 255)",
+        "shadow": "none",
+        "labelShadow": "none",
+        "nodeRects": null,
+        "focusVisible": true,
+        "visible": true,
+        "x": 372,
+        "y": 311
+      },
+      {
+        "tag": "g",
+        "cls": "node unknown",
+        "text": "sabiroute-cerebras, unknown, no latency ",
+        "outline": "none 3px rgb(242, 242, 240)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": [
+          {
+            "cls": "node-hit",
+            "stroke": "rgb(138, 180, 255)",
+            "width": "2px",
+            "ve": "non-scaling-stroke"
+          },
+          {
+            "cls": "",
+            "stroke": "rgb(138, 180, 255)",
+            "width": "2px",
+            "ve": "non-scaling-stroke"
+          }
+        ],
+        "focusVisible": true,
+        "visible": true,
+        "x": 799,
+        "y": 410
+      },
+      {
+        "tag": "g",
+        "cls": "node up",
+        "text": "sabiroute-cloudflare, up, 810 millisecon",
+        "outline": "none 3px rgb(242, 242, 240)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": [
+          {
+            "cls": "node-hit",
+            "stroke": "rgb(138, 180, 255)",
+            "width": "2px",
+            "ve": "non-scaling-stroke"
+          },
+          {
+            "cls": "",
+            "stroke": "rgb(138, 180, 255)",
+            "width": "2px",
+            "ve": "non-scaling-stroke"
+          }
+        ],
+        "focusVisible": true,
+        "visible": true,
+        "x": 935,
+        "y": 430
+      },
+      {
+        "tag": "g",
+        "cls": "node unknown",
+        "text": "sabiroute-cohere, unknown, no latency sa",
+        "outline": "none 3px rgb(242, 242, 240)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": [
+          {
+            "cls": "node-hit",
+            "stroke": "rgb(138, 180, 255)",
+            "width": "2px",
+            "ve": "non-scaling-stroke"
+          },
+          {
+            "cls": "",
+            "stroke": "rgb(138, 180, 255)",
+            "width": "2px",
+            "ve": "non-scaling-stroke"
+          }
+        ],
+        "focusVisible": true,
+        "visible": true,
+        "x": 1045,
+        "y": 480
+      },
+      {
+        "tag": "g",
+        "cls": "node unknown",
+        "text": "sabiroute-deepinfra, unknown, no latency",
+        "outline": "none 3px rgb(242, 242, 240)",
+        "shadow": "none",
+        "labelShadow": null,
+        "nodeRects": [
+          {
+            "cls": "node-hit",
+            "stroke": "rgb(138, 180, 255)",
+            "width": "2px",
+            "ve": "non-scaling-stroke"
+          },
+          {
+            "cls": "",
+            "stroke": "rgb(138, 180, 255)",
+            "width": "2px",
+            "ve": "non-scaling-stroke"
+          }
+        ],
+        "focusVisible": true,
+        "visible": true,
+        "x": 1106,
+        "y": 553
+      }
+    ],
+    "nodeRing": {
+      "index": 40,
+      "tag": "g",
+      "cls": "node unknown",
+      "text": "sabiroute-cerebras, unknown, no latency ",
+      "outline": "none 3px rgb(242, 242, 240)",
+      "shadow": "none",
+      "labelShadow": null,
+      "nodeRects": [
+        {
+          "cls": "node-hit",
+          "stroke": "rgb(138, 180, 255)",
+          "width": "2px",
+          "ve": "non-scaling-stroke"
+        },
+        {
+          "cls": "",
+          "stroke": "rgb(138, 180, 255)",
+          "width": "2px",
+          "ve": "non-scaling-stroke"
+        }
+      ],
+      "focusVisible": true,
+      "visible": true,
+      "x": 799,
+      "y": 410
+    }
+  },
+  "reducedMotion": {
+    "matched": true,
+    "infiniteCount": 0,
+    "infinite": [],
+    "animations": [],
+    "liveDot": {
+      "anim": "none",
+      "dur": "0.001s",
+      "iter": "1"
+    },
+    "edgeGlow": "none",
+    "spokeOpacity": "none op=1"
+  },
+  "aria": {
+    "badBtns": [],
+    "imgsNoAlt": 0,
+    "svgRole": [
+      {
+        "role": null,
+        "label": null,
+        "hidden": "true"
+      },
+      {
+        "role": null,
+        "label": null,
+        "hidden": "true"
+      },
+      {
+        "role": null,
+        "label": null,
+        "hidden": "true"
+      },
+      {
+        "role": null,
+        "label": null,
+        "hidden": "true"
+      },
+      {
+        "role": null,
+        "label": null,
+        "hidden": "true"
+      },
+      {
+        "role": null,
+        "label": null,
+        "hidden": "true"
+      },
+      {
+        "role": null,
+        "label": null,
+        "hidden": "true"
+      },
+      {
+        "role": null,
+        "label": null,
+        "hidden": "true"
+      },
+      {
+        "role": null,
+        "label": null,
+        "hidden": "true"
+      },
+      {
+        "role": null,
+        "label": null,
+        "hidden": "true"
+      },
+      {
+        "role": null,
+        "label": null,
+        "hidden": "true"
+      },
+      {
+        "role": null,
+        "label": null,
+        "hidden": "true"
+      },
+      {
+        "role": null,
+        "label": null,
+        "hidden": "true"
+      },
+      {
+        "role": null,
+        "label": null,
+        "hidden": "true"
+      },
+      {
+        "role": null,
+        "label": null,
+        "hidden": "true"
+      },
+      {
+        "role": null,
+        "label": null,
+        "hidden": "true"
+      },
+      {
+        "role": null,
+        "label": null,
+        "hidden": "true"
+      },
+      {
+        "role": null,
+        "label": null,
+        "hidden": "true"
+      },
+      {
+        "role": "group",
+        "label": "Provider topology: 14 routes around the ",
+        "hidden": null
+      },
+      {
+        "role": "group",
+        "label": "Requests per day, 14 days, starting 2026",
+        "hidden": null
+      }
+    ],
+    "inputs": [
+      {
+        "type": "search",
+        "label": "",
+        "aria": "Search routes"
+      },
+      {
+        "type": "radio",
+        "label": "System",
+        "aria": null
+      },
+      {
+        "type": "radio",
+        "label": "Light",
+        "aria": null
+      },
+      {
+        "type": "radio",
+        "label": "Dark",
+        "aria": null
+      },
+      {
+        "type": "radio",
+        "label": "All routes (14)",
+        "aria": null
+      },
+      {
+        "type": "radio",
+        "label": "Serving now (4)",
+        "aria": null
+      },
+      {
+        "type": "radio",
+        "label": "Needs attention (0)",
+        "aria": null
+      }
+    ],
+    "landmarks": [
+      "MAIN"
+    ],
+    "headings": [
+      "H1:Overview",
+      "H2:Provider topology",
+      "H2:Recent requests",
+      "H2:Requests per day",
+      "H2:Quick start",
+      "H2:Routes",
+      "H2:Errors",
+      "H2:Tokens by model"
+    ],
+    "liveRegions": [
+      "polite:topo-strip",
+      "polite:usage-focus",
+      "polite:visually-hidden",
+      "polite:toast"
+    ],
+    "lang": "en",
+    "title": "SabiRoute Console"
+  },
+  "delta": {
+    "dark-1440": {
+      "theme": "dark",
+      "width": 1440,
+      "reduced": false,
+      "targetRoute": "sabiroute-groq",
+      "bumped": 2,
+      "before": {
+        "glow": 0,
+        "pulse": 0,
+        "plDash": 0,
+        "anims": 1,
+        "upNodes": 4
+      },
+      "beforePoll": {
+        "glow": 0,
+        "pulse": 0
+      },
+      "appeared": true,
+      "probe": {
+        "glow": [
+          "spoke-5"
+        ],
+        "pulses": 2,
+        "ghosts": 2,
+        "echoes": 1,
+        "plLinks": 5,
+        "plDash": 5,
+        "travelSmil": 4,
+        "anims": [
+          {
+            "name": "pulse",
+            "target": "dot",
+            "iterations": "Infinity"
+          },
+          {
+            "name": "anim",
+            "target": "hub-echo",
+            "iterations": 1
+          },
+          {
+            "name": "anim",
+            "target": "pl-dash",
+            "iterations": 1
+          },
+          {
+            "name": "anim",
+            "target": "pl-dash",
+            "iterations": 1
+          },
+          {
+            "name": "anim",
+            "target": "pl-dash",
+            "iterations": 1
+          },
+          {
+            "name": "anim",
+            "target": "pl-dash",
+            "iterations": 1
+          },
+          {
+            "name": "anim",
+            "target": "pl-dash",
+            "iterations": 1
+          }
+        ],
+        "infinite": 1,
+        "animationsTotal": 7
+      },
+      "frames": 60,
+      "frameDir": "motion/delta-dark-1440",
+      "gif": "motion/delta-dark-1440.gif",
+      "mp4": "motion/delta-dark-1440.mp4"
+    },
+    "light-1440-reduced": {
+      "theme": "light",
+      "width": 1440,
+      "reduced": true,
+      "targetRoute": "sabiroute-groq",
+      "bumped": 2,
+      "before": {
+        "glow": 0,
+        "pulse": 0,
+        "plDash": 0,
+        "anims": 0,
+        "upNodes": 4
+      },
+      "beforePoll": {
+        "glow": 0,
+        "pulse": 0
+      },
+      "appeared": true,
+      "probe": {
+        "glow": [
+          "spoke-5"
+        ],
+        "pulses": 0,
+        "ghosts": 0,
+        "echoes": 0,
+        "plLinks": 5,
+        "plDash": 0,
+        "travelSmil": 0,
+        "anims": [],
+        "infinite": 0,
+        "animationsTotal": 0
+      },
+      "frames": 0,
+      "frameDir": null
+    }
+  },
+  "copy": {
+    "before": "Copy curl",
+    "after": {
+      "btn": "Copied",
+      "clip": "curl -s http://127.0.0.1:8098/v1/chat/completions -H \"Author"
+    }
+  },
+  "finishedAt": "2026-12-23T16:45:46.022Z"
+}

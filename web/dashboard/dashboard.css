@@ -168,6 +168,32 @@
   --chart-axis: #74767F;
   --chart-grid: #F0F0F3;
   --focus-ring: #1C4FD8;
+
+  /* Topology: the dark-theme pale-blue label body and translucent lime/amber
+     node edges wash out on white. Dark ink labels, solid semantic edges. */
+  --node-body: #1B2430;
+  /* Unmeasured nodes keep the quieter fill for hierarchy, but not below
+     WCAG AA on white. */
+  --node-body-muted: #55554E;
+  --lime-node-edge: #4C7A0B;
+  --lime-node-hover: #3F6609;
+  --amber-node-edge: #8A6100;
+  --bad-node-edge: #B42318;
+ /* Spokes, hub rings and legend swatches use the same translucent dark-theme
+    hues, which vanish on white; the same semantic colours go solid here. */
+ --lime-spoke: #4C7A0B;
+ --lime-faint: #6E9A2A;
+ --lime-core: #4C7A0B;
+ --lime-active: #4C7A0B;
+ --lime-line: #4C7A0B;
+ --lime-pulse: #4C7A0B;
+ --amber-spoke: #8A6100;
+ --amber-rate: #8A6100;
+ --bad-spoke: #B42318;
+ --bad-active: #B42318;
+ --bad-strong: #B42318;
+ --unknown-faint: #6E6E66;
+ --unknown-fill: #6E6E66;
 }
 
 /* ---------- reset ---------- */
@@ -177,12 +203,13 @@ body {
   margin: 0;
   background: var(--canvas);
   color: var(--text);
-  font-family: var(--font-data);
-  font-size: 13px;
+  font-family: var(--font-display);
+  font-size: 13.5px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
 }
+button, input, select, textarea { font-family: inherit; }
 
 /* STAGE-5 §8 A-A2. One focus treatment, both themes: the ring is a token, so
    it cannot drift to a hue that fails 3:1 against the surface it sits on. */
@@ -295,9 +322,10 @@ html.is-hidden *::after {
   line-height: 1.2;
 }
 .brand-ver {
-  font-size: 10px;
+  font-size: 9.5px;
   color: var(--text-3);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .rail-search {
@@ -359,8 +387,8 @@ html.is-hidden *::after {
 .nav-group-toggle:hover { color: var(--text-2); background: var(--panel); }
 .nav-group-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .nav-group-label {
-  font-size: 9.5px;
-  letter-spacing: 0.16em;
+  font-size: 10px;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: inherit;
 }
@@ -373,14 +401,14 @@ html.is-hidden *::after {
   align-items: center;
   gap: 10px;
   min-height: 44px; /* A-A11 target size */
-  padding: 7px 8px;
+  padding: 5px 8px;
   border-radius: var(--r-sm);
   color: var(--text-2);
   text-decoration: none;
   border: 1px solid transparent;
   transition: background 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
 }
-.nav-item + .nav-item { margin-top: 1px; }
+.nav-item + .nav-item { margin-top: 0; }
 .nav-item:hover {
   background: var(--panel);
   color: var(--text);
@@ -391,7 +419,7 @@ html.is-hidden *::after {
 /* Title and sub-label stack: as inline spans they flowed onto one line and
    the sub-label ran into the title. */
 .nav-item-text { min-width: 0; display: grid; }
-.nav-item-title { font-size: 12.5px; line-height: 1.25; }
+.nav-item-title { font-size: 13px; line-height: 1.25; }
 .nav-item-sub {
   font-size: 10px;
   color: var(--text-3);
@@ -412,7 +440,7 @@ html.is-hidden *::after {
    420px, where the rail is the only navigation). --text-2 restores 6.4:1. */
 .nav-item.is-active .nav-item-sub { color: var(--text-2); }
 .nav-count {
-  font-size: 10px;
+  font-size: 10.5px;
   font-variant-numeric: tabular-nums;
   color: var(--text-3);
   padding: 1px 6px;
@@ -486,7 +514,6 @@ html.is-hidden *::after {
 
 .rail-actions { display: flex; gap: 8px; margin-top: 2px; }
 .btn {
-  flex: 1;
   font: inherit;
   font-size: 11.5px;
   min-height: 44px; /* A-A11 target size */
@@ -498,6 +525,7 @@ html.is-hidden *::after {
   cursor: pointer;
   transition: border-color 140ms var(--ease), color 140ms var(--ease), background 140ms var(--ease);
 }
+.rail-actions .btn { flex: 1; }
 .btn:hover { border-color: var(--lime); color: var(--text); }
 .btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 /* A lifecycle button refuses its action server-side; render that refusal
@@ -534,11 +562,13 @@ html.is-hidden *::after {
 
 .topbar {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: 10px 16px;
   padding-bottom: 16px;
 }
+.topbar > div:first-child { flex: 1 1 auto; min-width: 0; }
 .page-title {
   font-family: var(--font-display);
   font-size: 19px;
@@ -547,9 +577,9 @@ html.is-hidden *::after {
   margin: 0;
   line-height: 1.2;
 }
-.page-sub { font-size: 11.5px; color: var(--text-3); margin-top: 2px; }
+.page-sub { font-size: 12px; color: var(--text-3); margin-top: 2px; }
 
-.topbar-right { display: flex; align-items: center; gap: 8px; }
+.topbar-right { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 8px; }
 
 /* C12. Number plus word: a bare count is a riddle, and "0 need attention" is
    itself the answer. Hidden when health has never answered this session --
@@ -675,6 +705,9 @@ html.is-hidden *::after {
   background: var(--rule);
   display: inline-block;
 }
+/* Narrow verdict lines wrap; a separator left at a line edge reads as a stray
+   bar, so the 10px gap alone separates the parts. */
+@media (max-width: 640px) { .verdict-sep { display: none; } }
 
 /* ---------- panels ---------- */
 .panel {
@@ -686,12 +719,15 @@ html.is-hidden *::after {
 }
 .panel-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   padding: 13px 18px;
   border-bottom: 1px solid var(--border-soft);
 }
+.panel-head > div { min-width: 0; }
+.panel-head > .btn { flex: none; }
 .panel-title {
   font-family: var(--font-display);
   font-size: 13.5px;
@@ -699,7 +735,7 @@ html.is-hidden *::after {
   letter-spacing: -0.01em;
   margin: 0;
 }
-.panel-sub { font-size: 10.5px; color: var(--text-3); margin-top: 1px; }
+.panel-sub { font-size: 11.5px; color: var(--text-3); margin-top: 1px; }
 .panel-body { padding: 14px 18px 18px; }
 .panel-body.flush { padding: 0; }
 
@@ -1155,6 +1191,7 @@ td.unknown { color: var(--text-3); }
   }
   .rail-scrim[hidden] { display: none; }
   .topbar { flex-direction: column; align-items: flex-start; }
+  .topbar-right { justify-content: flex-start; }
   .verdict-line { font-size: 17px; }
 }
 /* STAGE-5 §3: below 640px the stage drops to a 16px gutter (spec: 24px page
@@ -1184,6 +1221,13 @@ td.unknown { color: var(--text-3); }
 
 /* ---------- home section layout ---------- */
 .home-row { display: grid; gap: 16px; margin-top: 16px; }
+/* Cards in the two-up row size to their own content instead of stretching to
+   the tallest sibling, which left dead space under the daily chart. */
+.home-row.two { align-items: start; }
+/* Grid and flex children default to min-width:auto; without this a long <pre>
+   or table inside a panel widens the track and clips at the viewport instead
+   of scrolling inside its own box. */
+.home-row > *, .split > *, .grid > * { min-width: 0; }
 .home-row.two { grid-template-columns: 2fr 1fr; } /* §3 Region 4: daily strip 2fr, quick start 1fr */
 
 /* STAGE-5 §3: Region 4 restacks to one column below 1024px. Placed after the
@@ -1195,40 +1239,16 @@ td.unknown { color: var(--text-3); }
 
 /* ---------- Obsidian provider topology (spec 2) ---------- */
 .topo-wrap { position: relative; margin-top: 2px; }
-.topo-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.topo-svg { display: block; width: 100%; height: auto; max-height: 420px; overflow: visible; }
 
 .spoke { fill: none; stroke-width: 1.5; }
-/* Ambient layer: a healthy spoke breathes, so the map never sits dead
-   between polls. This encodes HEALTH (the route is up), not traffic. The
-   travelling packet below still fires only on a positive delta, which is
-   what A14 tests: stop traffic, the packets stop, the breath does not. */
-.spoke.up {
-  stroke: var(--lime-spoke);
-  animation: spoke-ambient 4.2s ease-in-out infinite;
-}
-@keyframes spoke-ambient {
-  0%, 100% { stroke-opacity: 0.55; }
-  50% { stroke-opacity: 1; }
-}
+/* Owner rule (2026-12-23): decorative infinite motion stays removed. Spokes
+are static health edges; the one-shot travelling packet still fires on a
+positive delta, which is what A14 tests. */
+.spoke.up { stroke: var(--lime-spoke); }
 .spoke.held { stroke: var(--amber-spoke); stroke-dasharray: 3 3; }
 .spoke.down { stroke: var(--bad-spoke); }
-/* Cold-start atmosphere (declared, companion to RR-9 item 10). Before any
-   route has been measured there is no .up spoke to breathe and no delta to
-   travel, so the map sat completely still and read as "the animations were
-   removed" rather than "nothing is being measured yet". This drift is a
-   slower cadence and a lower amplitude than .spoke.up, runs on the dashes so
-   it reads as idle scanning rather than traffic, and stops the moment the
-   route gains a real state (unknown -> up/held/down replaces this class). */
-.spoke.unknown {
-  stroke: var(--unknown-faint);
-  stroke-dasharray: 2 6;
-  animation: spoke-idle 7.5s linear infinite;
-}
-@keyframes spoke-idle {
-  0%   { stroke-dashoffset: 0;   stroke-opacity: 0.5; }
-  50%  { stroke-opacity: 1; }
-  100% { stroke-dashoffset: -16; stroke-opacity: 0.5; }
-}
+.spoke.unknown { stroke: var(--unknown-faint); stroke-dasharray: 2 6; }
 
 .node {
   cursor: pointer;
@@ -1256,56 +1276,18 @@ td.unknown { color: var(--text-3); }
 .node.held text { fill: var(--amber); }
 .node.down rect { fill: var(--ink-01); stroke: var(--bad-node-edge); stroke-dasharray: 2 2; }
 .node.down text { fill: var(--text-2); opacity: 0.45; }
-/* An unmeasured node listens rather than sits dead. Painting stroke-opacity
-   on the rect (not the group) leaves the group's hover/focus transform
-   alone, so the cold-state pulse can never swallow the interaction scale. */
-.node.unknown rect {
-  stroke: var(--border-2);
-  stroke-dasharray: 2 2;
-  animation: node-idle 6s ease-in-out infinite;
-}
-@keyframes node-idle {
-  0%, 100% { stroke-opacity: 0.55; }
-  50%      { stroke-opacity: 1; }
-}
-.node.unknown text { fill: var(--text-3); }
-.node:hover, .node:focus-visible { transform: scale(calc(var(--ns, 1) * 1.06)); }
+.node.unknown rect { stroke: var(--border-2); stroke-dasharray: 2 2; }
+.node.unknown text { fill: var(--node-body-muted, var(--text-3)); }
+.node:not(.spine-row):hover, .node:not(.spine-row):focus-visible { transform: scale(calc(var(--ns, 1) * 1.06)); }
 .node:hover rect { stroke: var(--lime-node-hover); }
 .node.held:hover rect { stroke: var(--amber-node-hover); }
 .node:focus { outline: none; }
-.node:focus-visible rect { stroke: var(--focus-ring); stroke-width: 2; }
+.node:focus-visible rect { stroke: var(--focus-ring); stroke-width: 2; vector-effect: non-scaling-stroke; }
 
 .hub-ring { fill: none; stroke: var(--border-2); stroke-width: 1; }
 .hub-ring.o { stroke-dasharray: 2 5; stroke: var(--lime-faint); }
-/* Cold-state scan: while no route has been measured, the outer ring turns
-   slowly so the map reads as listening for telemetry rather than frozen.
-   It encodes nothing (it is not tied to a poll, a delta, or a state) and it
-   is the only rotation on the page. The moment one route reports, is-cold
-   comes off and the ring stops dead. */
-.topo-svg.is-cold .hub-ring.o {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: hub-scan 40s linear infinite;
-}
-@keyframes hub-scan {
-  from { transform: rotate(0deg); }
-  to   { transform: rotate(360deg); }
-}
 .hub-core { fill: var(--ink-02); stroke: var(--lime-core); }
-/* RR-9 declared atmosphere (item 10): a halo breathing on 8s at very low
-   opacity. It encodes nothing - not tied to a poll, a delta or a state - and
-   it is the only looping element inside the hub. Declared, so it is allowed
-   to loop where a causal animation is not. */
-.hub-halo {
-  fill: none; stroke: var(--lime); stroke-width: 1;
-  opacity: 0.06;
-  transform-box: fill-box; transform-origin: center;
-  animation: hubHalo 8s ease-in-out infinite;
-}
-@keyframes hubHalo {
-  0%, 100% { opacity: 0.04; transform: scale(1); }
-  50%      { opacity: 0.10; transform: scale(1.03); }
-}
+.hub-halo { fill: none; stroke: var(--lime); stroke-width: 1; opacity: 0.06; }
 /* RR-9 item 1: the echo ring. Radius 6 -> 22 is expressed as a scale from
    the 6px circle, because only transform and opacity may animate. */
 .hub-echo {
@@ -1330,7 +1312,7 @@ td.unknown { color: var(--text-3); }
 .arc { fill: none; stroke: var(--amber); stroke-width: 1.6; stroke-linecap: round; }
 .arc-num { font: 9px/1 var(--mono); fill: var(--amber); text-anchor: middle; }
 
-.topo-legend { display: flex; gap: 18px; margin-top: 10px; font-size: 12px; color: var(--text-3); }
+.topo-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; font-size: 12px; color: var(--text-3); }
 .topo-legend span { display: flex; align-items: center; gap: 6px; }
 .sw { width: 14px; height: 1px; display: inline-block; }
 .sw.up { background: var(--lime-active); }
@@ -1400,7 +1382,8 @@ td.unknown { color: var(--text-3); }
   padding: 14px 16px;
   overflow-x: auto;
   color: var(--text-2);
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .qs-snippet .k { color: var(--violet); }
 .qs-snippet .s { color: var(--lime); }
@@ -1484,7 +1467,11 @@ td.unknown { color: var(--text-3); }
   padding: 0 0 10px;
   font-weight: 500;
 }
+.req-table th + th, .req-table td + td { padding-left: 12px; }
+.req-table th { white-space: nowrap; }
 .req-table th.r { text-align: right; }
+/* Narrow: six columns collide inside the card, so the table scrolls in its wrap. */
+@media (max-width: 640px) { .req-table { min-width: 560px; } }
 .req-table td {
   font-size: 12px;
   padding: 8px 0;
@@ -1632,9 +1619,12 @@ td.unknown { color: var(--text-3); }
 .hub-hit:focus-visible .hub-core { stroke: var(--focus-ring); stroke-width: 2; }
 
 /* Narrow screens: a vertical spine, same component, fixed pixel sizes. */
-.topo-spine { max-width: 420px; }
+.topo-spine { max-width: 420px; max-height: none; }
 .spine-rail { fill: none; stroke: var(--border-2); stroke-width: 1; }
-.spine-name { font: 12px/1 var(--mono); fill: var(--text-2); text-anchor: start; }
+/* Two classes: `.node text` (0,1,1) set text-anchor:middle for the radial
+   glyphs, which centred every spine label on top of its node. */
+.node .spine-name { font: 12px/1 var(--mono); fill: var(--text-2); text-anchor: start; }
+.node.up .spine-name { fill: var(--node-body); }
 .spine-row rect { fill: var(--panel-2); stroke: var(--border-2); }
 .spine-row.down rect { fill: var(--ink-01); }
 .spine-row:focus { outline: none; }
@@ -1701,7 +1691,7 @@ td.unknown { color: var(--text-3); }
 .ts-why-id { font-family: var(--mono); color: var(--text-3); }
 
 /* ---------- quick start extras ---------- */
-.qs-copy-row { display: flex; justify-content: flex-end; margin-top: 8px; }
+.qs-copy-row { display: flex; justify-content: flex-end; flex: none; }
 
 /* ---------- recent requests extras ---------- */
 .cat { font-size: 10.5px; color: var(--text-3); font-family: var(--mono); }
@@ -1808,10 +1798,7 @@ td.unknown { color: var(--text-3); }
   content: ""; position: absolute; top: -0.5px; left: 0;
   width: 26%; height: 2px; border-radius: 2px;
   background: linear-gradient(90deg, transparent, var(--lime), transparent);
-  opacity: 0.42;
-  will-change: transform;
-  animation: plFlood 7.2s var(--ease, ease-in-out) infinite;
-  animation-delay: var(--pl-delay, 0s);
+  opacity: 0.16;
 }
 /* Stagger: the strip's children alternate node/link, so the five connectors
    are children 2, 4, 6, 8, 10. Delays climb by 0.55s left to right, which
@@ -1835,30 +1822,9 @@ td.unknown { color: var(--text-3); }
      wanted here is lift, so the surface itself is what is tinted, drawn from
      the neutral panel rather than from the accent. */
   background: radial-gradient(closest-side, var(--panel-2), transparent 72%);
-  opacity: 0.55;
+  opacity: 0.12;
   pointer-events: none;
-  animation: plBreath 4.6s ease-in-out infinite;
 }
-/* The client dot ticks, one slow beat, so the strip starts where traffic does. */
-.pl-node .pl-dot { animation: plTick 3.4s ease-in-out infinite; }
-
-@keyframes plFlood {
-  0% { transform: translateX(-110%); opacity: 0; }
-  10% { opacity: 0.42; }
-  78% { opacity: 0.32; }
-  100% { transform: translateX(385%); opacity: 0; }
-}
-@keyframes plBreath {
-  0%, 100% { opacity: 0.07; }
-  50% { opacity: 0.18; }
-}
-@keyframes plTick {
-  /* No chromatic halo. A zero-offset accent glow reads as a lens flare rather
-     than an elevation, so the beat is carried by opacity alone. */
-  0%, 100% { opacity: 0.55; }
-  50% { opacity: 1; }
-}
-
 /* Freeze the strip for a reader who asked for less motion. The strip still
    reads: the nodes and connectors keep their colour and their labels, so the
    path is legible without anything travelling along it. The flood link is a
@@ -1984,12 +1950,12 @@ body.is-reconnecting .live .dot { background: var(--text-3); box-shadow: none; }
   border: 0;
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 16px;
+  align-items: center;
+  gap: 6px 8px;
 }
 .map-filter legend {
   float: left;
-  margin-right: 8px;
+  margin-right: 4px;
   font-family: var(--font-data);
   font-size: 10px;
   font-weight: 700;
@@ -1997,17 +1963,36 @@ body.is-reconnecting .live .dot { background: var(--text-3); box-shadow: none; }
   text-transform: uppercase;
   color: var(--text-3);
 }
+/* A segmented control, not a status bar of radios: the native radio stays in
+   the tree for keyboard and AT, the label carries the visible state. */
 .map-filter label {
+  position: relative;
   display: inline-flex;
   align-items: center;
   min-height: 44px; /* A-A11 */
   gap: 5px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel-2);
   font-family: var(--font-data);
   font-size: 11.5px;
   color: var(--text-2);
   cursor: pointer;
+  transition: border-color 140ms var(--ease), color 140ms var(--ease), background 140ms var(--ease);
 }
-.map-filter input[type="radio"] { accent-color: var(--lime); margin: 0; }
+.map-filter label:hover { border-color: var(--border-2); color: var(--text); }
+.map-filter label:has(input:checked) {
+  border-color: var(--lime);
+  background: var(--lime-dim);
+  color: var(--text);
+}
+.map-filter label:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.map-filter input[type="radio"] {
+  position: absolute;
+  width: 1px; height: 1px;
+  margin: 0; opacity: 0; pointer-events: none;
+}
 .map-filter span[data-count] { color: var(--text); font-variant-numeric: tabular-nums; }
 .map-filter-note {
   flex-basis: 100%;
