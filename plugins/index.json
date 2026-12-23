@@ -1,7 +1,7 @@
 {
   "format": 1,
   "generated_by": "sabiroute plugins index --write (SC-T7-02)",
-  "index_sha256": "8d275ce69cf0fc1a58de0572a1fd539a60cc592da5dce389fa99c597df47b30f",
+  "index_sha256": "01ed9e3488ebeda23900e730a4bda3cea46e29631649f109f8ea1ebb32ea96c3",
   "plugins": [
     {
       "api_version": 1,
@@ -15,14 +15,14 @@
       "version": "0.1.0"
     },
     {
-      "api_version": 1,
+      "api_version": null,
       "cli_command": "sabiroute-mcp",
       "description": "SabiRoute MCP server: stdio bridge to the gateway MCP surface",
       "folder": "sabiroute-mcp",
       "name": "sabiroute-mcp",
       "plugin_json_sha256": "5746816a7d7bffe6b065fbd60949201295ad06da3f311c05295561cae75a3286",
       "readme": "README.md",
-      "registered": true,
+      "registered": false,
       "version": "0.1.0"
     }
   ]
