@@ -9,9 +9,10 @@ negative balance. Nothing here runs while ``cloud_account.enabled`` or
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import Any, Callable
+from typing import Any
 from uuid import uuid4
 
 from sqlalchemy import delete, func, insert, select, update
