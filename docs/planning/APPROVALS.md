@@ -1496,3 +1496,360 @@ Basis: the owner's acceptance and build instruction of 2026-12-22, verbatim (as 
 
 Approved by: SabiRoute owner (verbatim message above) Date: 2026-12-22 Conditions: as accepted — Wave 4 only (WP-07, WP-08, WP-09), under TBR-19 and D1–D7, phase retained at Phase 15, sample buffer capped at 10,000 per tracker, D4 security sign-off = the fixed allowlist, no branch/commit/merge/rebase/push.
 
+## Operation Compass C-WP-03 — Overview and Activity (customer analytics): **Accepted (2026-12-22, owner) — Phase 81**
+
+Basis: the owner's acceptance and build instruction of 2026-12-22, verbatim:
+
+> Operation Compass — C-WP-03 acceptance and build instruction.
+>
+> I, owner, accept `docs/planning/C_WP03_OVERVIEW_ACTIVITY_SCOPE_SPEC.md` as drafted, assigned to Phase 81 under AR-OD-A9, with all P-CWP03-01…P-CWP03-14 confirmed as proposed. Record this acceptance verbatim in `APPROVALS.md`, set the spec Status to Accepted (2026-12-22, owner) — Phase 81, and tick its gate. Then build C-WP-03 exactly per the spec: `web/compass/` Overview and Activity (Overview/Trends/Explore), URL-persisted filters, provenance labels, read-only trace drill-down and org-role CSV export control, wired only to the doc 09 §10 contract with honest loading/empty/error/unavailable states and no fake zeros. Live analytics/export awaits Glasshouse S5; do not add S5 endpoints, backend routes, mocks, or operator `/admin/usage` calls.
+>
+> Gates: URL-state, provenance, role/CSV-boundary, static, route-registry and a11y tests; C17–C20 with `EXPECTED_CHECKS = 20`; fresh dark/light 1440/390 screenshots; `node --check`; full pytest excluding `test_harness_conformance_r2b.py`; ruff on touched files; `mypy src`; evidence and ledger under `artifacts/operation-compass-cwp03-2026-12-22/`.
+>
+> Constraints: stay on the current branch; no commit/branch/merge/rebase/push; leave Glasshouse, Lantern and all other uncommitted/committed work untouched; no edits to `PHASE_MAP.md` or accepted specs beyond this acceptance and spec status/ticks.
+
+*Recording note 2026-12-22: transcribed verbatim from the owner's acceptance and build instruction. The acceptance is the owner's; this entry records it and adds no condition of its own.*
+
+- **Spec:** `docs/planning/C_WP03_OVERVIEW_ACTIVITY_SCOPE_SPEC.md` (Status line updated to Accepted 2026-12-22, owner — Phase 81; §11 owner checkboxes ticked).
+- **Slice:** Operation Compass C-WP-03 — customer Overview and Activity (Overview/Trends/Explore) shell under `web/compass/`, URL-persisted filters, source/provenance labels, read-only trace drill-down, org-role CSV export control, wired only to the doc 09 §10 activity contract with honest loading/empty/error/unavailable states and no fake zeros; live data/export waits for Glasshouse S5/WP-07.
+- **Phase:** Phase 81, assigned under AR-OD-A9.
+- **Scope fence:** no S5 endpoints, backend routes, mocks, or operator `/admin/usage` calls; no edits to Glasshouse or Lantern work; flags stay default-off; no commits/merges/rebase/push.
+- **Committed result:** none — implementation runs on the current branch with no commit, merge, rebase, or push.
+
+Approved by: SabiRoute owner (verbatim message above) Date: 2026-12-22 Conditions: as accepted — C-WP-03 only, Phase 81, P-CWP03-01…P-CWP03-14 as proposed, no branch/commit/merge/rebase/push.
+
+---
+
+## Operation Glasshouse WP-04/S3 — workspace budgets and single evaluation order: **Accepted (2026-12-22, owner) — Phase 82**
+
+Accepted by: SabiRoute owner Date: 2026-12-22 Scope: WP-04/S3 per `docs/planning/S3_WORKSPACE_BUDGETS_SCOPE_SPEC.md` (revision `0014-wp04-workspace-budgets`; all P-S3-01…P-S3-24 confirmed as proposed).
+Phase: 82 (assigned under AR-OD-A9).
+
+Owner acceptance, verbatim:
+
+> Operation Glasshouse — S3/WP-04 acceptance and build instruction.
+>
+> I, owner, accept `docs/planning/S3_WORKSPACE_BUDGETS_SCOPE_SPEC.md` as drafted, assigned to Phase 82 under AR-OD-A9, with all P-S3-01…P-S3-24 confirmed as proposed. I explicitly approve the four new tenant routes in `api/tenant_budgets.py` (2 reads, 2 writes) beyond the TBR-14 ceiling, the `include_byok_spend` setting defaulting false and inert in v1, revision `0014-wp04-workspace-budgets` with only the three new tables and reverse SQL, and the doc 09 §2 golden refusal body. The consolidated admission order is approved only with the golden evaluation-order test written and green against the unmodified path first, and only for `cloud_account.enabled=true` + workspace-scoped keys; flag-off and legacy NULL-workspace paths stay byte-identical.
+>
+> Record acceptance verbatim in `APPROVALS.md`, set the spec Status to Accepted (2026-12-22, owner) — Phase 82, and tick the owner gate. Then build S3 exactly per the accepted spec and Glasshouse blueprint §4.5, preserving the operator/per-key boundaries and S2 contract.
+>
+> Gates: golden order test first; focused budget/ordering/isolation/race tests; existing key/auth/routing/S1/S2 tests; full pytest excluding `test_harness_conformance_r2b.py`; Postgres `0014` upgrade/downgrade + opt-in tests; `ruff`; `mypy src`; evidence and COMPLETED ledger under `artifacts/operation-glasshouse-wp04-s3-<date>/`.
+>
+> Constraints: stay on the current branch; no commit/branch/merge/rebase/push; leave S1/S2 ledgers, Compass, Lantern and `.impeccable/config.json` untouched; no edits to `PHASE_MAP.md` or accepted specs beyond this entry/status/ticks; no S4+/wallet/billing UI, Compass UI, new flags or S2 rewrite.
+
+*Recording note 2026-12-23: transcribed verbatim from the owner's acceptance and build instruction. The acceptance is the owner's; this entry records it and adds no condition of its own.*
+
+- **Spec:** `docs/planning/S3_WORKSPACE_BUDGETS_SCOPE_SPEC.md` (Status line updated to Accepted 2026-12-22, owner — Phase 82; §10 owner gate ticked).
+- **Slice:** Operation Glasshouse WP-04/S3 — workspace budgets, interval ordering, single evaluation order, revision `0014-wp04-workspace-budgets`.
+- **Phase:** Phase 82, assigned under AR-OD-A9.
+- **Committed result:** none — implementation runs on `feat/operation-compass-c0-source-typing` @ `e3c0730` with no commit, merge, rebase, or push.
+
+Approved by: SabiRoute owner (verbatim message above) Date: 2026-12-22 Conditions: as accepted — WP-04/S3 only, Phase 82, P-S3-01…P-S3-24 as proposed, consolidated order only with golden test first and only for `cloud_account.enabled=true` + workspace-scoped keys, no branch/commit/merge/rebase/push.
+
+## Operation Compass C-WP-04 — Keys (customer tenant keys): **Accepted (2026-12-22, owner) — Phase 83**
+
+Basis: the owner's acceptance and build instruction of 2026-12-22, verbatim:
+
+> Operation Compass — C-WP-04 acceptance and build instruction.
+>
+> I, owner, accept `docs/planning/C_WP04_KEYS_SCOPE_SPEC.md` as drafted, assigned to Phase 83 under AR-OD-A9, with all P-CWP04-01…P-CWP04-18 confirmed as proposed. In particular: use only the accepted S2 tenant key routes (no `PATCH`, `reconcile-lineage`, `/v1/*` or operator writes); send `project_id` as the selected workspace id; display `key_id` as the sole identifier and invent no prefix/last-4 mask; show the secret exactly once after create/rotate and clear it on close/Escape without browser storage or reopen; gate UI actions by the accepted role matrix; validate allowlists as server-validated free-text tokens; use `EXPECTED_CHECKS = 24` with C21–C24 and the proposed evidence path.
+>
+> Record this acceptance verbatim in `docs/planning/APPROVALS.md`, set the spec Status to Accepted (2026-12-22, owner) — Phase 83, and tick its owner gate. Then build C-WP-04 exactly per the accepted spec: `#/keys` list and `#/keys/{key_id}` detail, create, one-time reveal, rotate, typed-name revoke confirmation, allowlist entry, rate-limit and key-budget display/edit/clear, honest loading/empty/disabled/error/forbidden states, and cross-tenant 404 handling. No backend routes, no S3/S4 work, no operator console or TBR-14 changes.
+>
+> Gates: static, route-registry, keys-contract, a11y-contract and live tests; C21–C24 at 24/24; no-secret scan and DOM/log/storage assertions; dark/light 1440/390 screenshots; `node --check`; full pytest excluding `test_harness_conformance_r2b.py`; ruff on touched files; `mypy src`; evidence and COMPLETED ledger under `artifacts/operation-compass-cwp04-2026-12-22/`.
+>
+> Constraints: stay on the current branch; no commit/branch/merge/rebase/push; leave Glasshouse, Lantern and all other work untouched; no edits to `PHASE_MAP.md` or accepted specs beyond this acceptance and spec status/ticks.
+
+*Recording note 2026-12-22: transcribed verbatim from the owner's acceptance and build instruction. The acceptance is the owner's; this entry records it and adds no condition of its own.*
+
+- **Spec:** `docs/planning/C_WP04_KEYS_SCOPE_SPEC.md` (Status line updated to Accepted 2026-12-22, owner — Phase 83; §11 owner checkboxes ticked).
+- **Slice:** Operation Compass C-WP-04 — customer Keys list (`#/keys`) and detail (`#/keys/{key_id}`), create, one-time reveal, rotate, typed-name revoke confirmation, allowlist entry, rate-limit and key-budget display/edit/clear, wired only to the accepted S2 tenant key routes with honest states and cross-tenant 404 handling.
+- **Phase:** Phase 83, assigned under AR-OD-A9.
+- **Scope fence:** no backend routes, no `PATCH`/`reconcile-lineage`/`/v1/*`, no S3/S4 work, no operator console or TBR-14 changes; flags stay default-off; no commits/merges/rebase/push.
+- **Committed result:** none — implementation runs on the current branch with no commit, merge, rebase, or push.
+
+Approved by: SabiRoute owner (verbatim message above) Date: 2026-12-22 Conditions: as accepted — C-WP-04 only, Phase 83, P-CWP04-01…P-CWP04-18 as proposed, `EXPECTED_CHECKS = 24` with C21–C24, evidence `artifacts/operation-compass-cwp04-2026-12-22/`, no branch/commit/merge/rebase/push.
+
+---
+
+## Operation Glasshouse WP-05/S4a — wallet ledger, checkout session and entitlement wiring: **Accepted (2026-12-22, owner) — Phase 84**
+
+Accepted by: SabiRoute owner Date: 2026-12-22 Scope: WP-05/S4a per `docs/planning/S4A_WALLET_LEDGER_SCOPE_SPEC.md` (revisions `0015-wp05-wallet-ledger` and `0016-wp05-checkout-payments`; all P-S4A-01…P-S4A-26 confirmed as proposed).
+Phase: 84 (assigned under AR-OD-A9).
+
+Owner acceptance, verbatim:
+
+> Operation Glasshouse — S4a/WP-05 acceptance and build instruction.
+>
+> I, owner, accept `docs/planning/S4A_WALLET_LEDGER_SCOPE_SPEC.md` as drafted, assigned to Phase 84 under AR-OD-A9, with all P-S4A-01…P-S4A-26 confirmed as proposed, including read-time balance only, owner-only `WALLET_MANAGE`, 401 on invalid webhook signatures, and the new wallet-reservation table with revisions `0015-wp05-wallet-ledger` and `0016-wp05-checkout-payments`. Record this acceptance verbatim in `APPROVALS.md`, set the spec Status to Accepted (2026-12-22, owner) — Phase 84, and tick the owner gate.
+>
+> Then build S4a/WP-05 only per the accepted spec and Glasshouse blueprint §4.6. Gates: focused wallet/ledger/checkout/entitlement/admission tests; preserve the S3 golden evaluation-order test and add wallet rows; Postgres proof for `0015` and `0016` upgrade/downgrade, `check_schema`, reverse SQL and re-upgrade; PG opt-in suites with `SABIROUTE_TEST_PG_URL`; full pytest excluding `test_harness_conformance_r2b.py`; `ruff check src tests`; `mypy src`; evidence and COMPLETED ledger under `artifacts/operation-glasshouse-s4a-<date>/`.
+>
+> Constraints: stay on the current branch; no commit/branch/merge/rebase/push; leave Compass, Lantern and S1–S3 ledgers untouched; no edits to `PHASE_MAP.md` or accepted specs beyond this entry/status/ticks; no S4b/WP-06, S5 analytics, Compass/Lantern changes, new flags or S1–S3 rewrite; flags remain default-off.
+
+*Recording note 2026-12-23: transcribed verbatim from the owner's acceptance and build instruction. The acceptance is the owner's; this entry records it and adds no condition of its own.*
+
+- **Spec:** `docs/planning/S4A_WALLET_LEDGER_SCOPE_SPEC.md` (Status line updated to Accepted 2026-12-22, owner — Phase 84; §10 owner gate ticked).
+- **Slice:** Operation Glasshouse WP-05/S4a — wallet ledger, checkout session, entitlement wiring; revisions `0015-wp05-wallet-ledger`, `0016-wp05-checkout-payments`.
+- **Phase:** Phase 84, assigned under AR-OD-A9.
+- **Committed result:** none — implementation runs on `feat/operation-compass-c0-source-typing` @ `e3c0730` + uncommitted working tree with no commit, merge, rebase, or push.
+
+Approved by: SabiRoute owner (verbatim message above) Date: 2026-12-22 Conditions: as accepted — WP-05/S4a only, Phase 84, P-S4A-01…P-S4A-26 as proposed, flags remain default-off, no branch/commit/merge/rebase/push.
+
+---
+
+## Operation Compass C-WP-04 — **COMPLETED (Phase 83, owner closure recorded 2026-12-23)**
+
+Basis: the owner's closure instruction of 2026-12-23, verbatim:
+
+> Yes, record the Phase 83 closure entry in `docs/planning/APPROVALS.md` as an append-only entry. State the C-WP-04 slice gates: 45 focused tests passed, live a11y 24/24, no-secret scan clean, 52 screenshots, ruff/mypy/node clean; full suite 5329 passed, 11 skipped, 4 failed — all 4 are `tests/test_s4a_checkout.py`, outside C-WP-04 and owned by concurrent Glasshouse S4a work. Do not edit `PHASE_MAP.md`; it remains outside your scope. Do not start C-WP-05 or any new code until I send a separate instruction. No commit/branch/merge/rebase/push.
+
+*Recording note 2026-12-23: transcribed verbatim from the owner's closure instruction. The closure is the owner's; this entry records it and adds no condition of its own.*
+
+- **Spec:** `docs/planning/C_WP04_KEYS_SCOPE_SPEC.md` — Accepted (2026-12-22, owner) — Phase 83; §11 gate ticked (recorded at `APPROVALS.md:1549`).
+- **Slice gates:** 45 focused tests passed (static 9, route-registry 6, a11y-contract 10, auth-contract 2, activity-contract 5, keys-contract 13); live a11y 24/24 (`EXPECTED_CHECKS = 24`, C21–C24); no-secret scan clean (evidence `a11y-tree.json` has zero `sr_live_` matches); 52 screenshots including the 16 C-WP-04 keys shots (empty, reveal, detail, revoked × dark/light × 1440/390); `ruff check` on the touched files clean, `mypy src` clean (368 files), `node --check` clean on `web/compass/compass.js` and `scripts/compass_a11y_tree_verify.mjs`.
+- **Full suite (excluding `tests/test_harness_conformance_r2b.py`):** 5329 passed, 11 skipped, 4 failed — all four failures are `tests/test_s4a_checkout.py`, outside C-WP-04 and owned by concurrent Glasshouse S4a work.
+- **Evidence:** `artifacts/operation-compass-cwp04-2026-12-22/` (`COMPLETED_LEDGER.md`, logs, `a11y-tree.json`, `shots/`, `no_secret_scan.txt`, `pre_post_hashes.json`, `rollback.txt`, `not_proven.md`).
+- **Phase:** Phase 83 complete; `PHASE_MAP.md` was not edited by the builder and remains outside the builder's scope.
+- **Committed result:** none — implementation runs on the current branch with no commit, merge, rebase, or push.
+
+Closed by: SabiRoute owner (verbatim message above) Date: 2026-12-23
+
+---
+
+## Operation Compass C-WP-05 — Budgets (customer workspace budgets): **Accepted (2026-12-22, owner) — Phase 86**
+
+Basis: the owner's acceptance and build instruction of 2026-12-22, verbatim:
+
+> Operation Compass — C-WP-05 acceptance and build instruction.
+>
+> I, owner, accept `docs/planning/C_WP05_WORKSPACE_BUDGETS_SCOPE_SPEC.md` as written, assigned to Phase 86 under AR-OD-A9, with all P-CWP05-01…P-CWP05-21 confirmed as proposed. In particular: use only `GET` and `PUT /admin/workspaces/{ws_id}/budgets` from the accepted S3 contract; do not call `PATCH …/settings` or `GET …/budgets/activity`; format micro-USD with exact integer/string math; gate edits to `org_owner`/`org_admin`; use `EXPECTED_CHECKS = 28` with C25–C28; keep the proposed evidence path; and add only the four test-only workspace-budget methods to `InMemoryApiKeyStore` in tests, with no production store changes.
+>
+> Record this acceptance verbatim in `docs/planning/APPROVALS.md`, set the spec Status to Accepted (2026-12-22, owner) — Phase 86, and tick the owner gate. Then build C-WP-05 exactly per the accepted spec and Compass blueprint: `#/budgets`, interval rows and progress bars, one full-set edit dialog, remove-by-resending, `Exceeded`/reset display, honest loading/empty/disabled/error/forbidden states, and ARIA/focus behavior.
+>
+> Gates: static, route-registry, budgets-contract, a11y-contract and live tests; C25–C28 at 28/28; no-secret scan; dark/light 1440/390 screenshots; `node --check`; full pytest excluding `test_harness_conformance_r2b.py`; `ruff` on touched files; `mypy src`; evidence and COMPLETED ledger under `artifacts/operation-compass-cwp05-2026-12-23/`. Stay on the current branch; no commit/branch/merge/rebase/push; no backend/S3/S4/operator changes; leave Glasshouse, Lantern and other work untouched; no edits to `PHASE_MAP.md` or accepted specs beyond this entry/status/ticks.
+
+*Recording note 2026-12-22: transcribed verbatim from the owner's acceptance and build instruction. The acceptance is the owner's; this entry records it and adds no condition of its own.*
+
+- **Spec:** `docs/planning/C_WP05_WORKSPACE_BUDGETS_SCOPE_SPEC.md` (Status line updated to Accepted 2026-12-22, owner — Phase 86; §11 owner checkboxes ticked).
+- **Phase:** Phase 86, assigned under AR-OD-A9.
+- **Decisions:** P-CWP05-01…P-CWP05-21 confirmed as proposed.
+- **Committed result:** none — implementation runs on the current branch with no commit, merge, rebase, or push.
+
+Approved by: SabiRoute owner (verbatim message above) Date: 2026-12-22 Conditions: as accepted — C-WP-05 only, Phase 86, P-CWP05-01…P-CWP05-21 as proposed, no branch/commit/merge/rebase/push.
+
+---
+
+## Operation Glasshouse WP-06/S4b — legal, pricing and disclosure pages: **Accepted (2026-12-22, owner) — Phase 85**
+
+Accepted by: SabiRoute owner Date: 2026-12-22 Scope: WP-06/S4b per `docs/planning/S4B_LEGAL_PRICING_DISCLOSURE_SCOPE_SPEC.md` (all P-S4B-01…P-S4B-20 confirmed as proposed; page texts and receipt wording NOT approved — separate dated owner approval required).
+Phase: 85 (assigned under AR-OD-A9).
+
+Owner acceptance, verbatim:
+
+> Operation Glasshouse — S4b/WP-06 acceptance and build instruction.
+>
+> I, owner, accept `docs/planning/S4B_LEGAL_PRICING_DISCLOSURE_SCOPE_SPEC.md` as drafted, assigned to Phase 85 under AR-OD-A9, with all P-S4B-01…P-S4B-20 confirmed as proposed. Page texts and receipt wording remain unapproved and require separate dated owner approval; this acceptance is not text approval. Confirm the standalone GET-only legal router, five routes, unknown-slug 404, publication gate, no new flag, no schema/migration, and that governing-law/contact wording and the Starter credit amount remain owner-supplied slots and are not invented.
+>
+> Record this acceptance verbatim in `APPROVALS.md`, set the spec Status to Accepted (2026-12-22, owner) — Phase 85, and tick the owner gate. Then build S4b/WP-06 exactly per the accepted spec: gated legal/pricing/disclosure infrastructure, templates/layout, approved-content record lookup, router mounts, footer-link omission and copy tests. Leave every page unserved/404 until owner-approved content records exist; do not fabricate legal or pricing text.
+>
+> Gates: focused legal/pricing/route/copy tests; full pytest excluding `tests/test_harness_conformance_r2b.py`; `ruff check src tests`; `mypy src`; evidence and ledger under `artifacts/operation-glasshouse-s4b-<date>/`. Stay on the current branch; no commit/branch/merge/rebase/push; leave Compass/Lantern and S1–S4a untouched; no S5, Compass, operator-console, new flags or S1–S4a rewrite.
+
+*Recording note 2026-12-23: transcribed verbatim from the owner's acceptance and build instruction. The acceptance is the owner's; this entry records it and adds no condition of its own.*
+
+- **Spec:** `docs/planning/S4B_LEGAL_PRICING_DISCLOSURE_SCOPE_SPEC.md` (Status line updated to Accepted 2026-12-22, owner — Phase 85; §9 owner gate ticked).
+- **Slice:** Operation Glasshouse WP-06/S4b — gated public legal/pricing/disclosure pages (Terms, Refunds, Privacy, Subprocessors, Pricing), GET-only legal router, approved-content record lookup, footer-link omission, copy tests. No schema, no migration, no new flag.
+- **Text approval (R-03):** not given by this acceptance. Every page remains 404 and unlinked until a separate dated owner approval record exists in `docs/legal/`.
+- **Phase:** Phase 85, assigned under AR-OD-A9.
+- **Committed result:** none — implementation runs on the current branch with no commit, branch, merge, rebase, or push.
+
+Approved by: SabiRoute owner (verbatim message above) Date: 2026-12-22 Conditions: as accepted — WP-06/S4b only, Phase 85, P-S4B-01…P-S4B-20 as proposed, pages unserved until owner-approved text, flags remain default-off, no branch/commit/merge/rebase/push.
+
+---
+
+## Operation Compass C-WP-05 — **COMPLETED (Phase 86, owner closure recorded 2026-12-23)**
+
+Basis: the owner's closure instruction of 2026-12-23, verbatim:
+
+> Yes, accept the C-WP-05 build as-is for Phase 86 closure. The two implementation calls are approved: render interval rows in server order (`monthly, weekly, daily`) per S3, and keep the `parseFloat` guard scoped to the C-WP-05 section. Record an append-only Phase 86 closure entry in `docs/planning/APPROVALS.md` with the gate counts: 5385 passed, 11 skipped, 0 failed; live a11y 28/28; focused suites green; ruff/mypy/node clean; evidence under `artifacts/operation-compass-cwp05-2026-12-23/`. Do not edit `PHASE_MAP.md`, do not start another slice, and do not commit/branch/merge/rebase/push. Stop after the closure entry.
+
+*Recording note 2026-12-23: transcribed verbatim from the owner's closure instruction. The closure is the owner's; this entry records it and adds no condition of its own.*
+
+- **Spec:** `docs/planning/C_WP05_WORKSPACE_BUDGETS_SCOPE_SPEC.md` — Accepted (2026-12-22, owner) — Phase 86; §11 gate ticked (recorded in `APPROVALS.md` under "Operation Compass C-WP-05 — Budgets (customer workspace budgets): Accepted (2026-12-22, owner) — Phase 86").
+- **Slice gates:** focused suites green — static 10, route-registry 8, a11y-contract 11, auth-contract 2, activity-contract 5, keys-contract 13, budgets-contract 12, portal-mount 5; live a11y 28/28 (`EXPECTED_CHECKS = 28`, C25–C28); `node --check` compass.js and harness OK; `ruff check` on touched files clean; `mypy src` clean (371 files); no-secret scan clean on shipped assets and evidence.
+- **Full suite (excluding `tests/test_harness_conformance_r2b.py`):** 5385 passed, 11 skipped, 0 failed.
+- **Owner-approved implementation calls:** interval rows render in server order (`monthly, weekly, daily`) per S3 `_LONGEST_FIRST`; the `parseFloat`/`toFixed` guard is scoped to the C-WP-05 section of `compass.js` (C-WP-04's existing key-budget code is unchanged).
+- **Evidence:** `artifacts/operation-compass-cwp05-2026-12-23/` (`COMPLETED_LEDGER.md`, per-suite logs, `a11y-tree.json`, `shots/` with 16 budgets PNG, `no_secret_scan.txt`, `pre_post_hashes.json`, `node-check.txt`, `ruff.txt`, `mypy.txt`, `rollback.txt`, `not_proven.md`).
+- **Phase:** Phase 86 complete; `PHASE_MAP.md` was not edited by the builder and remains owner-only. No other slice was started.
+- **Committed result:** none — implementation runs on the current branch with no commit, branch, merge, rebase, or push.
+
+Closed by: SabiRoute owner (verbatim message above) Date: 2026-12-23
+
+---
+
+## Operation Glasshouse G-WP-05B — Dual-gateway FX multi-currency checkout: **Accepted (2026-12-23, owner) — Phase 87**
+
+Basis: the owner's acceptance and proof-closure instruction of 2026-12-23, verbatim:
+
+> Operation Glasshouse — G-WP-05B acceptance, proof closure and recording.
+>
+> I, owner, accept `docs/planning/G_WP05B_DUAL_GATEWAY_FX_SCOPE_SPEC.md` as drafted, assigned to Phase 87 under AR-OD-A9, with all open choices confirmed as proposed. I also accept the three flagged decisions with these guardrails:
+> 1. `fx_source="provider_price"` / `fx_rate="1"` is a non-FX sentinel for server-priced Polar currencies: document it in §5.3, never display or compare it as a market rate, and exclude it from FX disagreement checks.
+> 2. Refund ledger rows remain negative to match `signed_amount()`; keep a balance assertion covering this.
+> 3. USD→Paystack is a test-only route fixture; add no production default. Provider/currency routing remains config-driven.
+>
+> Record this acceptance verbatim in `docs/planning/APPROVALS.md` (append-only), set the spec Status to Accepted (2026-12-23, owner) — Phase 87, tick the owner gate, and update the ledger. Do not edit `PHASE_MAP.md`, and do not record a closure entry yet.
+>
+> Close the remaining proof gates without inventing credentials, pack/product IDs, pricing, legal text, or provider policy:
+> - PostgreSQL: prove `0017-wp05b-dual-gateway-fx` upgrade twice, reverse SQL, re-upgrade, `check_schema`, append-only triggers, and legacy NULL-row readability.
+> - FX: verify live Exchange API and Frankfurter snapshots (optional OXR only if configured and terms permit), cache/freshness bounds, failover, >200 bps disagreement fail-closed, and no hard-coded or averaged fallback.
+> - Providers: verify Paystack currency entitlement is per merchant account, not inferred geographically; verify Polar currency/product support, webhook signature header, and exact event names against current docs or sandbox where possible. Report credential/merchant-dependent items as owner gates.
+> - Production pack/product configuration and S4b legal/pricing/receipt text remain owner-supplied; preserve the S4b 404/unlinked publication hold.
+>
+> Re-run after any edits: focused G-WP-05B/S4a/S4b/P59 suites, PostgreSQL opt-in suites with `SABIROUTE_TEST_PG_URL` if available, full pytest excluding `tests/test_harness_conformance_r2b.py`, `ruff check src tests`, `mypy src`, and update evidence under `artifacts/operation-glasshouse-g-wp05b-2026-12-23/`.
+>
+> Constraints: stay on the current branch; no commit, push, branch, rebase or merge; billing/cloud flags remain default-off; do not touch Compass, Lantern, S5, legal/UI copy, or unrelated work; stop and report blockers rather than inventing policy.
+
+*Recording note 2026-12-23: transcribed verbatim from the owner's acceptance and proof-closure instruction. The acceptance is the owner's; this entry records it and adds no condition of its own.*
+
+- **Spec:** `docs/planning/G_WP05B_DUAL_GATEWAY_FX_SCOPE_SPEC.md` (Status line updated to Accepted 2026-12-23, owner — Phase 87; owner gate ticked; §5.3 documents the `provider_price` non-FX sentinel).
+- **Phase:** Phase 87, assigned under AR-OD-A9.
+- **Decisions:** all open choices confirmed as proposed; the three flagged decisions accepted with the owner's guardrails (non-FX `provider_price` sentinel excluded from market-rate display/comparison and FX disagreement checks; negative refund rows with a balance assertion; USD→Paystack test-only route fixture with no production default).
+- **Closure:** no closure entry recorded — the owner withheld closure.
+- **Committed result:** none — implementation runs on the current branch with no commit, branch, merge, rebase, or push.
+
+Approved by: SabiRoute owner (verbatim message above) Date: 2026-12-23 Conditions: as accepted — G-WP-05B only, Phase 87, all open choices as proposed plus the three guardrails, flags remain default-off, S4b publication hold preserved, no branch/commit/merge/rebase/push.
+
+---
+
+## Operation Glasshouse G-WP-05B — Dual-gateway FX multi-currency checkout: **Implementation closure recorded (2026-12-23, owner) — Phase 87**; pre-enablement gate (§11.4) **OPEN**
+
+Basis: the owner's closure authorization of 2026-12-23, verbatim:
+
+> Operation Glasshouse — Phase 87 decision and closure authorization.
+>
+> Yes: the `plugins/sabicrew/plugin.py` edit belongs to the separate plugin-catalogue hotfix. Glasshouse must leave `plugins/` and `tests/test_sc_t7_01_packaging.py` untouched, record that failure only as an external concurrent-workstream issue, and not diagnose or fix it.
+>
+> Owner authorization: proceed toward recording the Phase 87 implementation closure once the current tree produces a clean full pytest result excluding `tests/test_harness_conformance_r2b.py` after the plugin workstream settles, with focused G-WP-05B/S4a/S4b/P59 suites, ruff, and mypy still green.
+>
+> The §11.4 pre-enablement gate must remain explicitly OPEN and unused. Do not tick it, enable any flag, or imply live billing readiness. Record these blockers as unresolved owner gates:
+> - Paystack per-merchant currency entitlements, including whether RWF is actually entitled;
+> - Polar sandbox proof for zero-decimal amounts and partial-refund event mapping;
+> - production pack/product/currency-route configuration and credentials;
+> - dated S4b legal/pricing/receipt text approval and remaining owner-input values, with all five pages remaining 404/unlinked.
+>
+> When the clean-tree rerun passes, append the Phase 87 implementation-closure entry to `docs/planning/APPROVALS.md` while stating the pre-enablement gate remains OPEN. Do not start S5 or enable billing.
+>
+> Constraints: stay on the current branch; no commit, branch, rebase, merge, or push; flags remain default-off; do not touch Compass, Lantern, plugin files, `PHASE_MAP.md`, legal/UI copy, or unrelated work.
+
+*Recording note 2026-12-23: transcribed verbatim from the owner's closure authorization. The closure is the owner's; this entry records it and adds no condition of its own.*
+
+- **Spec:** `docs/planning/G_WP05B_DUAL_GATEWAY_FX_SCOPE_SPEC.md` (Accepted 2026-12-23, owner — Phase 87; not edited by this closure).
+- **Phase:** Phase 87, AR-OD-A9 — **implementation closure recorded**; S5 not started.
+- **Clean-tree evidence (2026-12-23, 13:02–13:07, after the plugin-catalogue hotfix settled; no file under `src/`, `tests/` or `plugins/` modified during the run):** focused G-WP-05B/S4a/S4b/P59 suites **109 passed**; full pytest excluding `tests/test_harness_conformance_r2b.py` **5440 passed, 11 skipped, 0 failed** (256.50 s, exit 0); `ruff check src tests` **All checks passed**; `mypy src` **Success, no issues in 377 source files**. Logs under `artifacts/operation-glasshouse-g-wp05b-2026-12-23/` (`pytest-focused.log`, `pytest-full.log`, `ruff.txt`, `mypy.txt`; earlier PostgreSQL 0017, FX live and flag-off proofs in the same directory).
+- **§11.4 pre-enablement gate: OPEN and unused.** No flag enabled (`cloud_account.enabled=false`, `billing.enabled=false`); live billing readiness is not implied.
+- **Unresolved owner gates:** Paystack per-merchant currency entitlements, including whether RWF is actually entitled; Polar sandbox proof for zero-decimal amounts and partial-refund event mapping; production pack/product/currency-route configuration and credentials; dated S4b legal/pricing/receipt text approval and remaining owner-input values, with all five pages remaining 404/unlinked.
+- **External concurrent-workstream issue:** the transient `tests/test_sc_t7_01_packaging.py` failure belonged to the separate plugin-catalogue hotfix (`plugins/sabicrew/plugin.py`); Glasshouse left `plugins/` and that test untouched.
+- **Committed result:** none — work remains on the current branch with no commit, branch, merge, rebase, or push.
+
+Closure authorized by: SabiRoute owner (verbatim message above) Date: 2026-12-23 Conditions: as authorized — implementation closure only, §11.4 pre-enablement gate OPEN, flags default-off, S4b publication hold preserved, no S5, no commit/branch/merge/rebase/push.
+
+---
+
+## Operation Glasshouse Phase 87 — Owner payment-entitlement direction (2026-12-23): pre-enablement preparation only; §11.4 gate **OPEN**
+
+Basis: the owner's direction of 2026-12-23, verbatim:
+
+> Operation Glasshouse — record the owner payment-entitlement direction and prepare pre-enablement evidence.
+>
+> I, owner, record the following direction for Phase 87. This is a verification and preparation instruction only; it does not authorize production flag activation, public checkout launch, or legal-page publication.
+>
+> 1. Paystack currency scope: NGN is the only currently launch-approved Paystack currency. Keep GHS, KES, ZAR, RWF, XOF, USD and every other currency disabled until the actual merchant account proves entitlement and the required business evidence is supplied. Investigate those currencies only as research: obtain documented or dashboard evidence of supported currencies, settlement currency, accepted channels, activation requirements, and account restrictions. Do not infer entitlement from country, continent, or public product lists.
+>
+> 2. Polar sandbox: verify two-decimal checkout, zero-decimal amount representation, full refunds, partial refunds, webhook replay, delayed/out-of-order webhooks, amount/currency mismatch rejection, and reconciliation against the locked quote. Record exact request/response shapes, signature headers, event names, amounts, and results. Until proof exists, do not enable zero-decimal checkout or automatic partial-refund handling; partial refunds must remain blocked from automatic processing and require an audited manual adjustment.
+>
+> 3. Production catalogue: use only the already-approved $5 plan. Do not add a second pack, invent included credit, change pricing, or create production pack/product IDs. Prepare explicit environment-controlled configuration placeholders/names for pack IDs, provider product/price IDs, currency allowlists, provider routes, credentials, and settlement configuration. No hard-coded production IDs and no implicit provider fallback.
+>
+> 4. S4b: prepare owner-review drafts for Terms, Refunds, Privacy, Subprocessors, Pricing, receipt wording, governing law, contact details, refund/chargeback procedures, provider responsibilities, and Starter-credit wording. Keep all five pages 404/unlinked and preserve the publication hold until separate dated owner approval and all owner-supplied values are provided. This instruction is not legal-text approval.
+>
+> 5. Recording: append this owner direction to `docs/planning/APPROVALS.md` as an append-only note and update `artifacts/operation-glasshouse-g-wp05b-2026-12-23/LEDGER.md`. Do not tick §11.4, do not record billing readiness, and do not claim completion of any owner gate that lacks evidence. List every unresolved item explicitly.
+>
+> Constraints: current branch only; no commit, push, branch, rebase, merge, or push. Keep billing/cloud flags default-off. Do not touch Compass, Lantern, plugin files, `PHASE_MAP.md`, accepted legal text, or unrelated work. Stop and report blockers instead of inventing credentials, IDs, pricing, provider policy, or legal terms.
+
+*Recording note 2026-12-23: transcribed verbatim from the owner's direction. This is a preparation instruction only; it does not tick §11.4, does not authorize production flag activation, public checkout launch, or legal-page publication, and is not legal-text approval.*
+
+- **Phase:** Phase 87 — implementation closure recorded 2026-12-23; this entry records a pre-enablement direction only. No S5 started.
+- **§11.4 pre-enablement gate: OPEN and unused.** `cloud_account.enabled=false`, `billing.enabled=false`; no billing readiness recorded.
+- **Prepared evidence (verification/preparation only):** `artifacts/operation-glasshouse-g-wp05b-2026-12-23/pre-enablement/` — `paystack-currency-research.md` (NGN sole launch-approved currency; all other Paystack currencies research only and disabled), `polar-sandbox-verification.md` (**BLOCKED — no sandbox credentials available**; zero-decimal checkout and automatic partial-refund handling remain disabled), `billing.config.template.yaml` (dormant env-controlled placeholders for the single approved $5 plan; no production IDs; no implicit provider fallback), `s4b-owner-review-drafts.md` (owner-review drafts only; no content record written; all five pages remain 404/unlinked).
+- **Unresolved owner gates (none claimed complete):** (1) Paystack per-merchant currency entitlements, including whether RWF is actually entitled; (2) Polar sandbox proof for zero-decimal amounts and partial-refund event mapping; (3) production pack/product/currency-route configuration and credentials; (4) dated S4b legal/pricing/receipt text approval and remaining owner-input values, with all five pages remaining 404/unlinked. Additional open items: no Polar credentials in environment; no production pack id or Polar product ids supplied; no settlement configuration key exists in `BillingSettings`; governing law, contact details, email subprocessor row and Starter included-credit value remain owner-supplied.
+- **Committed result:** none — work remains on the current branch with no commit, branch, merge, rebase, or push.
+
+Directed by: SabiRoute owner (verbatim message above) Date: 2026-12-23 Conditions: preparation only — §11.4 OPEN, flags default-off, S4b pages 404/unlinked, no commit/branch/merge/rebase/push.
+
+
+---
+
+## Operation PL-1 — Owner acceptance of rev 1 scope spec and implementation instruction (2026-12-23)
+
+Owner instruction, verbatim:
+
+> Operation PL-1 — accept revised scope spec rev 1 and implement.
+>
+> I, owner, accept `docs/planning/plugins/PL-1_MCP_SERVER_BUILD_SPEC.md` (rev 1) as written, including all O-PL1 decisions: official `mcp` Python SDK with bounded pin `mcp>=2.4,<3`; client aliases `sabiroute_chat` → `gateway.chat` and `sabiroute_models` → `gateway.models`; `sabiroute_usage` deferred; slug/distribution `sabiroute-mcp`; print-config only; stdio only. Record the resolved `mcp` version and import paths on Python 3.11–3.13; if the bounded pin cannot resolve there, stop and report before widening it.
+>
+> Record this acceptance verbatim in `docs/planning/APPROVALS.md` (append-only). Do not edit `PHASE_MAP.md`.
+>
+> Then build PL-1 exactly per the accepted spec: standalone `plugins/sabiroute-mcp/`, official MCP SDK stdio bridge, alias mapping, the scoped `gateway.models` capability, env-only client-key auth, tenant isolation, manifest/README, index/README updates only after proof, and all spec gates including literal clean-venv install plus real SDK client initialize/tools/list/tools/call against the live gateway.
+>
+> Stay on the current branch; no commit, push, branch, rebase, or merge. Touch only PL-1 files/evidence and the APPROVALS acceptance entry; do not touch Compass, Glasshouse, Lantern, S4b, PHASE_MAP, legal/UI copy, or unrelated work. Report exact test counts, resolved pin, files changed, and blockers.
+
+*Recording note 2026-12-23: transcribed verbatim from the owner's instruction. PL-1 scope spec rev 1 is ACCEPTED (O-PL1-01); O-PL1-02..07 resolved as recorded in the spec §18. `PHASE_MAP.md` was not edited. Implementation is limited to PL-1 files/evidence and this entry; no commit, push, branch, rebase or merge.*
+
+- **Phase:** 62 (D13 §54), owner-parallel; PL-1 implementation authorised by this acceptance.
+- **Accepted spec:** `docs/planning/plugins/PL-1_MCP_SERVER_BUILD_SPEC.md` rev 1 (2026-12-23).
+- **Committed result:** none — work remains on the current branch with no commit, branch, merge, rebase, or push.
+
+---
+
+## Operation Lantern Phase 15 — Owner visual sign-off and closure (2026-12-23)
+
+Owner instruction, verbatim:
+
+> I, owner, give visual sign-off and close Lantern Phase 15 on 2026-12-23:
+>
+> - Accept the Phase 15 dashboard evidence: 0 CSP/console events, 0 inline scripts, 211 targeted tests passed, a11y 26/26, table probe 12/12, reduced-motion 0 animations, positive-delta motion captured, and node focus visibly confirmed.
+> - Accept `FULL-SUITE-FAILURE-TRIAGE-2026-12-23.md`: all seven full-suite failures are outside Phase 15. Three were PL-1 uncommitted regressions now fixed; four are time-of-day billing-test failures to track separately.
+> - Phase 15 is COMPLETE. Do not claim a zero-failure full suite; carry the four environmental failures separately.
+> - Record this sign-off in APPROVALS.md and Lantern evidence. Keep the strict `script-src 'self'` CSP unchanged.
+
+*Recording note 2026-12-23: transcribed verbatim from the owner's message. The visual sign-off and Phase 15 closure are the owner's; this entry records them and adds no condition of its own. No commit, push, branch, rebase, or merge was performed.*
+
+- **Phase:** Phase 15 (Operation Lantern) — **COMPLETE** by owner visual sign-off, 2026-12-23.
+- **Accepted dashboard evidence:** 0 CSP/console events, 0 inline scripts, 211 targeted tests passed, a11y 26/26, table probe 12/12, reduced-motion 0 animations, positive-delta motion captured, node focus visibly confirmed. Evidence: `artifacts/phase15-lantern-remediation-2026-12-23/chrome-check/` (`report.json`, `NOTES.md`, frames/GIF/MP4, focus and reduced-motion shots).
+- **Accepted failure triage:** `artifacts/phase15-lantern-remediation-2026-12-23/FULL-SUITE-FAILURE-TRIAGE-2026-12-23.md` — all seven full-suite failures outside Phase 15.
+- **Carried separately (not claimed green):** four time-of-day billing-test failures (`tests/test_s4a_checkout.py` ×3, `tests/test_g_wp05b_routes.py` ×1) tracked as environmental; no zero-failure full-suite claim.
+- **CSP:** strict `script-src 'self'` unchanged.
+- **Committed result:** none — work remains on the current branch with no commit, branch, merge, rebase, or push.
+
+Signed off by: SabiRoute owner (verbatim message above) Date: 2026-12-23
+
+---
+
+## Operation PL-1 — Owner approval and closure of PL-1 (2026-12-23)
+
+Owner instruction, verbatim:
+
+> I, owner, approve and close PL-1 on 2026-12-23:
+>
+> - Confirm O-PL1-01: PL-1 scope specification rev 1 is accepted; acceptance is already recorded in APPROVALS.md.
+> - Confirm O-PL1-08: keep `mcp>=2.4,<3`; it resolves to `mcp 2.4.1` on Python 3.11.15, 3.12.16, and 3.13.14.
+> - Confirm BE-PL1-08: accept `httpx2 2.18.1` as the SDK-supplied HTTP client; no second HTTP client dependency is added.
+> - Accept the live-gateway proof using the real `create_app` gateway, real `/mcp` and `/v1/models` routes, in-memory two-tenant key state, and a disposable test provider; no PostgreSQL/Redis or paid upstream is required for the proof.
+> - Acknowledge the local dev `.venv` editable install of `sabiroute-mcp` with `--no-deps` solely so the environment-dependent plugin index reports `registered: true`; no tracked file depends on it.
+> - Record this confirmation, tick O-PL1-01 and O-PL1-08 in the PL-1 spec, and update its status to accepted/complete. PL-1 is complete.
+
+*Recording note 2026-12-23: transcribed verbatim from the owner's instruction. O-PL1-01 and O-PL1-08 confirmed and ticked in the PL-1 spec; PL-1 status set to accepted/complete. O-PL1-08 pin `mcp>=2.4,<3` kept (resolves to `mcp 2.4.1` on Python 3.11.15, 3.12.16, 3.13.14). BE-PL1-08: `httpx2 2.18.1` accepted as the SDK-supplied HTTP client. Live-gateway proof and dev `.venv` editable `--no-deps` install acknowledged. `PHASE_MAP.md` was not edited. No commit, push, branch, rebase or merge.*
+
+- **Phase:** 62 (D13 §54), owner-parallel; PL-1 complete.
+- **Accepted spec:** `docs/planning/plugins/PL-1_MCP_SERVER_BUILD_SPEC.md` rev 1 (2026-12-23).
+- **Committed result:** none — work remains on the current branch with no commit, branch, merge, rebase, or push.
