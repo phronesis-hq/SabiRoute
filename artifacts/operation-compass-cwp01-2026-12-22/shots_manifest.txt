@@ -1,0 +1,12 @@
+portal-design-system-dark-1440.png 1440 x 900, 8-bit/color RGB, non-interlaced
+portal-design-system-dark-390.png 390 x 844, 8-bit/color RGB, non-interlaced
+portal-design-system-light-1440.png 1440 x 900, 8-bit/color RGB, non-interlaced
+portal-design-system-light-390.png 390 x 844, 8-bit/color RGB, non-interlaced
+portal-overview-dark-1440.png 1440 x 900, 8-bit/color RGB, non-interlaced
+portal-overview-dark-390.png 390 x 844, 8-bit/color RGB, non-interlaced
+portal-overview-light-1440.png 1440 x 900, 8-bit/color RGB, non-interlaced
+portal-overview-light-390.png 390 x 844, 8-bit/color RGB, non-interlaced
+portal-signin-dark-1440.png 1440 x 900, 8-bit/color RGB, non-interlaced
+portal-signin-dark-390.png 390 x 844, 8-bit/color RGB, non-interlaced
+portal-signin-light-1440.png 1440 x 900, 8-bit/color RGB, non-interlaced
+portal-signin-light-390.png 390 x 844, 8-bit/color RGB, non-interlaced

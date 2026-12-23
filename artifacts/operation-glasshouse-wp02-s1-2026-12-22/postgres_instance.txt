@@ -1,0 +1,3 @@
+Instance: disposable initdb cluster, unix socket + 127.0.0.1:55432, trust auth, db sabiroute_test (dropped after run)
+PostgreSQL 17.10 (Homebrew) on aarch64-apple-darwin25.4.0, compiled by Apple clang version 21.0.0 (clang-2100.0.123.102), 64-bit
+SABIROUTE_TEST_PG_URL=postgresql://postgres@127.0.0.1:55432/sabiroute_test (no password; trust auth; disposable)

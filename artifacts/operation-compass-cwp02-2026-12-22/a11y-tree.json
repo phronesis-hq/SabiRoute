@@ -1,0 +1,256 @@
+{
+  "generatedAt": "2026-12-23T01:57:17.957Z",
+  "url": "http://127.0.0.1:53625/portal/",
+  "chrome": "Chrome/159.0.8154.113",
+  "expectedChecks": 16,
+  "checks": [
+    {
+      "id": "C01",
+      "title": "document has a title and lang=en",
+      "ok": true,
+      "detail": {
+        "title": "Overview — SabiRoute Customer Console",
+        "lang": "en"
+      }
+    },
+    {
+      "id": "C02",
+      "title": "banner, navigation, main and contentinfo landmarks are exposed",
+      "ok": true,
+      "detail": {
+        "landmarks": {
+          "banner": true,
+          "navigation": true,
+          "main": true,
+          "contentinfo": true
+        },
+        "axRoles": [
+          "banner",
+          "navigation",
+          "main",
+          "contentinfo"
+        ]
+      }
+    },
+    {
+      "id": "C03",
+      "title": "skip link names and targets #main-content",
+      "ok": true,
+      "detail": {
+        "text": "Skip to main content",
+        "href": "#main-content",
+        "targetExists": true
+      }
+    },
+    {
+      "id": "C04",
+      "title": "primary navigation has named links and one aria-current page",
+      "ok": true,
+      "detail": {
+        "navLinks": 10,
+        "navCurrent": [
+          "Overview"
+        ]
+      }
+    },
+    {
+      "id": "C05",
+      "title": "one h1 and a polite atomic route announcer exist",
+      "ok": true,
+      "detail": {
+        "h1s": [
+          "Overview"
+        ],
+        "announcer": {
+          "id": "route-announcer",
+          "role": "status",
+          "live": "polite",
+          "atomic": "true"
+        }
+      }
+    },
+    {
+      "id": "C06",
+      "title": "all 23 registry routes resolve and unknown hash is neutral not-found",
+      "ok": true,
+      "detail": {
+        "routeCount": 23,
+        "routeFailures": [],
+        "unknown": "not-found"
+      }
+    },
+    {
+      "id": "C07",
+      "title": "overview shows an honest disabled or signed-out state and fabricates no metric value",
+      "ok": true,
+      "detail": {
+        "disabledState": null,
+        "metricValues": []
+      }
+    },
+    {
+      "id": "C08",
+      "title": "auth routes render the live named forms or the honest disabled/unavailable pages, never an action form",
+      "ok": true,
+      "detail": {
+        "authFailures": []
+      }
+    },
+    {
+      "id": "C09",
+      "title": "all visible interactive controls have accessible names",
+      "ok": true,
+      "detail": {
+        "interactive": 12,
+        "unnamed": []
+      }
+    },
+    {
+      "id": "C10",
+      "title": "no broken IDREFs, duplicate ids or focusable aria-hidden content",
+      "ok": true,
+      "detail": {
+        "missingIdrefs": [],
+        "duplicateIds": [],
+        "focusableHidden": []
+      }
+    },
+    {
+      "id": "C11",
+      "title": "mobile 390px nav disclosure toggles, closes on Escape and restores focus",
+      "ok": true,
+      "detail": {
+        "mobileBefore": {
+          "toggleVisible": true,
+          "expanded": "false",
+          "navDisplay": "none"
+        },
+        "mobileOpen": {
+          "expanded": "true",
+          "navDisplay": "flex"
+        },
+        "mobileClosed": {
+          "expanded": "false",
+          "navDisplay": "none",
+          "focusId": "nav-toggle"
+        }
+      }
+    },
+    {
+      "id": "C12",
+      "title": "only the accepted S1 relative paths are requested; no /v1, /app, other /admin or external request",
+      "ok": true,
+      "detail": {
+        "requestCount": 5,
+        "badRequests": []
+      }
+    },
+    {
+      "id": "C13",
+      "title": "sign-in form has named Email/Password fields and a focused assertive validation alert",
+      "ok": true,
+      "detail": {
+        "emailOk": true,
+        "passOk": true,
+        "alert": {
+          "id": "auth-error",
+          "live": "assertive",
+          "text": "Enter a valid email address."
+        },
+        "alertId": "auth-error",
+        "activeElementId": "auth-error"
+      }
+    },
+    {
+      "id": "C14",
+      "title": "invitation acceptance keeps the token out of the URL and shows only the masked invitation email",
+      "ok": true,
+      "detail": {
+        "before": {
+          "hash": "#/invitations/accept",
+          "tokenInUrl": false,
+          "hasTokenInput": true
+        },
+        "c14parts": {
+          "beforeOk": true,
+          "found": true,
+          "masked": true,
+          "noLeak": true,
+          "hashOk": true
+        },
+        "found": true,
+        "masked": true,
+        "maskedParts": {
+          "stars": true,
+          "pattern": true,
+          "noToken": true,
+          "noFull": true,
+          "noBare": true
+        },
+        "noLeak": true,
+        "hash": "#/invitations/accept",
+        "text": "Accept invitationInvitation tokenFind invitationEmaili***@example.comOrganisationAcmeRoleorg_viewerExpiresPasswordConfirm passwordAccept invitationUse 8–256 characters.",
+        "metaLen": 58,
+        "meta": "Emaili***@example.comOrganisationAcmeRoleorg_viewerExpires"
+      }
+    },
+    {
+      "id": "C15",
+      "title": "scope switcher exposes listbox semantics, one selected option, arrow navigation and Escape focus return",
+      "ok": true,
+      "detail": {
+        "sw": {
+          "hidden": false,
+          "haspopup": "listbox",
+          "expanded": "false",
+          "controls": "scope-listbox",
+          "controlsExists": true,
+          "text": "Scope: Organisation: Acme",
+          "listHidden": true,
+          "options": []
+        },
+        "open": {
+          "expanded": "true",
+          "listHidden": false,
+          "options": [
+            {
+              "text": "Organisation: Acme",
+              "selected": "true",
+              "disabled": ""
+            },
+            {
+              "text": "Workspace: Second",
+              "selected": "false",
+              "disabled": ""
+            },
+            {
+              "text": "Workspace: default",
+              "selected": "false",
+              "disabled": ""
+            }
+          ],
+          "selectedCount": 1
+        },
+        "closed": {
+          "expanded": "false",
+          "activeElementId": "scope-switcher"
+        },
+        "arrowFocusId": "scope-option-1"
+      }
+    },
+    {
+      "id": "C16",
+      "title": "sign-up, OIDC and MFA entry states are honest text with no active fake controls",
+      "ok": true,
+      "detail": {
+        "signUp": "Create your accountSign-up is not available yet. Ask an organisation owner or admin for an invitation.Accept an invitation",
+        "oidcOk": true,
+        "mfaOk": true,
+        "fakeControls": []
+      }
+    }
+  ],
+  "passed": 16,
+  "failed": 0,
+  "scope": "Automated customer shell accessibility-tree inspection only. Not a human screen-reader pass; C-WP-02 auth, session, invitation and scope states only; no later Compass data page is live."
+}

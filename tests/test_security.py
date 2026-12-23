@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
 import pytest
 from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
@@ -41,7 +41,12 @@ def test_valid_key_authenticates_completion_and_key_hash_only_is_stored():
     assert response.status_code == 200
     assert stub.calls == ["primary"]
     assert state.key_store is store
-    assert store.get(record.key_id) == record
+    stored_record = store.get(record.key_id)
+    assert stored_record is not None
+    # S2 (P-S2-12): a successful authentication records last_used_at; every
+    # other field is exactly what was issued.
+    assert stored_record.last_used_at is not None
+    assert replace(stored_record, last_used_at=None) == record
     assert secret not in repr(asdict(record))
     assert record.key_hash != secret
     assert state.usage.totals()["primary"] == 5

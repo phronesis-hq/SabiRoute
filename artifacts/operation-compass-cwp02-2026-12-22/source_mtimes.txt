@@ -1,0 +1,17 @@
+source|sha256|mtime
+web/compass/index.html|Dec 22 22:58:28 2026
+web/compass/compass.js|Dec 22 22:58:28 2026
+web/compass/compass.css|Dec 22 21:45:10 2026
+web/compass/design-system.html|Dec 22 18:51:19 2026
+src/sabiroute/api/portal.py|Dec 22 21:35:21 2026
+src/sabiroute/main.py|Dec 22 21:43:29 2026
+src/sabiroute/api/admin.py|Dec 22 23:42:50 2026
+scripts/compass_a11y_tree_verify.mjs|Dec 22 23:07:26 2026
+tests/test_compass_webapp_static.py|Dec 22 22:11:30 2026
+tests/test_compass_route_registry.py|Dec 22 22:12:00 2026
+tests/test_compass_a11y_contract.py|Dec 22 23:29:39 2026
+tests/test_compass_a11y_tree.py|Dec 22 22:36:52 2026
+tests/test_compass_auth_contract.py|Dec 22 23:30:41 2026
+tests/test_compass_portal_mount.py|Dec 22 22:16:20 2026
+docs/planning/APPROVALS.md|Dec 22 21:51:33 2026
+docs/planning/C_WP02_AUTH_ACCESS_PORTAL_SCOPE_SPEC.md|Dec 22 20:06:42 2026

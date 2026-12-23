@@ -1,0 +1,6 @@
+upgrade x2 (idempotent) + check_schema: OK; 0012 recorded once, after 0011; S1 tables: ['sabiroute_login_attempts', 'sabiroute_sessions', 'sabiroute_tenant_audit']
+sessions columns: ['created_at', 'expires_at', 'id', 'idle_expires_at', 'ip_hash', 'last_seen_at', 'member_id', 'organisation_id', 'revoked_at', 'token_hash', 'user_agent_hash']
+downgrade (REVERSE_SQL_0012 on Postgres): OK; S0 tables intact
+re-upgrade: OK; 0012 rows: 1
+revoked/rollback note: 0012 row left in sabiroute_schema_versions per spec
+PG proof: PASS

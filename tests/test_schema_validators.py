@@ -14,7 +14,7 @@ from sabiroute.security.store import (
 
 def _create_core_tables(engine, *, missing_col=None, missing_table=None):
     tables = {
-        "sabiroute_api_keys": "CREATE TABLE sabiroute_api_keys (key_id VARCHAR(24) PRIMARY KEY, key_hash VARCHAR(64), project_id VARCHAR(128), name VARCHAR(128), created_at DATETIME, revoked_at DATETIME)",  # noqa: E501
+        "sabiroute_api_keys": "CREATE TABLE sabiroute_api_keys (key_id VARCHAR(24) PRIMARY KEY, key_hash VARCHAR(64), project_id VARCHAR(128), name VARCHAR(128), created_at DATETIME, revoked_at DATETIME, allowed_providers JSON, expires_at DATETIME, last_used_at DATETIME)",  # noqa: E501
         "sabiroute_api_key_budgets": "CREATE TABLE sabiroute_api_key_budgets (key_id VARCHAR(24) PRIMARY KEY, updated_at DATETIME)",  # noqa: E501
         "sabiroute_budget_reservations": "CREATE TABLE sabiroute_budget_reservations (key_id VARCHAR(24), request_id VARCHAR(36), window_kind VARCHAR(8), window_start DATETIME, reserved_tokens INTEGER, accounted_tokens INTEGER, created_at DATETIME, PRIMARY KEY(key_id,request_id,window_kind,window_start))",  # noqa: E501
         "sabiroute_schema_versions": "CREATE TABLE sabiroute_schema_versions (revision VARCHAR(64) PRIMARY KEY, description VARCHAR(256), applied_at DATETIME)",  # noqa: E501
@@ -23,6 +23,14 @@ def _create_core_tables(engine, *, missing_col=None, missing_table=None):
         # writes lineage rows, so a database without this table is
         # schema-incompatible. It is part of the Core inventory.
         "sabiroute_accounting_lineages": "CREATE TABLE sabiroute_accounting_lineages (lineage_id VARCHAR(36) PRIMARY KEY, created_at DATETIME, superseded_by VARCHAR(36), status VARCHAR(16), archived_at DATETIME)",  # noqa: E501
+        "sabiroute_organisations": "CREATE TABLE sabiroute_organisations (id VARCHAR(36) PRIMARY KEY, name VARCHAR(128) NOT NULL, slug VARCHAR(64) NOT NULL, status VARCHAR(16) NOT NULL, created_at DATETIME NOT NULL)",  # noqa: E501
+        "sabiroute_workspaces": "CREATE TABLE sabiroute_workspaces (id VARCHAR(36) PRIMARY KEY, organisation_id VARCHAR(36) NOT NULL, name VARCHAR(128) NOT NULL, slug VARCHAR(64) NOT NULL, is_default BOOLEAN NOT NULL, mode VARCHAR(16), created_at DATETIME NOT NULL, archived_at DATETIME)",  # noqa: E501
+        "sabiroute_members": "CREATE TABLE sabiroute_members (id VARCHAR(36) PRIMARY KEY, organisation_id VARCHAR(36) NOT NULL, email VARCHAR(254) NOT NULL, password_hash VARCHAR(255), status VARCHAR(16) NOT NULL, created_at DATETIME NOT NULL)",  # noqa: E501
+        "sabiroute_member_roles": "CREATE TABLE sabiroute_member_roles (id VARCHAR(36) PRIMARY KEY, organisation_id VARCHAR(36) NOT NULL, member_id VARCHAR(36) NOT NULL, scope_type VARCHAR(16) NOT NULL, scope_id VARCHAR(36) NOT NULL, role VARCHAR(32) NOT NULL, created_at DATETIME NOT NULL)",  # noqa: E501
+        "sabiroute_invitations": "CREATE TABLE sabiroute_invitations (id VARCHAR(36) PRIMARY KEY, organisation_id VARCHAR(36) NOT NULL, email VARCHAR(254) NOT NULL, org_role VARCHAR(16), workspace_ids JSON, token_hash VARCHAR(64), expires_at DATETIME, accepted_at DATETIME, created_by_member_id VARCHAR(36), created_at DATETIME NOT NULL)",  # noqa: E501
+        "sabiroute_sessions": "CREATE TABLE sabiroute_sessions (id VARCHAR(36) PRIMARY KEY, member_id VARCHAR(36) NOT NULL, organisation_id VARCHAR(36) NOT NULL, token_hash VARCHAR(64) NOT NULL, created_at DATETIME NOT NULL, last_seen_at DATETIME NOT NULL, expires_at DATETIME NOT NULL, idle_expires_at DATETIME NOT NULL, revoked_at DATETIME, ip_hash VARCHAR(64), user_agent_hash VARCHAR(64))",  # noqa: E501
+        "sabiroute_login_attempts": "CREATE TABLE sabiroute_login_attempts (key_hash VARCHAR(64) PRIMARY KEY, failure_count INTEGER NOT NULL, window_start DATETIME NOT NULL, last_failure_at DATETIME NOT NULL, locked_until DATETIME)",  # noqa: E501
+        "sabiroute_tenant_audit": "CREATE TABLE sabiroute_tenant_audit (id VARCHAR(36) PRIMARY KEY, organisation_id VARCHAR(36) NOT NULL, workspace_id VARCHAR(36), actor_member_id VARCHAR(36), action VARCHAR(64) NOT NULL, target_type VARCHAR(32), target_id VARCHAR(64), request_id VARCHAR(36), ip_hash VARCHAR(64), created_at DATETIME NOT NULL)",  # noqa: E501
     }
     with engine.begin() as conn:
         for name, ddl in tables.items():
@@ -107,13 +115,19 @@ def test_check_schema_readonly():
     eng = create_engine("sqlite:///:memory:")
     _create_core_tables(eng, missing_col=("sabiroute_api_keys", "revoked_at DATETIME"))
     with eng.connect():
-        before = {t: {col["name"] for col in inspect(eng).get_columns(t)} for t in inspect(eng).get_table_names()}  # noqa: E501
+        before = {
+            t: {col["name"] for col in inspect(eng).get_columns(t)}
+            for t in inspect(eng).get_table_names()
+        }  # noqa: E501
     try:
         check_schema(eng)
     except ValueError:
         pass
     with eng.connect():
-        after = {t: {col["name"] for col in inspect(eng).get_columns(t)} for t in inspect(eng).get_table_names()}  # noqa: E501
+        after = {
+            t: {col["name"] for col in inspect(eng).get_columns(t)}
+            for t in inspect(eng).get_table_names()
+        }  # noqa: E501
     assert before == after
     eng.dispose()
 
@@ -168,12 +182,18 @@ def test_check_sabichat_missing_column():
 def test_check_sabichat_readonly():
     eng = create_engine("sqlite:///:memory:")
     _create_sabichat_tables(eng, missing_col=("sabichat_users", "password_hash VARCHAR(256)"))
-    before = {t: {col["name"] for col in inspect(eng).get_columns(t)} for t in inspect(eng).get_table_names()}  # noqa: E501
+    before = {
+        t: {col["name"] for col in inspect(eng).get_columns(t)}
+        for t in inspect(eng).get_table_names()
+    }  # noqa: E501
     try:
         check_sabichat_schema(eng)
     except ValueError:
         pass
-    after = {t: {col["name"] for col in inspect(eng).get_columns(t)} for t in inspect(eng).get_table_names()}  # noqa: E501
+    after = {
+        t: {col["name"] for col in inspect(eng).get_columns(t)}
+        for t in inspect(eng).get_table_names()
+    }  # noqa: E501
     assert before == after
     eng.dispose()
 
@@ -181,8 +201,16 @@ def test_check_sabichat_readonly():
 def test_check_quota_valid():
     eng = create_engine("sqlite:///:memory:")
     with eng.begin() as conn:
-        conn.execute(text("CREATE TABLE sabichat_quota_windows (user_id VARCHAR(36), window_start DATETIME, reserved_tokens INTEGER, consumed_tokens INTEGER, updated_at DATETIME, PRIMARY KEY(user_id, window_start))"))  # noqa: E501
-        conn.execute(text("CREATE TABLE sabichat_quota_reservations (user_id VARCHAR(36), request_id VARCHAR(36), window_start DATETIME, estimated_tokens INTEGER, status VARCHAR(16), created_at DATETIME, PRIMARY KEY(user_id, request_id))"))  # noqa: E501
+        conn.execute(
+            text(
+                "CREATE TABLE sabichat_quota_windows (user_id VARCHAR(36), window_start DATETIME, reserved_tokens INTEGER, consumed_tokens INTEGER, updated_at DATETIME, PRIMARY KEY(user_id, window_start))"  # noqa: E501
+            )
+        )  # noqa: E501
+        conn.execute(
+            text(
+                "CREATE TABLE sabichat_quota_reservations (user_id VARCHAR(36), request_id VARCHAR(36), window_start DATETIME, estimated_tokens INTEGER, status VARCHAR(16), created_at DATETIME, PRIMARY KEY(user_id, request_id))"  # noqa: E501
+            )
+        )  # noqa: E501
     check_quota_schema(eng)
     eng.dispose()
 
@@ -190,7 +218,11 @@ def test_check_quota_valid():
 def test_check_quota_missing_table():
     eng = create_engine("sqlite:///:memory:")
     with eng.begin() as conn:
-        conn.execute(text("CREATE TABLE sabichat_quota_windows (user_id VARCHAR(36), window_start DATETIME, PRIMARY KEY(user_id, window_start))"))  # noqa: E501
+        conn.execute(
+            text(
+                "CREATE TABLE sabichat_quota_windows (user_id VARCHAR(36), window_start DATETIME, PRIMARY KEY(user_id, window_start))"  # noqa: E501
+            )
+        )  # noqa: E501
     try:
         check_quota_schema(eng)
         raise AssertionError("expected ValueError")
@@ -202,7 +234,11 @@ def test_check_quota_missing_table():
 def test_check_shared_inference_valid():
     eng = create_engine("sqlite:///:memory:")
     with eng.begin() as conn:
-        conn.execute(text("CREATE TABLE sabiroute_shared_inference_policy (id VARCHAR(16) PRIMARY KEY, enabled BOOLEAN, updated_at DATETIME, updated_by VARCHAR(128))"))  # noqa: E501
+        conn.execute(
+            text(
+                "CREATE TABLE sabiroute_shared_inference_policy (id VARCHAR(16) PRIMARY KEY, enabled BOOLEAN, updated_at DATETIME, updated_by VARCHAR(128))"  # noqa: E501
+            )
+        )  # noqa: E501
     check_shared_inference_schema(eng)
     eng.dispose()
 
@@ -240,6 +276,16 @@ def test_od3_core_inventory_matches_contract():
         "sabiroute_deployment_capability",
         "sabiroute_route_decision",
         "sabiroute_decision_event",
+        # S0 (WP-01, Phase 58): the tenant foundation (Core-owned, both groups).
+        "sabiroute_organisations",
+        "sabiroute_workspaces",
+        "sabiroute_members",
+        "sabiroute_member_roles",
+        "sabiroute_invitations",
+        # S1 (WP-02, Phase 58): sessions, login throttle, tenant audit (Core-owned).
+        "sabiroute_sessions",
+        "sabiroute_login_attempts",
+        "sabiroute_tenant_audit",
     }
     assert sabichat_product_table_names() == {
         "sabichat_users",

@@ -1,0 +1,15 @@
+Declared tokens per deployment (config: sabiroute-openrouter + plain-primary):
+  sabiroute-openrouter   -> ['openrouter', 'sabiroute-openrouter', 'upstream_aggregator']
+  plain-primary          -> ['first_party', 'plain-primary']
+Union of declared identities: ['first_party', 'openrouter', 'plain-primary', 'sabiroute-openrouter', 'upstream_aggregator']
+
+entry                  sabiroute-openrouter   plain-primary
+openrouter             True                   False
+sabiroute-openrouter   True                   False
+upstream_aggregator    True                   False
+first_party            False                  True
+plain-primary          False                  True
+google                 False                  False
+
+Never a live upstream lookup: 'google' does not match the OpenRouter aggregator.
+Exclusion reason on miss: provider:<declared> (e.g. provider:first_party); all-excluded -> 503 no_capable_deployment / free_pool_no_capable_deployment.

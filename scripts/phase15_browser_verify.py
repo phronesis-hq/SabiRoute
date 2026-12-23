@@ -24,14 +24,22 @@ Then open http://127.0.0.1:8099/admin/dashboard/ and paste the same key.
 from __future__ import annotations
 
 import os
+from decimal import Decimal
 from pathlib import Path
 
 import uvicorn
 
 from sabiroute.config.loader import load_config
 from sabiroute.config.remote_access import resolve_bind_host
-from sabiroute.gateway import GatewayState, build_gateway_state
+from sabiroute.gateway import (
+    DEFAULT_COMBOS_PATH,
+    DEFAULT_ROUTES_PATH,
+    GatewayState,
+    build_gateway_state,
+)
 from sabiroute.main import create_app
+from sabiroute.routing.combos import ComboRegistry
+from sabiroute.routing.policies import PolicyRegistry
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -77,6 +85,83 @@ def seed(state: GatewayState) -> None:
         state.latency.record(model, latency_ms)
         state.errors.record(category, model, message)
 
+    seed_traces()
+
+
+# TBR-19 WP-04 section 4.6. Three FIXTURE trace rows recorded oldest-first, so
+# the newest-first list in the Traces view reads: Served (trc-served-003),
+# Fallback x1 (trc-fallback-002), Failed (trc-failed-001). `sabiroute-local`
+# and `sabiroute-madeup` are trace labels only: record() never looks them up in
+# the registry, and the drawer prints them from the row alone. Fixture data for
+# the UI harness; it makes no claim about any provider and writes no real
+# telemetry. A fresh harness process starts with an empty ring.
+TRACE_FIXTURE_IDS: tuple[str, ...] = ("trc-failed-001", "trc-fallback-002", "trc-served-003")
+
+
+def seed_traces() -> None:
+    from sabiroute.monitoring.request_log import REQUEST_LOG
+
+    REQUEST_LOG.clear()
+    REQUEST_LOG.record(
+        request_id="trc-failed-001",
+        protocol="chat.completions",
+        requested_model="coding",
+        deployment="sabiroute-openai",
+        status=502,
+        failure_category="timeout",
+        tokens=(None, None, None),
+        actual_cost_usd=None,
+        latency_ms=2245.0,
+        attempts=[
+            {
+                "routing_policy_id": "coding",
+                "candidate_deployments": ["sabiroute-openai", "sabiroute-gemini"],
+                "capability_excluded_deployments": {},
+                "unhealthy_deployments": [],
+                "selection_reason": "measured",
+            }
+        ],
+    )
+    fallback_attempt = {
+        "routing_policy_id": "coding",
+        "candidate_deployments": ["sabiroute-openai", "sabiroute-gemini", "sabiroute-local"],
+        "capability_excluded_deployments": {"sabiroute-local": ["tool_use"]},
+        "unhealthy_deployments": ["sabiroute-madeup"],
+        "selection_reason": "measured",
+    }
+    REQUEST_LOG.record(
+        request_id="trc-fallback-002",
+        protocol="chat.completions",
+        requested_model="coding",
+        deployment="sabiroute-gemini",
+        status=200,
+        failure_category=None,
+        tokens=(80, 30, 110),
+        actual_cost_usd=Decimal("0.0012"),
+        latency_ms=810.0,
+        attempts=[dict(fallback_attempt), dict(fallback_attempt)],
+    )
+    REQUEST_LOG.record(
+        request_id="trc-served-003",
+        protocol="chat.completions",
+        requested_model="cheap",
+        deployment="sabiroute-groq",
+        status=200,
+        failure_category=None,
+        tokens=(40, 12, 52),
+        actual_cost_usd=Decimal("0.0004"),
+        latency_ms=640.0,
+        attempts=[
+            {
+                "routing_policy_id": "cheap",
+                "candidate_deployments": ["sabiroute-groq"],
+                "capability_excluded_deployments": {},
+                "unhealthy_deployments": [],
+                "selection_reason": "measured",
+            }
+        ],
+    )
+
 
 def main() -> int:
     if not os.environ.get(ADMIN_KEY_ENV):
@@ -85,6 +170,13 @@ def main() -> int:
 
     config = load_config(str(REPO_ROOT / "config" / "config.yaml"))
     state = build_gateway_state(config=config)
+    # TBR-19 WP-03 (A19). build_gateway_state(config=...) is the injected-config
+    # path: it keeps PolicyRegistry()'s placeholder defaults (6 policies with no
+    # deployments, no combos). The Models view reads GET /admin/models, which
+    # joins the shipped route files and the shipped combo, so the harness loads
+    # them the way a real server start does (gateway.py:381-417). Harness only.
+    state.policies = PolicyRegistry.from_directory(DEFAULT_ROUTES_PATH, state.registry)
+    state.combos = ComboRegistry.from_directory(DEFAULT_COMBOS_PATH, state.registry)
     seed(state)
     app = create_app(state=state)
 

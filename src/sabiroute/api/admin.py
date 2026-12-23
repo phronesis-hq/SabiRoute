@@ -4,17 +4,20 @@ import asyncio
 import ipaddress
 import logging
 import os
+import re
 import shutil
 import signal
 import sys
 import threading
 import time
+import uuid
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Any, ParamSpec, TypeVar, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..benchmarks.chaos import MAX_BRANCHES, run_branches
@@ -42,7 +45,9 @@ from ..security.keys import (
     ApiKeyRateLimit,
     ApiKeyRecord,
     ApiKeyStore,
+    declared_provider_identities,
     issue_api_key,
+    normalise_allowed_providers,
     revoke_api_key,
     rotate_api_key,
 )
@@ -59,10 +64,22 @@ from .freshness import (
 )
 from .insights import build_insights
 
+_bearer = HTTPBearer(auto_error=False)
+_bearer_dependency = Depends(_bearer)
+
+
+async def _require_admin_or_tenant_dep(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = _bearer_dependency,
+) -> None:
+    """The router is declared above the dependency; this resolves it lazily."""
+    await require_admin_or_tenant(request=request, credentials=credentials)
+
+
 router = APIRouter(
     prefix="/admin",
     tags=["admin"],
-    dependencies=[Depends(require_admin_key)],
+    dependencies=[Depends(_require_admin_or_tenant_dep)],
 )
 
 #: Hard cap on one aggregate request, so a single page load cannot scan the
@@ -121,6 +138,20 @@ class CreateApiKeyRequest(BaseModel):
     # behaviour and what every legacy key means. An explicit empty list would
     # issue a key that can call nothing, so it is refused instead.
     allowed_models: list[str] | None = None
+    # S2 (P-S2-10): optional declared-provider allowlist and expiry; None keeps
+    # every legacy meaning (unrestricted / never expires). A tenant session
+    # takes the workspace from the body when supplied and always takes the
+    # organisation and owner from the session.
+    allowed_providers: list[str] | None = None
+    expires_at: datetime | None = None
+    workspace_id: str | None = None
+
+
+class RotateApiKeyRequest(BaseModel):
+    """S2 (P-S2-10): optional overrides; absent fields inherit the old key."""
+
+    allowed_providers: list[str] | None = None
+    expires_at: datetime | None = None
 
 
 class ApiKeyRateLimitRequest(BaseModel):
@@ -234,6 +265,312 @@ def _issued_response(record: ApiKeyRecord, plaintext: str) -> dict[str, Any]:
         "api_key": plaintext,
     }
 
+
+# ---------------------------------------------------------------------------
+# S2 (WP-03, Phase 80) — operator-or-tenant auth and tenant key scoping
+# ---------------------------------------------------------------------------
+
+
+
+
+
+#: P-S2-02 / P-S2-05: the routes a tenant session may reach. Exactly the
+#: TBR-14 key-lifecycle routes plus the new read ``GET /admin/api-keys/{id}``.
+#: ``reconcile-lineage`` stays operator-only and is not matched here.
+_KEY_ROUTE_RE = re.compile(
+    r"^/admin/api-keys(?:/[^/]+(?:/(?:rotate|revoke|rate-limit|budget|usage))?)?/?$"
+)
+
+def _cloud_account_enabled(state: GatewayState) -> bool:
+    cloud = getattr(getattr(state, "config", None), "cloud_account", None)
+    return bool(getattr(cloud, "enabled", False))
+
+def _tenant_caller(request: Request) -> Any | None:
+    state = getattr(request, "state", None)
+    return getattr(state, "key_tenant_caller", None) if state is not None else None
+
+async def require_admin_or_tenant(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = _bearer_dependency,
+) -> None:
+    """Operator credential unchanged; tenant session on key routes only.
+
+    The tenant path exists only when ``cloud_account.enabled`` is true, a
+    ``sabi_session`` cookie is presented and no operator bearer credential
+    was supplied. Every other admin route keeps the operator-only dependency.
+    """
+    request.state.key_tenant_caller = None
+    app = getattr(request, "app", None)
+    state = getattr(app.state, "gateway", None) if app is not None else None
+    if (
+        credentials is None
+        and state is not None
+        and _cloud_account_enabled(state)
+        and _KEY_ROUTE_RE.match(request.url.path)
+    ):
+        from .tenant_admin import COOKIE_NAME, resolve_key_route_caller
+
+        if request.cookies.get(COOKIE_NAME):
+            request.state.key_tenant_caller = await resolve_key_route_caller(request)
+            return
+    await require_admin_key(request, credentials)
+
+def _validation_error(message: str, **extra: Any) -> HTTPException:
+    return HTTPException(
+        status_code=422,
+        detail={"error": {"message": message, "type": "validation_error", **extra}},
+    )
+
+def _key_not_found(message: str = "API key not found.") -> HTTPException:
+    return HTTPException(
+        status_code=404,
+        detail={"error": {"message": message, "type": "key_not_found"}},
+    )
+
+def _tenant_forbidden() -> HTTPException:
+    return HTTPException(
+        status_code=403,
+        detail={"error": {"message": "Not allowed.", "type": "forbidden"}},
+    )
+
+def _tenant_capability(caller: Any, capability_name: str) -> Any:
+    """P-S2-06: allow when any held grant covers the key capability.
+
+    Imported lazily so the operator request path never loads the tenant
+    store (the S0 import-boundary test stays green while flags are off).
+    """
+    from ..security.tenant_authorize import Capability, authorize
+
+    capability = Capability(capability_name)
+    for grant in caller.grants:
+        workspace_id = grant.scope_id if grant.scope_type == "workspace" else None
+        decision = authorize(capability, [grant], workspace_id=workspace_id)
+        if decision.allowed:
+            return decision
+    raise _tenant_forbidden()
+
+def _tenant_key_visible(caller: Any, record: ApiKeyRecord) -> bool:
+    """§5.2: org roles see the org, workspace admins their workspace, members
+    only their own keys. Legacy NULL-tenant keys are never tenant-visible."""
+    if record.organisation_id is None:
+        return False
+    if record.organisation_id != caller.organisation.id:
+        return False
+    org_roles = {g.role for g in caller.grants if g.scope_type == "org"}
+    if org_roles & {"org_owner", "org_admin", "org_viewer"}:
+        return True
+    admin_scopes = {
+        g.scope_id
+        for g in caller.grants
+        if g.scope_type == "workspace" and g.role == "workspace_admin"
+    }
+    if record.workspace_id is not None and record.workspace_id in admin_scopes:
+        return True
+    return bool(record.owner_member_id == caller.member.id)
+
+def _tenant_list_scope(caller: Any) -> dict[str, Any]:
+    org_id = caller.organisation.id
+    if any(
+        g.scope_type == "org" and g.role in {"org_owner", "org_admin", "org_viewer"}
+        for g in caller.grants
+    ):
+        return {"organisation_id": org_id}
+    admin_scopes = sorted(
+        {
+            g.scope_id
+            for g in caller.grants
+            if g.scope_type == "workspace" and g.role == "workspace_admin"
+        }
+    )
+    member_role = any(
+        g.scope_type == "workspace" and g.role == "workspace_member"
+        for g in caller.grants
+    )
+    if admin_scopes:
+        if member_role:
+            # workspace admin keys plus the member's own keys elsewhere.
+            return {
+                "organisation_id": org_id,
+                "workspace_ids": admin_scopes,
+                "include_owned_by": caller.member.id,
+            }
+        return {"organisation_id": org_id, "workspace_ids": admin_scopes}
+    return {"organisation_id": org_id, "owner_member_id": caller.member.id}
+
+async def _tenant_record(
+    store: ApiKeyStore, state: GatewayState, key_id: str, caller: Any
+) -> ApiKeyRecord:
+    """Scoped lookup: foreign and unknown ids answer the identical 404."""
+    record = await _run_store(state, store.get, key_id)
+    if record is None or not _tenant_key_visible(caller, record):
+        raise _key_not_found()
+    return record
+
+def _validated_providers(
+    state: GatewayState, requested: list[str] | None
+) -> tuple[str, ...] | None:
+    """P-S2-07/14: declared-token allowlist, 422 ``validation_error`` on fault."""
+    if requested is None:
+        return None
+    try:
+        cleaned = normalise_allowed_providers(requested)
+    except ValueError as exc:
+        raise _validation_error(
+            "allowed_providers must name at least one provider."
+        ) from exc
+    known = declared_provider_identities(state.registry)
+    unknown = sorted(token for token in cleaned if token not in known)
+    if unknown:
+        raise _validation_error(
+            f"Unknown providers in allowed_providers: {unknown}.",
+            available_providers=sorted(known),
+        )
+    return cleaned
+
+def _validated_expires_at(value: datetime | None) -> datetime | None:
+    """P-S2-11: UTC and strictly in the future; NULL never expires."""
+    if value is None:
+        return None
+    expires = value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+    expires = expires.astimezone(UTC)
+    if expires <= datetime.now(UTC):
+        raise _validation_error("expires_at must be in the future.")
+    return expires
+
+async def _resolve_tenant_workspace(
+    request: Request, caller: Any, body_workspace_id: str | None
+) -> str:
+    """P-S2-10: workspace from the body or the caller's only workspace grant."""
+    state = _state(request)
+    tenancy = getattr(state, "tenancy_store", None)
+    if tenancy is None:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": {
+                    "message": "Tenant store is unavailable.",
+                    "type": "tenancy_unavailable",
+                }
+            },
+        )
+    scopes = {g.scope_id for g in caller.grants if g.scope_type == "workspace"}
+    org_admin = any(
+        g.scope_type == "org" and g.role in {"org_owner", "org_admin"}
+        for g in caller.grants
+    )
+    workspace_id = body_workspace_id
+    if workspace_id is None:
+        if org_admin or len(scopes) != 1:
+            raise _validation_error("workspace_id is required.")
+        workspace_id = next(iter(scopes))
+    if not org_admin and workspace_id not in scopes:
+        raise _validation_error("Invalid workspace_id.")
+    workspace = await asyncio.to_thread(
+        tenancy.get_workspace, caller.organisation.id, workspace_id
+    )
+    if workspace is None:
+        raise _validation_error("Invalid workspace_id.")
+    return workspace_id
+
+def _write_tenant_key_audit(
+    request: Request,
+    caller: Any,
+    action: str,
+    key_id: str,
+    workspace_id: str | None,
+) -> None:
+    """P-S2-18: one tenant-audit row per tenant key write; never a secret."""
+    state = _state(request)
+    tenancy = getattr(state, "tenancy_store", None)
+    if tenancy is None:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": {
+                    "message": "Tenant store is unavailable.",
+                    "type": "tenancy_unavailable",
+                }
+            },
+        )
+    _req_state = getattr(request, "state", None)
+    request_id = getattr(_req_state, "tenant_request_id", None) if _req_state is not None else None
+    if not isinstance(request_id, str) or not request_id:
+        request_id = str(uuid.uuid4())
+        request.state.tenant_request_id = request_id
+    tenancy.write_audit(
+        caller.organisation.id,
+        action,
+        actor_member_id=caller.member.id,
+        workspace_id=workspace_id,
+        target_type="api_key",
+        target_id=key_id,
+        request_id=request_id,
+    )
+
+def _key_record_fields(record: ApiKeyRecord) -> dict[str, Any]:
+    return {
+        "key_id": record.key_id,
+        "project_id": record.project_id,
+        "name": record.name,
+        "created_at": record.created_at,
+        "revoked_at": record.revoked_at,
+        "lineage_id": record.lineage_id,
+        "allowed_models": (
+            list(record.allowed_models) if record.allowed_models is not None else None
+        ),
+        "allowed_providers": (
+            list(record.allowed_providers)
+            if record.allowed_providers is not None
+            else None
+        ),
+        "expires_at": record.expires_at,
+        "last_used_at": record.last_used_at,
+        "organisation_id": record.organisation_id,
+        "workspace_id": record.workspace_id,
+        "owner_member_id": record.owner_member_id,
+    }
+
+async def _inventory_item(
+    store: ApiKeyStore, state: GatewayState, record: ApiKeyRecord
+) -> dict[str, Any]:
+    rate_limit = await _run_store(state, store.get_rate_limit, record.key_id)
+    budget = await _run_store(state, store.get_budget, record.key_id)
+    usage = await _run_store(
+        state, store.get_budget_usage, record.key_id, datetime.now(UTC)
+    )
+    return {
+        **_key_record_fields(record),
+        # FS-003 goal 6: the console's Keys view reads budget usage and
+        # rate-limit state from here. Absent policy reads as null, not
+        # as a zero ceiling.
+        "rate_limit": (
+            None
+            if rate_limit is None
+            else {
+                "requests_per_minute": rate_limit.requests_per_minute,
+                "burst_capacity": rate_limit.burst_capacity,
+            }
+        ),
+        "budget": (
+            None
+            if budget is None
+            else {
+                "daily_tokens": budget.daily_tokens,
+                "monthly_tokens": budget.monthly_tokens,
+                "daily_cost_usd": (
+                    str(budget.daily_cost_usd)
+                    if budget.daily_cost_usd is not None
+                    else None
+                ),
+                "monthly_cost_usd": (
+                    str(budget.monthly_cost_usd)
+                    if budget.monthly_cost_usd is not None
+                    else None
+                ),
+            }
+        ),
+        "budget_usage": usage,
+    }
 
 @router.get("/health")
 async def deployment_health(request: Request, response: Response) -> dict[str, Any]:
@@ -1352,66 +1689,42 @@ async def list_client_api_keys(
             },
         )
     store = _key_store(request)
-    records, total = await _run_store(
-        _state(request), store.list_keys, limit=limit, offset=offset
-    )
-    items = []
-    for record in records:
-        rate_limit = await _run_store(
-            _state(request), store.get_rate_limit, record.key_id
+    state = _state(request)
+    caller = _tenant_caller(request)
+    if caller is not None:
+        _tenant_capability(caller, "key:read")
+        scope = _tenant_list_scope(caller)
+        records, total = await _run_store(
+            state, store.list_keys, limit=limit, offset=offset, **scope
         )
-        budget = await _run_store(_state(request), store.get_budget, record.key_id)
-        usage = await _run_store(
-            _state(request), store.get_budget_usage, record.key_id, datetime.now(UTC)
+    else:
+        records, total = await _run_store(
+            state, store.list_keys, limit=limit, offset=offset
         )
-        items.append(
-            {
-                "key_id": record.key_id,
-                "project_id": record.project_id,
-                "name": record.name,
-                "created_at": record.created_at,
-                "revoked_at": record.revoked_at,
-                "lineage_id": record.lineage_id,
-                "allowed_models": (
-                    list(record.allowed_models)
-                    if record.allowed_models is not None
-                    else None
-                ),
-                # FS-003 goal 6: the console's Keys view reads budget usage and
-                # rate-limit state from here. Absent policy reads as null, not
-                # as a zero ceiling.
-                "rate_limit": (
-                    None
-                    if rate_limit is None
-                    else {
-                        "requests_per_minute": rate_limit.requests_per_minute,
-                        "burst_capacity": rate_limit.burst_capacity,
-                    }
-                ),
-                "budget": (
-                    None
-                    if budget is None
-                    else {
-                        "daily_tokens": budget.daily_tokens,
-                        "monthly_tokens": budget.monthly_tokens,
-                        "daily_cost_usd": (
-                            str(budget.daily_cost_usd)
-                            if budget.daily_cost_usd is not None
-                            else None
-                        ),
-                        "monthly_cost_usd": (
-                            str(budget.monthly_cost_usd)
-                            if budget.monthly_cost_usd is not None
-                            else None
-                        ),
-                    }
-                ),
-                "budget_usage": usage,
-            }
-        )
+    items = [await _inventory_item(store, state, record) for record in records]
     declare_freshness(response, COUNTER_MAX_AGE_SECONDS)
     return {"items": items, "count": total, "limit": limit, "offset": offset}
 
+@router.get("/api-keys/{key_id}")
+async def get_client_api_key(key_id: str, request: Request) -> dict[str, Any]:
+    """S2 (P-S2-02): key detail, budget usage and rate-limit state.
+
+    A new read only; never returns ``key_hash`` or a secret. Tenant callers
+    see only keys in their scope; foreign and unknown ids answer the same
+    404 body.
+    """
+    store = _key_store(request)
+    state = _state(request)
+    caller = _tenant_caller(request)
+    record: ApiKeyRecord | None
+    if caller is not None:
+        _tenant_capability(caller, "key:read")
+        record = await _tenant_record(store, state, key_id, caller)
+    else:
+        record = cast(ApiKeyRecord | None, await _run_store(state, store.get, key_id))
+        if record is None:
+            raise _key_not_found()
+    return await _inventory_item(store, state, record)
 
 @router.post("/api-keys", status_code=201)
 async def create_client_api_key(
@@ -1419,16 +1732,53 @@ async def create_client_api_key(
     request: Request,
 ) -> dict[str, Any]:
     state = _state(request)
+    store = _key_store(request)
+    caller = _tenant_caller(request)
+    if caller is not None:
+        _tenant_capability(caller, "key:create")
+        allowlist = _validated_allowlist(state, payload.allowed_models)
+        providers = _validated_providers(state, payload.allowed_providers)
+        expires = _validated_expires_at(payload.expires_at)
+        workspace_id = await _resolve_tenant_workspace(
+            request, caller, payload.workspace_id
+        )
+        record, plaintext = await _run_store(
+            state,
+            issue_api_key,
+            store,
+            project_id=payload.project_id,
+            name=payload.name,
+            metadata=payload.metadata,
+            allowed_models=allowlist,
+            organisation_id=caller.organisation.id,
+            workspace_id=workspace_id,
+            owner_member_id=caller.member.id,
+            allowed_providers=providers,
+            expires_at=expires,
+        )
+        await asyncio.to_thread(
+            _write_tenant_key_audit,
+            request,
+            caller,
+            "key.created",
+            record.key_id,
+            record.workspace_id,
+        )
+        return _issued_response(record, plaintext)
     actor = _key_write_actor(request, state)
     allowlist = _validated_allowlist(state, payload.allowed_models)
+    providers = _validated_providers(state, payload.allowed_providers)
+    expires = _validated_expires_at(payload.expires_at)
     record, plaintext = await _run_store(
         state,
         issue_api_key,
-        _key_store(request),
+        store,
         project_id=payload.project_id,
         name=payload.name,
         metadata=payload.metadata,
         allowed_models=allowlist,
+        allowed_providers=providers,
+        expires_at=expires,
     )
     _record_key_write(
         state,
@@ -1439,24 +1789,50 @@ async def create_client_api_key(
     )
     return _issued_response(record, plaintext)
 
-
 @router.post("/api-keys/{key_id}/rotate", status_code=201)
-async def rotate_client_api_key(key_id: str, request: Request) -> dict[str, Any]:
+async def rotate_client_api_key(
+    key_id: str,
+    request: Request,
+    payload: RotateApiKeyRequest | None = None,
+) -> dict[str, Any]:
     state = _state(request)
-    actor = _key_write_actor(request, state)
-    rotated = await _run_store(
-        state, rotate_api_key, _key_store(request), key_id
-    )
-    if rotated is None:
-        raise HTTPException(
-            status_code=404,
-            detail={
-                "error": {
-                    "message": "API key not found or inactive.",
-                    "type": "key_not_found",
-                }
-            },
+    store = _key_store(request)
+    caller = _tenant_caller(request)
+    overrides: dict[str, Any] = {}
+    if caller is not None:
+        _tenant_capability(caller, "key:rotate")
+        if payload is not None:
+            if "allowed_providers" in payload.model_fields_set:
+                overrides["allowed_providers"] = _validated_providers(
+                    state, payload.allowed_providers
+                )
+            if "expires_at" in payload.model_fields_set:
+                overrides["expires_at"] = _validated_expires_at(payload.expires_at)
+        await _tenant_record(store, state, key_id, caller)
+        rotated = await _run_store(state, rotate_api_key, store, key_id, **overrides)
+        if rotated is None:
+            raise _key_not_found()
+        record, plaintext = rotated
+        await asyncio.to_thread(
+            _write_tenant_key_audit,
+            request,
+            caller,
+            "key.rotated",
+            record.key_id,
+            record.workspace_id,
         )
+        return _issued_response(record, plaintext)
+    actor = _key_write_actor(request, state)
+    if payload is not None:
+        if "allowed_providers" in payload.model_fields_set:
+            overrides["allowed_providers"] = _validated_providers(
+                state, payload.allowed_providers
+            )
+        if "expires_at" in payload.model_fields_set:
+            overrides["expires_at"] = _validated_expires_at(payload.expires_at)
+    rotated = await _run_store(state, rotate_api_key, store, key_id, **overrides)
+    if rotated is None:
+        raise _key_not_found("API key not found or inactive.")
     record, plaintext = rotated
     _record_key_write(
         state,
@@ -1542,28 +1918,40 @@ async def reconcile_client_lineage(
 @router.post("/api-keys/{key_id}/revoke")
 async def revoke_client_api_key(key_id: str, request: Request) -> dict[str, str]:
     state = _state(request)
+    store = _key_store(request)
+    caller = _tenant_caller(request)
+    if caller is not None:
+        _tenant_capability(caller, "key:revoke")
+        record = await _tenant_record(store, state, key_id, caller)
+        if record.revoked_at is None:
+            if not await _run_store(state, revoke_api_key, store, key_id):
+                raise _key_not_found()
+            await asyncio.to_thread(
+                _write_tenant_key_audit,
+                request,
+                caller,
+                "key.revoked",
+                key_id,
+                record.workspace_id,
+            )
+        # P-S2-13: an already-revoked visible key is idempotent 200.
+        return {"id": key_id, "status": "revoked"}
     actor = _key_write_actor(request, state)
-    if not await _run_store(
-        state, revoke_api_key, _key_store(request), key_id
-    ):
-        raise HTTPException(
-            status_code=404,
-            detail={
-                "error": {
-                    "message": "API key not found or inactive.",
-                    "type": "key_not_found",
-                }
-            },
+    existing = await _run_store(state, store.get, key_id)
+    if existing is None:
+        raise _key_not_found("API key not found or inactive.")
+    if existing.revoked_at is None:
+        if not await _run_store(state, revoke_api_key, store, key_id):
+            raise _key_not_found("API key not found or inactive.")
+        _record_key_write(
+            state,
+            actor=actor,
+            route="POST /admin/api-keys/{id}/revoke",
+            key_id=key_id,
+            result="revoked",
         )
-    _record_key_write(
-        state,
-        actor=actor,
-        route="POST /admin/api-keys/{id}/revoke",
-        key_id=key_id,
-        result="revoked",
-    )
+    # P-S2-13: revoke is idempotent; a second revoke answers 200.
     return {"id": key_id, "status": "revoked"}
-
 
 @router.put("/api-keys/{key_id}/rate-limit")
 async def set_client_rate_limit(
@@ -1573,17 +1961,36 @@ async def set_client_rate_limit(
 ) -> dict[str, Any]:
     store = _key_store(request)
     state = _state(request)
+    caller = _tenant_caller(request)
+    record: ApiKeyRecord | None
+    if caller is not None:
+        _tenant_capability(caller, "key:rate_limit_write")
+        record = await _tenant_record(store, state, key_id, caller)
+        if record.revoked_at is not None:
+            raise _key_not_found()
+        limit = ApiKeyRateLimit(
+            requests_per_minute=payload.requests_per_minute,
+            burst_capacity=payload.burst_capacity,
+        )
+        if not await _run_store(state, store.set_rate_limit, key_id, limit):
+            raise _key_not_found()
+        await asyncio.to_thread(
+            _write_tenant_key_audit,
+            request,
+            caller,
+            "key.rate_limit_updated",
+            key_id,
+            record.workspace_id,
+        )
+        return {
+            "key_id": key_id,
+            "project_id": record.project_id,
+            "requests_per_minute": limit.requests_per_minute,
+            "burst_capacity": limit.burst_capacity,
+        }
     record = await _run_store(state, store.get, key_id)
     if record is None or record.revoked_at is not None:
-        raise HTTPException(
-            status_code=404,
-            detail={
-                "error": {
-                    "message": "API key not found or inactive.",
-                    "type": "key_not_found",
-                }
-            },
-        )
+        raise _key_not_found("API key not found or inactive.")
     limit = ApiKeyRateLimit(
         requests_per_minute=payload.requests_per_minute,
         burst_capacity=payload.burst_capacity,
@@ -1597,17 +2004,19 @@ async def set_client_rate_limit(
         "burst_capacity": limit.burst_capacity,
     }
 
-
 @router.get("/api-keys/{key_id}/rate-limit")
 async def get_client_rate_limit(key_id: str, request: Request) -> dict[str, Any]:
     store = _key_store(request)
     state = _state(request)
-    record = await _run_store(state, store.get, key_id)
-    if record is None:
-        raise HTTPException(
-            status_code=404,
-            detail={"error": {"message": "API key not found.", "type": "key_not_found"}},
-        )
+    caller = _tenant_caller(request)
+    record: ApiKeyRecord | None
+    if caller is not None:
+        _tenant_capability(caller, "key:read")
+        record = await _tenant_record(store, state, key_id, caller)
+    else:
+        record = cast(ApiKeyRecord | None, await _run_store(state, store.get, key_id))
+        if record is None:
+            raise _key_not_found()
     limit = await _run_store(state, store.get_rate_limit, key_id)
     return {
         "key_id": key_id,
@@ -1616,11 +2025,27 @@ async def get_client_rate_limit(key_id: str, request: Request) -> dict[str, Any]
         "burst_capacity": limit.burst_capacity if limit else None,
     }
 
-
 @router.delete("/api-keys/{key_id}/rate-limit")
 async def clear_client_rate_limit(key_id: str, request: Request) -> dict[str, str]:
     store = _key_store(request)
-    if not await _run_store(_state(request), store.set_rate_limit, key_id, None):
+    state = _state(request)
+    caller = _tenant_caller(request)
+    record: ApiKeyRecord | None
+    if caller is not None:
+        _tenant_capability(caller, "key:rate_limit_write")
+        record = await _tenant_record(store, state, key_id, caller)
+        if not await _run_store(state, store.set_rate_limit, key_id, None):
+            raise _key_not_found()
+        await asyncio.to_thread(
+            _write_tenant_key_audit,
+            request,
+            caller,
+            "key.rate_limit_updated",
+            key_id,
+            record.workspace_id,
+        )
+        return {"key_id": key_id, "status": "rate_limit_removed"}
+    if not await _run_store(state, store.set_rate_limit, key_id, None):
         raise HTTPException(
             status_code=404,
             detail={
@@ -1631,7 +2056,6 @@ async def clear_client_rate_limit(key_id: str, request: Request) -> dict[str, st
             },
         )
     return {"key_id": key_id, "status": "rate_limit_removed"}
-
 
 @router.get("/usage/savings")
 async def usage_savings(
@@ -1727,7 +2151,6 @@ async def usage_savings(
     declare_freshness(response, USAGE_MAX_AGE_SECONDS)
     return report
 
-
 @router.get("/api-keys/{key_id}/usage")
 async def client_usage_events(
     key_id: str,
@@ -1737,12 +2160,15 @@ async def client_usage_events(
 ) -> dict[str, Any]:
     store = _key_store(request)
     state = _state(request)
-    record = await _run_store(state, store.get, key_id)
-    if record is None:
-        raise HTTPException(
-            status_code=404,
-            detail={"error": {"message": "API key not found.", "type": "key_not_found"}},
-        )
+    caller = _tenant_caller(request)
+    record: ApiKeyRecord | None
+    if caller is not None:
+        _tenant_capability(caller, "key:read")
+        record = await _tenant_record(store, state, key_id, caller)
+    else:
+        record = cast(ApiKeyRecord | None, await _run_store(state, store.get, key_id))
+        if record is None:
+            raise _key_not_found()
     events, total = await _run_store(
         state, store.list_usage_events, key_id, limit=limit, offset=offset
     )
@@ -1766,10 +2192,14 @@ async def client_usage_events(
                 "estimated_input_tokens": event.estimated_input_tokens,
                 "reserved_tokens": event.reserved_tokens,
                 "estimated_cost_usd": (
-                    str(event.estimated_cost_usd) if event.estimated_cost_usd is not None else None
+                    str(event.estimated_cost_usd)
+                    if event.estimated_cost_usd is not None
+                    else None
                 ),
                 "actual_cost_usd": (
-                    str(event.actual_cost_usd) if event.actual_cost_usd is not None else None
+                    str(event.actual_cost_usd)
+                    if event.actual_cost_usd is not None
+                    else None
                 ),
                 "feature_schema_version": event.feature_schema_version,
                 "pre_routing_features": list(event.pre_routing_features),
@@ -1793,13 +2223,19 @@ async def client_usage_events(
         ],
     }
 
-
 @router.put("/api-keys/{key_id}/budget")
 async def set_client_budget(
     key_id: str,
     payload: ApiKeyBudgetRequest,
     request: Request,
 ) -> dict[str, Any]:
+    store = _key_store(request)
+    state = _state(request)
+    caller = _tenant_caller(request)
+    record: ApiKeyRecord | None = None
+    if caller is not None:
+        _tenant_capability(caller, "key:budget_write")
+        record = await _tenant_record(store, state, key_id, caller)
     try:
         budget = ApiKeyBudget(**payload.model_dump())
     except ValueError as exc:
@@ -1814,26 +2250,31 @@ async def set_client_budget(
                 }
             },
         ) from exc
-    if not await _run_store(
-        _state(request), _key_store(request).set_budget, key_id, budget
-    ):
-        raise HTTPException(
-            status_code=404,
-            detail={
-                "error": {
-                    "message": "API key not found or inactive.",
-                    "type": "key_not_found",
-                }
-            },
+    if not await _run_store(state, store.set_budget, key_id, budget):
+        if caller is not None:
+            raise _key_not_found()
+        raise _key_not_found("API key not found or inactive.")
+    if caller is not None:
+        assert record is not None
+        await asyncio.to_thread(
+            _write_tenant_key_audit,
+            request,
+            caller,
+            "key.budget_updated",
+            key_id,
+            record.workspace_id,
         )
     return {"key_id": key_id, **_budget_payload(budget)}
-
 
 @router.get("/api-keys/{key_id}/budget")
 async def get_client_budget(key_id: str, request: Request) -> dict[str, Any]:
     store = _key_store(request)
     state = _state(request)
-    if await _run_store(state, store.get, key_id) is None:
+    caller = _tenant_caller(request)
+    if caller is not None:
+        _tenant_capability(caller, "key:read")
+        await _tenant_record(store, state, key_id, caller)
+    elif await _run_store(state, store.get, key_id) is None:
         raise HTTPException(status_code=404, detail="API key not found.")
     budget = await _run_store(state, store.get_budget, key_id)
     usage = await _run_store(
@@ -1851,15 +2292,30 @@ async def get_client_budget(key_id: str, request: Request) -> dict[str, Any]:
         },
     }
 
-
 @router.delete("/api-keys/{key_id}/budget")
 async def clear_client_budget(key_id: str, request: Request) -> dict[str, str]:
-    if not await _run_store(
-        _state(request), _key_store(request).set_budget, key_id, None
-    ):
+    store = _key_store(request)
+    state = _state(request)
+    caller = _tenant_caller(request)
+    record: ApiKeyRecord | None = None
+    if caller is not None:
+        _tenant_capability(caller, "key:budget_write")
+        record = await _tenant_record(store, state, key_id, caller)
+    if not await _run_store(state, store.set_budget, key_id, None):
+        if caller is not None:
+            raise _key_not_found()
         raise HTTPException(status_code=404, detail="API key not found or inactive.")
+    if caller is not None:
+        assert record is not None
+        await asyncio.to_thread(
+            _write_tenant_key_audit,
+            request,
+            caller,
+            "key.budget_updated",
+            key_id,
+            record.workspace_id,
+        )
     return {"key_id": key_id, "status": "budget_removed"}
-
 
 def _budget_payload(budget: ApiKeyBudget) -> dict[str, Any]:
     return {

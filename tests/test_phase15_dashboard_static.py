@@ -683,6 +683,10 @@ def test_stale_keeps_the_reading_it_marks_stale():
         "health", "latency", "errors", "usage", "recent",
         "chains", "traces", "pricing", "costs", "cooldowns", "translate",
         "transform", "keys", "radar", "tools", "flags", "seats", "plugins",
+        # TBR-19 WP-03 adds the Models read: it carries its own as-of head
+        # through tierHead ("models"), so it may be carried across a failed
+        # poll and marked stale. Wave 2 adds nothing else to this set.
+        "models",
     }, f"retention moved: {sorted(retained)!r}"
     for refused in ("metrics", "daily", "caps"):
         assert refused not in retained, (
@@ -1657,3 +1661,366 @@ def test_pl7_t5_01_loading_state_is_explicit_not_blank():
     """PL7-T5-01: pending panels announce loading instead of rendering blank."""
     js = read("dashboard.js")
     assert "Loading this route" in js
+
+
+# ---------- TBR-19 Wave 1 WP-05: mobile slide-over nav ----------
+
+
+def test_tbr19_wp05_index_has_rail_toggle_and_scrim():
+    """The toggle and scrim are static elements in the shell, outside #rail so
+    renderRail()'s clear() never removes them or resets their state."""
+    html = read("index.html")
+    toggle = re.search(
+        r'<button\b[^>]*\bid="rail-toggle"[^>]*>', html
+    )
+    assert toggle, "index.html has no #rail-toggle button"
+    tag = toggle.group(0)
+    assert 'type="button"' in tag, "the toggle must be type=button"
+    assert 'aria-controls="rail"' in tag, "the toggle must name the rail it controls"
+    assert 'aria-expanded="false"' in tag, "the toggle must start collapsed"
+    assert "Navigation menu" in html, "the toggle has no accessible name"
+    scrim = re.search(r'<div\b[^>]*\bid="rail-scrim"[^>]*>', html)
+    assert scrim, "index.html has no #rail-scrim element"
+    scrim_tag = scrim.group(0)
+    assert 'aria-hidden="true"' in scrim_tag
+    assert re.search(r"\bhidden\b", scrim_tag), "the scrim must start hidden"
+    rail_at = html.index('<aside class="rail" id="rail"')
+    assert toggle.start() < rail_at, "the toggle must live outside #rail"
+    assert scrim.start() < rail_at, "the scrim must live outside #rail"
+
+
+def test_tbr19_wp05_css_hides_toggle_above_900_and_makes_rail_off_canvas():
+    """Desktop is unchanged; <=900px the rail is an off-canvas slide-over whose
+    closed state is visibility:hidden so links leave the tab order."""
+    css = read("dashboard.css")
+    assert re.search(r"\.rail-toggle\s*\{\s*display:\s*none;\s*\}", css), (
+        "the toggle is not hidden above 900px"
+    )
+    assert re.search(r"\.rail-scrim\s*\{\s*display:\s*none;\s*\}", css), (
+        "the scrim is not hidden above 900px"
+    )
+    i900 = css.index("@media (max-width: 900px)")
+    i640 = css.index("@media (max-width: 640px)", i900)
+    block = css[i900:i640]
+    rail = re.search(r"\.rail\s*\{([^}]*)\}", block)
+    assert rail, "no .rail rule inside the <=900px block"
+    body = rail.group(1)
+    for needle in (
+        "position: fixed;",
+        "width: 280px;",
+        "max-width: 85vw;",
+        "transform: translateX(-100%);",
+        "visibility: hidden;",
+        "height: 100vh;",
+        "overflow-y: auto;",
+    ):
+        assert needle in body, f".rail at <=900px is missing {needle}"
+    open_rule = re.search(r"\.rail\.is-open\s*\{([^}]*)\}", block)
+    assert open_rule, "no .rail.is-open rule"
+    assert "transform: translateX(0);" in open_rule.group(1)
+    assert "visibility: visible;" in open_rule.group(1)
+    assert ".rail-foot { display: grid; }" in block, (
+        "the rail foot stays hidden inside the slide-over"
+    )
+    assert ".rail-foot { display: none; }" not in block
+    toggle = re.search(r"\.rail-toggle\s*\{([^}]*)\}", block)
+    assert toggle and "display: inline-flex;" in toggle.group(1), (
+        "the toggle is not shown at <=900px"
+    )
+    assert "min-height: 44px;" in toggle.group(1), "toggle target below 44px"
+    scrim = re.search(r"\.rail-scrim\s*\{([^}]*)\}", block)
+    assert scrim and "position: fixed;" in scrim.group(1)
+    assert ".rail-scrim[hidden] { display: none; }" in block
+    # Tokens only: no palette literal inside the new rules.
+    for rule in (body, open_rule.group(1), toggle.group(1), scrim.group(1)):
+        assert not re.search(r"#[0-9a-fA-F]{3,8}\b", rule), (
+            "a palette literal crept into the mobile nav rules"
+        )
+
+
+def test_tbr19_wp05_init_mobile_nav_called_once_from_boot_and_binds_actions():
+    """One initMobileNav() from boot(); it owns open/close, aria-expanded,
+    Escape, the media query, link-select, the scrim and the focus trap."""
+    js = read("dashboard.js")
+    _, boot_body = _strip_function(js, "boot")
+    assert boot_body, "boot() is missing"
+    assert boot_body.count("initMobileNav();") == 1, (
+        "initMobileNav() must be called exactly once from boot()"
+    )
+    _, rail_body = _strip_function(js, "renderRail")
+    assert "initMobileNav(" not in rail_body, (
+        "initMobileNav() must not run from the 15 s rail rebuild"
+    )
+    _, fn = _strip_function(js, "initMobileNav")
+    assert fn, "initMobileNav() is missing"
+    for needle in (
+        'getElementById("rail-toggle")',
+        'getElementById("rail-scrim")',
+        'aria-expanded',
+        '"Escape"',
+        "matchMedia(",
+        'classList.add("is-open")',
+        'classList.remove("is-open")',
+        "scrim.hidden",
+        "tabindex",
+        "focus()",
+    ):
+        assert needle in fn, f"initMobileNav() is missing {needle}"
+    assert "aria-modal" not in fn
+    assert 'role="dialog"' not in fn
+    assert "localStorage" not in fn, "no new browser storage in the mobile nav"
+    assert "sessionStorage" not in fn
+    assert "fetch(" not in fn and "getJSON(" not in fn
+
+
+# ---------- TBR-19 Wave 1 WP-06 part A: honest Spend label + CSV ----------
+
+
+def test_tbr19_wp06a_costs_caption_is_row_count_and_built_from_payload():
+    """The caption names the server's window basis and says it is a row-count
+    window, not a time range; the numbers come from the payload, never a
+    literal; a missing basis is reported as missing."""
+    js = read("dashboard.js")
+    _, body = _strip_function(js, "buildCostsPanel")
+    assert body, "buildCostsPanel() is missing"
+    assert "row-count window, not a time range" in body
+    assert "Window basis not reported by the server." in body
+    assert "window.basis" in body and "window.rows_read" in body
+    assert "500" not in body, "the caption hard-codes the server's window size"
+    assert "payload.by_deployment" in body, (
+        "the costs rows must be the server's by_deployment buckets, not "
+        "itemsOf() over window/totals/definitions"
+    )
+    assert "itemsOf(payload)" not in body
+    # The Price table panel is config-derived and gains no window label.
+    _, pricing = _strip_function(js, "buildPricingPanel")
+    assert "row-count" not in pricing and "window.basis" not in pricing
+
+
+def test_tbr19_wp06a_costs_and_pricing_export_only_after_empty_returns():
+    """Export is created past the empty/unreachable return in both panels,
+    the same rule A8 uses, so no file is written from nothing."""
+    js = read("dashboard.js")
+    for name, call in (
+        ("buildCostsPanel", "exportCostsCSV(rows)"),
+        ("buildPricingPanel", "exportPricingCSV(rows)"),
+    ):
+        _, body = _strip_function(js, name)
+        assert body, f"{name}() is missing"
+        empty_at = body.index("if (!rows.length)")
+        export_at = body.index(call)
+        assert export_at > empty_at, (
+            f"{name} creates its export trigger before the empty return"
+        )
+        assert '"Export CSV"' in body
+
+
+def test_tbr19_wp06a_usage_csv_columns_and_filename_unchanged():
+    js = read("dashboard.js")
+    _, body = _strip_function(js, "exportUsageCSV")
+    assert body, "exportUsageCSV() is missing"
+    cols = [
+        "day", "requests", "succeeded", "failed", "unfinished",
+        "total_tokens", "estimated_tokens", "reported_tokens",
+        "requests_with_token_usage",
+    ]
+    positions = [body.index('"' + c + '"') for c in cols]
+    assert positions == sorted(positions), "the nine A8 columns changed order"
+    assert '"sabiroute-usage-"' in body
+
+# ---------- TBR-19 Wave 3 WP-02/WP-10: navigation regroup + visual consistency ----------
+
+def _w3_var_block(js: str, name: str, closer: str) -> str:
+    start = js.find("var " + name + " = ")
+    assert start != -1, f"{name} is missing"
+    eq = js.find("=", start)
+    rest = js[eq + 1:].lstrip()
+    opener, closer = ("[", "]") if rest.startswith("[") else ("{", "}")
+    begin = js.find(opener, eq)
+    depth = 0
+    for i in range(begin, len(js)):
+        if js[i] == opener:
+            depth += 1
+        elif js[i] == closer:
+            depth -= 1
+            if depth == 0:
+                return js[start:i + 1] + ";"
+    raise AssertionError(f"{name} is not closed")
+
+
+def _w3_block(css: str, selector: str) -> str:
+    start = css.index(selector)
+    brace = css.index("{", start)
+    depth = 0
+    for i in range(brace, len(css)):
+        if css[i] == "{":
+            depth += 1
+        elif css[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return css[brace:i]
+    raise AssertionError(selector)
+
+
+def _w3_tok(block: str, name: str) -> str:
+    m = re.search(r"--" + re.escape(name) + r"\s*:\s*(#[0-9A-Fa-f]{6})\s*;", block)
+    assert m, f"--{name} is not a hex literal"
+    return m.group(1)
+
+
+def _w3_contrast(fg: str, bg: str) -> float:
+    def lum(lit: str) -> float:
+        h = lit.lstrip("#")
+        chans = [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+        lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in chans]
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+    a, b = lum(fg), lum(bg)
+    hi, lo = max(a, b), min(a, b)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def test_tbr19_wave3_rail_regroups_into_seven_groups_and_seventeen_destinations():
+    js = read("dashboard.js")
+    groups = _w3_var_block(js, "GROUPS", "]")
+    labels = re.findall(r'label:\s*"([^"]+)"', groups)
+    assert labels == [
+        "Overview", "Traffic", "Routes", "Usage", "Access", "Configuration", "Developer",
+    ]
+    views = _w3_var_block(js, "VIEWS", "]")
+    rows = re.findall(
+        r'\{\s*id:\s*"([^"]+)",\s*group:\s*"([^"]+)",\s*title:\s*"([^"]+)",\s*sub:\s*"[^"]*",\s*icon:\s*"[^"]+"\s*\}',
+        views,
+    )
+    assert len(rows) == 17, "VIEWS must hold 17 destinations after the regroup"
+    ids = [r[0] for r in rows]
+    for folded in ("routing", "radar", "providers", "cooldowns", "chains", "tools"):
+        assert folded not in ids, f"{folded} is still a rail destination"
+    by_id = {r[0]: r for r in rows}
+    assert by_id["traces"][2] == "Requests"
+    assert by_id["routes"][1] == "Routes"
+    assert by_id["models"][1] == "Routes"
+    assert by_id["playground"][1] == "Configuration", "playground stays a visible rail off-state"
+    assert by_id["seats"][1] == "Configuration" and by_id["plugins"][1] == "Configuration"
+    # the rail is drawn from GROUPS in order; no hard-coded group list survives
+    rail = _strip_function(js, "renderRail")[1]
+    assert '"Console", "Observe", "Tier A"' not in rail
+    assert "for (var g = 0; g < GROUPS.length; g++)" in rail
+    assert "gatedViewOff(v.id)" in rail
+    assert 'state.railCollapsed[grp.id] === true' in rail
+    assert '"aria-expanded"' in rail and '"aria-controls", lid' in rail
+    assert '"role", "group"' in rail and '"aria-labelledby", gid' in rail
+    assert "localStorage" not in rail and "sessionStorage" not in rail
+
+
+def test_tbr19_wave3_routes_workspace_contract():
+    js = read("dashboard.js")
+    tabs = re.findall(
+        r'\{\s*id:\s*"([^"]+)",\s*label:\s*"([^"]+)"\s*\}',
+        _w3_var_block(js, "ROUTES_TABS", "]"),
+    )
+    assert [t[0] for t in tabs] == [
+        "deployments", "radar", "providers", "cooldowns", "chains", "capabilities",
+    ]
+    assert dict(tabs)["capabilities"] == "Capabilities"
+    assert dict(tabs)["providers"] == "By provider"
+    ws = _strip_function(js, "renderRoutesWorkspace")[1]
+    assert ws, "renderRoutesWorkspace() is missing"
+    assert 'setAttribute("aria-label", "Routes sections")' in ws
+    assert '"aria-orientation", "horizontal"' in ws
+    assert 'setAttribute("role", "tab")' in ws
+    assert '"aria-selected"' in ws and '"aria-controls", "routes-panel"' in ws
+    assert '"tabpanel"' in ws and '"routes-labelledby"' not in ws
+    assert 'host.setAttribute("aria-labelledby", "routes-tab-" + active)' in ws
+    assert 'tab.setAttribute("tabindex", isSel ? "0" : "-1")' in ws
+    assert 'ArrowRight' in ws and 'ArrowLeft' in ws and '"Home"' in ws and '"End"' in ws
+    # no mobile <select> fallback, no storage, no fetch
+    for bad in ('"select"', "localStorage", "sessionStorage", "fetch(", "getJSON("):
+        assert bad not in ws, bad
+    stage = _strip_function(js, "renderStage")[1]
+    assert stage.count("renderRoutesWorkspace()") == 1
+    for folded in ("routing", "chains", "cooldowns", "radar", "providers", "tools"):
+        assert f'state.view === "{folded}"' not in stage, folded
+    route_from_hash = _strip_function(js, "routeFromHash")[1]
+    assert 'if (path === "routes")' in route_from_hash
+    assert "ROUTE_ALIASES" in route_from_hash
+    assert "replaceState" not in route_from_hash and "pushState" not in route_from_hash
+    assert "function parseHashQuery(query)" in js
+    assert "function validRoutesTab(id)" in js
+    for marker in (
+        "gatedViewOff(id)",
+        'routing: "deployments"',
+        'tools: "capabilities"',
+    ):
+        assert marker in js, marker
+
+
+def test_tbr19_wave3_models_link_retarget_and_no_focus_highlight():
+    js = read("dashboard.js")
+    assert 'a.href = "#routes?tab=deployments"' in js
+    models = _strip_function(js, "buildModelsPanel")[1]
+    assert 'setAttribute("data-deployment"' in models
+    assert '"#routing"' not in models
+    assert "focus=" not in js, "focus=<deployment> is deferred out of Wave 3"
+
+
+def test_tbr19_wave3_text3_token_lift_meets_contrast_on_five_surfaces():
+    css = read("dashboard.css")
+    dark = _w3_block(css, ":root {")
+    light = _w3_block(css, ':root[data-theme="light"] {')
+    assert _w3_tok(dark, "text-3") == "#8E8E86"
+    assert _w3_tok(light, "text-3") == "#66665F"
+    surfaces = ("panel", "panel-2", "panel-3", "canvas-2", "canvas")
+    for surface in surfaces:
+        dk = _w3_contrast(_w3_tok(dark, "text-3"), _w3_tok(dark, surface))
+        lt = _w3_contrast(_w3_tok(light, "text-3"), _w3_tok(light, surface))
+        assert dk >= 5.0, f"dark --text-3 on --{surface}: {dk:.2f}:1 < 5.0"
+        assert lt >= 4.5, f"light --text-3 on --{surface}: {lt:.2f}:1 < 4.5"
+        assert dk > _w3_contrast("#82827A", _w3_tok(dark, surface))
+        assert lt > _w3_contrast("#6E6E66", _w3_tok(light, surface))
+    # token-only: the lift touches exactly the two --text-3 literals, no new font
+    assert "@font-face" not in css and "fonts.googleapis" not in css
+    assert css.count("--text-3: #8E8E86;") == 1
+    assert css.count("--text-3: #66665F;") == 1
+
+
+def test_tbr19_wave3_sticky_header_pinned_and_row_ring_only_for_focusable_rows():
+    css = read("dashboard.css")
+    head = _w3_block(css, "table.data thead th {")
+    assert re.search(r"position:\s*sticky\s*;", head)
+    assert re.search(r"top:\s*0\s*;", head)
+    assert re.search(r"background:\s*var\(--canvas-2\)\s*;", head)
+    ring = re.search(r"table\.data tbody tr:focus-visible\s*\{([^}]*)\}", css)
+    assert ring, "table.data tbody tr:focus-visible ring missing"
+    assert "outline: 2px solid var(--focus-ring)" in ring.group(1)
+    assert css.count("table.data tbody tr:focus-visible") == 1
+    js = read("dashboard.js")
+    assert "aria-sort" not in js and "aria-sort" not in css
+    # the ring is CSS-only: no new tabindex is minted on inert rows
+    traces = _strip_function(js, "buildTracesPanel")[1]
+    assert '"tabindex": "0"' in traces
+    assert "table.data tbody tr" in css
+
+
+def test_tbr19_wave3_datatable_shared_by_pricing_costs_traces_keys():
+    js = read("dashboard.js")
+    body = _strip_function(js, "dataTable")[1]
+    assert body, "dataTable() is missing"
+    markers = ('"table-wrap"', '"table", "data"', '"thead"', '"tbody"', "DASH", 'el("td"',
+               "appendChild")
+    for marker in markers:
+        assert marker in body, marker
+    assert "innerHTML" not in body and "fetch(" not in body and "getJSON(" not in body
+    for name in ("buildPricingPanel", "buildCostsPanel", "buildTracesPanel", "buildKeysPanel"):
+        fn = _strip_function(js, name)[1]
+        assert fn, f"{name} is missing"
+        assert "dataTable(" in fn, f"{name} does not call dataTable()"
+        assert 'el("table", "data"' not in fn
+    # the helpers the browser-only probes depend on still exist
+    helpers = (
+        "routeFromHash", "renderStage", "renderRail", "countFor", "gatedViewOff",
+        "renderRoutes", "renderProviders", "renderRadar", "renderCooldowns",
+        "renderChains", "renderTools",
+    )
+    for name in helpers:
+        assert _strip_function(js, name)[1], f"{name}() disappeared"
+

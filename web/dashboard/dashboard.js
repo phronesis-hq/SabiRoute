@@ -73,6 +73,7 @@ var ENDPOINT_LABELS = {
  translate: "translate scenarios",
  transform: "transform policy",
  radar: "radar",
+ models: "models",
  tools: "tool catalog",
  flags: "feature flags",
  seats: "seats",
@@ -114,6 +115,8 @@ var ENDPOINTS = {
     // the catalog is the same rows indexed by capability.
     radar: "/admin/radar",
     tools: "/admin/tool-catalog",
+    // TBR-19 WP-03 (D3). Logical models: routes + combos joined to radar rows.
+    models: "/admin/models",
     // TBR-18 slice 3. The restart-scoped flag register: what this process
     // loaded, grouped, and never a control.
     flags: "/admin/feature-flags",
@@ -131,44 +134,80 @@ var ENDPOINTS = {
     webhooks: true, keys: 1, endpoints: true,
     health: 1, latency: 1, errors: 1, usage: 1, recent: 1,
     radar: 1, tools: 1, flags: 1, seats: 1, plugins: 1,
+ // TBR-19 WP-03. The logical-model read carries its own as-of head, like radar.
+ models: 1,
     // Tier A readings are worth keeping too: a failed poll must mark the last
     // chain health, the last spend, or the last trace stale rather than blank.
     chains: 1, traces: 1, pricing: 1, costs: 1,
     cooldowns: 1, translate: 1, transform: 1
   };
 
+  // TBR-19 WP-02: seven rail groups, in rail order. VIEWS stays the single
+  // registry; `group` names the group a destination belongs to, and GROUPS
+  // fixes the order and the labels the rail renders.
+  var GROUPS = [
+    { id: "overview", label: "Overview" },
+    { id: "traffic", label: "Traffic" },
+    { id: "routes", label: "Routes" },
+    { id: "usage", label: "Usage" },
+    { id: "access", label: "Access" },
+    { id: "configuration", label: "Configuration" },
+    { id: "developer", label: "Developer" }
+  ];
+
+  // TBR-19 WP-02: the Routes workspace tabs. Ids are the URL values of
+  // `#routes?tab=<id>`; labels are the visible tab text. The six former
+  // top-level views (routing, radar, providers, cooldowns, chains, tools) now
+  // render here, each through its unchanged panel builder.
+  var ROUTES_TABS = [
+    { id: "deployments", label: "Deployments" },
+    { id: "radar", label: "Radar" },
+    { id: "providers", label: "By provider" },
+    { id: "cooldowns", label: "Cooldowns" },
+    { id: "chains", label: "Chains" },
+    { id: "capabilities", label: "Capabilities" }
+  ];
+
+  // TBR-19 WP-02: the six legacy hashes stay reachable as aliases. Resolution
+  // is in place — state.view becomes "routes" with the tab set and the hash
+  // is not rewritten — so Back stays truthful and no history entry is added.
+  var ROUTE_ALIASES = {
+    routing: "deployments",
+    radar: "radar",
+    providers: "providers",
+    cooldowns: "cooldowns",
+    chains: "chains",
+    tools: "capabilities"
+  };
+
   var VIEWS = [
-    { id: "overview", group: "Console", title: "Overview", sub: "Verdict and totals", icon: "pulse" },
-    { id: "routing",  group: "Console", title: "Routing",  sub: "Deployment table",   icon: "route" },
-    { id: "latency",  group: "Console", title: "Latency",  sub: "Sorted by average",  icon: "clock" },
-    { id: "errors",   group: "Observe", title: "Errors",   sub: "Classified failures", icon: "alert" },
-    { id: "tokens",   group: "Observe", title: "Tokens",   sub: "Usage by model",     icon: "coins" },
-    // Tier A. Each view is one operator question the pre-Tier-A console could
-    // not answer: why this route, what it cost, why it was excluded, and what a
-    // translation or a compression pass would do before it is switched on.
-    { id: "chains",    group: "Tier A", title: "Chains",    sub: "Combo cascade",      icon: "route" },
-    { id: "traces",    group: "Tier A", title: "Traces",    sub: "Per-request routing", icon: "search" },
-    { id: "spend",     group: "Tier A", title: "Spend",     sub: "Price and cost",      icon: "coins" },
-    { id: "cooldowns", group: "Tier A", title: "Cooldowns", sub: "Exclusion reasons",   icon: "shield" },
-    { id: "protocol",  group: "Tier A", title: "Protocol",  sub: "Translation score",   icon: "pulse" },
-    { id: "webhooks",  group: "Tier A", title: "Webhooks",  sub: "Event delivery",     icon: "bell" },
-    { id: "keys",      group: "Tier A", title: "Keys",      sub: "Model allowlists",   icon: "key" },
-    { id: "endpoints", group: "Tier A", title: "Endpoints", sub: "Per-protocol aliases", icon: "route" },
-    { id: "compare",   group: "Tier A", title: "Compare",   sub: "Parallel branches",   icon: "alert" },
-    { id: "radar", group: "Tier A", title: "Radar", sub: "Every route, one read", icon: "hub" },
-    // TBR-18 slice 2. The same radar rows read by provider instead of by
-    // deployment: what each provider offers, what it costs, and whether it
-    // has ever been observed. Read-only, composed, no new endpoint.
-    { id: "providers", group: "Tier A", title: "Providers", sub: "Grouped by provider", icon: "hub" },
+    { id: "overview", group: "Overview", title: "Overview", sub: "Verdict and totals", icon: "pulse" },
+    // TBR-19 WP-02: the per-request view is titled Requests; its panel
+    // heading stays "Request traces".
+    { id: "traces", group: "Traffic", title: "Requests", sub: "Per-request routing", icon: "search" },
+    { id: "errors", group: "Traffic", title: "Errors", sub: "Classified failures", icon: "alert" },
+    { id: "latency", group: "Traffic", title: "Latency", sub: "Sorted by average", icon: "clock" },
+    // TBR-19 WP-02: one workspace, six tabs; the legacy ids live on as
+    // alias hashes in ROUTE_ALIASES above.
+    { id: "routes", group: "Routes", title: "Routes", sub: "Deployments, radar, providers, cooldowns, chains, capabilities", icon: "route" },
+    // TBR-19 WP-03 (D3). Logical models: routes and combos, with the deployments
+    // that serve each in policy order. Read-only; grouped on the server.
+    { id: "models", group: "Routes", title: "Models", sub: "Logical models and deployments", icon: "hub" },
+    { id: "tokens", group: "Usage", title: "Tokens", sub: "Usage by model", icon: "coins" },
+    { id: "spend", group: "Usage", title: "Spend", sub: "Price and cost", icon: "coins" },
+    { id: "keys", group: "Access", title: "Keys", sub: "Model allowlists", icon: "key" },
+    { id: "endpoints", group: "Access", title: "Endpoints", sub: "Per-protocol aliases", icon: "route" },
     // TBR-18 slice 3. What this process loaded, grouped, each switch marked
     // Requires Restart. Read-only: the register reports, it never flips.
-    { id: "flags", group: "Tier A", title: "Flags", sub: "Restart-scoped switches", icon: "shield" },
-    { id: "tools", group: "Tier A", title: "Tool catalog", sub: "What each route can do", icon: "search" },
-    { id: "playground", group: "Tier A", title: "Playground", sub: "One metered test call", icon: "pulse" },
- { id: "seats", group: "Tier A", title: "Seats", sub: "Local seat state", icon: "hub" },
- // R2-P01. One catalogue over both discovery systems: what is installed,
- // what the registry offers, and how to install it.
- { id: "plugins", group: "Tier A", title: "Plugins", sub: "Installed and available", icon: "hub" }
+    { id: "flags", group: "Configuration", title: "Flags", sub: "Restart-scoped switches", icon: "shield" },
+    { id: "playground", group: "Configuration", title: "Playground", sub: "One metered test call", icon: "pulse" },
+    { id: "seats", group: "Configuration", title: "Seats", sub: "Local seat state", icon: "hub" },
+    // R2-P01. One catalogue over both discovery systems: what is installed,
+    // what the registry offers, and how to install it.
+    { id: "plugins", group: "Configuration", title: "Plugins", sub: "Installed and available", icon: "hub" },
+    { id: "protocol", group: "Developer", title: "Protocol", sub: "Translation score", icon: "pulse" },
+    { id: "webhooks", group: "Developer", title: "Webhooks", sub: "Event delivery", icon: "bell" },
+    { id: "compare", group: "Developer", title: "Compare", sub: "Parallel branches", icon: "alert" }
   ];
 
   var COLUMNS = [
@@ -486,6 +525,25 @@ var ENDPOINTS = {
     // Auto-scroll on means the list follows the newest entry after a refresh.
     // Off means the operator's scroll position is left alone.
     traceAutoScroll: true,
+    // TBR-19 WP-04. The request-detail drawer's open id (from the hash), what is
+    // currently drawn, and the row to refocus on close. In memory only.
+    traceOpenId: "",
+    drawerShownId: "",
+    drawerFocusBack: "",
+    traceHashReload: false,
+    // TBR-19 WP-03. The selected Models tab, by logical-model name. In memory
+    // only; not written to the URL or to storage.
+    modelTab: "",
+    // TBR-19 WP-02. The active Routes tab and the collapsed rail groups. In
+    // memory only: the URL is the only persistent state and no storage key is
+    // written. Default: Deployments, every group expanded.
+    routesTab: "deployments",
+    railCollapsed: {
+      overview: false, traffic: false, routes: false, usage: false,
+      access: false, configuration: false, developer: false
+    },
+    routesFocusTab: "",
+    railFocusToggle: "",
     errPrev: {},
     errInitialised: false,
     // Node positions for the current render, filled by buildTopoSvg. The
@@ -515,6 +573,9 @@ var ENDPOINTS = {
   var railEl = document.getElementById("rail");
   var stageEl = document.getElementById("stage");
   var toastEl = document.getElementById("toast");
+// TBR-19 WP-04. The drawer's own root is a sibling of .shell, so renderStage's
+// clear(stageEl) never removes an open drawer and the poll never closes it.
+var drawerRootEl = document.getElementById("drawer-root");
   // STAGE-5 §8 A-A7: the map's one live region is the fixed detail strip
   // (#topo-strip), so a poll does not re-read every panel. #stage is not a
   // live region in index.html and must never become one; the page-level
@@ -634,18 +695,50 @@ var ENDPOINTS = {
     search.appendChild(input);
     railEl.appendChild(search);
 
-    var groups = ["Console", "Observe", "Tier A"];
-    for (var g = 0; g < groups.length; g++) {
-      var gname = groups[g];
+    /* TBR-19 WP-02: seven groups, each a labelled group whose header is a
+       disclosure button. Collapsed state is in memory only (state.railCollapsed)
+       and defaults to expanded; a rebuild by the poll keeps it. */
+    for (var g = 0; g < GROUPS.length; g++) {
+      var grp = GROUPS[g];
+      var gid = "nav-group-" + grp.id;
+      var lid = "nav-group-list-" + grp.id;
+      var collapsed = state.railCollapsed[grp.id] === true;
       var wrap = el("div", "nav-group");
-      wrap.appendChild(el("div", "nav-group-label", gname));
+      wrap.setAttribute("role", "group");
+      wrap.setAttribute("aria-labelledby", gid);
+      var toggle = el("button", "nav-group-toggle");
+      toggle.type = "button";
+      toggle.id = gid;
+      toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      toggle.setAttribute("aria-controls", lid);
+      toggle.setAttribute("data-a11y-key", "nav-group:" + grp.id);
+      toggle.appendChild(el("span", "nav-group-label", grp.label));
+      var glyph = el("span", "nav-group-glyph", collapsed ? "\u25B8" : "\u25BE");
+      glyph.setAttribute("aria-hidden", "true");
+      toggle.appendChild(glyph);
+      (function (gidKey, focusKey) {
+        toggle.addEventListener("click", function () {
+          state.railCollapsed[gidKey] = !state.railCollapsed[gidKey];
+          state.railFocusToggle = focusKey;
+          renderRail();
+        });
+      })(grp.id, "nav-group:" + grp.id);
+      wrap.appendChild(toggle);
+      var list = el("div", "nav-group-list");
+      list.id = lid;
+      list.hidden = collapsed;
       for (var i = 0; i < VIEWS.length; i++) {
         var v = VIEWS[i];
-        if (v.group !== gname) { continue; }
-        if (v.id === "seats" && !seatDashboardEnabled()) { continue; }
+        if (v.group !== grp.label) { continue; }
+        if (gatedViewOff(v.id)) { continue; }
         var a = el("a", "nav-item" + (state.view === v.id ? " is-active" : ""));
         a.setAttribute("data-a11y-key", "nav:" + v.id);
-        a.href = "#" + v.id;
+        // TBR-19 WP-02: Routes is a workspace with tabs, so its rail link
+        // writes the canonical hash for the tab being shown; the bare
+        // `#routes` alias still lands on Deployments.
+        a.href = v.id === "routes"
+          ? "#routes?tab=" + validRoutesTab(state.routesTab)
+          : "#" + v.id;
         a.setAttribute("aria-current", state.view === v.id ? "page" : "false");
         var ic = el("span", "ico");
         ic.appendChild(icon(v.icon, 15));
@@ -657,13 +750,15 @@ var ENDPOINTS = {
         var count = countFor(v.id);
         if (count !== null) { a.appendChild(el("span", "nav-count", count)); }
         a.addEventListener("click", function (ev) {
-          var id = this.getAttribute("href").slice(1);
+          var href = this.getAttribute("href") || "";
+          var id = href.charAt(0) === "#" ? href.slice(1) : href;
           ev.preventDefault();
           if (window.location.hash.slice(1) !== id) { window.location.hash = id; }
-          else { state.view = id; renderRail(); renderStage(); }
+          else { routeFromHash(); renderRail(); renderStage(); }
         });
-        wrap.appendChild(a);
+        list.appendChild(a);
       }
+      wrap.appendChild(list);
       railEl.appendChild(wrap);
     }
 
@@ -701,6 +796,97 @@ var ENDPOINTS = {
     foot.appendChild(actions);
     railEl.appendChild(foot);
     restoreFocus(railFocus);
+    if (state.railFocusToggle) {
+      var tg = document.querySelector('[data-a11y-key="' + state.railFocusToggle + '"]');
+      state.railFocusToggle = "";
+      if (tg && tg.focus) { try { tg.focus(); } catch (e) { /* not focusable */ } }
+    }
+  }
+
+  /* ---------- TBR-19 WP-05: mobile slide-over navigation ----------
+     Below 900px the rail leaves the flow and is opened by #rail-toggle. The
+     toggle and #rail-scrim are static elements in index.html outside #rail, so
+     renderRail()'s clear() never removes them or resets their state. The open
+     state lives in memory only (a class on #rail plus aria-expanded): no new
+     storage key and nothing the 15 s poll reads. The panel is navigation, not
+     a dialog — no role="dialog", no aria-modal, and the stage is not inert. */
+  var MOBILE_NAV = "(max-width: 900px)";
+  function initMobileNav() {
+    var toggle = document.getElementById("rail-toggle");
+    var scrim = document.getElementById("rail-scrim");
+    if (!toggle || !scrim) { return; }
+
+    function isOpen() { return railEl.classList.contains("is-open"); }
+
+    function focusables() {
+      var nodes = railEl.querySelectorAll(
+        'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])');
+      var out = [];
+      for (var i = 0; i < nodes.length; i++) {
+        if (nodes[i].getClientRects().length) { out.push(nodes[i]); }
+      }
+      return out;
+    }
+
+    function open() {
+      if (isOpen()) { return; }
+      railEl.classList.add("is-open");
+      toggle.setAttribute("aria-expanded", "true");
+      scrim.hidden = false;
+      var list = focusables();
+      if (list.length) { list[0].focus(); }
+    }
+
+    function close(restore) {
+      if (!isOpen()) { return; }
+      railEl.classList.remove("is-open");
+      toggle.setAttribute("aria-expanded", "false");
+      scrim.hidden = true;
+      if (restore) { toggle.focus(); }
+    }
+
+    toggle.addEventListener("click", function () {
+      if (isOpen()) { close(true); } else { open(); }
+    });
+    scrim.addEventListener("click", function () { close(true); });
+    // Picking a nav link closes the panel; the link's own hash navigation is
+    // left to run. Delegated on the rail so renderRail()'s rebuilds keep it.
+    railEl.addEventListener("click", function (ev) {
+      var t = ev.target;
+      while (t && t !== railEl) {
+        if (t.tagName === "A" && t.classList.contains("nav-item")) { close(true); return; }
+        t = t.parentNode;
+      }
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (!isOpen()) { return; }
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        close(true);
+        return;
+      }
+      if (ev.key !== "Tab") { return; }
+      var list = focusables();
+      if (!list.length) { ev.preventDefault(); return; }
+      var first = list[0], last = list[list.length - 1];
+      var active = document.activeElement;
+      if (ev.shiftKey && (active === first || list.indexOf(active) === -1)) {
+        ev.preventDefault();
+        last.focus();
+      } else if (!ev.shiftKey && (active === last || list.indexOf(active) === -1)) {
+        ev.preventDefault();
+        first.focus();
+      }
+    }, true);
+    // A resize above 900px must never leave an open panel hidden or a stale
+    // aria-expanded behind; the toggle is display:none there, so no focus move.
+    if (window.matchMedia) {
+      var query = window.matchMedia(MOBILE_NAV);
+      var onChange = function () { if (!query.matches) { close(false); } };
+      if (query.addEventListener) { query.addEventListener("change", onChange); }
+      else if (query.addListener) { query.addListener(onChange); }
+    }
   }
 
   /* DSH-04. The credential form, inline in the rail. It says what the key is
@@ -774,7 +960,8 @@ function railStat(label, value) {
      a number here would otherwise look as current as the nav it labels. */
   function countFor(id) {
     if (!state.data) { return null; }
-    if (id === "routing") {
+    // TBR-19 WP-02: the Routes workspace keeps the deployments count.
+    if (id === "routes") {
       return state.failed.health ? null : String(toRecords(readLive("health")).length);
     }
     if (id === "errors") {
@@ -855,6 +1042,9 @@ function railStat(label, value) {
     if (el.getAttribute && el.getAttribute("data-route")) {
       return { kind: "route", key: el.getAttribute("data-route") };
     }
+    if (el.getAttribute && el.getAttribute("data-request-id")) {
+      return { kind: "rid", key: el.getAttribute("data-request-id") };
+    }
     var g = el.closest ? el.closest("g.node") : null;
     if (g && g.getAttribute("data-route")) { return { kind: "route", key: g.getAttribute("data-route") }; }
     return null;
@@ -879,6 +1069,11 @@ function railStat(label, value) {
       var nodes = svg ? svg.querySelectorAll("g.node") : [];
       for (var i = 0; i < nodes.length; i++) {
         if (nodes[i].getAttribute("data-route") === snap.fk.key) { target = nodes[i]; break; }
+      }
+    } else if (snap.fk.kind === "rid") {
+      var trows = document.querySelectorAll("tr.trace-row[data-request-id]");
+      for (var j = 0; j < trows.length; j++) {
+        if (trows[j].getAttribute("data-request-id") === snap.fk.key) { target = trows[j]; break; }
       }
     }
     if (!target || !target.focus) { return; }
@@ -911,30 +1106,39 @@ function railStat(label, value) {
     if (state.view !== "keys") { clearIssuedSecret(); }
 
     if (state.view === "overview") { renderOverview(); }
-    else if (state.view === "routing") { renderRoutes(); }
+    // TBR-19 WP-02: one workspace branch replaces the six former top-level
+    // views (routing, chains, cooldowns, radar, providers, tools). Each folded
+    // panel is built by its unchanged builder for the active tab only.
+    else if (state.view === "routes") { renderRoutesWorkspace(); }
     else if (state.view === "latency") { renderLatency(); }
     else if (state.view === "errors") { renderErrors(); }
-    else if (state.view === "chains") { renderChains(); }
     else if (state.view === "traces") { renderTraces(); }
     else if (state.view === "spend") { renderSpend(); }
-    else if (state.view === "cooldowns") { renderCooldowns(); }
     else if (state.view === "protocol") { renderProtocol(); }
     else if (state.view === "webhooks") { renderWebhooks(); }
     else if (state.view === "keys") { renderKeys(); }
     else if (state.view === "endpoints") { renderEndpoints(); }
     else if (state.view === "compare") { renderCompare(); }
-    else if (state.view === "radar") { renderRadar(); }
-    else if (state.view === "providers") { renderProviders(); }
+    else if (state.view === "models") { renderModels(); }
     else if (state.view === "flags") { renderFlags(); }
-    else if (state.view === "tools") { renderTools(); }
     else if (state.view === "playground") { renderPlayground(); }
     else if (state.view === "seats") { renderSeats(); }
- else if (state.view === "plugins") { renderPlugins(); }
+    else if (state.view === "plugins") { renderPlugins(); }
     else { renderTokens(); }
 
     stageEl.appendChild(buildFoot());
     applyUnreachable();
     if (keepFocus) { restoreFocus(keepFocus); }
+    // TBR-19 WP-02: an arrow/Home/End activation on the Routes tablist lands
+    // focus on the newly selected tab after the rebuild, not on the old one.
+    if (state.routesFocusTab) {
+      var pendingTab = document.getElementById("routes-tab-" + state.routesFocusTab);
+      state.routesFocusTab = "";
+      if (pendingTab && pendingTab.focus) { try { pendingTab.focus(); } catch (e) { /* not focusable */ } }
+    }
+    // TBR-19 WP-04: the drawer lives outside #stage; keep it in step with the
+    // hash after every render (including the 15 s poll) without closing it.
+    syncDrawer();
   }
 
   /* ---------- C11 Unreachable (STAGE-5 §7.3) ----------
@@ -2570,7 +2774,7 @@ function buildVerdict() {
     }
   }
 
-  function renderRoutes() {
+  function renderRoutes(target) {
     var panel = el("section", "panel");
     var head = el("div", "panel-head");
     var left = el("div");
@@ -2587,7 +2791,82 @@ function buildVerdict() {
       return String(a.route).localeCompare(String(b.route));
     });
     panel.appendChild(routeTable(rows));
-    stageEl.appendChild(panel);
+    (target || stageEl).appendChild(panel);
+  }
+
+  /* ---------- TBR-19 WP-02: Routes workspace ----------
+     One workspace, six tabs. Only the active tab's panel is built into the
+     DOM; every builder reads the already-polled payloads, so nothing here
+     fetches and the 15 s poll is untouched. The hash `#routes?tab=<id>` is the
+     state (state.routesTab mirrors it in memory; no storage). The tablist is
+     horizontal and stays a scrollable row at 390px — no <select> swap. */
+  function renderRoutesWorkspace() {
+    var wrap = el("div", "routes-workspace");
+    var active = validRoutesTab(state.routesTab);
+    state.routesTab = active;
+
+    var tablist = el("div", "routes-tabs");
+    tablist.setAttribute("role", "tablist");
+    tablist.setAttribute("aria-label", "Routes sections");
+    tablist.setAttribute("aria-orientation", "horizontal");
+
+    function selectTab(idx, focusTab) {
+      if (idx < 0) { idx = ROUTES_TABS.length - 1; }
+      if (idx >= ROUTES_TABS.length) { idx = 0; }
+      var next = ROUTES_TABS[idx].id;
+      state.routesTab = next;
+      if (focusTab) { state.routesFocusTab = next; }
+      var target = "#routes?tab=" + next;
+      if (window.location.hash === target) {
+        renderRail();
+        renderStage();
+      } else {
+        window.location.hash = target;
+      }
+    }
+
+    for (var i = 0; i < ROUTES_TABS.length; i++) {
+      (function (idx) {
+        var t = ROUTES_TABS[idx];
+        var isSel = t.id === active;
+        var tab = el("button", "routes-tab" + (isSel ? " is-active" : ""));
+        tab.type = "button";
+        tab.id = "routes-tab-" + t.id;
+        tab.setAttribute("role", "tab");
+        tab.setAttribute("aria-selected", isSel ? "true" : "false");
+        tab.setAttribute("aria-controls", "routes-panel");
+        tab.setAttribute("tabindex", isSel ? "0" : "-1");
+        tab.setAttribute("data-a11y-key", "routes-tab:" + t.id);
+        tab.appendChild(el("span", "routes-tab-label", t.label));
+        tab.addEventListener("click", function () { selectTab(idx, false); });
+        tab.addEventListener("keydown", function (e) {
+          if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); selectTab(idx + 1, true); }
+          else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); selectTab(idx - 1, true); }
+          else if (e.key === "Home") { e.preventDefault(); selectTab(0, true); }
+          else if (e.key === "End") { e.preventDefault(); selectTab(ROUTES_TABS.length - 1, true); }
+        });
+        tablist.appendChild(tab);
+      })(i);
+    }
+    wrap.appendChild(tablist);
+
+    var host = el("div", "routes-panel");
+    host.id = "routes-panel";
+    host.setAttribute("role", "tabpanel");
+    host.setAttribute("aria-labelledby", "routes-tab-" + active);
+    host.setAttribute("tabindex", "0");
+    renderRoutesTab(active, host);
+    wrap.appendChild(host);
+    stageEl.appendChild(wrap);
+  }
+
+  function renderRoutesTab(id, host) {
+    if (id === "radar") { renderRadar(host); }
+    else if (id === "providers") { renderProviders(host); }
+    else if (id === "cooldowns") { renderCooldowns(host); }
+    else if (id === "chains") { renderChains(host); }
+    else if (id === "capabilities") { renderTools(host); }
+    else { renderRoutes(host); }
   }
 
   function renderLatency() {
@@ -2707,7 +2986,7 @@ function buildVerdict() {
   }
 
   /* ---------- A1 Chains ---------- */
-  function renderChains() { stageEl.appendChild(buildChainsPanel()); }
+  function renderChains(target) { (target || stageEl).appendChild(buildChainsPanel()); }
 
   function buildChainsPanel() {
     var panel = el("section", "panel");
@@ -2763,6 +3042,355 @@ function buildVerdict() {
 
   /* ---------- A2 Traces ---------- */
   function renderTraces() { stageEl.appendChild(buildTracesPanel()); }
+
+/* ---------- TBR-19 WP-04: outcome, request drawer, request CSV ----------
+The outcome word is derived from the row alone. A missing field never becomes
+a green word: the last rule is an em dash. The drawer is non-modal (no
+aria-modal, no scrim, the list stays usable) and reads only the payload the
+poll already holds -- no fetch, no new endpoint, nothing written to storage. */
+function traceOutcome(row) {
+var r = row || {};
+var level = r.level || "";
+var hasDeployment = r.deployment !== null && r.deployment !== undefined && String(r.deployment) !== "";
+var excluded = isObj(r.capability_excluded) ? Object.keys(r.capability_excluded) : [];
+if (level === "error" || level === "warn") {
+var cat = r.failure_category ? String(r.failure_category) : "";
+var hasStatus = r.status !== null && r.status !== undefined && r.status !== "";
+return { word: "Failed", detail: cat || (hasStatus ? "HTTP " + r.status : DASH) };
+}
+if (level === "info" && !hasDeployment && excluded.length) {
+return { word: "Capability-excluded", detail: excluded.length + " excluded" };
+}
+if (level === "info" && hasDeployment && typeof r.attempts === "number") {
+if (r.attempts <= 1) { return { word: "Served", detail: DASH }; }
+return { word: "Fallback ×" + (r.attempts - 1), detail: DASH };
+}
+return { word: DASH, detail: "unknown" };
+}
+
+// The word carries the meaning; the symbol is a second, visible cue so no
+// outcome is told by colour alone.
+function traceOutcomeSymbol(word) {
+if (word === "Served") { return "✓"; }
+if (word.indexOf("Fallback") === 0) { return "↻"; }
+if (word === "Failed") { return "✕"; }
+if (word === "Capability-excluded") { return "⊘"; }
+return DASH;
+}
+
+function traceAllRows() {
+return itemsOf(readDisplay("traces")).concat(state.traceOlder || []);
+}
+
+function traceRowLabel(r) {
+var oc = traceOutcome(r);
+var id = pick(r, ["request_id"]) || DASH;
+return "Request " + id + ", " + oc.word + (oc.detail && oc.detail !== DASH ? " " + oc.detail : "");
+}
+
+/* Hash grammar, WP-04 section 4.4: `#traces` and `#requests` are the view;
+`#requests/<id>` / `#traces/<id>` open the drawer; `#requests?level=&since=&q=`
+applies the filters. Unknown keys are ignored. */
+function parseTraceQuery(query) {
+var out = { level: "all", since: "", q: "" };
+var parts = String(query || "").split("&");
+for (var i = 0; i < parts.length; i++) {
+if (!parts[i]) { continue; }
+var eq = parts[i].indexOf("=");
+var key = eq === -1 ? parts[i] : parts[i].slice(0, eq);
+var val = eq === -1 ? "" : parts[i].slice(eq + 1);
+try { val = decodeURIComponent(val.replace(/\+/g, " ")); } catch (e) { /* keep raw */ }
+if (key === "level" && /^(all|info|warn|error)$/.test(val)) { out.level = val; }
+else if (key === "since" && (/^(1h|24h|7d|30d)$/.test(val) ||
+/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.test(val))) {
+out.since = val;
+} else if (key === "q") { out.q = val; }
+}
+return out;
+}
+
+function applyTraceQuery(query) {
+var f = parseTraceQuery(query);
+state.traceLevel = f.level;
+state.traceSince = f.since;
+state.traceQuery = f.q;
+state.traceOlder = [];
+state.traceOlderCursor = "";
+state.traceOlderDone = false;
+ENDPOINTS.traces = tracePath();
+state.traceHashReload = true;
+}
+
+function openTraceDrawer(id) {
+if (!id) { return; }
+var target = "#requests/" + encodeURIComponent(id);
+if (window.location.hash === target) {
+state.traceOpenId = id;
+renderStage();
+return;
+}
+state.traceOpenId = id;
+window.location.hash = target;
+}
+
+function closeTraceDrawer() {
+var id = state.traceOpenId || state.drawerShownId || "";
+state.traceOpenId = "";
+state.drawerFocusBack = id;
+if (window.location.hash !== "#traces") {
+window.location.hash = "#traces";
+} else {
+renderStage();
+}
+}
+
+function drawerFocusables() {
+if (!drawerRootEl) { return []; }
+var nodes = drawerRootEl.querySelectorAll(
+'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+var out = [];
+for (var i = 0; i < nodes.length; i++) {
+if (nodes[i].getClientRects().length) { out.push(nodes[i]); }
+}
+return out;
+}
+
+// One document-level key handler, owned by the drawer: it acts only while a
+// drawer is open, so the pre-existing boot() Escape handler is untouched.
+function drawerKeyHandler(e) {
+if (!state.drawerShownId) { return; }
+if (e.key === "Escape") {
+e.preventDefault();
+closeTraceDrawer();
+return;
+}
+if (e.key !== "Tab") { return; }
+var list = drawerFocusables();
+if (!list.length) { return; }
+var first = list[0], last = list[list.length - 1];
+var inside = drawerRootEl && drawerRootEl.contains(document.activeElement);
+if (e.shiftKey && (!inside || document.activeElement === first)) {
+e.preventDefault();
+last.focus();
+} else if (!e.shiftKey && (!inside || document.activeElement === last)) {
+e.preventDefault();
+first.focus();
+}
+}
+
+function initDrawer() {
+if (!drawerRootEl) { drawerRootEl = document.getElementById("drawer-root"); }
+document.addEventListener("keydown", drawerKeyHandler);
+}
+
+// Only the row decides a candidate's ruling; capability exclusion wins over
+// unhealthy when a candidate is both.
+function candidateRuling(row, name) {
+if (row.deployment && name === row.deployment) {
+return row.level === "info" ? "Served" : "Failed";
+}
+var ex = isObj(row.capability_excluded) ? row.capability_excluded : {};
+if (Object.prototype.hasOwnProperty.call(ex, name)) {
+var reasons = Array.isArray(ex[name]) ? ex[name] : [];
+return "capability excluded" + (reasons.length ? " (" + reasons.join(", ") + ")" : "");
+}
+var un = Array.isArray(row.unhealthy) ? row.unhealthy : [];
+if (un.indexOf(name) !== -1) { return "unhealthy / held"; }
+return "not reached / not chosen";
+}
+
+function drawerDl() { return el("dl", "drawer-dl"); }
+function drawerRow(dl, label, value) {
+dl.appendChild(el("dt", null, label));
+var shown = (value === null || value === undefined || value === "") ? DASH : String(value);
+dl.appendChild(el("dd", null, shown));
+}
+function drawerSection(parent, anchorId, title) {
+var sec = el("section", "drawer-section");
+sec.setAttribute("aria-labelledby", anchorId);
+var h = el("h3", "drawer-h", title);
+h.id = anchorId;
+sec.appendChild(h);
+parent.appendChild(sec);
+return sec;
+}
+
+function buildDrawer(id, row) {
+clear(drawerRootEl);
+var drawer = el("aside", "drawer");
+drawer.setAttribute("role", "dialog");
+drawer.setAttribute("aria-labelledby", "drawer-title");
+drawer.setAttribute("tabindex", "-1");
+
+var head = el("div", "drawer-head");
+var titles = el("div", "drawer-titles");
+var h2 = el("h2", "drawer-title", "Request " + id);
+h2.id = "drawer-title";
+h2.setAttribute("tabindex", "-1");
+titles.appendChild(h2);
+if (row) {
+var ocHead = traceOutcome(row);
+titles.appendChild(el("div", "drawer-sub",
+ocHead.word + (ocHead.detail && ocHead.detail !== DASH ? " · " + ocHead.detail : "")));
+}
+head.appendChild(titles);
+var closeBtn = el("button", "btn quiet drawer-close", "Close");
+closeBtn.type = "button";
+closeBtn.setAttribute("aria-label", "Close request detail");
+closeBtn.addEventListener("click", closeTraceDrawer);
+head.appendChild(closeBtn);
+drawer.appendChild(head);
+
+var body = el("div", "drawer-body");
+if (!row) {
+body.appendChild(el("p", "drawer-line", "Not in the current window."));
+if (!state.traceOlderDone) {
+var more = el("button", "btn quiet", "Load more");
+more.type = "button";
+more.addEventListener("click", tracesLoadMore);
+body.appendChild(more);
+}
+drawer.appendChild(body);
+drawerRootEl.appendChild(drawer);
+return;
+}
+
+var oc = traceOutcome(row);
+var s1 = drawerSection(body, "drawer-sec-outcome", "Outcome");
+var dl1 = drawerDl();
+drawerRow(dl1, "Outcome", oc.word);
+drawerRow(dl1, "Detail", oc.detail);
+drawerRow(dl1, "Level", pick(row, ["level"]));
+drawerRow(dl1, "Protocol", pick(row, ["protocol"]));
+drawerRow(dl1, "Surface", pick(row, ["surface"]));
+drawerRow(dl1, "Status", pick(row, ["status"]));
+drawerRow(dl1, "Failure category", pick(row, ["failure_category"]));
+drawerRow(dl1, "Time", pick(row, ["ts"]) ? when(pick(row, ["ts"])) : null);
+s1.appendChild(dl1);
+
+var s2 = drawerSection(body, "drawer-sec-decision", "Decision");
+var dl2 = drawerDl();
+drawerRow(dl2, "Policy", pick(row, ["policy"]));
+drawerRow(dl2, "Selection reason", pick(row, ["selection_reason"]));
+s2.appendChild(dl2);
+var cands = Array.isArray(row.candidates) ? row.candidates : [];
+if (!cands.length) {
+s2.appendChild(el("p", "drawer-line", "No candidates were recorded on this row."));
+} else {
+var ol = el("ol", "drawer-candidates");
+for (var i = 0; i < cands.length; i++) {
+var li = el("li");
+li.appendChild(el("span", "cand-name", String(cands[i])));
+li.appendChild(el("span", "cand-ruling", candidateRuling(row, String(cands[i]))));
+ol.appendChild(li);
+}
+s2.appendChild(ol);
+}
+// A deployment the row names as unhealthy can sit outside `candidates` (the
+// server keeps the two lists separate). It still gets its ruling, printed on
+// its own line so "unhealthy / held" is never hidden by the candidate order.
+var candSet = {};
+for (var ci2 = 0; ci2 < cands.length; ci2++) { candSet[String(cands[ci2])] = true; }
+var unList = Array.isArray(row.unhealthy) ? row.unhealthy : [];
+for (var ui = 0; ui < unList.length; ui++) {
+var uname = String(unList[ui]);
+if (candSet[uname]) { continue; }
+var ul = el("p", "drawer-line drawer-unhealthy");
+ul.appendChild(el("span", "cand-name", uname));
+ul.appendChild(el("span", "cand-ruling", candidateRuling(row, uname)));
+s2.appendChild(ul);
+}
+
+var s3 = drawerSection(body, "drawer-sec-timing", "Timing");
+var dl3 = drawerDl();
+var lat = pick(row, ["latency_ms"]);
+drawerRow(dl3, "Latency", lat === null ? null : fmt(lat) + " ms");
+s3.appendChild(dl3);
+s3.appendChild(el("p", "drawer-note", "Per-attempt timing is not recorded by the server."));
+
+var s4 = drawerSection(body, "drawer-sec-usage", "Usage and cost");
+var dl4 = drawerDl();
+drawerRow(dl4, "Prompt tokens", pick(row, ["prompt_tokens"]));
+drawerRow(dl4, "Completion tokens", pick(row, ["completion_tokens"]));
+drawerRow(dl4, "Total tokens", pick(row, ["total_tokens"]));
+var cost = pick(row, ["actual_cost_usd"]);
+drawerRow(dl4, "Actual cost (USD)", cost);
+if (cost === null) { s4.appendChild(el("p", "drawer-note", "price unknown")); }
+drawerRow(dl4, "Attempts", pick(row, ["attempts"]));
+s4.appendChild(dl4);
+
+var s5 = drawerSection(body, "drawer-sec-privacy", "Privacy");
+s5.appendChild(el("p", "drawer-privacy",
+"This is a routing trace, not a transcript. No prompt or completion is stored."));
+
+drawer.appendChild(body);
+drawerRootEl.appendChild(drawer);
+}
+
+// Keeps the drawer root in step with state.traceOpenId after every render, so
+// the 15 s poll never closes an open drawer and a deep link opens it directly.
+function syncDrawer() {
+if (!drawerRootEl) { return; }
+var wantOpen = state.view === "traces" && !!state.traceOpenId;
+if (!wantOpen) {
+var wasOpen = state.drawerShownId || "";
+state.drawerShownId = "";
+clear(drawerRootEl);
+var back = state.drawerFocusBack;
+state.drawerFocusBack = "";
+if (wasOpen && back) {
+var row = document.querySelector('tr[data-request-id="' + back.replace(/"/g, '\\"') + '"]');
+if (row && row.focus) { row.focus(); }
+else {
+var table = stageEl.querySelector("table.data");
+if (table && table.focus) { table.focus(); }
+}
+}
+return;
+}
+var fresh = state.drawerShownId !== state.traceOpenId;
+state.drawerShownId = state.traceOpenId;
+// A poll rebuild replaces the drawer DOM, so remember whether focus was
+// inside it and put it back rather than dropping it to <body>.
+var insideId = drawerRootEl.contains(document.activeElement) ? document.activeElement.id : "";
+var rows = traceAllRows();
+var found = null;
+for (var i = 0; i < rows.length; i++) {
+if (String(pick(rows[i], ["request_id"]) || "") === state.traceOpenId) { found = rows[i]; break; }
+}
+buildDrawer(state.traceOpenId, found);
+if (fresh || insideId) {
+var keep = insideId && document.getElementById(insideId);
+var title = keep || document.getElementById("drawer-title");
+if (title && title.focus) { title.focus(); }
+}
+}
+
+/* WP-04 section 4.5: eleven columns in fixed order, blank for null, no
+content column exists. Rows are the filtered rows on screen. */
+function exportRequestsCSV(rows) {
+var cols = ["ts", "request_id", "level", "outcome", "deployment", "attempts",
+"latency_ms", "total_tokens", "actual_cost_usd", "prompt_tokens", "completion_tokens"];
+var out = [];
+for (var i = 0; i < (rows || []).length; i++) {
+var r = rows[i] || {};
+out.push({
+ts: pick(r, ["ts"]),
+request_id: pick(r, ["request_id"]),
+level: pick(r, ["level"]),
+outcome: traceOutcome(r).word,
+deployment: pick(r, ["deployment"]),
+attempts: pick(r, ["attempts"]),
+latency_ms: pick(r, ["latency_ms"]),
+total_tokens: pick(r, ["total_tokens"]),
+actual_cost_usd: pick(r, ["actual_cost_usd"]),
+prompt_tokens: pick(r, ["prompt_tokens"]),
+completion_tokens: pick(r, ["completion_tokens"])
+});
+}
+downloadCSV("sabiroute-requests-" + localDayString(new Date()) + ".csv",
+cols, out, "request rows");
+}
 
   // The controls are the ones the deep pass named: level, since, q, pause. They
   // are query parameters over one ring buffer, so pausing is a watermark the
@@ -2888,27 +3516,90 @@ function buildVerdict() {
     }
     var allRows = rows.concat(state.traceOlder || []);
 
-    var t = el("table", "data"), thead = el("thead"), htr = el("tr");
-    var cols = ["Time", "Level", "Deployment", "Status", "Attempts", "Latency"];
-    for (var ci = 0; ci < cols.length; ci++) {
-      htr.appendChild(el("th", ci === cols.length - 1 ? "num" : null, cols[ci]));
-    }
-    thead.appendChild(htr);
-    t.appendChild(thead);
+    // WP-04 4.2: the Export CSV button sits in the toolbar after auto-scroll,
+    // created only past the empty/unreachable returns above.
+    var exportBtn = el("button", "btn quiet", "Export CSV");
+    exportBtn.type = "button";
+    exportBtn.addEventListener("click", function () { exportRequestsCSV(allRows); });
+    controls.appendChild(exportBtn);
 
-    var tbody = el("tbody");
-    for (var i = 0; i < allRows.length; i++) {
-      var r = allRows[i], tr = el("tr");
-      tr.appendChild(el("td", null, pick(r, ["ts"]) ? when(pick(r, ["ts"])) : DASH));
-      tr.appendChild(el("td", null, pick(r, ["level"]) || DASH));
-      tr.appendChild(el("td", null, pick(r, ["deployment", "requested_model"]) || DASH));
-      tr.appendChild(el("td", null, fmt(pick(r, ["status"]))));
-      tr.appendChild(el("td", "num", fmt(pick(r, ["attempts"]))));
-      tr.appendChild(el("td", "num", fmt(pick(r, ["latency_ms"])) + " ms"));
-      tbody.appendChild(tr);
+    // Capacity line: only what the payload states. A missing capacity omits the
+    // sentence rather than printing a guessed number.
+    if (payload && payload.capacity !== undefined && payload.capacity !== null) {
+      panel.appendChild(el("div", "panel-sub",
+        "Showing newest " + fmt(payload.count) + " of last " + fmt(payload.capacity) + " kept"));
     }
-    t.appendChild(tbody);
-    panel.appendChild(t);
+
+    // TBR-19 WP-10: the request table is built by the shared dataTable().
+    // Row identity (tabindex, data-request-id, aria-label, .trace-row) and
+    // the drawer handlers are unchanged; the table keeps tabindex="-1".
+    var traceCols = [
+      { key: "ts", label: "Time",
+        cell: function (r) { return pick(r, ["ts"]) ? when(pick(r, ["ts"])) : DASH; } },
+      { key: "request_id", label: "Request id",
+        cell: function (r) {
+          var rid = String(pick(r, ["request_id"]) || "");
+          var idCell = el("td", "trace-id");
+          idCell.appendChild(el("span", "mono", rid || DASH));
+          if (rid) {
+            var cb = copyButton(rid, "Copy request id");
+            // Copy must not also open the row drawer.
+            cb.addEventListener("click", function (ev) { ev.stopPropagation(); });
+            idCell.appendChild(cb);
+          }
+          return idCell;
+        } },
+      { key: "requested_model", label: "Capability/Model",
+        cell: function (r) { return pick(r, ["requested_model"]) || DASH; } },
+      { key: "outcome", label: "Outcome",
+        cell: function (r) {
+          var oc = traceOutcome(r);
+          var ocCell = el("td", "trace-outcome");
+          ocCell.appendChild(el("span", "oc", (traceOutcomeSymbol(oc.word) + " " + oc.word)));
+          if (oc.detail && oc.detail !== DASH) { ocCell.appendChild(el("span", "oc-detail", oc.detail)); }
+          return ocCell;
+        } },
+      { key: "deployment", label: "Deployment",
+        cell: function (r) { return pick(r, ["deployment"]) || DASH; } },
+      { key: "attempts", label: "Attempts", num: true,
+        cell: function (r) { return fmt(pick(r, ["attempts"])); } },
+      { key: "latency_ms", label: "Latency", num: true,
+        cell: function (r) {
+          var lat = pick(r, ["latency_ms"]);
+          return num(lat) === null ? DASH : fmt(lat) + " ms";
+        } },
+      { key: "total_tokens", label: "Tokens", num: true,
+        cell: function (r) { return fmt(pick(r, ["total_tokens"])); } },
+      { key: "actual_cost_usd", label: "Cost", num: true,
+        cell: function (r) {
+          return pick(r, ["actual_cost_usd"]) === null ? DASH
+            : "$" + pick(r, ["actual_cost_usd"]);
+        } }
+    ];
+    var traceTable = dataTable(traceCols, allRows, {
+      rowAttrs: function (r) {
+        var rid = String(pick(r, ["request_id"]) || "");
+        return {
+          "tabindex": "0",
+          "data-request-id": rid,
+          "aria-label": traceRowLabel(r),
+          "class": "trace-row"
+        };
+      },
+      onRow: function (r, tr) {
+        var rid = String(pick(r, ["request_id"]) || "");
+        tr.addEventListener("click", function () { openTraceDrawer(rid); });
+        tr.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+            e.preventDefault();
+            openTraceDrawer(rid);
+          }
+        });
+      }
+    });
+    var traceEl = traceTable.firstChild;
+    if (traceEl && traceEl.setAttribute) { traceEl.setAttribute("tabindex", "-1"); }
+    panel.appendChild(traceTable);
 
     /* TBR-18 slice 4. Load More appends the next older page. It is absent
        once a page came back empty, because a button that can only return
@@ -2992,6 +3683,73 @@ function buildVerdict() {
     stageEl.appendChild(buildCostsPanel());
   }
 
+  /* ---------- TBR-19 WP-10: shared data-table builder ----------
+     dataTable(cols, rows, opts) returns one table.data inside .table-wrap.
+     cols: [{ key, label, num?, cell?(row) }], rows: records,
+     opts: { empty?: string|Node, rowKey?(row), rowAttrs?(row), onRow?(row) }.
+     Cell rules: a custom cell() returns a Node (or a plain string); otherwise
+     the value is read from row[key]. Numeric columns carry class="num"; a
+     null or undefined value renders the em dash (DASH), never 0; strings go
+     in with textContent only (no markup is ever parsed). Pure DOM: no state,
+     no fetch. */
+  function dataTable(cols, rows, opts) {
+    opts = opts || {};
+    var wrap = el("div", "table-wrap");
+    rows = Array.isArray(rows) ? rows : [];
+    if (!rows.length) {
+      if (opts.empty !== undefined && opts.empty !== null) {
+        if (typeof opts.empty === "string") {
+          wrap.appendChild(el("div", "empty", opts.empty));
+        } else {
+          wrap.appendChild(opts.empty);
+        }
+      }
+      return wrap;
+    }
+    var t = el("table", "data");
+    var thead = el("thead"), htr = el("tr");
+    for (var ci = 0; ci < cols.length; ci++) {
+      htr.appendChild(el("th", cols[ci].num ? "num" : null, cols[ci].label));
+    }
+    thead.appendChild(htr);
+    t.appendChild(thead);
+    var tbody = el("tbody");
+    for (var ri = 0; ri < rows.length; ri++) {
+      var row = rows[ri] || {};
+      var tr = el("tr");
+      if (opts.rowKey) { tr.setAttribute("data-key", String(opts.rowKey(row))); }
+      if (opts.rowAttrs) {
+        var attrs = opts.rowAttrs(row) || {};
+        Object.keys(attrs).forEach(function (name) {
+          if (attrs[name] !== null && attrs[name] !== undefined) {
+            tr.setAttribute(name, String(attrs[name]));
+          }
+        });
+      }
+      if (opts.onRow) { opts.onRow(row, tr); }
+      for (var c = 0; c < cols.length; c++) {
+        var col = cols[c];
+        var cell;
+        if (col.cell) {
+          var made = col.cell(row);
+          if (made && made.nodeType === 1) { cell = made; }
+          else {
+            cell = el("td", col.num ? "num" : null,
+              made === null || made === undefined ? DASH : made);
+          }
+        } else {
+          var val = row[col.key];
+          cell = el("td", col.num ? "num" : null, val === null || val === undefined ? DASH : val);
+        }
+        tr.appendChild(cell);
+      }
+      tbody.appendChild(tr);
+    }
+    t.appendChild(tbody);
+    wrap.appendChild(t);
+    return wrap;
+  }
+
   function priceCell(label, raw) {
     if (raw === null || raw === undefined) {
       // An unpriced deployment is not free. The word carries the meaning; the
@@ -3014,26 +3772,30 @@ function buildVerdict() {
         "Prices are read from each deployment in config.yaml at startup.", "pricing");
       return panel;
     }
-    var t = el("table", "data"), thead = el("thead"), htr = el("tr");
-    ["Deployment", "Input", "Output", "Priced"].forEach(function (h, i) {
-      htr.appendChild(el("th", i > 0 && i < 3 ? "num" : null, h));
-    });
-    thead.appendChild(htr);
-    t.appendChild(thead);
-
-    var tbody = el("tbody");
-    for (var i = 0; i < rows.length; i++) {
-      var r = rows[i], tr = el("tr");
-      tr.appendChild(el("td", null, pick(r, ["deployment"]) || DASH));
-      tr.appendChild(priceCell("$" + pick(r, ["input_per_million_tokens"]),
-        pick(r, ["input_per_million_tokens"])));
-      tr.appendChild(priceCell("$" + pick(r, ["output_per_million_tokens"]),
-        pick(r, ["output_per_million_tokens"])));
-      tr.appendChild(el("td", null, r.priced === true ? "yes" : "no"));
-      tbody.appendChild(tr);
-    }
-    t.appendChild(tbody);
-    panel.appendChild(t);
+    // TBR-19 WP-06A. Export is created only past the empty return, the same
+    // rule A8 uses: no file is written from nothing. An unknown price is a
+    // null in the payload and exports as a blank cell, never 0.
+    var priceCsv = el("button", "btn ghost", "Export CSV");
+    priceCsv.type = "button";
+    priceCsv.addEventListener("click", function () { exportPricingCSV(rows); });
+    panel.firstChild.appendChild(priceCsv);
+    // TBR-19 WP-10: the price table is built by the shared dataTable().
+    panel.appendChild(dataTable([
+      { key: "deployment", label: "Deployment",
+        cell: function (r) { return pick(r, ["deployment"]) || DASH; } },
+      { key: "input_per_million_tokens", label: "Input", num: true,
+        cell: function (r) {
+          return priceCell("$" + pick(r, ["input_per_million_tokens"]),
+            pick(r, ["input_per_million_tokens"]));
+        } },
+      { key: "output_per_million_tokens", label: "Output", num: true,
+        cell: function (r) {
+          return priceCell("$" + pick(r, ["output_per_million_tokens"]),
+            pick(r, ["output_per_million_tokens"]));
+        } },
+      { key: "priced", label: "Priced",
+        cell: function (r) { return r.priced === true ? "yes" : "no"; } }
+    ], rows));
     return panel;
   }
 
@@ -3045,41 +3807,59 @@ function buildVerdict() {
       "costs"
     );
     var payload = readDisplay("costs");
-    var rows = itemsOf(payload);
+    // The rows the panel renders are the server's per-deployment buckets. The
+    // generic itemsOf() walks every object-valued key of the payload (window,
+    // totals, definitions) and would fabricate rows when the ledger is empty;
+    // read the named list instead, so zero settled requests means zero rows
+    // and no export button.
+    var rows = payload && Array.isArray(payload.by_deployment)
+      ? payload.by_deployment : [];
     var window = payload && payload.window ? payload.window : null;
+    // TBR-19 WP-06A. The server states what its window is; the caption says
+    // it plainly from the payload and never invents a range. A missing basis
+    // is reported as missing, not guessed.
     if (window && window.basis) {
-      panel.appendChild(el("div", "panel-sub", window.basis + " — " +
-        fmt(window.rows_read) + " read."));
+      panel.appendChild(el("div", "panel-sub",
+        "Basis: " + window.basis +
+        " — a row-count window, not a time range (" +
+        fmt(window.rows_read) + " read)."));
+    } else {
+      panel.appendChild(el("div", "panel-sub",
+        "Window basis not reported by the server."));
     }
     if (!rows.length) {
       tierEmpty(panel, "No settled requests",
         "Cost appears once a request has settled with a recorded price.", "costs");
       return panel;
     }
-    var t = el("table", "data"), thead = el("thead"), htr = el("tr");
-    ["Deployment", "Requests", "Tokens", "Cost", "Unknown cost"].forEach(function (h, i) {
-      htr.appendChild(el("th", i > 0 ? "num" : null, h));
-    });
-    thead.appendChild(htr);
-    t.appendChild(thead);
-
-    var tbody = el("tbody");
-    for (var i = 0; i < rows.length; i++) {
-      var r = rows[i], tr = el("tr");
-      var unknown = num(pick(r, ["unknown_cost_requests"])) || 0;
-      tr.appendChild(el("td", null, pick(r, ["deployment"]) || DASH));
-      tr.appendChild(el("td", "num", fmt(pick(r, ["requests"]))));
-      tr.appendChild(el("td", "num", fmt(pick(r, ["total_tokens"]))));
-      // A bucket with nothing settled and nothing priced has no cost to show.
-      tr.appendChild(el("td", "num",
-        unknown && num(pick(r, ["requests"])) === unknown
-          ? "unknown"
-          : "$" + (pick(r, ["cost_usd"]) || "0")));
-      tr.appendChild(el("td", "num", unknown ? String(unknown) : DASH));
-      tbody.appendChild(tr);
-    }
-    t.appendChild(tbody);
-    panel.appendChild(t);
+    // TBR-19 WP-06A. Created only past the empty return; unknown values are
+    // blank cells in the export, never 0.
+    var csvBtn = el("button", "btn ghost", "Export CSV");
+    csvBtn.type = "button";
+    csvBtn.addEventListener("click", function () { exportCostsCSV(rows); });
+    panel.firstChild.appendChild(csvBtn);
+    // TBR-19 WP-10: the spend table is built by the shared dataTable().
+    panel.appendChild(dataTable([
+      { key: "deployment", label: "Deployment",
+        cell: function (r) { return pick(r, ["deployment"]) || DASH; } },
+      { key: "requests", label: "Requests", num: true,
+        cell: function (r) { return fmt(pick(r, ["requests"])); } },
+      { key: "total_tokens", label: "Tokens", num: true,
+        cell: function (r) { return fmt(pick(r, ["total_tokens"])); } },
+      { key: "cost_usd", label: "Cost", num: true,
+        cell: function (r) {
+          var unknown = num(pick(r, ["unknown_cost_requests"])) || 0;
+          // A bucket with nothing settled and nothing priced has no cost to show.
+          return unknown && num(pick(r, ["requests"])) === unknown
+            ? "unknown"
+            : "$" + (pick(r, ["cost_usd"]) || "0");
+        } },
+      { key: "unknown_cost_requests", label: "Unknown cost", num: true,
+        cell: function (r) {
+          var unknown = num(pick(r, ["unknown_cost_requests"])) || 0;
+          return unknown ? String(unknown) : DASH;
+        } }
+    ], rows));
     return panel;
   }
 
@@ -3177,9 +3957,245 @@ function buildVerdict() {
      rows indexed by capability. Both render what the server sent and nothing
      else -- an unobserved route shows "unobserved", an unpriced one shows an
      em dash, never a zero. */
-  function renderRadar() { stageEl.appendChild(buildRadarPanel()); }
-  function renderTools() { stageEl.appendChild(buildToolCatalogPanel()); }
-  function renderProviders() { stageEl.appendChild(buildProvidersPanel()); }
+  function renderRadar(target) { (target || stageEl).appendChild(buildRadarPanel()); }
+  function renderTools(target) { (target || stageEl).appendChild(buildToolCatalogPanel()); }
+  function renderProviders(target) { (target || stageEl).appendChild(buildProvidersPanel()); }
+
+  /* ---------- TBR-19 WP-03: Models view (logical models + their deployments) ----------
+     Reads GET /admin/models, which the existing load() loop already polls (no
+     flag, no extra fetch). The master list is a tablist; at <=640px CSS hides it
+     and shows a labelled <select> that drives the same state.modelTab, which is
+     in memory only and never written to the URL or to storage. Read-only. */
+  function renderModels() { stageEl.appendChild(buildModelsPanel()); }
+
+  function modelsItems(payload) {
+    return payload && Array.isArray(payload.items) ? payload.items : [];
+  }
+
+  function modelsTabId(n) { return "models-tab-" + n; }
+
+  function modelDeploymentState(d) {
+    var rec = { status: d.status, observed: d.observed, healthy: d.healthy };
+    var st = stateOf(rec);
+    return { cls: toneClass(st.tone), word: stateWord(toneClass(st.tone)) };
+  }
+
+  // Worst state of an item's deployments, in the existing vocabulary: down
+  // beats held beats unknown beats up, so a single down row is never hidden.
+  function modelWorstState(item) {
+    var deps = Array.isArray(item && item.deployments) ? item.deployments : [];
+    if (!deps.length) { return { cls: "unknown", word: "unknown" }; }
+    var rank = { down: 3, held: 2, unknown: 1, up: 0 };
+    var worst = null;
+    for (var i = 0; i < deps.length; i++) {
+      var st = modelDeploymentState(deps[i] || {});
+      if (!worst || rank[st.cls] > rank[worst.cls]) { worst = st; }
+    }
+    return worst;
+  }
+
+  function modelStateSymbol(cls) {
+    if (cls === "up") { return "●"; }
+    if (cls === "held") { return "◐"; }
+    if (cls === "down") { return "✕"; }
+    return "○";
+  }
+
+  function modelPriceCell(d, key) {
+    var v = d ? d[key] : null;
+    if (d && d.priced === true && v !== null && v !== undefined) { return "$" + v; }
+    return DASH + " Price unknown";
+  }
+
+  function modelCapsCell(d) {
+    var caps = d && isObj(d.capabilities) ? d.capabilities : {};
+    var wrap = el("span", "model-caps");
+    var names = Object.keys(caps).sort();
+    for (var i = 0; i < names.length; i++) {
+      var v = caps[names[i]];
+      if (v === true) {
+        wrap.appendChild(el("span", "badge up cap-chip", names[i] + " Available"));
+      } else if (v === "unknown") {
+        wrap.appendChild(el("span", "badge unknown cap-chip", names[i] + " Unknown"));
+      }
+      // false capabilities are not listed
+    }
+    return wrap.childNodes.length ? wrap : el("span", null, DASH);
+  }
+
+  function modelSummaryLine(item) {
+    var parts = [];
+    parts.push("Strategy " + (item.strategy || DASH));
+    parts.push("Max attempts " + (item.max_attempts === null || item.max_attempts === undefined
+      ? DASH : fmt(item.max_attempts)));
+    var req = Array.isArray(item.required_capabilities) ? item.required_capabilities : [];
+    parts.push("Required capabilities " + (req.length ? req.join(", ") : "none"));
+    parts.push(item.source === "combos" ? "Combo" : "Route");
+    return parts.join(" · ");
+  }
+
+  function buildModelsPanel() {
+    var panel = el("section", "panel");
+    tierHead(
+      panel, "Models",
+      "Logical models and the deployments that serve them, in policy order.",
+      "models"
+    );
+    if (!state.polledOnce && !state.keyRejected) {
+      var loading = el("div", "models-loading", "Loading logical models…");
+      loading.setAttribute("aria-busy", "true");
+      panel.appendChild(loading);
+      return panel;
+    }
+    var payload = readDisplay("models");
+    if (!payload) {
+      tierEmpty(panel, "Models read unavailable",
+        "The /admin/models read did not answer. This is unknown, not empty.", "models");
+      return panel;
+    }
+    var items = modelsItems(payload);
+    if (!items.length) {
+      tierEmpty(panel, "No logical models are configured",
+        "No route or combo is declared in config. This is a configuration fact, not a failure.",
+        "models");
+      return panel;
+    }
+    var names = [];
+    for (var i = 0; i < items.length; i++) { names.push(String(items[i].logical_model || "")); }
+    var sel = names.indexOf(state.modelTab);
+    if (sel === -1) { sel = 0; state.modelTab = names[0]; }
+
+    var wrap = el("div", "models-wrap");
+
+    var tablist = el("div", "models-tabs");
+    tablist.setAttribute("role", "tablist");
+    tablist.setAttribute("aria-label", "Logical models");
+    tablist.setAttribute("aria-orientation", "vertical");
+
+    var picker = document.createElement("select");
+    picker.className = "models-select ctl-input";
+    picker.setAttribute("aria-label", "Logical model");
+    picker.value = state.modelTab;
+
+    function selectModel(idx, focusTab) {
+      if (idx < 0) { idx = names.length - 1; }
+      if (idx >= names.length) { idx = 0; }
+      state.modelTab = names[idx];
+      renderStage();
+      if (focusTab) {
+        var t = document.getElementById(modelsTabId(idx));
+        if (t && t.focus) { t.focus(); }
+      }
+    }
+
+    for (var ti = 0; ti < items.length; ti++) {
+      (function (idx) {
+        var it = items[idx];
+        var isSel = idx === sel;
+        var deps = Array.isArray(it.deployments) ? it.deployments : [];
+        var worst = modelWorstState(it);
+        var tab = el("button", "models-tab" + (isSel ? " is-active" : ""));
+        tab.type = "button";
+        tab.id = modelsTabId(idx);
+        tab.setAttribute("role", "tab");
+        tab.setAttribute("aria-selected", isSel ? "true" : "false");
+        tab.setAttribute("aria-controls", "models-panel");
+        tab.setAttribute("tabindex", isSel ? "0" : "-1");
+        tab.setAttribute("data-model", String(it.logical_model || ""));
+        var line1 = el("span", "models-tab-name", String(it.logical_model || DASH));
+        tab.appendChild(line1);
+        tab.appendChild(el("span", "models-tab-meta",
+          deps.length + (deps.length === 1 ? " deployment" : " deployments") + " · " +
+          (it.source === "combos" ? "combo" : "route") + " · " +
+          modelStateSymbol(worst.cls) + " " + worst.word));
+        tab.addEventListener("click", function () { selectModel(idx, false); });
+        tab.addEventListener("keydown", function (e) {
+          if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); selectModel(idx - 1, true); }
+          else if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); selectModel(idx + 1, true); }
+          else if (e.key === "Home") { e.preventDefault(); selectModel(0, true); }
+          else if (e.key === "End") { e.preventDefault(); selectModel(names.length - 1, true); }
+        });
+        tablist.appendChild(tab);
+        var opt = document.createElement("option");
+        opt.value = String(it.logical_model || "");
+        opt.textContent = String(it.logical_model || DASH);
+        if (isSel) { opt.selected = true; }
+        picker.appendChild(opt);
+      })(ti);
+    }
+    picker.addEventListener("change", function () {
+      var idx = names.indexOf(picker.value);
+      if (idx !== -1) { state.modelTab = names[idx]; renderStage(); }
+    });
+
+    wrap.appendChild(tablist);
+    wrap.appendChild(picker);
+
+    var item = items[sel];
+    var deps = Array.isArray(item.deployments) ? item.deployments : [];
+    var detail = el("div", "models-detail");
+    detail.id = "models-panel";
+    detail.setAttribute("role", "tabpanel");
+    detail.setAttribute("aria-labelledby", modelsTabId(sel));
+    detail.setAttribute("tabindex", "0");
+
+    var h3 = el("h3", "models-detail-title", String(item.logical_model || DASH));
+    h3.id = "models-panel-title";
+    detail.appendChild(h3);
+    detail.appendChild(el("div", "models-summary", modelSummaryLine(item)));
+
+    if (!deps.length) {
+      detail.appendChild(el("div", "panel-note", "This logical model lists no deployments."));
+    } else {
+      var t = el("table", "data models-table");
+      t.setAttribute("aria-labelledby", "models-panel-title");
+      var thead = el("thead"), htr = el("tr");
+      var cols = ["Order", "Deployment", "Provider", "Upstream model", "State",
+        "Input $/1M", "Output $/1M", "Capabilities", ""];
+      for (var ci = 0; ci < cols.length; ci++) {
+        htr.appendChild(el("th", ci === 0 || ci === 5 || ci === 6 ? "num" : null, cols[ci]));
+      }
+      thead.appendChild(htr);
+      t.appendChild(thead);
+      var tbody = el("tbody");
+      for (var di = 0; di < deps.length; di++) {
+        var d = deps[di] || {}, tr = el("tr");
+        tr.setAttribute("data-deployment", String(d.deployment || ""));
+        var ord = typeof d.order === "number" ? d.order + 1 : DASH;
+        tr.appendChild(el("td", "num", fmt(ord)));
+        tr.appendChild(el("td", "route", String(d.deployment || DASH)));
+        tr.appendChild(el("td", null, d.provider || DASH));
+        tr.appendChild(el("td", "mono", d.upstream_model || DASH));
+        var st = modelDeploymentState(d);
+        var stCell = el("td", "models-state");
+        stCell.appendChild(el("span", "badge " + st.cls,
+          modelStateSymbol(st.cls) + " " + st.word));
+        tr.appendChild(stCell);
+        tr.appendChild(el("td", "num" + (d.priced === true ? "" : " unknown"),
+          modelPriceCell(d, "input_per_million_tokens")));
+        tr.appendChild(el("td", "num" + (d.priced === true ? "" : " unknown"),
+          modelPriceCell(d, "output_per_million_tokens")));
+        var capCell = el("td");
+        capCell.appendChild(modelCapsCell(d));
+        tr.appendChild(capCell);
+        var linkCell = el("td", "models-link");
+        // TBR-19 WP-02 (owner amendment): the deep link is the canonical
+        // Deployments tab hash; data-deployment stays for identification.
+        var a = el("a", "models-open", "Open in Routes");
+        a.href = "#routes?tab=deployments";
+        a.setAttribute("data-deployment", String(d.deployment || ""));
+        linkCell.appendChild(a);
+        tr.appendChild(linkCell);
+        tbody.appendChild(tr);
+      }
+      t.appendChild(tbody);
+      detail.appendChild(t);
+    }
+    wrap.appendChild(detail);
+    panel.appendChild(wrap);
+    return panel;
+  }
+
   function renderFlags() { stageEl.appendChild(buildFlagsPanel()); }
 
   function radarRows(name) {
@@ -3399,6 +4415,13 @@ function buildVerdict() {
     return !!(d && d.seat_dashboard_enabled === true);
   }
 
+  /* TBR-19 WP-01. The seat and plugin routes mount only while the seat
+     dashboard flag is on (main._seat_dashboard_enabled), so both views
+     share one gate: no nav row, no poll, no hash route while it is off. */
+  function gatedViewOff(id) {
+    return (id === "seats" || id === "plugins") && !seatDashboardEnabled();
+  }
+
   function renderSeats() { stageEl.appendChild(buildSeatsPanel()); }
 
   /* ---------- R2-P01 Plugins ----------
@@ -3425,6 +4448,12 @@ function buildVerdict() {
       "row says which system it came from. Install commands are printed, " +
       "never run from this page.",
       "plugins");
+    if (gatedViewOff("plugins")) {
+      tierEmpty(panel, "Plugin catalogue is off",
+        "The plugin route mounts only while seat_dashboard.enabled is on. " +
+        "While it is off the endpoint does not exist, so there is nothing to show.", "console");
+      return panel;
+    }
     var payload = readDisplay("plugins");
     if (!payload) {
       tierEmpty(panel, "No plugin catalogue",
@@ -3636,7 +4665,7 @@ function buildVerdict() {
 
 
   /* ---------- A4 Cooldowns ---------- */
-  function renderCooldowns() { stageEl.appendChild(buildCooldownsPanel()); }
+  function renderCooldowns(target) { (target || stageEl).appendChild(buildCooldownsPanel()); }
 
   function buildCooldownsPanel() {
     var panel = el("section", "panel");
@@ -3971,38 +5000,37 @@ function buildVerdict() {
     });
     panel.appendChild(strip);
 
-    var t = el("table", "data"), thead = el("thead"), htr = el("tr");
-    ["Key", "Project", "Name", "Models", "Rate limit", "Budget", "State", "Created"].forEach(function (title, index) {
-      htr.appendChild(el("th", index === 7 ? "num" : null, title));
-    });
-    thead.appendChild(htr);
-    t.appendChild(thead);
-    var tbody = el("tbody");
-    rows.forEach(function (row) {
-      var tr = el("tr");
-      tr.appendChild(el("td", null, String(row.key_id || DASH)));
-      tr.appendChild(el("td", null, String(row.project_id || DASH)));
-      tr.appendChild(el("td", null, String(row.name || DASH)));
-      // null is the honest reading for a key with no allowlist: it means
-      // unrestricted, which is not the same as "no models".
-      tr.appendChild(el("td", null,
-        row.allowed_models === null || row.allowed_models === undefined
-          ? "unrestricted"
-          : row.allowed_models.join(", ")));
-      // A limit or budget that is not configured reads as "none", which is a
-      // different claim from a ceiling of zero.
-      tr.appendChild(el("td", null, row.rate_limit
-        ? String(row.rate_limit.requests_per_minute) + "/min"
-        : "none"));
-      tr.appendChild(el("td", null, row.budget
-        ? budgetSummary(row.budget)
-        : "none"));
-      tr.appendChild(el("td", null, row.revoked_at ? "revoked" : "active"));
-      tr.appendChild(el("td", "num", row.created_at ? when(row.created_at) : DASH));
-      tbody.appendChild(tr);
-    });
-    t.appendChild(tbody);
-    panel.appendChild(t);
+    // TBR-19 WP-10: the key inventory table is built by the shared dataTable().
+    panel.appendChild(dataTable([
+      { key: "key_id", label: "Key",
+        cell: function (row) { return String(row.key_id || DASH); } },
+      { key: "project_id", label: "Project",
+        cell: function (row) { return String(row.project_id || DASH); } },
+      { key: "name", label: "Name",
+        cell: function (row) { return String(row.name || DASH); } },
+      { key: "allowed_models", label: "Models",
+        cell: function (row) {
+          // null is the honest reading for a key with no allowlist: it means
+          // unrestricted, which is not the same as "no models".
+          return row.allowed_models === null || row.allowed_models === undefined
+            ? "unrestricted"
+            : row.allowed_models.join(", ");
+        } },
+      { key: "rate_limit", label: "Rate limit",
+        cell: function (row) {
+          // A limit or budget that is not configured reads as "none", which is a
+          // different claim from a ceiling of zero.
+          return row.rate_limit
+            ? String(row.rate_limit.requests_per_minute) + "/min"
+            : "none";
+        } },
+      { key: "budget", label: "Budget",
+        cell: function (row) { return row.budget ? budgetSummary(row.budget) : "none"; } },
+      { key: "state", label: "State",
+        cell: function (row) { return row.revoked_at ? "revoked" : "active"; } },
+      { key: "created_at", label: "Created", num: true,
+        cell: function (row) { return row.created_at ? when(row.created_at) : DASH; } }
+    ], rows));
 
     panel.appendChild(el("p", "panel-note",
       "Restriction is set when a key is issued, through the admin allowlist " +
@@ -5009,11 +6037,11 @@ function buildVerdict() {
  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
  }
 
- function exportUsageCSV(payload) {
- var rows = (payload && Array.isArray(payload.days)) ? payload.days : [];
- var cols = ["day", "requests", "succeeded", "failed", "unfinished",
- "total_tokens", "estimated_tokens", "reported_tokens",
- "requests_with_token_usage"];
+ /* TBR-19 WP-06A. One shared client-side CSV helper: every caller hands it
+ the columns and the rows it already holds in the rendered payload, so an
+ export never adds an endpoint or a poll. A null or missing value is a blank
+ cell, never 0. */
+ function downloadCSV(filename, cols, rows, rowNoun) {
  var out = [cols.join(",")];
  for (var i = 0; i < rows.length; i++) {
  var r = rows[i] || {}, line = [];
@@ -5027,12 +6055,57 @@ function buildVerdict() {
  var url = URL.createObjectURL(blob);
  var a = document.createElement("a");
  a.href = url;
- a.download = "sabiroute-usage-" + localDayString(new Date()) + ".csv";
+ a.download = filename;
  document.body.appendChild(a);
  a.click();
  document.body.removeChild(a);
  window.setTimeout(function () { URL.revokeObjectURL(url); }, 0);
- toast(rows.length + " day rows exported");
+ toast(rows.length + " " + rowNoun + " exported");
+ }
+
+ function exportUsageCSV(payload) {
+ var rows = (payload && Array.isArray(payload.days)) ? payload.days : [];
+ var cols = ["day", "requests", "succeeded", "failed", "unfinished",
+ "total_tokens", "estimated_tokens", "reported_tokens",
+ "requests_with_token_usage"];
+ downloadCSV("sabiroute-usage-" + localDayString(new Date()) + ".csv",
+ cols, rows, "day rows");
+ }
+
+ /* A bucket whose every request has unknown cost has no cost to export:
+ the server's cost_usd sums the known rows only, so it is "0" when none is
+ known. The cell stays blank (never 0) and the unknown count carries the
+ meaning, matching what the panel renders. */
+ function costsExportRows(rows) {
+ var out = [];
+ for (var i = 0; i < rows.length; i++) {
+ var r = rows[i] || {};
+ var unknown = num(pick(r, ["unknown_cost_requests"]));
+ var requests = num(pick(r, ["requests"]));
+ var cost = pick(r, ["cost_usd"]);
+ if (unknown && requests === unknown) { cost = null; }
+ out.push({
+ deployment: pick(r, ["deployment"]),
+ requests: pick(r, ["requests"]),
+ total_tokens: pick(r, ["total_tokens"]),
+ cost_usd: cost,
+ unknown_cost_requests: pick(r, ["unknown_cost_requests"])
+ });
+ }
+ return out;
+ }
+
+ function exportCostsCSV(rows) {
+ var cols = ["deployment", "requests", "total_tokens", "cost_usd",
+ "unknown_cost_requests"];
+ downloadCSV("sabiroute-spend-" + localDayString(new Date()) + ".csv",
+ cols, costsExportRows(rows), "deployment rows");
+ }
+
+ function exportPricingCSV(rows) {
+ var cols = ["deployment", "input_per_million_tokens", "output_per_million_tokens"];
+ downloadCSV("sabiroute-pricing-" + localDayString(new Date()) + ".csv",
+ cols, rows, "deployment rows");
  }
 
 
@@ -5502,7 +6575,7 @@ function buildVerdict() {
       // that 404 used to be counted as a failed poll, flipping the whole
       // console to "Poll failing" on its first cycle. Skip until the flag
       // is known to be on.
-      if (names[i] === "seats" && !seatDashboardEnabled()) { continue; }
+      if (gatedViewOff(names[i])) { continue; }
       (function (name) {
         jobs.push(getJSON(ENDPOINTS[name]).then(
           function (v) { return { name: name, ok: true, value: v.value, snap: v.snap }; },
@@ -5579,15 +6652,85 @@ function buildVerdict() {
   }
 
   function routeFromHash() {
-    var id = (window.location.hash || "").replace(/^#/, "");
+    // TBR-19 WP-04 section 4.4: `#requests` is an alias of `#traces`;
+    // `#requests/<id>` (or `#traces/<id>`) opens the drawer; `#requests?...`
+    // applies level/since/q. Anything else falls through to the plain view.
+    var raw = (window.location.hash || "").replace(/^#/, "");
+    if (raw === "requests" || raw.indexOf("requests/") === 0 || raw.indexOf("requests?") === 0) {
+      state.view = "traces";
+      var rest = raw.slice("requests".length);
+      if (rest.indexOf("/") === 0) {
+        var rid = rest.slice(1);
+        try { rid = decodeURIComponent(rid); } catch (e) { /* keep raw */ }
+        if (rid && state.traceOpenId !== rid) { state.traceOpenId = rid; }
+      } else if (rest.indexOf("?") === 0) {
+        if (state.traceOpenId) { state.traceOpenId = ""; }
+        applyTraceQuery(rest.slice(1));
+      } else if (state.traceOpenId) {
+        state.traceOpenId = "";
+      }
+      return;
+    }
+    if (raw.indexOf("traces/") === 0) {
+      var tid = raw.slice("traces/".length);
+      try { tid = decodeURIComponent(tid); } catch (e) { /* keep raw */ }
+      state.view = "traces";
+      if (tid) { state.traceOpenId = tid; }
+      return;
+    }
+    if (state.traceOpenId) { state.traceOpenId = ""; }
+    // TBR-19 WP-02: `#routes` and `#routes?tab=<id>` open the Routes
+    // workspace. The six legacy hashes (ROUTE_ALIASES) resolve in place: the
+    // view and tab are set without rewriting window.location.hash, so Back
+    // stays truthful and no history entry is added.
+    var q = raw.indexOf("?");
+    var path = q === -1 ? raw : raw.slice(0, q);
+    var query = q === -1 ? "" : raw.slice(q + 1);
+    if (path === "routes") {
+      state.view = "routes";
+      state.routesTab = validRoutesTab(parseHashQuery(query).tab);
+      return;
+    }
+    if (q === -1 && Object.prototype.hasOwnProperty.call(ROUTE_ALIASES, raw)) {
+      state.view = "routes";
+      state.routesTab = ROUTE_ALIASES[raw];
+      return;
+    }
+    var id = raw;
     for (var i = 0; i < VIEWS.length; i++) {
-      if (VIEWS[i].id === id && !(id === "seats" && !seatDashboardEnabled())) { state.view = id; return; }
+      if (VIEWS[i].id === id && !gatedViewOff(id)) { state.view = id; return; }
     }
     state.view = "overview";
   }
 
+  /* TBR-19 WP-02. `#routes?tab=<id>` uses the same small grammar as
+     parseTraceQuery: split on &, key=value, `+` as space, unknown keys
+     ignored, the last `tab` wins. An unknown or absent tab is not an error;
+     validRoutesTab() lands it on Deployments. */
+  function parseHashQuery(query) {
+    var out = { tab: "" };
+    var parts = String(query || "").split("&");
+    for (var i = 0; i < parts.length; i++) {
+      if (!parts[i]) { continue; }
+      var eq = parts[i].indexOf("=");
+      var key = eq === -1 ? parts[i] : parts[i].slice(0, eq);
+      var val = eq === -1 ? "" : parts[i].slice(eq + 1);
+      try { val = decodeURIComponent(val.replace(/\+/g, " ")); } catch (e) { /* keep raw */ }
+      if (key === "tab") { out.tab = val; }
+    }
+    return out;
+  }
+
+  function validRoutesTab(id) {
+    for (var i = 0; i < ROUTES_TABS.length; i++) {
+      if (ROUTES_TABS[i].id === id) { return id; }
+    }
+    return "deployments";
+  }
+
   function boot() {
     state.mapFilter = readMapFilter();
+    initDrawer();
     routeFromHash();
     window.addEventListener("hashchange", function () {
       routeFromHash();
@@ -5633,6 +6776,7 @@ function buildVerdict() {
       narrowNow = narrow;
       renderStage();
     });
+    initMobileNav();
     renderRail();
     renderStage();
     load();

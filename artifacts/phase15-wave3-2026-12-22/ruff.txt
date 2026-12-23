@@ -1,0 +1,74 @@
+F401 [*] `..config.models.SavingsLedgerSettings` imported but unused
+  --> src/sabiroute/api/admin.py:24:29
+   |
+23 | from ..benchmarks.chaos import MAX_BRANCHES, run_branches
+24 | from ..config.models import SavingsLedgerSettings
+   |                             ^^^^^^^^^^^^^^^^^^^^^
+25 | from ..config.validation import OptimizationPolicy, resolve_optimization_policy
+26 | from ..gateway import GatewayState
+   |
+help: Remove unused import: `..config.models.SavingsLedgerSettings`
+   |
+23 | from ..benchmarks.chaos import MAX_BRANCHES, run_branches
+   - from ..config.models import SavingsLedgerSettings
+24 | from ..config.validation import OptimizationPolicy, resolve_optimization_policy
+   |
+
+F401 [*] `..monitoring.savings_ledger.PriceTable` imported but unused
+  --> src/sabiroute/api/admin.py:28:41
+   |
+26 | from ..gateway import GatewayState
+27 | from ..monitoring.request_log import REQUEST_LOG, serialise
+28 | from ..monitoring.savings_ledger import PriceTable, aggregate_savings
+   |                                         ^^^^^^^^^^
+29 | from ..monitoring.usage_series import (
+30 |     UnknownTimezoneError,
+   |
+help: Remove unused import
+   |
+27 | from ..monitoring.request_log import REQUEST_LOG, serialise
+   - from ..monitoring.savings_ledger import PriceTable, aggregate_savings
+28 | from ..monitoring.usage_series import (
+   |
+
+F401 [*] `..monitoring.savings_ledger.aggregate_savings` imported but unused
+  --> src/sabiroute/api/admin.py:28:53
+   |
+26 | from ..gateway import GatewayState
+27 | from ..monitoring.request_log import REQUEST_LOG, serialise
+28 | from ..monitoring.savings_ledger import PriceTable, aggregate_savings
+   |                                                     ^^^^^^^^^^^^^^^^^
+29 | from ..monitoring.usage_series import (
+30 |     UnknownTimezoneError,
+   |
+help: Remove unused import
+   |
+27 | from ..monitoring.request_log import REQUEST_LOG, serialise
+   - from ..monitoring.savings_ledger import PriceTable, aggregate_savings
+28 | from ..monitoring.usage_series import (
+   |
+
+B008 Do not perform function call `Depends` in argument defaults; instead, perform the call within the function, or read the default from a module-level singleton variable
+  --> src/sabiroute/api/admin.py:72:56
+   |
+70 | async def _require_admin_or_tenant_dep(
+71 |     request: Request,
+72 |     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+   |                                                        ^^^^^^^^^^^^^^^^
+73 | ) -> None:
+74 |     """The router is declared above the dependency; this resolves it lazily."""
+   |
+
+B008 Do not perform function call `Depends` in argument defaults; instead, perform the call within the function, or read the default from a module-level singleton variable
+   --> src/sabiroute/api/admin.py:292:56
+    |
+290 | async def require_admin_or_tenant(
+291 |     request: Request,
+292 |     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    |                                                        ^^^^^^^^^^^^^^^^
+293 | ) -> None:
+294 |     """Operator credential unchanged; tenant session on key routes only.
+    |
+
+Found 5 errors.
+[*] 3 fixable with the `--fix` option.

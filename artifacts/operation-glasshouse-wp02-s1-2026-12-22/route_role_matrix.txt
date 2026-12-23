@@ -1,0 +1,23 @@
+capability                       org_owner         org_admin        org_viewer   workspace_admin  workspace_member  workspace_viewer
+org:read                               yes               yes               yes                 -                 -                 -
+org:edit                               yes               yes                 -                 -                 -                 -
+org:members:read                       yes               yes               yes                 -                 -                 -
+org:members:edit                       yes               yes                 -                 -                 -                 -
+org:members:remove                     yes               yes                 -                 -                 -                 -
+org:invite                             yes               yes                 -                 -                 -                 -
+org:workspaces:create                  yes               yes                 -                 -                 -                 -
+workspace:read                         yes               yes               yes               yes               yes               yes
+workspace:edit                         yes               yes                 -               yes                 -                 -
+workspace:archive                      yes               yes                 -                 -                 -                 -
+workspace:members:read                 yes               yes               yes               yes               yes               yes
+workspace:members:edit                 yes               yes                 -               yes                 -                 -
+org:audit:read                         yes               yes               yes                 -                 -                 -
+self:session                           yes               yes               yes               yes               yes               yes
+
+can_assign_role matrix (assigning role X):
+org_owner                              yes                 -                 -                 -                 -                 -
+org_admin                              yes               yes                 -                 -                 -                 -
+org_viewer                             yes               yes                 -                 -                 -                 -
+workspace_admin                        yes               yes                 -                 -                 -                 -
+workspace_member                       yes               yes                 -               yes                 -                 -
+workspace_viewer                       yes               yes                 -               yes                 -                 -

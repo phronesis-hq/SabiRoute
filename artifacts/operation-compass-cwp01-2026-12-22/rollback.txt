@@ -1,0 +1,4 @@
+C-WP-01 rollback (additive only):
+1. Remove web/compass/, scripts/compass_a11y_tree_verify.mjs, tests/test_compass_*.py, and artifacts/operation-compass-cwp01-2026-12-22/.
+2. Revert the C-WP-01 acceptance entry in docs/planning/APPROVALS.md and restore the C-WP-01 spec's pre-acceptance DRAFT state only if the owner instructs.
+3. No database, migration, flag, FastAPI route/mount, config, web/dashboard/, or src/sabiroute/ change exists to roll back.

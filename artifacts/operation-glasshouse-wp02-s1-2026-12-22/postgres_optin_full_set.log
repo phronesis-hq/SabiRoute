@@ -1,0 +1,23 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.11.15, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/airm2/My ML Hub/SabiRoute
+configfile: pyproject.toml
+plugins: cov-7.1.0, asyncio-1.4.0, platformdirs-4.12.1, anyio-4.15.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 206 items
+
+tests/test_store_migrations.py .............                             [  6%]
+tests/test_s0_account_persistence.py ....................                [ 16%]
+tests/test_user_quotas.py .............................                  [ 30%]
+tests/test_shared_inference.py .....................                     [ 40%]
+tests/test_fs003_key_lifecycle.py .......................                [ 51%]
+tests/test_tbr06_job_persistence.py ......                               [ 54%]
+tests/test_r3_real_service_controls.py .........................s.       [ 67%]
+tests/test_s1_sessions_and_roles.py .................................... [ 84%]
+.....................                                                    [ 95%]
+tests/test_s1_tenant_isolation.py .....                                  [ 97%]
+tests/test_s1_auth_contract.py .....                                     [100%]
+
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_r3_real_service_controls.py:373: SABIROUTE_TEST_REDIS_URL is not set; real Redis control skipped
+======================= 205 passed, 1 skipped in 14.97s ========================

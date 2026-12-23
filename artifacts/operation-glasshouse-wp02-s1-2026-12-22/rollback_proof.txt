@@ -1,0 +1,12 @@
+== pin-drift file check (known 2 failures only) ==
+FAILED tests/test_harness_conformance_r2b.py::test_pinned_versions_are_what_the_runners_report
+FAILED tests/test_harness_conformance_r2b.py::test_claude_code_conformance_passes
+2 failed, 16 passed in 4.59s
+
+== migration 0012 proof: fresh SQLite upgrade twice, check_schema, reverse SQL ==
+revisions tail: ['0009-fs006-memory-injected', '0010-s0-account-tenancy', '0011-s0-api-key-ownership', '0012-wp02-sessions-and-tenant-audit']
+0012 recorded once after two runs: True
+tables before reverse: ['sabiroute_login_attempts', 'sabiroute_sessions', 'sabiroute_tenant_audit']
+tables after reverse: []
+S0 tables intact after reverse: ['sabiroute_invitations', 'sabiroute_member_roles', 'sabiroute_members', 'sabiroute_organisations', 'sabiroute_workspaces']
+reverse SQL: ['DROP TABLE sabiroute_tenant_audit', 'DROP TABLE sabiroute_login_attempts', 'DROP TABLE sabiroute_sessions']

@@ -1,0 +1,565 @@
+{
+  "url": "http://127.0.0.1:8099/admin/dashboard/",
+  "capturedAt": "2026-12-21T15:24:57.143Z",
+  "views": {
+    "overview": {
+      "title": "Overview",
+      "sub": "Verdict and totals",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "14 configured. No requests recorded yet.",
+      "panels": [
+        "Status",
+        "Provider topology",
+        "Recent requests",
+        "Requests per day",
+        "Quick start",
+        "Routes",
+        "Errors",
+        "Tokens by model"
+      ],
+      "heads": [
+        "H1:Overview",
+        "H2:Provider topology",
+        "H2:Recent requests",
+        "H2:Requests per day",
+        "H2:Quick start",
+        "H2:Routes",
+        "H2:Errors",
+        "H2:Tokens by model"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 3,
+      "rows": 14,
+      "buttons": [
+        "Export CSV",
+        "Copy",
+        "Copy curl",
+        "sabiroute-cerebras",
+        "sabiroute-cloudflare",
+        "sabiroute-cohere",
+        "sabiroute-deepinfra",
+        "sabiroute-gemini",
+        "sabiroute-groq",
+        "sabiroute-huggingface",
+        "sabiroute-kimi",
+        "sabiroute-minimax",
+        "sabiroute-nvidia"
+      ],
+      "hiddenNote": [],
+      "textLen": 3792,
+      "text": "Overview\nVerdict and totals\nplugins\nHTTP 404\n— need attention\nPoll failed 1 time\nPoll failing\nUpdated 16:24:53\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\n14 configured. No requests recorded yet.\n\nAs of 16:24:53\nProvider topology\n4 up · 10 not up · names read from /admin/health\nup\nheld\ndown\nunknown\nAs of 16:24:53\nMAP FILTER\nAll routes (\n14\n)\nServing now (\n4\n)\nNeeds attention (\n0\n)\n\nThis filters what the map draws. It does not start, stop, or reroute traffic.\n\n10 routes never measured — shown as unknown, not counted as serving or failing.\n\nCE\ncerebras\nCL\ncloudflare\nCO\ncohere\nDE\ndeepinfra\nGE\ngemini\nGR\ngroq\nHU\nhuggingface\nKI\nkimi\nMI\nminimax\nNV\nnvidia\nAI\nopenai\nRO\nopenrouter\nPO\npollinations\nTO\ntogether\nSABIROUTE\n14 routes\nNo route selected. Tab into the map, or click a node.\nRecent requests\nTelemetry only. No prompt text, no response text, no client address.\nAs of 16:24:53\nRequests are unavailable\nThe admin endpoints did not answer, so this is not a zero.\nRequests per day\nFrom the durable ledger. Every admitted request, including denied and unfinished ones.\nAs of 16:24:53\nExport CSV\n\nNo requests recorded yet. The ledger begins with the first request.\n\nLast 14 days · ledger not yet started\n\nQuick start\nA first request, in under a minute.\nhttp://127.0.0.1:8099\nCopy\n# one request, one decision\ncurl -s http://127.0.0.1:8099/v1/chat/completions \\\n  -H \"Authorization: Bearer $SABIROUTE_API_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"model\":\"sabiroute-cerebras\",\"messages\":[{\"role\":\"user\",\"content\":\"hello\"}]}'\n\nCopy curl\nsabiroute-cerebras\nsabiroute-cloudflare\nsabiroute-cohere\nsabiroute-deepinfra\nsabiroute-gemini\nsabiroute-groq\nsabiroute-huggingface\nsabiroute-kimi\nsabiroute-minimax\nsabiroute-nvidia\n✓\nKey store configured\n/admin/metrics answered, whi"
+    },
+    "routing": {
+      "title": "Routing",
+      "sub": "Deployment table",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "",
+      "panels": [
+        "Deployments"
+      ],
+      "heads": [
+        "H1:Routing",
+        "H2:Deployments"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 1,
+      "rows": 14,
+      "buttons": [],
+      "hiddenNote": [],
+      "textLen": 938,
+      "text": "Routing\nDeployment table\nplugins\nHTTP 404\n— need attention\nPoll failed 1 time\nPoll failing\nUpdated 16:24:53\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\nDeployments\nSorted by severity: down, held, unknown, up.\nAs of 16:24:53\nROUTE\tSTATE\tOK\tFAIL\tREL\tAVG\tLAST\tHOLD\nsabiroute-cerebras\t\nUNKNOWN\n\t0\t0\t—\t—\t—\t—\nsabiroute-cohere\t\nUNKNOWN\n\t0\t0\t—\t—\t—\t—\nsabiroute-deepinfra\t\nUNKNOWN\n\t0\t0\t—\t—\t—\t—\nsabiroute-gemini\t\nUNKNOWN\n\t0\t0\t—\t—\t—\t—\nsabiroute-huggingface\t\nUNKNOWN\n\t0\t0\t—\t—\t—\t—\nsabiroute-kimi\t\nUNKNOWN\n\t0\t0\t—\t—\t—\t—\nsabiroute-minimax\t\nUNKNOWN\n\t0\t0\t—\t—\t—\t—\nsabiroute-openai\t\nUNKNOWN\n\t0\t1\t—\t2245\t2245\t—\nsabiroute-openrouter\t\nUNKNOWN\n\t0\t0\t—\t—\t—\t—\nsabiroute-together\t\nUNKNOWN\n\t0\t1\t—\t2058\t2058\t—\nsabiroute-cloudflare\t\nUP\n\t1\t0\t—\t810\t810\t—\nsabiroute-groq\t\nUP\n\t1\t0\t—\t640\t640\t—\nsabiroute-nvidia\t\nUP\n\t1\t0\t—\t1180\t1180\t—\nsabiroute-pollinations\t\nUP\n\t1\t0\t—\t3520\t3520\t—\nReads only until writes are enabled.\nSabiRoute decides. LiteLLM executes."
+    },
+    "latency": {
+      "title": "Latency",
+      "sub": "Sorted by average",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "",
+      "panels": [
+        "Latency"
+      ],
+      "heads": [
+        "H1:Latency",
+        "H2:Latency"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 1,
+      "rows": 14,
+      "buttons": [],
+      "hiddenNote": [],
+      "textLen": 931,
+      "text": "Latency\nSorted by average\nplugins\nHTTP 404\n— need attention\nPoll failed 1 time\nPoll failing\nUpdated 16:24:53\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\nLatency\nPer-model averages, slowest first.\nAs of 16:24:53\nROUTE\tSTATE\tOK\tFAIL\tREL\tAVG\tLAST\tHOLD\nsabiroute-pollinations\t\nUP\n\t1\t0\t—\t3520\n\t3520\t—\nsabiroute-openai\t\nUNKNOWN\n\t0\t1\t—\t2245\n\t2245\t—\nsabiroute-together\t\nUNKNOWN\n\t0\t1\t—\t2058\n\t2058\t—\nsabiroute-nvidia\t\nUP\n\t1\t0\t—\t1180\n\t1180\t—\nsabiroute-cloudflare\t\nUP\n\t1\t0\t—\t810\n\t810\t—\nsabiroute-groq\t\nUP\n\t1\t0\t—\t640\n\t640\t—\nsabiroute-cerebras\t\nUNKNOWN\n\t0\t0\t—\t—\t—\t—\nsabiroute-cohere\t\nUNKNOWN\n\t0\t0\t—\t—\t—\t—\nsabiroute-deepinfra\t\nUNKNOWN\n\t0\t0\t—\t—\t—\t—\nsabiroute-gemini\t\nUNKNOWN\n\t0\t0\t—\t—\t—\t—\nsabiroute-huggingface\t\nUNKNOWN\n\t0\t0\t—\t—\t—\t—\nsabiroute-kimi\t\nUNKNOWN\n\t0\t0\t—\t—\t—\t—\nsabiroute-minimax\t\nUNKNOWN\n\t0\t0\t—\t—\t—\t—\nsabiroute-openrouter\t\nUNKNOWN\n\t0\t0\t—\t—\t—\t—\nReads only until writes are enabled.\nSabiRoute decides. LiteLLM executes."
+    },
+    "errors": {
+      "title": "Errors",
+      "sub": "Classified failures",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "",
+      "panels": [
+        "Errors"
+      ],
+      "heads": [
+        "H1:Errors",
+        "H2:Errors"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 1,
+      "rows": 2,
+      "buttons": [],
+      "hiddenNote": [],
+      "textLen": 357,
+      "text": "Errors\nClassified failures\nplugins\nHTTP 404\n— need attention\nPoll failed 1 time\nPoll failing\nUpdated 16:24:53\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\nErrors\nEvery failure is classified. No unlabelled errors.\nAs of 16:24:53\nCATEGORY\tCOUNT\n\nSERVER\n\t1\n\nAUTH\n\t1\nReads only until writes are enabled.\nSabiRoute decides. LiteLLM executes."
+    },
+    "tokens": {
+      "title": "Tokens",
+      "sub": "Usage by model",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "",
+      "panels": [
+        "Tokens by model"
+      ],
+      "heads": [
+        "H1:Tokens",
+        "H2:Tokens by model"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 1,
+      "rows": 4,
+      "buttons": [],
+      "hiddenNote": [],
+      "textLen": 531,
+      "text": "Tokens\nUsage by model\nplugins\nHTTP 404\n— need attention\nPoll failed 1 time\nPoll failing\nUpdated 16:24:53\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\nTokens by model\nPrompt plus completion, cumulative since process start.\nAs of 16:24:53\nWINDOW\nAll held\nLast hour\nLast 24 hours\nLast 7 days\nLast 30 days\nMODEL\tPROMPT\tCOMPLETION\tTOTAL\nsabiroute-groq\t—\t—\t110\nsabiroute-cloudflare\t—\t—\t44\nsabiroute-nvidia\t—\t—\t80\nsabiroute-pollinations\t—\t—\t60\nReads only until writes are enabled.\nSabiRoute decides. LiteLLM executes."
+    },
+    "chains": {
+      "title": "Chains",
+      "sub": "Combo cascade",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "",
+      "panels": [
+        "Fallback chains"
+      ],
+      "heads": [
+        "H1:Chains",
+        "H2:Fallback chains"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 0,
+      "rows": 0,
+      "buttons": [],
+      "hiddenNote": [],
+      "textLen": 458,
+      "text": "Chains\nCombo cascade\nplugins\nHTTP 404\n— need attention\nPoll failed 1 time\nPoll failing\nUpdated 16:24:53\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\nFallback chains\nEach chain in file order. A hop that routing would skip says why.\nAs of 16:24:53\nNo chains configured\nAdd a YAML file under config/combos/ naming deployments from config.yaml.\n/admin/combos\nanswered\nReads only until writes are enabled.\nSabiRoute decides. LiteLLM executes."
+    },
+    "traces": {
+      "title": "Traces",
+      "sub": "Per-request routing",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "",
+      "panels": [
+        "Request traces"
+      ],
+      "heads": [
+        "H1:Traces",
+        "H2:Request traces"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 0,
+      "rows": 0,
+      "buttons": [
+        "Pause live",
+        "Auto-scroll on"
+      ],
+      "hiddenNote": [],
+      "textLen": 598,
+      "text": "Traces\nPer-request routing\nplugins\nHTTP 404\n— need attention\nPoll failed 1 time\nPoll failing\nUpdated 16:24:53\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\nRequest traces\nWhy each request went where it went. No prompt or completion is stored.\nAs of 16:24:53\nLEVEL\nAll\nInfo\nWarn and above\nError\nSINCE\nAll held\nLast hour\nLast 24 hours\nLast 7 days\nFIND\nPause live\nAuto-scroll on\nNo traces\nA trace appears after the first request settles. The ring is empty, not unreachable.\n/admin/requests?limit=50\nanswered\nReads only until writes are enabled.\nSabiRoute decides. LiteLLM executes."
+    },
+    "spend": {
+      "title": "Spend",
+      "sub": "Price and cost",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "",
+      "panels": [
+        "Price table",
+        "Observed spend"
+      ],
+      "heads": [
+        "H1:Spend",
+        "H2:Price table",
+        "H2:Observed spend"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 2,
+      "rows": 19,
+      "buttons": [],
+      "hiddenNote": [],
+      "textLen": 1200,
+      "text": "Spend\nPrice and cost\nplugins\nHTTP 404\n— need attention\nPoll failed 1 time\nPoll failing\nUpdated 16:24:53\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\nPrice table\nPer million tokens, from config.yaml. An unpriced deployment says unknown, never 0.\nAs of 16:24:53\nDEPLOYMENT\tINPUT\tOUTPUT\tPRICED\nsabiroute-openai\t$0.15\t$0.6\tyes\nsabiroute-gemini\t$0.75\t$3.75\tyes\nsabiroute-groq\t$0.33\t$0.71\tyes\nsabiroute-together\t$0.15\t$0.6\tyes\nsabiroute-deepinfra\t$0.3\t$0.4\tyes\nsabiroute-kimi\t$2.0\t$10.0\tyes\nsabiroute-minimax\t$0.3\t$1.2\tyes\nsabiroute-cloudflare\t$0.293\t$2.253\tyes\nsabiroute-openrouter\t$0.825\t$4.125\tyes\nsabiroute-huggingface\t$0.23\t$0.4\tyes\nsabiroute-cerebras\t$0.35\t$0.75\tyes\nsabiroute-nvidia\t$0\t$0\tyes\nsabiroute-cohere\t$2.5\t$10.0\tyes\nsabiroute-pollinations\t$0\t$0\tyes\nObserved spend\nOver the most recent settled requests the ledger holds, not a claimed total.\nAs of 16:24:53\nmost recent 500 settled requests — 0 read.\nDEPLOYMENT\tREQUESTS\tTOKENS\tCOST\tUNKNOWN COST\n—\t—\t—\t$0\t—\n—\t0\t—\t$0\t—\n—\t—\t—\t$0\t—\n—\t—\t—\t$0\t—\n—\t—\t—\t$Sum of recorded actual_cost_usd. Requests with unknown cost are counted separately, never as zero.\t—\nReads only until writes are enabled.\nSabiRoute decides. LiteLLM executes."
+    },
+    "cooldowns": {
+      "title": "Cooldowns",
+      "sub": "Exclusion reasons",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "",
+      "panels": [
+        "Health and cooldowns"
+      ],
+      "heads": [
+        "H1:Cooldowns",
+        "H2:Health and cooldowns"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 1,
+      "rows": 14,
+      "buttons": [],
+      "hiddenNote": [],
+      "textLen": 957,
+      "text": "Cooldowns\nExclusion reasons\nplugins\nHTTP 404\n— need attention\nPoll failed 2 times\nPoll failing\nUpdated 16:25:08\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\nHealth and cooldowns\nWhy routing excludes a deployment. Unobserved is not healthy.\nAs of 16:25:08\n6\nhealthy\n0\nhalf open\n0\ncooling down\n8\nunobserved\nDEPLOYMENT\tSTATUS\tFAILURES IN A ROW\tLAST FAILURE\tCOOLDOWN LEFT\nsabiroute-cerebras\tunobserved\t0\t—\t—\nsabiroute-cloudflare\thealthy\t0\t—\t—\nsabiroute-cohere\tunobserved\t0\t—\t—\nsabiroute-deepinfra\tunobserved\t0\t—\t—\nsabiroute-gemini\tunobserved\t0\t—\t—\nsabiroute-groq\thealthy\t0\t—\t—\nsabiroute-huggingface\tunobserved\t0\t—\t—\nsabiroute-kimi\tunobserved\t0\t—\t—\nsabiroute-minimax\tunobserved\t0\t—\t—\nsabiroute-nvidia\thealthy\t0\t—\t—\nsabiroute-openai\thealthy\t1\t16:21:44\t—\nsabiroute-openrouter\tunobserved\t0\t—\t—\nsabiroute-pollinations\thealthy\t0\t—\t—\nsabiroute-together\thealthy\t1\t16:21:44\t—\nReads only until writes are enabled.\nSabiRoute decides. LiteLLM executes."
+    },
+    "protocol": {
+      "title": "Protocol",
+      "sub": "Translation score",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "",
+      "panels": [
+        "Protocol compatibility",
+        "Compression policy"
+      ],
+      "heads": [
+        "H1:Protocol",
+        "H2:Protocol compatibility",
+        "H2:Compression policy"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 1,
+      "rows": 8,
+      "buttons": [],
+      "hiddenNote": [],
+      "textLen": 1060,
+      "text": "Protocol\nTranslation score\nplugins\nHTTP 404\n— need attention\nPoll failed 2 times\nPoll failing\nUpdated 16:25:08\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\nProtocol compatibility\nA fixed scenario set, parsed and projected to an upstream body. Nothing was sent.\nAs of 16:25:08\n100%\n8 scenarios, 0 failing\nSCENARIO\tPROTOCOL\tRESULT\tMESSAGES\nanthropic.plain_text\tanthropic_messages\tpass\t1\nanthropic.system_prompt\tanthropic_messages\tpass\t2\nanthropic.cache_marker\tanthropic_messages\tpass\t1\nanthropic.tool_definition\tanthropic_messages\tpass\t1\nanthropic.tool_roundtrip\tanthropic_messages\tpass\t3\nanthropic.tool_choice\tanthropic_messages\tpass\t1\nanthropic.streaming\tanthropic_messages\tpass\t1\nopenai_responses.text\topenai_responses\tpass\t1\nCompression policy\nRead from the live policy. Nothing here switches it on.\nAs of 16:25:08\nEnabled\nno\nStrategy\nnone\nVersion\n1\nMax ratio\n0.5\nThe pipeline is bypassed for every request. A preview reports what it would do without applying it.\nReads only until writes are enabled.\nSabiRoute decides. LiteLLM executes."
+    },
+    "webhooks": {
+      "title": "Webhooks",
+      "sub": "Event delivery",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "",
+      "panels": [
+        "Event webhooks"
+      ],
+      "heads": [
+        "H1:Webhooks",
+        "H2:Event webhooks"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 0,
+      "rows": 0,
+      "buttons": [],
+      "hiddenNote": [
+        "disabled"
+      ],
+      "textLen": 502,
+      "text": "Webhooks\nEvent delivery\nplugins\nHTTP 404\n— need attention\nPoll failed 2 times\nPoll failing\nUpdated 16:25:08\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\nEvent webhooks\nDelivery state only. Receivers are configured in config.yaml; this page never sends.\nAs of 16:25:08\n\nWebhooks are disabled. Nothing is queued and nothing is sent, so an empty table here is not a healthy system — it is an unconfigured one.\n\nReads only until writes are enabled.\nSabiRoute decides. LiteLLM executes."
+    },
+    "keys": {
+      "title": "Keys",
+      "sub": "Model allowlists",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "",
+      "panels": [
+        "API keys"
+      ],
+      "heads": [
+        "H1:Keys",
+        "H2:API keys"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 0,
+      "rows": 0,
+      "buttons": [],
+      "hiddenNote": [],
+      "textLen": 469,
+      "text": "Keys\nModel allowlists\nplugins\nHTTP 404\n— need attention\nPoll failed 2 times\nPoll failing\nUpdated 16:25:08\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\nAPI keys\nModel allowlists per key. Secrets are returned once, at issuance, and never here.\nAs of 16:25:08\nNo keys issued\nAn empty inventory means no client can authenticate, not that access is open.\n/admin/api-keys\nanswered\nReads only until writes are enabled.\nSabiRoute decides. LiteLLM executes."
+    },
+    "endpoints": {
+      "title": "Endpoints",
+      "sub": "Per-protocol aliases",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "",
+      "panels": [
+        "Endpoints"
+      ],
+      "heads": [
+        "H1:Endpoints",
+        "H2:Endpoints"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 1,
+      "rows": 20,
+      "buttons": [],
+      "hiddenNote": [],
+      "textLen": 3173,
+      "text": "Endpoints\nPer-protocol aliases\nplugins\nHTTP 404\n— need attention\nPoll failed 2 times\nPoll failing\nUpdated 16:25:08\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\nEndpoints\nPer-protocol aliases, resolved before the shared namespace. Config-declared; this page sends nothing.\nAs of 16:25:08\n20\nNames\n0\nProtocol aliases\n0\nInert\nPROTOCOL\tNAME\tSOURCE\tRESOLVES TO\tSTATE\nall\tcheap\tshared\tsabiroute-openai, sabiroute-gemini, sabiroute-groq, sabiroute-together, sabiroute-deepinfra, sabiroute-kimi, sabiroute-minimax, sabiroute-cloudflare, sabiroute-openrouter, sabiroute-huggingface, sabiroute-cerebras, sabiroute-nvidia, sabiroute-cohere, sabiroute-pollinations\tlive\nall\tcoding\tshared\tsabiroute-openai, sabiroute-gemini, sabiroute-groq, sabiroute-together, sabiroute-deepinfra, sabiroute-kimi, sabiroute-minimax, sabiroute-cloudflare, sabiroute-openrouter, sabiroute-huggingface, sabiroute-cerebras, sabiroute-nvidia, sabiroute-cohere, sabiroute-pollinations\tlive\nall\tfast\tshared\tsabiroute-openai, sabiroute-gemini, sabiroute-groq, sabiroute-together, sabiroute-deepinfra, sabiroute-kimi, sabiroute-minimax, sabiroute-cloudflare, sabiroute-openrouter, sabiroute-huggingface, sabiroute-cerebras, sabiroute-nvidia, sabiroute-cohere, sabiroute-pollinations\tlive\nall\treasoning\tshared\tsabiroute-openai, sabiroute-gemini, sabiroute-groq, sabiroute-together, sabiroute-deepinfra, sabiroute-kimi, sabiroute-minimax, sabiroute-cloudflare, sabiroute-openrouter, sabiroute-huggingface, sabiroute-cerebras, sabiroute-nvidia, sabiroute-cohere, sabiroute-pollinations\tlive\nall\tresearch\tshared\tsabiroute-openai, sabiroute-gemini, sabiroute-groq, sabiroute-together, sabiroute-deepinfra, sabiroute-kimi, sabiroute-minimax, sabiroute-cloudflare, sabiroute-openrouter, sabiroute-huggingface, sabiroute-cere"
+    },
+    "compare": {
+      "title": "Compare",
+      "sub": "Parallel branches",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "",
+      "panels": [
+        "Parallel compare"
+      ],
+      "heads": [
+        "H1:Compare",
+        "H2:Parallel compare"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 0,
+      "rows": 0,
+      "buttons": [
+        "Copy command"
+      ],
+      "hiddenNote": [],
+      "textLen": 994,
+      "text": "Compare\nParallel branches\nplugins\nHTTP 404\n— need attention\nPoll failed 2 times\nPoll failing\nUpdated 16:25:08\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\nParallel compare\nOne prompt to several deployments at once, measured side by side. Selection, capability and health filtering are bypassed deliberately.\nBRANCHES\nsabiroute-openai\nsabiroute-gemini\nsabiroute-groq\nsabiroute-together\nsabiroute-deepinfra\nsabiroute-kimi\nsabiroute-minimax\nsabiroute-cloudflare\nPROMPT\ncurl -s http://127.0.0.1:8099/admin/chaos \\\n  -H \"Authorization: Bearer $ADMIN_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d \"{\\n  \\\"deployments\\\": [\\n    \\\"sabiroute-openai\\\",\\n    \\\"sabiroute-gemini\\\"\\n  ],\\n  \\\"prompt\\\": \\\"Reply with the single word: ready.\\\",\\n  \\\"max_tokens\\\": 64\\n}\"\nCopy command\nThis console never sends the request. Each branch answers with its own status, latency, token count, cost and failure class.\nReads only until writes are enabled.\nSabiRoute decides. LiteLLM executes."
+    },
+    "radar": {
+      "title": "Radar",
+      "sub": "Every route, one read",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "",
+      "panels": [
+        "Radar"
+      ],
+      "heads": [
+        "H1:Radar",
+        "H2:Radar"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 1,
+      "rows": 14,
+      "buttons": [],
+      "hiddenNote": [],
+      "textLen": 1650,
+      "text": "Radar\nEvery route, one read\nplugins\nHTTP 404\n— need attention\nPoll failed 2 times\nPoll failing\nUpdated 16:25:08\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\nRadar\nEvery deployment's live state in one read: health, price, capabilities. Unobserved is not healthy; an unknown price is an em dash, never zero.\nAs of 16:25:08\nRoute\tProvider\tStatus\tSuccesses\tFailures\tLast failure\tCooldown left\tIn / out per 1M\tCapabilities\nsabiroute-cerebras\tcerebras\tunobserved\t0\t0\t—\t—\t0.35 / 0.75\t—\nsabiroute-cloudflare\tcloudflare\thealthy\t1\t0\t—\t—\t0.293 / 2.253\tchat, json, long_context, streaming, structured_output, tool_use\nsabiroute-cohere\tcohere_chat\tunobserved\t0\t0\t—\t—\t2.5 / 10\tchat, long_context, streaming, tool_use\nsabiroute-deepinfra\tdeepinfra\tunobserved\t0\t0\t—\t—\t0.3 / 0.4\t—\nsabiroute-gemini\tgemini\tunobserved\t0\t0\t—\t—\t0.75 / 3.75\tchat\nsabiroute-groq\tgroq\thealthy\t1\t0\t—\t—\t0.33 / 0.71\tchat, streaming, tool_use\nsabiroute-huggingface\thuggingface\tunobserved\t0\t0\t—\t—\t0.23 / 0.4\t—\nsabiroute-kimi\tmoonshot\tunobserved\t0\t0\t—\t—\t2 / 10\t—\nsabiroute-minimax\tminimax\tunobserved\t0\t0\t—\t—\t0.3 / 1.2\t—\nsabiroute-nvidia\tnvidia_nim\thealthy\t1\t0\t—\t—\t0 / 0\tchat, json, long_context, streaming, structured_output, tool_use\nsabiroute-openai\topenai\thealthy\t0\t1\t—\t—\t0.15 / 0.6\t—\nsabiroute-openrouter\topenrouter\tunobserved\t0\t0\t—\t—\t0.825 / 4.125\tchat, json, long_context, streaming, structured_output, tool_use, vision\nsabiroute-pollinations\topenai\thealthy\t1\t0\t—\t—\t0 / 0\tchat, json, long_context, streaming, structured_output, tool_use\nsabiroute-together\ttogether_ai\thealthy\t0\t1\t—\t—\t0.15 / 0.6\t—\nReads only until writes are enabled.\nSabiRoute decides. LiteLLM executes."
+    },
+    "providers": {
+      "title": "Providers",
+      "sub": "Grouped by provider",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "",
+      "panels": [
+        "Providers",
+        "Concurrency gates"
+      ],
+      "heads": [
+        "H1:Providers",
+        "H2:Providers",
+        "H2:Concurrency gates"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 2,
+      "rows": 15,
+      "buttons": [],
+      "hiddenNote": [
+        "off"
+      ],
+      "textLen": 1456,
+      "text": "Providers\nGrouped by provider\nplugins\nHTTP 404\n— need attention\nPoll failed 2 times\nPoll failing\nUpdated 16:25:08\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\nProviders\nThe radar rows read by provider: what each offers, what it costs, and whether it has ever been observed. Unobserved is not healthy; an unknown price is an em dash, never zero.\nAs of 16:25:08\nProvider\tDeployments\tPriced\tObserved\tHealthy\tUnobserved\tIn / out per 1M\tCapabilities\ncerebras\t1\t1\t0\t0\t1\t0.35 / 0.75\t—\ncloudflare\t1\t1\t1\t1\t0\t0.293 / 2.253\tchat, json, long_context, streaming, structured_output, tool_use\ncohere_chat\t1\t1\t0\t0\t1\t2.5 / 10\tchat, long_context, streaming, tool_use\ndeepinfra\t1\t1\t0\t0\t1\t0.3 / 0.4\t—\ngemini\t1\t1\t0\t0\t1\t0.75 / 3.75\tchat\ngroq\t1\t1\t1\t1\t0\t0.33 / 0.71\tchat, streaming, tool_use\nhuggingface\t1\t1\t0\t0\t1\t0.23 / 0.4\t—\nminimax\t1\t1\t0\t0\t1\t0.3 / 1.2\t—\nmoonshot\t1\t1\t0\t0\t1\t2 / 10\t—\nnvidia_nim\t1\t1\t1\t1\t0\t0 / 0\tchat, json, long_context, streaming, structured_output, tool_use\nopenai\t2\t2\t2\t1\t0\t0-0.15 / 0-0.6\tchat, json, long_context, streaming, structured_output, tool_use\nopenrouter\t1\t1\t0\t0\t1\t0.825 / 4.125\tchat, json, long_context, streaming, structured_output, tool_use, vision\ntogether_ai\t1\t1\t1\t0\t0\t0.15 / 0.6\t—\nConcurrency gates\nOne row per bounded executor, each with its own limit. Counts overlap across gates; do not add them.\nGate\tLimit\tIn use\nstore\t32\t3\npassword hashing\t4\t0\nReads only until writes are enabled.\nSabiRoute decides. LiteLLM executes."
+    },
+    "flags": {
+      "title": "Flags",
+      "sub": "Restart-scoped switches",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "",
+      "panels": [
+        "Feature flags",
+        "Security",
+        "Network",
+        "Policies",
+        "Runtime",
+        "CLI",
+        "Health"
+      ],
+      "heads": [
+        "H1:Flags",
+        "H2:Feature flags",
+        "H2:Security",
+        "H2:Network",
+        "H2:Policies",
+        "H2:Runtime",
+        "H2:CLI",
+        "H2:Health"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 6,
+      "rows": 14,
+      "buttons": [],
+      "hiddenNote": [
+        "Flag",
+        "flag",
+        "requires",
+        "Requires",
+        "off",
+        "off"
+      ],
+      "textLen": 1669,
+      "text": "Flags\nRestart-scoped switches\nplugins\nHTTP 404\n— need attention\nPoll failed 2 times\nPoll failing\nUpdated 16:25:08\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\nFeature flags\nWhat this process loaded, grouped. Every switch requires a restart: the gateway resolves its config once at startup and never re-reads it mid-request. This page reports; it does not flip.\nAs of 16:25:08\nSecurity\nRequires restart.\nSwitch\tValue\tSource\tTakes effect\nconsole_writes_enabled\toff\tconsole.writes_enabled\tafter restart\ntool_firewall_enabled\toff\ttool_firewall.enabled\tafter restart\nNetwork\nRequires restart.\nSwitch\tValue\tSource\tTakes effect\nwebhooks_enabled\toff\twebhooks.enabled\tafter restart\notel_export_enabled\toff\totel.enabled\tafter restart\na2a_enabled\toff\tagent_protocols.a2a.enabled\tafter restart\nacp_enabled\toff\tagent_protocols.acp.enabled\tafter restart\nPolicies\nRequires restart.\nSwitch\tValue\tSource\tTakes effect\ndrop_unsupported_params\ton\tlitellm_settings.drop_params\tafter restart\nRuntime\nRequires restart.\nSwitch\tValue\tSource\tTakes effect\nresponse_cache_enabled\toff\tresponse_cache.enabled\tafter restart\nmedia_cache_enabled\toff\tmedia_cache.enabled\tafter restart\nconversations_enabled\toff\tconversations.enabled\tafter restart\nbatch_worker_enabled\toff\tbatch_worker.enabled\tafter restart\nplayground_enabled\toff\tplayground.enabled\tafter restart\nCLI\nRequires restart.\nSwitch\tValue\tSource\tTakes effect\nharness_plane_enabled\toff\tharness_plane.enabled\tafter restart\nHealth\nRequires restart.\nSwitch\tValue\tSource\tTakes effect\nverbose_litellm_logging\toff\tlitellm_settings.set_verbose\tafter restart\nReads only until writes are enabled.\nSabiRoute decides. LiteLLM executes."
+    },
+    "tools": {
+      "title": "Tool catalog",
+      "sub": "What each route can do",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "",
+      "panels": [
+        "Tool catalog"
+      ],
+      "heads": [
+        "H1:Tool catalog",
+        "H2:Tool catalog"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 1,
+      "rows": 13,
+      "buttons": [],
+      "hiddenNote": [],
+      "textLen": 4100,
+      "text": "Tool catalog\nWhat each route can do\nplugins\nHTTP 404\n— need attention\nPoll failed 2 times\nPoll failing\nUpdated 16:25:08\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\nTool catalog\nWhich deployments declare a capability true, and what each costs. A capability left unknown is listed as unknown, never as available.\nAs of 16:25:08\nCapability\tAvailable\tUnknown\nchat\tsabiroute-cloudflare, sabiroute-cohere, sabiroute-gemini, sabiroute-groq, sabiroute-nvidia, sabiroute-openrouter, sabiroute-pollinations\tsabiroute-cerebras, sabiroute-deepinfra, sabiroute-huggingface, sabiroute-kimi, sabiroute-minimax, sabiroute-openai, sabiroute-together\ncoding\t—\tsabiroute-cerebras, sabiroute-cloudflare, sabiroute-cohere, sabiroute-deepinfra, sabiroute-gemini, sabiroute-groq, sabiroute-huggingface, sabiroute-kimi, sabiroute-minimax, sabiroute-nvidia, sabiroute-openai, sabiroute-openrouter, sabiroute-pollinations, sabiroute-together\nembedding\t—\tsabiroute-cerebras, sabiroute-cloudflare, sabiroute-cohere, sabiroute-deepinfra, sabiroute-gemini, sabiroute-groq, sabiroute-huggingface, sabiroute-kimi, sabiroute-minimax, sabiroute-nvidia, sabiroute-openai, sabiroute-openrouter, sabiroute-pollinations, sabiroute-together\ninline_completion\t—\tsabiroute-cerebras, sabiroute-cloudflare, sabiroute-cohere, sabiroute-deepinfra, sabiroute-gemini, sabiroute-groq, sabiroute-huggingface, sabiroute-kimi, sabiroute-minimax, sabiroute-nvidia, sabiroute-openai, sabiroute-openrouter, sabiroute-pollinations, sabiroute-together\njson\tsabiroute-cloudflare, sabiroute-nvidia, sabiroute-openrouter, sabiroute-pollinations\tsabiroute-cerebras, sabiroute-deepinfra, sabiroute-gemini, sabiroute-huggingface, sabiroute-kimi, sabiroute-minimax, sabiroute-openai, sabiroute-together\nlong_context\tsabiroute-cloudflare, sab"
+    },
+    "playground": {
+      "title": "Playground",
+      "sub": "One metered test call",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "",
+      "panels": [
+        "Playground"
+      ],
+      "heads": [
+        "H1:Playground",
+        "H2:Playground"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 0,
+      "rows": 0,
+      "buttons": [],
+      "hiddenNote": [
+        "off",
+        "off"
+      ],
+      "textLen": 513,
+      "text": "Playground\nOne metered test call\nplugins\nHTTP 404\n— need attention\nPoll failed 2 times\nPoll failing\nUpdated 16:25:08\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\nPlayground\nOne call through the real gateway: same auth, same routing, same settlement.\nPlayground is off\nSet playground.enabled in config to mount the route. While it is off the endpoint does not exist, so there is nothing to call.\n/admin/console\nanswered\nReads only until writes are enabled.\nSabiRoute decides. LiteLLM executes."
+    },
+    "seats": {
+      "title": "Overview",
+      "sub": "Verdict and totals",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "14 configured. No requests recorded yet.",
+      "panels": [
+        "Status",
+        "Provider topology",
+        "Recent requests",
+        "Requests per day",
+        "Quick start",
+        "Routes",
+        "Errors",
+        "Tokens by model"
+      ],
+      "heads": [
+        "H1:Overview",
+        "H2:Provider topology",
+        "H2:Recent requests",
+        "H2:Requests per day",
+        "H2:Quick start",
+        "H2:Routes",
+        "H2:Errors",
+        "H2:Tokens by model"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 3,
+      "rows": 14,
+      "buttons": [
+        "Export CSV",
+        "Copy",
+        "Copy curl",
+        "sabiroute-cerebras",
+        "sabiroute-cloudflare",
+        "sabiroute-cohere",
+        "sabiroute-deepinfra",
+        "sabiroute-gemini",
+        "sabiroute-groq",
+        "sabiroute-huggingface",
+        "sabiroute-kimi",
+        "sabiroute-minimax",
+        "sabiroute-nvidia"
+      ],
+      "hiddenNote": [],
+      "textLen": 3793,
+      "text": "Overview\nVerdict and totals\nplugins\nHTTP 404\n— need attention\nPoll failed 2 times\nPoll failing\nUpdated 16:25:08\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\n14 configured. No requests recorded yet.\n\nAs of 16:25:08\nProvider topology\n4 up · 10 not up · names read from /admin/health\nup\nheld\ndown\nunknown\nAs of 16:25:08\nMAP FILTER\nAll routes (\n14\n)\nServing now (\n4\n)\nNeeds attention (\n0\n)\n\nThis filters what the map draws. It does not start, stop, or reroute traffic.\n\n10 routes never measured — shown as unknown, not counted as serving or failing.\n\nCE\ncerebras\nCL\ncloudflare\nCO\ncohere\nDE\ndeepinfra\nGE\ngemini\nGR\ngroq\nHU\nhuggingface\nKI\nkimi\nMI\nminimax\nNV\nnvidia\nAI\nopenai\nRO\nopenrouter\nPO\npollinations\nTO\ntogether\nSABIROUTE\n14 routes\nNo route selected. Tab into the map, or click a node.\nRecent requests\nTelemetry only. No prompt text, no response text, no client address.\nAs of 16:25:08\nRequests are unavailable\nThe admin endpoints did not answer, so this is not a zero.\nRequests per day\nFrom the durable ledger. Every admitted request, including denied and unfinished ones.\nAs of 16:25:08\nExport CSV\n\nNo requests recorded yet. The ledger begins with the first request.\n\nLast 14 days · ledger not yet started\n\nQuick start\nA first request, in under a minute.\nhttp://127.0.0.1:8099\nCopy\n# one request, one decision\ncurl -s http://127.0.0.1:8099/v1/chat/completions \\\n  -H \"Authorization: Bearer $SABIROUTE_API_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"model\":\"sabiroute-cerebras\",\"messages\":[{\"role\":\"user\",\"content\":\"hello\"}]}'\n\nCopy curl\nsabiroute-cerebras\nsabiroute-cloudflare\nsabiroute-cohere\nsabiroute-deepinfra\nsabiroute-gemini\nsabiroute-groq\nsabiroute-huggingface\nsabiroute-kimi\nsabiroute-minimax\nsabiroute-nvidia\n✓\nKey store configured\n/admin/metrics answered, wh"
+    },
+    "plugins": {
+      "title": "Plugins",
+      "sub": "Installed and available",
+      "verdict": "1 of 22 admin reads failed2 failures since startavg 1742.2 ms",
+      "status": "",
+      "panels": [
+        "Plugins"
+      ],
+      "heads": [
+        "H1:Plugins",
+        "H2:Plugins"
+      ],
+      "epChips": [
+        "pluginsHTTP 404"
+      ],
+      "tables": 0,
+      "rows": 0,
+      "buttons": [
+        "Retry"
+      ],
+      "hiddenNote": [
+        "off"
+      ],
+      "textLen": 559,
+      "text": "Plugins\nInstalled and available\nplugins\nHTTP 404\n— need attention\nPoll failed 2 times\nPoll failing\nUpdated 16:25:08\n\n1 of 22 admin reads failed\n2 failures since start\navg 1742.2 ms\n\nPlugins\nOne catalogue over both discovery systems: plugins/ (what this process loaded) and registry/ (what the static index offers). Each row says which system it came from. Install commands are printed, never run from this page.\nAs of —\n\nCan't reach the gateway. This panel is unknown, not zero.\n\nRetry\nReads only until writes are enabled.\nSabiRoute decides. LiteLLM executes."
+    }
+  },
+  "consoleErrors": [],
+  "failedRequests": []
+}

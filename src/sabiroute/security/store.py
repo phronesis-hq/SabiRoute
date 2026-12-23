@@ -22,12 +22,15 @@ from sqlalchemy import (
     Numeric,
     String,
     Table,
+    UniqueConstraint,
     and_,
     case,
     create_engine,
     delete,
+    false,
     func,
     insert,
+    or_,
     select,
     update,
 )
@@ -60,6 +63,18 @@ _API_KEYS = Table(
     # Stored as JSON rather than text[] so the SQLite test backend keeps
     # working; the semantics are identical for a list of strings.
     Column("allowed_models", JSON, nullable=True),
+    # S0 (WP-01, 0011): nullable key ownership. NULL means a legacy operator
+    # key; no row is ever backfilled and no FK is declared so pre-existing
+    # rows stay valid.
+    Column("organisation_id", String(36), nullable=True, index=True),
+    Column("workspace_id", String(36), nullable=True, index=True),
+    Column("owner_member_id", String(36), nullable=True, index=True),
+    # S2 (WP-03, 0013): nullable provider allowlist and lifecycle timestamps.
+    # NULL allowed_providers = unrestricted; NULL expires_at = never expires;
+    # NULL last_used_at = never used. No backfill.
+    Column("allowed_providers", JSON, nullable=True),
+    Column("expires_at", DateTime(timezone=True), nullable=True),
+    Column("last_used_at", DateTime(timezone=True), nullable=True),
 )
 _API_KEY_RATE_LIMITS = Table(
     "sabiroute_api_key_rate_limits",
@@ -351,6 +366,118 @@ _QUOTA_RESERVATIONS = Table(
     Column("status", String(16), nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False),
 )
+# S0 (WP-01, Phase 58) account persistence: the tenant foundation. Additive
+# tables that no request path reads or writes yet (accepted spec
+# S0_ACCOUNT_PERSISTENCE_SCOPE_SPEC.md). None of them holds money.
+_ORGANISATIONS = Table(
+    "sabiroute_organisations",
+    _METADATA,
+    Column("id", String(36), primary_key=True),
+    Column("name", String(128), nullable=False),
+    Column("slug", String(64), nullable=False, unique=True),
+    Column("status", String(16), nullable=False, server_default="active"),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+)
+_WORKSPACES = Table(
+    "sabiroute_workspaces",
+    _METADATA,
+    Column("id", String(36), primary_key=True),
+    Column(
+        "organisation_id",
+        String(36),
+        ForeignKey("sabiroute_organisations.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    ),
+    Column("name", String(128), nullable=False),
+    Column("slug", String(64), nullable=False),
+    Column("is_default", Boolean, nullable=False, default=False, server_default=false()),
+    Column("mode", String(16), nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("archived_at", DateTime(timezone=True), nullable=True),
+    UniqueConstraint("organisation_id", "slug", name="uq_sabiroute_workspaces_org_slug"),
+)
+# At most one default workspace per organisation, enforced by a partial unique
+# index on both SQLite and PostgreSQL so a race yields a conflict error rather
+# than two defaults.
+Index(
+    "uq_sabiroute_workspaces_one_default",
+    _WORKSPACES.c.organisation_id,
+    unique=True,
+    sqlite_where=_WORKSPACES.c.is_default.is_(True),
+    postgresql_where=_WORKSPACES.c.is_default.is_(True),
+)
+_MEMBERS = Table(
+    "sabiroute_members",
+    _METADATA,
+    Column("id", String(36), primary_key=True),
+    Column(
+        "organisation_id",
+        String(36),
+        ForeignKey("sabiroute_organisations.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    ),
+    Column("email", String(254), nullable=False),
+    Column("password_hash", String(255), nullable=True),
+    Column("status", String(16), nullable=False, server_default="invited"),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    UniqueConstraint("organisation_id", "email", name="uq_sabiroute_members_org_email"),
+)
+_MEMBER_ROLES = Table(
+    "sabiroute_member_roles",
+    _METADATA,
+    Column("id", String(36), primary_key=True),
+    Column(
+        "organisation_id",
+        String(36),
+        ForeignKey("sabiroute_organisations.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    ),
+    Column(
+        "member_id",
+        String(36),
+        ForeignKey("sabiroute_members.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    ),
+    Column("scope_type", String(16), nullable=False),
+    Column("scope_id", String(36), nullable=False),
+    Column("role", String(32), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    UniqueConstraint(
+        "member_id",
+        "scope_type",
+        "scope_id",
+        "role",
+        name="uq_sabiroute_member_roles_grant",
+    ),
+)
+_INVITATIONS = Table(
+    "sabiroute_invitations",
+    _METADATA,
+    Column("id", String(36), primary_key=True),
+    Column(
+        "organisation_id",
+        String(36),
+        ForeignKey("sabiroute_organisations.id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("email", String(254), nullable=False),
+    Column("org_role", String(16), nullable=True),
+    Column("workspace_ids", JSON, nullable=True),
+    Column("token_hash", String(64), nullable=True, unique=True),
+    Column("expires_at", DateTime(timezone=True), nullable=True),
+    Column("accepted_at", DateTime(timezone=True), nullable=True),
+    Column("created_by_member_id", String(36), nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+)
+Index(
+    "ix_sabiroute_invitations_org_email",
+    _INVITATIONS.c.organisation_id,
+    _INVITATIONS.c.email,
+)
 SCHEMA_MIGRATIONS: tuple[tuple[str, str], ...] = (
     ("0001-usage-source", "Add nullable sabiroute_request_usage.usage_source."),
     ("0002-sabichat-backend", "Add sabichat_users/sessions/conversations/messages."),
@@ -372,6 +499,112 @@ SCHEMA_MIGRATIONS: tuple[tuple[str, str], ...] = (
         "Add nullable sabiroute_request_usage.memory_injected (JSON). "
         "Additive; no existing column altered.",
     ),
+    (
+        "0010-s0-account-tenancy",
+        "S0 (WP-01, Phase 58): add sabiroute_organisations, sabiroute_workspaces, "
+        "sabiroute_members, sabiroute_member_roles, sabiroute_invitations. Additive.",
+    ),
+    (
+        "0011-s0-api-key-ownership",
+        "S0 (WP-01, Phase 58): add nullable organisation_id, workspace_id, "
+        "owner_member_id to sabiroute_api_keys. Additive; no backfill.",
+    ),
+    (
+        "0012-wp02-sessions-and-tenant-audit",
+        "S1 (WP-02, Phase 58): add sabiroute_sessions, sabiroute_login_attempts, "
+        "sabiroute_tenant_audit. Additive.",
+    ),
+    (
+        "0013-wp03-api-key-tenant-extensions",
+        "S2 (WP-03, Phase 80): add nullable allowed_providers, expires_at, "
+        "last_used_at to sabiroute_api_keys. Additive; no backfill.",
+    ),
+)
+
+# S1 (WP-02, Phase 58) sessions, login throttle and tenant audit. Additive
+# tables behind ``cloud_account.enabled`` (default false); no request path
+# reads them while the flag is off. None of them holds money or a raw token.
+_TENANT_SESSIONS = Table(
+    "sabiroute_sessions",
+    _METADATA,
+    Column("id", String(36), primary_key=True),
+    Column(
+        "member_id",
+        String(36),
+        ForeignKey("sabiroute_members.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column(
+        "organisation_id",
+        String(36),
+        ForeignKey("sabiroute_organisations.id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("token_hash", String(64), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("last_seen_at", DateTime(timezone=True), nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("idle_expires_at", DateTime(timezone=True), nullable=False),
+    Column("revoked_at", DateTime(timezone=True), nullable=True),
+    Column("ip_hash", String(64), nullable=True),
+    Column("user_agent_hash", String(64), nullable=True),
+    UniqueConstraint("token_hash", name="uq_sabiroute_sessions_token_hash"),
+)
+Index(
+    "ix_sabiroute_sessions_org_member",
+    _TENANT_SESSIONS.c.organisation_id,
+    _TENANT_SESSIONS.c.member_id,
+)
+_TENANT_LOGIN_ATTEMPTS = Table(
+    "sabiroute_login_attempts",
+    _METADATA,
+    Column("key_hash", String(64), primary_key=True),
+    Column("failure_count", Integer, nullable=False, default=0),
+    Column("window_start", DateTime(timezone=True), nullable=False),
+    Column("last_failure_at", DateTime(timezone=True), nullable=False),
+    Column("locked_until", DateTime(timezone=True), nullable=True),
+)
+_TENANT_AUDIT = Table(
+    "sabiroute_tenant_audit",
+    _METADATA,
+    Column("id", String(36), primary_key=True),
+    Column(
+        "organisation_id",
+        String(36),
+        ForeignKey("sabiroute_organisations.id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("workspace_id", String(36), nullable=True),
+    Column("actor_member_id", String(36), nullable=True),
+    Column("action", String(64), nullable=False),
+    Column("target_type", String(32), nullable=True),
+    Column("target_id", String(64), nullable=True),
+    Column("request_id", String(36), nullable=True),
+    Column("ip_hash", String(64), nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+)
+Index(
+    "ix_sabiroute_tenant_audit_org_created",
+    _TENANT_AUDIT.c.organisation_id,
+    _TENANT_AUDIT.c.created_at,
+)
+Index("ix_sabiroute_tenant_audit_actor", _TENANT_AUDIT.c.actor_member_id)
+Index("ix_sabiroute_tenant_audit_workspace", _TENANT_AUDIT.c.workspace_id)
+
+#: Reverse SQL for revision 0012 (documented rollback; order matters for FKs).
+#: The ``0012`` row in ``sabiroute_schema_versions`` is left in place.
+REVERSE_SQL_0012: tuple[str, ...] = (
+    "DROP TABLE sabiroute_tenant_audit",
+    "DROP TABLE sabiroute_login_attempts",
+    "DROP TABLE sabiroute_sessions",
+)
+
+#: Reverse SQL for revision 0013 (documented rollback; P-S2-17). The
+#: ``0013`` row in ``sabiroute_schema_versions`` is left in place.
+REVERSE_SQL_0013: tuple[str, ...] = (
+    "ALTER TABLE sabiroute_api_keys DROP COLUMN last_used_at",
+    "ALTER TABLE sabiroute_api_keys DROP COLUMN expires_at",
+    "ALTER TABLE sabiroute_api_keys DROP COLUMN allowed_providers",
 )
 
 
@@ -427,6 +660,67 @@ def _migrate_api_key_columns(connection: Any, engine: Engine) -> None:
             f"ALTER TABLE {_API_KEYS.name} ADD COLUMN allowed_models JSON"
         )
 
+
+def _migrate_api_key_ownership_columns(connection: Any, engine: Engine) -> None:
+    """S0 (WP-01, 0011): add nullable key-ownership columns to an existing key table.
+
+    Additive and never backfilled: NULL is the legacy operator-key meaning, so
+    existing rows stay valid without a foreign key. PostgreSQL uses
+    ``IF NOT EXISTS``; SQLite uses the inspector path (mirrors
+    ``_migrate_api_key_columns``).
+    """
+    from sqlalchemy import inspect
+
+    key_columns = {
+        column["name"] for column in inspect(connection).get_columns(_API_KEYS.name)
+    }
+    dialect = connection.dialect.name or engine.dialect.name
+    for column_name in ("organisation_id", "workspace_id", "owner_member_id"):
+        if column_name not in key_columns:
+            if dialect == "postgresql":
+                connection.exec_driver_sql(
+                    f"ALTER TABLE {_API_KEYS.name} ADD COLUMN IF NOT EXISTS "
+                    f"{column_name} VARCHAR(36)"
+                )
+            else:
+                connection.exec_driver_sql(
+                    f"ALTER TABLE {_API_KEYS.name} ADD COLUMN {column_name} VARCHAR(36)"
+                )
+        connection.exec_driver_sql(
+            f"CREATE INDEX IF NOT EXISTS ix_{_API_KEYS.name}_{column_name} "
+            f"ON {_API_KEYS.name} ({column_name})"
+        )
+
+
+def _migrate_api_key_tenant_extension_columns(connection: Any, engine: Engine) -> None:
+    """S2 (WP-03, 0013): add nullable allowed_providers/expires_at/last_used_at.
+
+    Additive and never backfilled. NULL keeps the legacy meaning for every
+    pre-0013 row. PostgreSQL uses ``IF NOT EXISTS``; SQLite uses the
+    inspector path (mirrors ``_migrate_api_key_ownership_columns``).
+    """
+    from sqlalchemy import inspect
+
+    key_columns = {
+        column["name"] for column in inspect(connection).get_columns(_API_KEYS.name)
+    }
+    dialect = connection.dialect.name or engine.dialect.name
+    columns = (
+        ("allowed_providers", "JSON"),
+        ("expires_at", "TIMESTAMP WITH TIME ZONE" if dialect == "postgresql" else "DATETIME"),
+        ("last_used_at", "TIMESTAMP WITH TIME ZONE" if dialect == "postgresql" else "DATETIME"),
+    )
+    for column_name, column_type in columns:
+        if column_name not in key_columns:
+            if dialect == "postgresql":
+                connection.exec_driver_sql(
+                    f"ALTER TABLE {_API_KEYS.name} ADD COLUMN IF NOT EXISTS "
+                    f"{column_name} {column_type}"
+                )
+            else:
+                connection.exec_driver_sql(
+                    f"ALTER TABLE {_API_KEYS.name} ADD COLUMN {column_name} {column_type}"
+                )
 
 def _migrate_usage_columns(connection: Any, engine: Engine) -> None:
     """Add nullable accounting and routing telemetry fields to usage tables."""
@@ -593,7 +887,15 @@ def _schema_tables() -> list[Any]:
         _MEMORY_FACTS,
         _MEMORY_SETTINGS,
     _OUTCOMES,
-    ]
+    _ORGANISATIONS,
+    _WORKSPACES,
+    _MEMBERS,
+    _MEMBER_ROLES,
+    _INVITATIONS,
+     _TENANT_SESSIONS,
+ _TENANT_LOGIN_ATTEMPTS,
+ _TENANT_AUDIT,
+ ]
 
 
 def _group_tables(resolved: str) -> list[Any]:
@@ -647,6 +949,8 @@ def ensure_schema_in_connection(
     _migrate_usage_columns(connection, engine)
     _migrate_lineage_columns(connection, engine)
     _migrate_api_key_columns(connection, engine)
+    _migrate_api_key_ownership_columns(connection, engine)
+    _migrate_api_key_tenant_extension_columns(connection, engine)
     check_schema(connection)
     if resolved == SCHEMA_GROUP_FULL:
         check_sabichat_schema(connection)
@@ -810,6 +1114,19 @@ CORE_TABLES: list[Any] = [
     _QUOTA_WINDOWS,
     _QUOTA_RESERVATIONS,
     _ACCOUNTING_LINEAGES,
+    # S0 (WP-01, Phase 58): the tenant foundation is Core-owned so it exists
+    # in both schema groups; the tables are additive and unwired.
+    _ORGANISATIONS,
+    _WORKSPACES,
+    _MEMBERS,
+    _MEMBER_ROLES,
+    _INVITATIONS,
+    # S1 (WP-02, Phase 58): sessions, login throttle and tenant audit are
+    # Core-owned like the S0 foundation; additive and unwired while the flag
+    # is off.
+    _TENANT_SESSIONS,
+    _TENANT_LOGIN_ATTEMPTS,
+    _TENANT_AUDIT,
     # FS-002: evidence and the normalized decision record are Core concerns --
     # they describe routing, not the SabiChat product -- so they ship in both
     # schema groups rather than being product-only.
@@ -999,7 +1316,17 @@ def reconcile_lineage_budgets(
 
 
 _REQUIRED_COLUMNS: dict[str, set[str]] = {
-    _API_KEYS.name: {"key_id", "key_hash", "project_id", "name", "created_at", "revoked_at"},
+    _API_KEYS.name: {
+        "key_id",
+        "key_hash",
+        "project_id",
+        "name",
+        "created_at",
+        "revoked_at",
+        "allowed_providers",
+        "expires_at",
+        "last_used_at",
+    },
     _API_KEY_BUDGETS.name: {"key_id", "updated_at"},
     _BUDGET_RESERVATIONS.name: {
         "key_id", "request_id", "window_kind", "window_start",
@@ -1008,6 +1335,38 @@ _REQUIRED_COLUMNS: dict[str, set[str]] = {
     _SCHEMA_VERSIONS.name: {"revision", "description", "applied_at"},
     _REQUEST_USAGE.name: {"request_id", "key_id", "project_id", "created_at", "final_status"},
     _ACCOUNTING_LINEAGES.name: {"lineage_id", "created_at", "status"},
+    _ORGANISATIONS.name: {"id", "name", "slug", "status", "created_at"},
+    _WORKSPACES.name: {
+        "id",
+        "organisation_id",
+        "name",
+        "slug",
+        "is_default",
+        "created_at",
+    },
+    _MEMBERS.name: {"id", "organisation_id", "email", "status", "created_at"},
+    _MEMBER_ROLES.name: {
+        "id",
+        "organisation_id",
+        "member_id",
+        "scope_type",
+        "scope_id",
+        "role",
+        "created_at",
+    },
+    _INVITATIONS.name: {"id", "organisation_id", "email", "created_at"},
+    _TENANT_SESSIONS.name: {
+        "id",
+        "member_id",
+        "organisation_id",
+        "token_hash",
+        "created_at",
+        "last_seen_at",
+        "expires_at",
+        "idle_expires_at",
+    },
+    _TENANT_LOGIN_ATTEMPTS.name: {"key_hash", "failure_count", "locked_until"},
+    _TENANT_AUDIT.name: {"id", "organisation_id", "action", "created_at"},
 }
 
 
@@ -1029,8 +1388,19 @@ def check_schema(bind: Any, *, tables: set[str] | None = None) -> None:
         # Core-owned (see CORE_TABLES) and required by the accounting
         # contract: budget/quota settlement writes lineages. A database
         # missing this table is schema-incompatible, not merely degraded.
-        _ACCOUNTING_LINEAGES.name,
-        # FS-002's three tables are deliberately NOT required here. The spec's
+    _ACCOUNTING_LINEAGES.name,
+    # S0 (WP-01, Phase 58): the five tenant tables are required after 0010.
+    _ORGANISATIONS.name,
+    _WORKSPACES.name,
+    _MEMBERS.name,
+    _MEMBER_ROLES.name,
+    _INVITATIONS.name,
+    # S1 (WP-02, Phase 58): the three tables of revision 0012 are required
+    # after 0012; same rationale as the S0 tables above.
+    _TENANT_SESSIONS.name,
+    _TENANT_LOGIN_ATTEMPTS.name,
+    _TENANT_AUDIT.name,
+    # FS-002's three tables are deliberately NOT required here. The spec's
         # documented rollback is "drop the three tables", and a hard startup
         # requirement would make that rollback brick the gateway. Their absence
         # degrades instead: evidence resolves to unknown (denying required
@@ -1193,16 +1563,46 @@ class PostgresApiKeyStore:
             return record
 
     def list_keys(
-        self, *, limit: int, offset: int
+        self,
+        *,
+        limit: int,
+        offset: int,
+        organisation_id: str | None = None,
+        workspace_id: str | None = None,
+        workspace_ids: list[str] | tuple[str, ...] | None = None,
+        owner_member_id: str | None = None,
+        include_owned_by: str | None = None,
     ) -> tuple[list[ApiKeyRecord], int]:
-        """Paginated key listing, newest first. Never returns key_hash."""
+        """Paginated key listing, newest first. Never returns key_hash.
+
+        S2 (WP-03): optional tenant scope filters. Absent filters list every
+        key, which is the operator view and the pre-S2 behaviour.
+        """
+        filters = []
+        if organisation_id is not None:
+            filters.append(_API_KEYS.c.organisation_id == organisation_id)
+        if workspace_id is not None:
+            filters.append(_API_KEYS.c.workspace_id == workspace_id)
+        if workspace_ids is not None:
+            if include_owned_by is not None:
+                filters.append(
+                    or_(
+                        _API_KEYS.c.workspace_id.in_(list(workspace_ids)),
+                        _API_KEYS.c.owner_member_id == include_owned_by,
+                    )
+                )
+            else:
+                filters.append(_API_KEYS.c.workspace_id.in_(list(workspace_ids)))
+        if owner_member_id is not None:
+            filters.append(_API_KEYS.c.owner_member_id == owner_member_id)
         with self._engine.connect() as connection:
             total = connection.execute(
-                select(func.count()).select_from(_API_KEYS)
+                select(func.count()).select_from(_API_KEYS).where(*filters)
             ).scalar_one()
             rows = (
                 connection.execute(
                     select(_API_KEYS)
+                    .where(*filters)
                     .order_by(_API_KEYS.c.created_at, _API_KEYS.c.key_id)
                     .limit(limit)
                     .offset(offset)
@@ -1211,6 +1611,16 @@ class PostgresApiKeyStore:
                 .all()
             )
         return [_from_row(row) for row in rows], int(total)
+
+    def touch_last_used(self, key_id: str, at: datetime) -> bool:
+        """S2 (P-S2-12): record key use time; never touches revoked rows."""
+        with self._engine.begin() as connection:
+            result = connection.execute(
+                update(_API_KEYS)
+                .where(_API_KEYS.c.key_id == key_id, _API_KEYS.c.revoked_at.is_(None))
+                .values(last_used_at=at)
+            )
+        return result.rowcount == 1
 
     def revoke(self, key_id: str, at: datetime) -> bool:
         with self._engine.begin() as connection:
@@ -2022,6 +2432,16 @@ def _record_values(record: ApiKeyRecord) -> dict[str, Any]:
             if record.allowed_models is not None
             else None
         ),
+        "organisation_id": record.organisation_id,
+        "workspace_id": record.workspace_id,
+        "owner_member_id": record.owner_member_id,
+        "allowed_providers": (
+            list(record.allowed_providers)
+            if record.allowed_providers is not None
+            else None
+        ),
+        "expires_at": record.expires_at,
+        "last_used_at": record.last_used_at,
     }
 
 
@@ -2108,4 +2528,23 @@ def _from_row(row: Any) -> ApiKeyRecord:
             if "allowed_models" in row and row["allowed_models"] is not None
             else None
         ),
+        organisation_id=row["organisation_id"] if "organisation_id" in row else None,
+        workspace_id=row["workspace_id"] if "workspace_id" in row else None,
+        owner_member_id=row["owner_member_id"] if "owner_member_id" in row else None,
+        allowed_providers=(
+            tuple(row["allowed_providers"])
+            if "allowed_providers" in row and row["allowed_providers"] is not None
+            else None
+        ),
+        expires_at=_as_utc_or_none(row["expires_at"] if "expires_at" in row else None),
+        last_used_at=_as_utc_or_none(row["last_used_at"] if "last_used_at" in row else None),
     )
+
+
+def _as_utc_or_none(value: datetime | None) -> datetime | None:
+    """S2: SQLite returns naive datetimes; the new key timestamps are UTC."""
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)

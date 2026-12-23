@@ -15,7 +15,7 @@
 
   --text: #F2F2F0;
   --text-2: #A0A09A;
-  --text-3: #82827A;
+  --text-3: #8E8E86;
 
   --lime: #C8FF7A;
   --lime-muted: #B4F461;
@@ -144,7 +144,7 @@
 
   --text: #121210;
   --text-2: #55554E;
-  --text-3: #6E6E66;
+  --text-3: #66665F;
 
   --lime: #4C7A0B;
   --lime-muted: #3F6609;
@@ -263,6 +263,12 @@ html.is-hidden *::after {
   scrollbar-width: thin;
 }
 
+/* TBR-19 WP-05. The navigation toggle and its scrim live in the shell at every
+   width, outside #rail so renderRail()'s clear() never removes them. Above
+   900px they are hidden and the desktop two-column rail is unchanged. */
+.rail-toggle { display: none; }
+.rail-scrim { display: none; }
+
 .brand {
   display: flex;
   align-items: center;
@@ -331,14 +337,35 @@ html.is-hidden *::after {
   background: var(--panel-2);
 }
 
-.nav-group { padding: 14px 12px 2px; }
+.nav-group { padding: 6px 12px 2px; }
+/* TBR-19 WP-02: each group header is a disclosure button. The 44px row is the
+   hit target (A-A11); the label keeps the old small-caps treatment. */
+.nav-group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px; /* A-A11 target size */
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  color: var(--text-3);
+}
+.nav-group-toggle:hover { color: var(--text-2); background: var(--panel); }
+.nav-group-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .nav-group-label {
   font-size: 9.5px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--text-3);
-  padding: 0 8px 6px;
+  color: inherit;
 }
+.nav-group-glyph { font-size: 9px; line-height: 1; color: inherit; }
+.nav-group-list[hidden] { display: none; }
 
 .nav-item {
   display: grid;
@@ -733,6 +760,40 @@ html.is-hidden *::after {
 }
 .topology-empty .te-sub { font-size: 11px; color: var(--text-3); max-width: 42ch; }
 
+/* ---------- TBR-19 WP-02: Routes workspace tabs ---------- */
+.routes-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 0 0 10px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.routes-tab {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px; /* A-A11 target size */
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.routes-tab:hover { background: var(--panel-2); color: var(--text); }
+.routes-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.routes-tab.is-active {
+  background: var(--panel-2);
+  border-color: var(--lime-edge);
+  color: var(--text);
+}
+.routes-panel { min-width: 0; }
+.routes-panel:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--r-sm); }
+
 /* ---------- tables ---------- */
 .table-wrap { overflow-x: auto; }
 table.data {
@@ -762,6 +823,10 @@ table.data tbody td {
 }
 table.data tbody tr:nth-child(even) { background: var(--row-alt); }
 table.data tbody tr:hover { background: var(--panel-2); }
+/* TBR-19 WP-10: only a row that is already focusable (the traces rows carry
+   tabindex="0") can match; inert rows get no tabindex. The negative offset
+   keeps the ring inside .table-wrap's horizontal scroll box. */
+table.data tbody tr:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 table.data tbody tr:last-child td { border-bottom: 0; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 td.num { position: relative; }
@@ -1040,13 +1105,55 @@ td.unknown { color: var(--text-3); }
 }
 @media (max-width: 900px) {
   .shell { grid-template-columns: 1fr; }
+  /* TBR-19 WP-05. The rail leaves the flow: a slide-over off-canvas to the
+     left, hidden from the tab order and the accessibility tree while closed
+     (visibility: hidden), and shown with .is-open. Tokens only. */
   .rail {
-    position: static;
-    height: auto;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 40;
+    width: 280px;
+    max-width: 85vw;
+    height: 100vh;
+    height: 100dvh;
+    transform: translateX(-100%);
+    visibility: hidden;
+    overflow-y: auto;
+    transition: transform 0.22s var(--ease), visibility 0s linear 0.22s;
   }
-  .rail-foot { display: none; }
+  .rail.is-open {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform 0.22s var(--ease), visibility 0s;
+  }
+  .rail-foot { display: grid; }
+  .rail-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    justify-self: start;
+    margin: 12px 16px 0;
+    min-height: 44px;
+    padding: 8px 12px;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .rail-toggle:hover { border-color: var(--lime); }
+  .rail-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    background: var(--scrim);
+  }
+  .rail-scrim[hidden] { display: none; }
   .topbar { flex-direction: column; align-items: flex-start; }
   .verdict-line { font-size: 17px; }
 }
@@ -2005,3 +2112,165 @@ body.is-reconnecting .live .dot { background: var(--text-3); box-shadow: none; }
   font-size: 10.5px;
   color: var(--text-3);
 }
+
+/* ---------- TBR-19 WP-04: request-detail drawer ----------
+   Non-modal: right-anchored, no scrim, own scroll, tokens only. Sits above the
+   rail (40) and topbar (60), below the toast (90). At <=640px a full-width
+   sheet. */
+#drawer-root { position: relative; z-index: 70; }
+.drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(480px, 100vw);
+  overflow-y: auto;
+  background: var(--panel-2);
+  color: var(--text);
+  border-left: 1px solid var(--border);
+  box-shadow: -8px 0 32px var(--shadow-ambient);
+  padding: 18px 20px 24px;
+  box-sizing: border-box;
+}
+.drawer:focus { outline: none; }
+.drawer:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.drawer-title {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.drawer-title:focus { outline: none; }
+.drawer-sub {
+  margin-top: 4px;
+  font-family: var(--font-data);
+  font-size: 11px;
+  color: var(--text-2);
+}
+.drawer-section { margin-top: 16px; }
+.drawer-h {
+  margin: 0 0 8px;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.drawer-dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 12px;
+}
+.drawer-dl dt { color: var(--text-3); }
+.drawer-dl dd { margin: 0; color: var(--text); overflow-wrap: anywhere; font-family: var(--font-data); }
+.drawer-line, .drawer-note { margin: 6px 0 0; font-size: 12px; color: var(--text-2); }
+.drawer-note { font-family: var(--font-data); font-size: 11px; color: var(--text-3); }
+.drawer-privacy { margin: 0; font-size: 12px; color: var(--text-2); }
+.drawer-candidates { margin: 8px 0 0; padding-left: 18px; font-size: 12px; }
+.drawer-candidates li { margin: 3px 0; }
+.cand-name { font-family: var(--font-data); color: var(--text); }
+.cand-ruling { margin-left: 8px; color: var(--text-2); }
+.cand-ruling::before { content: "— "; color: var(--text-3); }
+.trace-row { cursor: pointer; }
+.trace-row:hover { background: var(--row-alt); }
+.trace-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.trace-id { white-space: nowrap; }
+.trace-outcome .oc { white-space: nowrap; }
+.trace-outcome .oc-detail { margin-left: 6px; color: var(--text-3); font-size: 11px; }
+@media (max-width: 900px) {
+  .drawer { border-left: none; }
+}
+@media (max-width: 640px) {
+  .drawer { width: 100vw; left: 0; box-shadow: none; border-top: 1px solid var(--border); }
+}
+
+/* ---------- TBR-19 WP-03: Models view ----------
+   A tablist (hidden <=640px, a labelled <select> takes its place) beside the
+   selected model's detail pane. Tokens only. */
+.models-wrap {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) 1fr;
+  gap: 16px;
+  padding: 4px 16px 16px;
+}
+.models-tabs { display: flex; flex-direction: column; gap: 4px; }
+.models-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  font: inherit;
+}
+.models-tab:hover { background: var(--panel-2); color: var(--text); }
+.models-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.models-tab.is-active {
+  background: var(--panel-2);
+  border-color: var(--lime-edge);
+  color: var(--text);
+}
+.models-tab-name { font-family: var(--font-data); font-size: 12.5px; }
+.models-tab-meta { font-size: 10.5px; color: var(--text-3); }
+.models-select { display: none; }
+.models-detail { min-width: 0; overflow-x: auto; }
+.models-detail:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--r-sm); }
+.models-detail-title { margin: 0; font-size: 14px; font-family: var(--font-data); color: var(--text); }
+.models-summary {
+  margin: 6px 0 10px;
+  font-family: var(--font-data);
+  font-size: 11px;
+  color: var(--text-2);
+}
+.models-caps { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.models-link { white-space: nowrap; }
+.models-open { color: var(--cyan); text-decoration: none; }
+.models-open:hover { text-decoration: underline; }
+.models-open:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--r-sm); }
+.models-loading { margin: 12px 16px; font-size: 12px; color: var(--text-2); }
+@media (max-width: 640px) {
+  .models-wrap { grid-template-columns: 1fr; }
+  .models-tabs { display: none; }
+  .models-select { display: block; }
+}
+
+/* Wave 2 follow-up (visual pass): drawer Close is a primary-weight control on
+   the drawer surface; the Models table stays inside its pane at 1440px and
+   scrolls horizontally only when it truly cannot fit. */
+.drawer .drawer-close {
+  flex: 0 0 auto;
+  color: var(--text);
+  border-color: var(--border);
+  background: var(--panel-3);
+}
+.drawer .drawer-close:hover { color: var(--text); border-color: var(--border-2); background: var(--panel); }
+.models-detail table.data { width: 100%; }
+.models-detail table.data { font-size: 11px; }
+.models-detail table.data thead th { letter-spacing: 0.06em; padding-left: 6px; padding-right: 6px; }
+.models-detail table.data th,
+.models-detail table.data td { padding-left: 6px; padding-right: 6px; }
+.models-detail table.data td.mono {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 10px;
+}
+.models-caps { gap: 3px; }
+.models-caps .cap-chip { white-space: nowrap; font-size: 9.5px; padding: 1px 4px; }
+.models-detail td.models-state { white-space: nowrap; }
+.models-detail td.models-link { padding-left: 2px; padding-right: 8px; }
+.models-detail a.models-open { font-size: 11px; }

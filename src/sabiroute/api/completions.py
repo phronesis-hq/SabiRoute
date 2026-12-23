@@ -285,6 +285,15 @@ def _route_source_filter(policy: Any) -> dict[str, Any]:
     allowed = getattr(policy, "allowed_source_types", ())
     return {"allowed_source_types": allowed} if allowed else {}
 
+def _key_provider_filter(identity: Any) -> dict[str, Any]:
+    """S2 (P-S2-08/09): pass the key's declared-provider allowlist, if any.
+
+    ``None`` (every legacy key) passes no keyword at all, so the pre-S2 call
+    shape is unchanged. A set is fail-closed inside ``evaluate_candidates``.
+    """
+    allowed = getattr(identity, "allowed_providers", None)
+    return {"allowed_providers": allowed} if allowed is not None else {}
+
 
 def _resolve_target(
     state: GatewayState, model: str, protocol: str | None = None
@@ -1065,6 +1074,10 @@ async def chat_completions(
     attempted: list[str] = []
     last_error_category: str | None = None
     last_deployment: str | None = None
+    # S2 (P-S2-08): the all-excluded provider set of a key allowlist. When the
+    # attempt loop ends with nothing attempted and this is set, the request
+    # answers the existing no-candidate typed error, never a 502 retry loop.
+    provider_no_candidate: tuple[str, ...] | None = None
     actual_usage_parts: list[tuple[int | None, int | None, int | None]] = []
     cost_usage_parts: list[tuple[str, tuple[int | None, int | None, int | None]]] = []
     provider_usage_unknown = False
@@ -1983,6 +1996,7 @@ async def chat_completions(
                 free_pool_decision.eligible_candidates,
                 required_capabilities=classification.required_capabilities,
                 **_route_source_filter(policy),
+                **_key_provider_filter(identity),
             )
         except (KeyError, ValueError):
             return await finish(
@@ -2106,6 +2120,7 @@ async def chat_completions(
             candidates,
             required_capabilities=classification.required_capabilities,
             **_route_source_filter(policy),
+            **_key_provider_filter(identity),
         )
     except (KeyError, ValueError):
         return await finish(
@@ -2117,11 +2132,33 @@ async def chat_completions(
             failure_category="route_configuration_error",
         )
     if not eligibility.capability_eligible_deployments:
+        provider_excluded = any(
+            reason.startswith("provider:")
+            for reasons in eligibility.capability_excluded_deployments.values()
+            for reason in reasons
+        )
+        provider_only = provider_excluded and all(
+            all(reason.startswith("provider:") for reason in reasons)
+            for reasons in eligibility.capability_excluded_deployments.values()
+        )
         return await finish(
             _error_response(
                 503,
-                "No configured deployment is verified for this request's capabilities.",
+                (
+                    "No eligible deployment is allowed for this API key's providers."
+                    if provider_only
+                    else "No configured deployment is verified for this request's capabilities."
+                ),
                 "no_capable_deployment",
+                **(
+                    {
+                        "allowed_providers": sorted(
+                            getattr(identity, "allowed_providers", ()) or ()
+                        )
+                    }
+                    if provider_only
+                    else {}
+                ),
             ),
             failure_category="no_capable_deployment",
         )
@@ -2772,8 +2809,34 @@ async def chat_completions(
                 request_type=classification.request_type,
                 strategy=policy.strategy,
                 **_route_source_filter(policy),
+                **_key_provider_filter(identity),
             )
         except (NoCapableDeploymentError, NoHealthyDeploymentError, ValueError):
+            if not attempted and getattr(identity, "allowed_providers", None) is not None:
+                # S2 (P-S2-08): every candidate was excluded because of the key's
+                # declared-provider allowlist. Remember that fact so the post-loop
+                # path answers the existing no-candidate typed error.
+                try:
+                    probe = state.router.evaluate_candidates(
+                        candidates,
+                        required_capabilities=classification.required_capabilities,
+                        **_route_source_filter(policy),
+                        **_key_provider_filter(identity),
+                    )
+                except (KeyError, ValueError):
+                    probe = None
+                if (
+                    probe is not None
+                    and not probe.capability_eligible_deployments
+                    and probe.capability_excluded_deployments
+                    and all(
+                        all(reason.startswith("provider:") for reason in reasons)
+                        for reasons in probe.capability_excluded_deployments.values()
+                    )
+                ):
+                    provider_no_candidate = tuple(
+                        sorted(set(getattr(identity, "allowed_providers", ()) or ()))
+                    )
             break  # every candidate has been attempted
 
         # SCIE-14 (phase 77), review-r1 finding 1: the transform an attempt
@@ -3700,6 +3763,27 @@ async def chat_completions(
     # is a configuration or health fact, not an outage to defer, so it is
     # never queued and its 503 stands unchanged.
     queue_refusal: str | None = None
+    if not attempted and provider_no_candidate is not None:
+        # S2 (P-S2-08): every candidate was excluded by the key's declared
+        # provider allowlist before health or selection. Answer the existing
+        # no-candidate typed error; never fabricate a fallback or queue it.
+        return await finish(
+            _error_response(
+                503,
+                "No eligible deployment is allowed for this API key's providers.",
+                "no_capable_deployment",
+                allowed_providers=list(provider_no_candidate),
+            ),
+            deployment=last_deployment,
+            tokens=(None, None, None),
+            actual_cost=Decimal("0"),
+            cost_fields=_cost_fields(
+                state,
+                CostProvenance(cost_usd=Decimal("0"), cost_source=COST_SOURCE_LOCAL),
+            ),
+            release_budget=not attempted,
+            failure_category="no_capable_deployment",
+        )
     if attempted:
         receipt, queue_refusal = _queue_exhausted_request(
             state=state,

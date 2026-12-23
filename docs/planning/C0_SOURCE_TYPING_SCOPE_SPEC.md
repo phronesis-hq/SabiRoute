@@ -1,6 +1,6 @@
 # C0 — Source typing scope spec (for owner acceptance)
 
-**Status:** DRAFT — NOT ACCEPTED. For owner acceptance in `docs/planning/APPROVALS.md`. No implementation may start until the owner accepts this spec and assigns a phase number at acceptance (AR-OD-A9).
+**Status:** Accepted (2026-12-22, owner) — recorded in `docs/planning/APPROVALS.md` ("Operation Glasshouse C0"); phase number: pending owner assignment (AR-OD-A9); committed result `e3c0730`.
 **Date:** 2026-12-22 · **Owner:** SabiRoute owner
 **Base:** `main` @ `d69e799` (only base branch, CR-OD-G2). `feat/sabiroute-routing-foundation` is stale; not used.
 **Planning track:** accepted planning slice track C0 → WP-01 → WP-02 → WP-03 → WP-04 (CR-OD-A1, AR-OD-A8).

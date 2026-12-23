@@ -15,6 +15,7 @@ from ..context_intelligence.cache import CacheAlignmentConfig
 from ..context_intelligence.config import ContextIntelligenceSettings
 from ..security.audit import AuditConfig
 from ..security.oidc import OidcSettings
+from ..security.tenant_oidc import TenantOidcSettings
 
 #: Hosts that mean "this machine". FS-010 §5 refuses a ``kind: local``
 #: deployment whose ``api_base`` resolves anywhere else.
@@ -1153,6 +1154,8 @@ class SabiRouteConfig(BaseModel):
     audit: AuditConfig = Field(default_factory=AuditConfig)
     source_typing: SourceTypingSettings = Field(default_factory=SourceTypingSettings)
     cloud_account: CloudAccountSettings = Field(default_factory=CloudAccountSettings)
+    # S1 (WP-02, Phase 58): tenant member OIDC verifier settings. Off by default.
+    tenant_oidc: TenantOidcSettings = Field(default_factory=TenantOidcSettings)
     billing: BillingSettings = Field(default_factory=BillingSettings)
     free_pool: FreePoolSettings = Field(default_factory=FreePoolSettings)
     # SCIE-01 (phase 64): the context-intelligence engine. Off by default;

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en" data-cloud-account="disabled">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Overview — SabiRoute Customer Console</title>
+  <link rel="stylesheet" href="compass.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div class="app-shell">
+    <header class="app-header" role="banner">
+      <div class="brand-block">
+        <span class="brand-mark" aria-hidden="true">SR</span>
+        <span class="brand-name">SabiRoute</span>
+        <span class="brand-sub">Customer console</span>
+      </div>
+      <div class="header-meta">
+        <span id="scope-chip" class="scope-chip" aria-label="No scope selected">No scope selected</span>
+        <button id="scope-switcher" class="button button-secondary scope-switcher" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="scope-listbox" hidden>Scope: No scope selected</button>
+        <ul id="scope-listbox" class="scope-listbox" role="listbox" aria-label="Scope" hidden></ul>
+        <span id="account-name" class="account-name" hidden></span>
+        <button id="session-toggle" class="button button-secondary" type="button" hidden>Your sessions</button>
+        <button id="signout-button" class="button button-secondary" type="button" hidden>Sign out</button>
+        <span class="status-pill">Static foundation</span>
+      </div>
+      <button id="nav-toggle" class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+    </header>
+
+    <nav id="primary-nav" class="primary-nav" aria-label="Customer navigation">
+      <a class="nav-link" data-route="overview" href="#/overview">Overview</a>
+      <a class="nav-link" data-route="activity" href="#/activity">Activity</a>
+      <a class="nav-link" data-route="keys" href="#/keys">Keys</a>
+      <a class="nav-link" data-route="budgets" href="#/budgets">Budgets</a>
+      <a class="nav-link" data-route="wallet" href="#/wallet">Wallet &amp; Billing</a>
+      <a class="nav-link" data-route="members" href="#/members">Members</a>
+      <a class="nav-link" data-route="notifications" href="#/notifications">Notifications</a>
+      <a class="nav-link" data-route="privacy" href="#/privacy">Privacy</a>
+      <a class="nav-link" data-route="audit" href="#/audit">Audit</a>
+      <a class="nav-link" data-route="settings" href="#/settings">Settings</a>
+    </nav>
+
+    <main id="main-content" tabindex="-1">
+      <div id="route-announcer" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
+      <header class="page-head">
+               <h1 id="page-title">Overview</h1>
+      </header>
+      <div id="route-view" data-route-id="overview"></div>
+      <section id="session-panel" class="session-panel" hidden>
+        <h2 id="session-panel-title">Your sessions</h2>
+      </section>
+    </main>
+
+    <footer class="app-footer" role="contentinfo">
+      <p>Static foundation · customer console · no live data</p>
+    </footer>
+  </div>
+
+  <script id="compass-route-registry" type="application/json">
+  {
+    "version": 1,
+    "base": "/portal/",
+    "default": "overview",
+    "queryKeys": ["from", "to", "tz", "model", "provider", "key", "member", "status", "group", "metric", "rollup", "tab"],
+    "activityTabs": ["overview", "trends", "explore"],
+    "routes": [
+      {"id": "overview", "hash": "#/overview", "title": "Overview", "slice": "C-WP-03", "state": "disabled", "roles": ["org_owner", "org_admin", "org_viewer", "workspace_admin", "workspace_member", "workspace_viewer"]},
+      {"id": "activity", "hash": "#/activity", "title": "Activity", "slice": "C-WP-03", "state": "disabled", "roles": ["org_owner", "org_admin", "org_viewer", "workspace_admin", "workspace_member", "workspace_viewer"]},
+      {"id": "keys", "hash": "#/keys", "title": "Keys", "slice": "C-WP-04", "state": "disabled", "roles": ["org_owner", "org_admin", "org_viewer", "workspace_admin", "workspace_member", "workspace_viewer"]},
+      {"id": "key-detail", "hash": "#/keys/{key_id}", "title": "Key detail", "slice": "C-WP-04", "state": "disabled", "roles": ["org_owner", "org_admin", "org_viewer", "workspace_admin", "workspace_member", "workspace_viewer"]},
+      {"id": "budgets", "hash": "#/budgets", "title": "Budgets", "slice": "C-WP-05", "state": "disabled", "roles": ["org_owner", "org_admin", "org_viewer", "workspace_admin", "workspace_member", "workspace_viewer"]},
+      {"id": "wallet", "hash": "#/wallet", "title": "Wallet & Billing", "slice": "C-WP-06", "state": "disabled", "roles": ["org_owner", "org_admin", "org_viewer"]},
+      {"id": "wallet-top-up", "hash": "#/wallet/top-up", "title": "Top up", "slice": "C-WP-06", "state": "disabled", "roles": ["org_owner", "org_admin"]},
+      {"id": "wallet-invoices", "hash": "#/wallet/invoices", "title": "Invoices", "slice": "C-WP-06", "state": "disabled", "roles": ["org_owner", "org_admin", "org_viewer"]},
+      {"id": "members", "hash": "#/members", "title": "Members", "slice": "C-WP-07", "state": "disabled", "roles": ["org_owner", "org_admin", "workspace_admin"]},
+      {"id": "notifications", "hash": "#/notifications", "title": "Notifications", "slice": "C-WP-08", "state": "disabled", "roles": ["org_owner", "org_admin"]},
+      {"id": "privacy", "hash": "#/privacy", "title": "Privacy", "slice": "C-WP-09", "state": "disabled", "roles": ["org_owner", "org_admin", "org_viewer", "workspace_admin"]},
+      {"id": "audit", "hash": "#/audit", "title": "Audit", "slice": "C-WP-10", "state": "disabled", "roles": ["org_owner", "org_admin", "org_viewer"]},
+      {"id": "settings", "hash": "#/settings", "title": "Settings", "slice": "C-WP-07", "state": "disabled", "roles": ["org_owner", "org_admin", "org_viewer", "workspace_admin", "workspace_member", "workspace_viewer"]},
+      {"id": "settings-members", "hash": "#/settings/members", "title": "Members settings", "slice": "C-WP-07", "state": "disabled", "roles": ["org_owner", "org_admin", "workspace_admin"]},
+      {"id": "settings-workspaces", "hash": "#/settings/workspaces", "title": "Workspaces settings", "slice": "C-WP-07", "state": "disabled", "roles": ["org_owner", "org_admin"]},
+      {"id": "settings-billing", "hash": "#/settings/billing", "title": "Billing profile", "slice": "C-WP-06", "state": "disabled", "roles": ["org_owner", "org_admin", "org_viewer"]},
+      {"id": "settings-management-keys", "hash": "#/settings/management-keys", "title": "Management API keys", "slice": "C-WP-10", "state": "disabled", "roles": ["org_owner", "org_admin"]},
+      {"id": "settings-security", "hash": "#/settings/security", "title": "Security settings", "slice": "C-WP-10", "state": "disabled", "roles": ["org_owner", "org_admin"]},
+      {"id": "settings-account", "hash": "#/settings/account", "title": "Account settings", "slice": "C-WP-07", "state": "disabled", "roles": ["org_owner", "org_admin", "org_viewer", "workspace_admin", "workspace_member", "workspace_viewer"]},
+      {"id": "sign-in", "hash": "#/sign-in", "title": "Sign in", "slice": "C-WP-02", "state": "auth-shell", "liveAuth": true, "roles": []},
+      {"id": "sign-up", "hash": "#/sign-up", "title": "Create your account", "slice": "C-WP-02", "state": "auth-shell", "liveAuth": true, "roles": []},
+      {"id": "invitation-accept", "hash": "#/invitations/accept", "title": "Accept invitation", "slice": "C-WP-02", "state": "auth-shell", "liveAuth": true, "roles": []},
+      {"id": "not-found", "hash": "#/not-found", "title": "Page not found", "slice": "C-WP-01", "state": "not-found", "roles": []}
+    ]
+  }
+  </script>
+  <script src="compass.js" defer></script>
+</body>
+</html>

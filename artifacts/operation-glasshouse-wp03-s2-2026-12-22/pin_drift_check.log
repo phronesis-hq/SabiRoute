@@ -1,0 +1,42 @@
+..........FF......                                                       [100%]
+=================================== FAILURES ===================================
+_______________ test_pinned_versions_are_what_the_runners_report _______________
+
+    def test_pinned_versions_are_what_the_runners_report() -> None:
+        if not CLAUDE_BINARY.exists():
+            pytest.skip("pinned Claude Code binary is not installed")
+        if not CODEX_BINARY.exists():
+            pytest.skip("pinned Codex binary is not installed")
+>       assert ClaudeCodeRunner(str(CLAUDE_BINARY)).version == CLAUDE_VERSION
+E       AssertionError: assert '2.1.356' == '2.1.347'
+E         
+E         - 2.1.347
+E         + 2.1.356
+
+tests/test_harness_conformance_r2b.py:203: AssertionError
+_____________________ test_claude_code_conformance_passes ______________________
+
+tmp_path = PosixPath('/private/var/folders/vg/k3hvkp554l3753l245ysjs9r0000gn/T/pytest-of-airm2/pytest-708/test_claude_code_conformance_p0')
+claude_manifest = HarnessManifest(format=1, id='claude-code', name='Claude Code', maintainer='SabiRoute project', verified_against=Verif...harness/manifests/claude-code.harness.yaml', sha256='37783e7f737a61d013e6d0eb2f69cae319b6520b265b706d810c70f1b72c059e')
+
+    @pytest.mark.skipif(
+        not CLAUDE_BINARY.exists(), reason="pinned Claude Code binary is not installed"
+    )
+    def test_claude_code_conformance_passes(
+        tmp_path: Path, claude_manifest: Any
+    ) -> None:
+        evidence = _real_run(tmp_path, claude_manifest)
+    
+        assert evidence.completed is True
+        assert evidence.harness == "claude-code"
+>       assert evidence.harness_version == CLAUDE_VERSION
+E       AssertionError: assert '2.1.356' == '2.1.347'
+E         
+E         - 2.1.347
+E         + 2.1.356
+
+tests/test_harness_conformance_r2b.py:222: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_harness_conformance_r2b.py::test_pinned_versions_are_what_the_runners_report
+FAILED tests/test_harness_conformance_r2b.py::test_claude_code_conformance_passes
+2 failed, 16 passed in 3.67s

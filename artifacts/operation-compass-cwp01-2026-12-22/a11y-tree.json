@@ -1,0 +1,155 @@
+{
+  "generatedAt": "2026-12-22T17:53:15.791Z",
+  "url": "http://127.0.0.1:64980/portal/",
+  "chrome": "Chrome/159.0.8154.113",
+  "expectedChecks": 12,
+  "checks": [
+    {
+      "id": "C01",
+      "title": "document has a title and lang=en",
+      "ok": true,
+      "detail": {
+        "title": "Overview — SabiRoute Customer Console",
+        "lang": "en"
+      }
+    },
+    {
+      "id": "C02",
+      "title": "banner, navigation, main and contentinfo landmarks are exposed",
+      "ok": true,
+      "detail": {
+        "landmarks": {
+          "banner": true,
+          "navigation": true,
+          "main": true,
+          "contentinfo": true
+        },
+        "axRoles": [
+          "banner",
+          "navigation",
+          "main",
+          "contentinfo"
+        ]
+      }
+    },
+    {
+      "id": "C03",
+      "title": "skip link names and targets #main-content",
+      "ok": true,
+      "detail": {
+        "text": "Skip to main content",
+        "href": "#main-content",
+        "targetExists": true
+      }
+    },
+    {
+      "id": "C04",
+      "title": "primary navigation has named links and one aria-current page",
+      "ok": true,
+      "detail": {
+        "navLinks": 10,
+        "navCurrent": [
+          "Overview"
+        ]
+      }
+    },
+    {
+      "id": "C05",
+      "title": "one h1 and a polite atomic route announcer exist",
+      "ok": true,
+      "detail": {
+        "h1s": [
+          "Overview"
+        ],
+        "announcer": {
+          "id": "route-announcer",
+          "role": "status",
+          "live": "polite",
+          "atomic": "true"
+        }
+      }
+    },
+    {
+      "id": "C06",
+      "title": "all 23 registry routes resolve and unknown hash is neutral not-found",
+      "ok": true,
+      "detail": {
+        "routeCount": 23,
+        "routeFailures": [],
+        "unknown": "not-found"
+      }
+    },
+    {
+      "id": "C07",
+      "title": "disabled state is visible/announced and fabricates no metric value",
+      "ok": true,
+      "detail": {
+        "disabledState": {
+          "text": "Customer console is not enabledThis is the static foundation for the SabiRoute customer console. Sign-in and account data are not available yet.Route: Overview",
+          "role": "status"
+        },
+        "metricValues": []
+      }
+    },
+    {
+      "id": "C08",
+      "title": "auth shells are named, disabled and non-submitting",
+      "ok": true,
+      "detail": {
+        "authFailures": []
+      }
+    },
+    {
+      "id": "C09",
+      "title": "all visible interactive controls have accessible names",
+      "ok": true,
+      "detail": {
+        "interactive": 11,
+        "unnamed": []
+      }
+    },
+    {
+      "id": "C10",
+      "title": "no broken IDREFs, duplicate ids or focusable aria-hidden content",
+      "ok": true,
+      "detail": {
+        "missingIdrefs": [],
+        "duplicateIds": [],
+        "focusableHidden": []
+      }
+    },
+    {
+      "id": "C11",
+      "title": "mobile 390px nav disclosure toggles, closes on Escape and restores focus",
+      "ok": true,
+      "detail": {
+        "mobileBefore": {
+          "toggleVisible": true,
+          "expanded": "false",
+          "navDisplay": "none"
+        },
+        "mobileOpen": {
+          "expanded": "true",
+          "navDisplay": "flex"
+        },
+        "mobileClosed": {
+          "expanded": "false",
+          "navDisplay": "none",
+          "focusId": "nav-toggle"
+        }
+      }
+    },
+    {
+      "id": "C12",
+      "title": "no /admin, /v1 or external network requests during the customer walk",
+      "ok": true,
+      "detail": {
+        "requestCount": 4,
+        "badRequests": []
+      }
+    }
+  ],
+  "passed": 12,
+  "failed": 0,
+  "scope": "Automated customer shell accessibility-tree inspection only. Not a human screen-reader pass; no live auth/data and no FastAPI /portal/ mount are present in C-WP-01."
+}

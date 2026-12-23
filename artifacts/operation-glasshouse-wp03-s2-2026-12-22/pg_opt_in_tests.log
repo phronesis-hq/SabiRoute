@@ -1,0 +1,5 @@
+................................................s....................... [ 51%]
+...................................................................      [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_r3_real_service_controls.py:373: SABIROUTE_TEST_REDIS_URL is not set; real Redis control skipped
+138 passed, 1 skipped in 5.34s

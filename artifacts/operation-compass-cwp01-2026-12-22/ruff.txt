@@ -1,0 +1,2852 @@
+I001 [*] Import block is un-sorted or un-formatted
+ --> SabiRoute-Media-Library-v3.0/scripts/verify-library.py:3:1
+  |
+1 |   #!/usr/bin/env python3
+2 |
+3 | / from pathlib import Path
+4 | | import sys
+5 | | import xml.etree.ElementTree as ET
+6 | |
+7 | | from PIL import Image
+  | |_____________________^
+help: Organize imports
+  |
+2 |
+  - from pathlib import Path
+3 | import sys
+4 | import xml.etree.ElementTree as ET
+5 + from pathlib import Path
+6 |
+7 | from PIL import Image
+  -
+8 |
+  |
+
+I001 [*] Import block is un-sorted or un-formatted
+ --> create_review_bundle.py:1:1
+  |
+1 | / from pathlib import Path
+2 | | from datetime import datetime
+3 | | import hashlib
+4 | | import re
+5 | | import zipfile
+  | |______________^
+6 |
+7 |   ROOT = Path.cwd()
+  |
+help: Organize imports
+  |
+  - from pathlib import Path
+  - from datetime import datetime
+1 | import hashlib
+2 | import re
+3 | import zipfile
+4 + from datetime import datetime
+5 + from pathlib import Path
+6 |
+  |
+
+F841 Local variable `rel` is assigned to but never used
+  --> create_review_bundle.py:81:5
+   |
+79 | # Avoid bundling secrets, local environments, databases, and binaries.
+80 | def is_sensitive(path):
+81 |     rel = str(path.relative_to(ROOT)).lower()
+   |     ^^^
+82 |     name = path.name.lower()
+83 |     if any(part in EXCLUDED_PARTS for part in path.relative_to(ROOT).parts):
+   |
+help: Remove assignment to unused variable `rel`
+
+E501 Line too long (101 > 100)
+ --> docs/planning/harness-plane/tools/merge_board.py:3:101
+  |
+1 | #!/usr/bin/env python3
+2 | """merge_board.py [--apply] [--readme PATH] [--addendum PATH]
+3 | Appends the Harness Plane rows from BOARD_ADDENDUM.md to the status board in docs/planning/README.md.
+  |                                                                                                     ^
+4 | Dry run by default. With --apply: writes README.md.bak first, appends once (idempotent). Stdlib only."""
+5 | import argparse, os, re, shutil, sys
+  |
+
+E501 Line too long (104 > 100)
+ --> docs/planning/harness-plane/tools/merge_board.py:4:101
+  |
+2 | """merge_board.py [--apply] [--readme PATH] [--addendum PATH]
+3 | Appends the Harness Plane rows from BOARD_ADDENDUM.md to the status board in docs/planning/README.md.
+4 | Dry run by default. With --apply: writes README.md.bak first, appends once (idempotent). Stdlib only."""
+  |                                                                                                     ^^^^
+5 | import argparse, os, re, shutil, sys
+  |
+
+E401 [*] Multiple imports on one line
+ --> docs/planning/harness-plane/tools/merge_board.py:5:1
+  |
+3 | Appends the Harness Plane rows from BOARD_ADDENDUM.md to the status board in docs/planning/README.md.
+4 | Dry run by default. With --apply: writes README.md.bak first, appends once (idempotent). Stdlib only."""
+5 | import argparse, os, re, shutil, sys
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+6 |
+7 | HERE = os.path.dirname(os.path.abspath(__file__))
+  |
+help: Split imports
+   |
+4  | Dry run by default. With --apply: writes README.md.bak first, appends once (idempotent). Stdlib only."""
+   - import argparse, os, re, shutil, sys
+5  + import argparse
+6  + import os
+7  + import re
+8  + import shutil
+9  + import sys
+10 |
+   |
+
+I001 [*] Import block is un-sorted or un-formatted
+ --> docs/planning/harness-plane/tools/merge_board.py:5:1
+  |
+3 | Appends the Harness Plane rows from BOARD_ADDENDUM.md to the status board in docs/planning/README.md.
+4 | Dry run by default. With --apply: writes README.md.bak first, appends once (idempotent). Stdlib only."""
+5 | import argparse, os, re, shutil, sys
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+6 |
+7 | HERE = os.path.dirname(os.path.abspath(__file__))
+  |
+help: Organize imports
+   |
+4  | Dry run by default. With --apply: writes README.md.bak first, appends once (idempotent). Stdlib only."""
+   - import argparse, os, re, shutil, sys
+5  + import argparse
+6  + import os
+7  + import re
+8  + import shutil
+9  + import sys
+10 |
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/merge_board.py:11:55
+   |
+ 9 |     rows = []
+10 |     for line in open(path):
+11 |         if re.match(r"^\| (R-\d+b?|L-[6-9]) \|", line): rows.append(line.rstrip("\n"))
+   |                                                       ^
+12 |     return rows
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/merge_board.py:21:16
+   |
+19 |     a = ap.parse_args()
+20 |     rows = rows_from(a.addendum)
+21 |     if not rows: print("no rows found in addendum"); return 2
+   |                ^
+22 |     lines = open(a.readme).read().split("\n")
+23 |     if any(re.match(r"^\| R-0 \|", l) for l in lines): print("board already contains R-0; nothing to do"); return 0
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/merge_board.py:21:52
+   |
+19 |     a = ap.parse_args()
+20 |     rows = rows_from(a.addendum)
+21 |     if not rows: print("no rows found in addendum"); return 2
+   |                                                    ^
+22 |     lines = open(a.readme).read().split("\n")
+23 |     if any(re.match(r"^\| R-0 \|", l) for l in lines): print("board already contains R-0; nothing to do"); return 0
+   |
+
+E741 Ambiguous variable name: `l`
+  --> docs/planning/harness-plane/tools/merge_board.py:23:43
+   |
+21 |     if not rows: print("no rows found in addendum"); return 2
+22 |     lines = open(a.readme).read().split("\n")
+23 |     if any(re.match(r"^\| R-0 \|", l) for l in lines): print("board already contains R-0; nothing to do"); return 0
+   |                                           ^
+24 |     last = max((i for i, l in enumerate(lines) if re.match(r"^\| (L-5|B-3) \|", l)), default=None)
+25 |     if last is None: print("could not find the board's last row (L-5 or B-3); not changing anything"); return 2
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/merge_board.py:23:54
+   |
+21 |     if not rows: print("no rows found in addendum"); return 2
+22 |     lines = open(a.readme).read().split("\n")
+23 |     if any(re.match(r"^\| R-0 \|", l) for l in lines): print("board already contains R-0; nothing to do"); return 0
+   |                                                      ^
+24 |     last = max((i for i, l in enumerate(lines) if re.match(r"^\| (L-5|B-3) \|", l)), default=None)
+25 |     if last is None: print("could not find the board's last row (L-5 or B-3); not changing anything"); return 2
+   |
+
+E501 Line too long (115 > 100)
+  --> docs/planning/harness-plane/tools/merge_board.py:23:101
+   |
+21 |     if not rows: print("no rows found in addendum"); return 2
+22 |     lines = open(a.readme).read().split("\n")
+23 |     if any(re.match(r"^\| R-0 \|", l) for l in lines): print("board already contains R-0; nothing to do"); return 0
+   |                                                                                                     ^^^^^^^^^^^^^^^
+24 |     last = max((i for i, l in enumerate(lines) if re.match(r"^\| (L-5|B-3) \|", l)), default=None)
+25 |     if last is None: print("could not find the board's last row (L-5 or B-3); not changing anything"); return 2
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/merge_board.py:23:106
+   |
+21 |     if not rows: print("no rows found in addendum"); return 2
+22 |     lines = open(a.readme).read().split("\n")
+23 |     if any(re.match(r"^\| R-0 \|", l) for l in lines): print("board already contains R-0; nothing to do"); return 0
+   |                                                                                                          ^
+24 |     last = max((i for i, l in enumerate(lines) if re.match(r"^\| (L-5|B-3) \|", l)), default=None)
+25 |     if last is None: print("could not find the board's last row (L-5 or B-3); not changing anything"); return 2
+   |
+
+E741 Ambiguous variable name: `l`
+  --> docs/planning/harness-plane/tools/merge_board.py:24:26
+   |
+22 |     lines = open(a.readme).read().split("\n")
+23 |     if any(re.match(r"^\| R-0 \|", l) for l in lines): print("board already contains R-0; nothing to do"); return 0
+24 |     last = max((i for i, l in enumerate(lines) if re.match(r"^\| (L-5|B-3) \|", l)), default=None)
+   |                          ^
+25 |     if last is None: print("could not find the board's last row (L-5 or B-3); not changing anything"); return 2
+26 |     print(f"would insert {len(rows)} rows after line {last + 1} of {a.readme}:")
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/merge_board.py:25:20
+   |
+23 |     if any(re.match(r"^\| R-0 \|", l) for l in lines): print("board already contains R-0; nothing to do"); return 0
+24 |     last = max((i for i, l in enumerate(lines) if re.match(r"^\| (L-5|B-3) \|", l)), default=None)
+25 |     if last is None: print("could not find the board's last row (L-5 or B-3); not changing anything"); return 2
+   |                    ^
+26 |     print(f"would insert {len(rows)} rows after line {last + 1} of {a.readme}:")
+27 |     for r in rows: print("  " + r[:110])
+   |
+
+E501 Line too long (111 > 100)
+  --> docs/planning/harness-plane/tools/merge_board.py:25:101
+   |
+23 |     if any(re.match(r"^\| R-0 \|", l) for l in lines): print("board already contains R-0; nothing to do"); return 0
+24 |     last = max((i for i, l in enumerate(lines) if re.match(r"^\| (L-5|B-3) \|", l)), default=None)
+25 |     if last is None: print("could not find the board's last row (L-5 or B-3); not changing anything"); return 2
+   |                                                                                                     ^^^^^^^^^^^
+26 |     print(f"would insert {len(rows)} rows after line {last + 1} of {a.readme}:")
+27 |     for r in rows: print("  " + r[:110])
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/merge_board.py:25:102
+   |
+23 |     if any(re.match(r"^\| R-0 \|", l) for l in lines): print("board already contains R-0; nothing to do"); return 0
+24 |     last = max((i for i, l in enumerate(lines) if re.match(r"^\| (L-5|B-3) \|", l)), default=None)
+25 |     if last is None: print("could not find the board's last row (L-5 or B-3); not changing anything"); return 2
+   |                                                                                                      ^
+26 |     print(f"would insert {len(rows)} rows after line {last + 1} of {a.readme}:")
+27 |     for r in rows: print("  " + r[:110])
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/merge_board.py:27:18
+   |
+25 |     if last is None: print("could not find the board's last row (L-5 or B-3); not changing anything"); return 2
+26 |     print(f"would insert {len(rows)} rows after line {last + 1} of {a.readme}:")
+27 |     for r in rows: print("  " + r[:110])
+   |                  ^
+28 |     if not a.apply: print("\n(dry run; use --apply to write)"); return 0
+29 |     shutil.copy(a.readme, a.readme + ".bak")
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/merge_board.py:28:19
+   |
+26 |     print(f"would insert {len(rows)} rows after line {last + 1} of {a.readme}:")
+27 |     for r in rows: print("  " + r[:110])
+28 |     if not a.apply: print("\n(dry run; use --apply to write)"); return 0
+   |                   ^
+29 |     shutil.copy(a.readme, a.readme + ".bak")
+30 |     lines[last + 1:last + 1] = rows
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/merge_board.py:28:63
+   |
+26 |     print(f"would insert {len(rows)} rows after line {last + 1} of {a.readme}:")
+27 |     for r in rows: print("  " + r[:110])
+28 |     if not a.apply: print("\n(dry run; use --apply to write)"); return 0
+   |                                                               ^
+29 |     shutil.copy(a.readme, a.readme + ".bak")
+30 |     lines[last + 1:last + 1] = rows
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/merge_board.py:32:48
+   |
+30 |     lines[last + 1:last + 1] = rows
+31 |     open(a.readme, "w").write("\n".join(lines))
+32 |     print(f"\napplied. backup: {a.readme}.bak"); return 0
+   |                                                ^
+33 |
+34 | if __name__ == "__main__": sys.exit(main())
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/merge_board.py:34:26
+   |
+32 |     print(f"\napplied. backup: {a.readme}.bak"); return 0
+33 |
+34 | if __name__ == "__main__": sys.exit(main())
+   |                          ^
+
+E401 [*] Multiple imports on one line
+ --> docs/planning/harness-plane/tools/test_validate_manifest.py:3:1
+  |
+1 | #!/usr/bin/env python3
+2 | """Tests for validate_manifest.py. Run: python3 tools/test_validate_manifest.py"""
+3 | import copy, os, sys, unittest
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+4 | import yaml
+5 | HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+  |
+help: Split imports
+  |
+2 | """Tests for validate_manifest.py. Run: python3 tools/test_validate_manifest.py"""
+  - import copy, os, sys, unittest
+3 + import copy
+4 + import os
+5 + import sys
+6 + import unittest
+7 | import yaml
+  |
+
+I001 [*] Import block is un-sorted or un-formatted
+ --> docs/planning/harness-plane/tools/test_validate_manifest.py:3:1
+  |
+1 |   #!/usr/bin/env python3
+2 |   """Tests for validate_manifest.py. Run: python3 tools/test_validate_manifest.py"""
+3 | / import copy, os, sys, unittest
+4 | | import yaml
+  | |___________^
+5 |   HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+6 |   from validate_manifest import validate
+  |
+help: Organize imports
+   |
+2  | """Tests for validate_manifest.py. Run: python3 tools/test_validate_manifest.py"""
+   - import copy, os, sys, unittest
+3  + import copy
+4  + import os
+5  + import sys
+6  + import unittest
+7  +
+8  | import yaml
+9  +
+10 | HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+   |
+
+F401 [*] `copy` imported but unused
+ --> docs/planning/harness-plane/tools/test_validate_manifest.py:3:8
+  |
+1 | #!/usr/bin/env python3
+2 | """Tests for validate_manifest.py. Run: python3 tools/test_validate_manifest.py"""
+3 | import copy, os, sys, unittest
+  |        ^^^^
+4 | import yaml
+5 | HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+  |
+help: Remove unused import: `copy`
+  |
+2 | """Tests for validate_manifest.py. Run: python3 tools/test_validate_manifest.py"""
+  - import copy, os, sys, unittest
+3 + import os, sys, unittest
+4 | import yaml
+  |
+
+E702 Multiple statements on one line (semicolon)
+ --> docs/planning/harness-plane/tools/test_validate_manifest.py:5:50
+  |
+3 | import copy, os, sys, unittest
+4 | import yaml
+5 | HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+  |                                                  ^
+6 | from validate_manifest import validate
+7 | EX = os.path.join(HERE, "..", "manifests", "examples")
+  |
+
+E402 Module level import not at top of file
+ --> docs/planning/harness-plane/tools/test_validate_manifest.py:6:1
+  |
+4 | import yaml
+5 | HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+6 | from validate_manifest import validate
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+7 | EX = os.path.join(HERE, "..", "manifests", "examples")
+8 | def load(n):
+  |
+help: Move module level imports to top of file
+
+I001 [*] Import block is un-sorted or un-formatted
+ --> docs/planning/harness-plane/tools/test_validate_manifest.py:6:1
+  |
+4 | import yaml
+5 | HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+6 | from validate_manifest import validate
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+7 | EX = os.path.join(HERE, "..", "manifests", "examples")
+8 | def load(n):
+  |
+help: Organize imports
+  |
+6 | from validate_manifest import validate
+7 +
+8 | EX = os.path.join(HERE, "..", "manifests", "examples")
+  |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:9:40
+   |
+ 7 | EX = os.path.join(HERE, "..", "manifests", "examples")
+ 8 | def load(n):
+ 9 |     with open(os.path.join(EX, n)) as f: return yaml.safe_load(f)
+   |                                        ^
+10 |
+11 | class T(unittest.TestCase):
+   |
+
+E501 Line too long (111 > 100)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:15:101
+   |
+13 |     def bad(self, needle):
+14 |         errs = validate(self.m)
+15 |         self.assertTrue(any(needle in e for e in errs), f"expected an error containing {needle!r}, got {errs}")
+   |                                                                                                     ^^^^^^^^^^^
+16 |     def test_examples_valid(self):
+17 |         for n in sorted(os.listdir(EX)): self.assertEqual(validate(load(n)), [], n)
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:17:40
+   |
+15 |         self.assertTrue(any(needle in e for e in errs), f"expected an error containing {needle!r}, got {errs}")
+16 |     def test_examples_valid(self):
+17 |         for n in sorted(os.listdir(EX)): self.assertEqual(validate(load(n)), [], n)
+   |                                        ^
+18 |     def test_shell_wrapper_rejected(self): self.m["launch"]["argv"] = ["bash", "-c", "opencode"]; self.bad("shell wrapper")
+19 |     def test_argv_string_rejected(self): self.m["launch"]["argv"] = "opencode --flag"; self.bad("list of non-empty strings")
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:18:97
+   |
+16 |     def test_examples_valid(self):
+17 |         for n in sorted(os.listdir(EX)): self.assertEqual(validate(load(n)), [], n)
+18 |     def test_shell_wrapper_rejected(self): self.m["launch"]["argv"] = ["bash", "-c", "opencode"]; self.bad("shell wrapper")
+   |                                                                                                 ^
+19 |     def test_argv_string_rejected(self): self.m["launch"]["argv"] = "opencode --flag"; self.bad("list of non-empty strings")
+20 |     def test_relative_command_with_slash_rejected(self): self.m["launch"]["argv"] = ["./evil"]; self.bad("bare command name")
+   |
+
+E501 Line too long (123 > 100)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:18:101
+   |
+16 |     def test_examples_valid(self):
+17 |         for n in sorted(os.listdir(EX)): self.assertEqual(validate(load(n)), [], n)
+18 |     def test_shell_wrapper_rejected(self): self.m["launch"]["argv"] = ["bash", "-c", "opencode"]; self.bad("shell wrapper")
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^
+19 |     def test_argv_string_rejected(self): self.m["launch"]["argv"] = "opencode --flag"; self.bad("list of non-empty strings")
+20 |     def test_relative_command_with_slash_rejected(self): self.m["launch"]["argv"] = ["./evil"]; self.bad("bare command name")
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:19:86
+   |
+17 |         for n in sorted(os.listdir(EX)): self.assertEqual(validate(load(n)), [], n)
+18 |     def test_shell_wrapper_rejected(self): self.m["launch"]["argv"] = ["bash", "-c", "opencode"]; self.bad("shell wrapper")
+19 |     def test_argv_string_rejected(self): self.m["launch"]["argv"] = "opencode --flag"; self.bad("list of non-empty strings")
+   |                                                                                      ^
+20 |     def test_relative_command_with_slash_rejected(self): self.m["launch"]["argv"] = ["./evil"]; self.bad("bare command name")
+21 |     def test_seat_key_in_file_rejected(self): self.m["connect"]["files"][0]["template"] = "token={{seat.key}}"; self.bad("must not be …
+   |
+
+E501 Line too long (124 > 100)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:19:101
+   |
+17 |         for n in sorted(os.listdir(EX)): self.assertEqual(validate(load(n)), [], n)
+18 |     def test_shell_wrapper_rejected(self): self.m["launch"]["argv"] = ["bash", "-c", "opencode"]; self.bad("shell wrapper")
+19 |     def test_argv_string_rejected(self): self.m["launch"]["argv"] = "opencode --flag"; self.bad("list of non-empty strings")
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^
+20 |     def test_relative_command_with_slash_rejected(self): self.m["launch"]["argv"] = ["./evil"]; self.bad("bare command name")
+21 |     def test_seat_key_in_file_rejected(self): self.m["connect"]["files"][0]["template"] = "token={{seat.key}}"; self.bad("must not be …
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:20:95
+   |
+18 |     def test_shell_wrapper_rejected(self): self.m["launch"]["argv"] = ["bash", "-c", "opencode"]; self.bad("shell wrapper")
+19 |     def test_argv_string_rejected(self): self.m["launch"]["argv"] = "opencode --flag"; self.bad("list of non-empty strings")
+20 |     def test_relative_command_with_slash_rejected(self): self.m["launch"]["argv"] = ["./evil"]; self.bad("bare command name")
+   |                                                                                               ^
+21 |     def test_seat_key_in_file_rejected(self): self.m["connect"]["files"][0]["template"] = "token={{seat.key}}"; self.bad("must not be …
+22 |     def test_seat_key_in_argv_rejected(self): self.m["launch"]["argv"] = ["opencode", "--key", "{{seat.key}}"]; self.bad("never appear…
+   |
+
+E501 Line too long (125 > 100)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:20:101
+   |
+18 |     def test_shell_wrapper_rejected(self): self.m["launch"]["argv"] = ["bash", "-c", "opencode"]; self.bad("shell wrapper")
+19 |     def test_argv_string_rejected(self): self.m["launch"]["argv"] = "opencode --flag"; self.bad("list of non-empty strings")
+20 |     def test_relative_command_with_slash_rejected(self): self.m["launch"]["argv"] = ["./evil"]; self.bad("bare command name")
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^
+21 |     def test_seat_key_in_file_rejected(self): self.m["connect"]["files"][0]["template"] = "token={{seat.key}}"; self.bad("must not be …
+22 |     def test_seat_key_in_argv_rejected(self): self.m["launch"]["argv"] = ["opencode", "--key", "{{seat.key}}"]; self.bad("never appear…
+   |
+
+E501 Line too long (152 > 100)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:21:101
+   |
+19 | …rgv"] = "opencode --flag"; self.bad("list of non-empty strings")
+20 | …f.m["launch"]["argv"] = ["./evil"]; self.bad("bare command name")
+21 | …t"]["files"][0]["template"] = "token={{seat.key}}"; self.bad("must not be written to files")
+   |                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+22 | …"]["argv"] = ["opencode", "--key", "{{seat.key}}"]; self.bad("never appear in argv")
+23 | …les"][0]["path"] = "../escape.json"; self.bad("no '..'")
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:21:111
+   |
+19 |     def test_argv_string_rejected(self): self.m["launch"]["argv"] = "opencode --flag"; self.bad("list of non-empty strings")
+20 |     def test_relative_command_with_slash_rejected(self): self.m["launch"]["argv"] = ["./evil"]; self.bad("bare command name")
+21 |     def test_seat_key_in_file_rejected(self): self.m["connect"]["files"][0]["template"] = "token={{seat.key}}"; self.bad("must not be …
+   |                                                                                                               ^
+22 |     def test_seat_key_in_argv_rejected(self): self.m["launch"]["argv"] = ["opencode", "--key", "{{seat.key}}"]; self.bad("never appear…
+23 |     def test_traversal_rejected(self): self.m["connect"]["files"][0]["path"] = "../escape.json"; self.bad("no '..'")
+   |
+
+E501 Line too long (144 > 100)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:22:101
+   |
+20 | … self.m["launch"]["argv"] = ["./evil"]; self.bad("bare command name")
+21 | …nnect"]["files"][0]["template"] = "token={{seat.key}}"; self.bad("must not be written to files")
+22 | …unch"]["argv"] = ["opencode", "--key", "{{seat.key}}"]; self.bad("never appear in argv")
+   |                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+23 | …["files"][0]["path"] = "../escape.json"; self.bad("no '..'")
+24 | …ct"]["files"][0]["path"] = "/etc/passwd"; self.bad("relative to the seat home")
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:22:111
+   |
+20 |     def test_relative_command_with_slash_rejected(self): self.m["launch"]["argv"] = ["./evil"]; self.bad("bare command name")
+21 |     def test_seat_key_in_file_rejected(self): self.m["connect"]["files"][0]["template"] = "token={{seat.key}}"; self.bad("must not be …
+22 |     def test_seat_key_in_argv_rejected(self): self.m["launch"]["argv"] = ["opencode", "--key", "{{seat.key}}"]; self.bad("never appear…
+   |                                                                                                               ^
+23 |     def test_traversal_rejected(self): self.m["connect"]["files"][0]["path"] = "../escape.json"; self.bad("no '..'")
+24 |     def test_absolute_path_rejected(self): self.m["connect"]["files"][0]["path"] = "/etc/passwd"; self.bad("relative to the seat home")
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:23:96
+   |
+21 |     def test_seat_key_in_file_rejected(self): self.m["connect"]["files"][0]["template"] = "token={{seat.key}}"; self.bad("must not be …
+22 |     def test_seat_key_in_argv_rejected(self): self.m["launch"]["argv"] = ["opencode", "--key", "{{seat.key}}"]; self.bad("never appear…
+23 |     def test_traversal_rejected(self): self.m["connect"]["files"][0]["path"] = "../escape.json"; self.bad("no '..'")
+   |                                                                                                ^
+24 |     def test_absolute_path_rejected(self): self.m["connect"]["files"][0]["path"] = "/etc/passwd"; self.bad("relative to the seat home")
+25 |     def test_tilde_path_rejected(self): self.m["connect"]["files"][0]["path"] = "~/.config/x"; self.bad("relative to the seat home")
+   |
+
+E501 Line too long (116 > 100)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:23:101
+   |
+21 |     def test_seat_key_in_file_rejected(self): self.m["connect"]["files"][0]["template"] = "token={{seat.key}}"; self.bad("must not be …
+22 |     def test_seat_key_in_argv_rejected(self): self.m["launch"]["argv"] = ["opencode", "--key", "{{seat.key}}"]; self.bad("never appear…
+23 |     def test_traversal_rejected(self): self.m["connect"]["files"][0]["path"] = "../escape.json"; self.bad("no '..'")
+   |                                                                                                     ^^^^^^^^^^^^^^^^
+24 |     def test_absolute_path_rejected(self): self.m["connect"]["files"][0]["path"] = "/etc/passwd"; self.bad("relative to the seat home")
+25 |     def test_tilde_path_rejected(self): self.m["connect"]["files"][0]["path"] = "~/.config/x"; self.bad("relative to the seat home")
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:24:97
+   |
+22 |     def test_seat_key_in_argv_rejected(self): self.m["launch"]["argv"] = ["opencode", "--key", "{{seat.key}}"]; self.bad("never appear…
+23 |     def test_traversal_rejected(self): self.m["connect"]["files"][0]["path"] = "../escape.json"; self.bad("no '..'")
+24 |     def test_absolute_path_rejected(self): self.m["connect"]["files"][0]["path"] = "/etc/passwd"; self.bad("relative to the seat home")
+   |                                                                                                 ^
+25 |     def test_tilde_path_rejected(self): self.m["connect"]["files"][0]["path"] = "~/.config/x"; self.bad("relative to the seat home")
+26 |     def test_bad_file_mode_rejected(self): self.m["connect"]["files"][0]["mode"] = "0777"; self.bad("mode must be")
+   |
+
+E501 Line too long (135 > 100)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:24:101
+   |
+22 | …m["launch"]["argv"] = ["opencode", "--key", "{{seat.key}}"]; self.bad("never appear in argv")
+23 | …ect"]["files"][0]["path"] = "../escape.json"; self.bad("no '..'")
+24 | …connect"]["files"][0]["path"] = "/etc/passwd"; self.bad("relative to the seat home")
+   |                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+25 | …nect"]["files"][0]["path"] = "~/.config/x"; self.bad("relative to the seat home")
+26 | …connect"]["files"][0]["mode"] = "0777"; self.bad("mode must be")
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:25:94
+   |
+23 |     def test_traversal_rejected(self): self.m["connect"]["files"][0]["path"] = "../escape.json"; self.bad("no '..'")
+24 |     def test_absolute_path_rejected(self): self.m["connect"]["files"][0]["path"] = "/etc/passwd"; self.bad("relative to the seat home")
+25 |     def test_tilde_path_rejected(self): self.m["connect"]["files"][0]["path"] = "~/.config/x"; self.bad("relative to the seat home")
+   |                                                                                              ^
+26 |     def test_bad_file_mode_rejected(self): self.m["connect"]["files"][0]["mode"] = "0777"; self.bad("mode must be")
+27 |     def test_unknown_top_field_rejected(self): self.m["post_install_script"] = "curl x | sh"; self.bad("unknown top-level field")
+   |
+
+E501 Line too long (132 > 100)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:25:101
+   |
+23 |     def test_traversal_rejected(self): self.m["connect"]["files"][0]["path"] = "../escape.json"; self.bad("no '..'")
+24 |     def test_absolute_path_rejected(self): self.m["connect"]["files"][0]["path"] = "/etc/passwd"; self.bad("relative to the seat home")
+25 |     def test_tilde_path_rejected(self): self.m["connect"]["files"][0]["path"] = "~/.config/x"; self.bad("relative to the seat home")
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+26 |     def test_bad_file_mode_rejected(self): self.m["connect"]["files"][0]["mode"] = "0777"; self.bad("mode must be")
+27 |     def test_unknown_top_field_rejected(self): self.m["post_install_script"] = "curl x | sh"; self.bad("unknown top-level field")
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:26:90
+   |
+24 |     def test_absolute_path_rejected(self): self.m["connect"]["files"][0]["path"] = "/etc/passwd"; self.bad("relative to the seat home")
+25 |     def test_tilde_path_rejected(self): self.m["connect"]["files"][0]["path"] = "~/.config/x"; self.bad("relative to the seat home")
+26 |     def test_bad_file_mode_rejected(self): self.m["connect"]["files"][0]["mode"] = "0777"; self.bad("mode must be")
+   |                                                                                          ^
+27 |     def test_unknown_top_field_rejected(self): self.m["post_install_script"] = "curl x | sh"; self.bad("unknown top-level field")
+28 |     def test_missing_verified_against(self): del self.m["verified_against"]; self.bad("verified_against is required")
+   |
+
+E501 Line too long (115 > 100)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:26:101
+   |
+24 |     def test_absolute_path_rejected(self): self.m["connect"]["files"][0]["path"] = "/etc/passwd"; self.bad("relative to the seat home")
+25 |     def test_tilde_path_rejected(self): self.m["connect"]["files"][0]["path"] = "~/.config/x"; self.bad("relative to the seat home")
+26 |     def test_bad_file_mode_rejected(self): self.m["connect"]["files"][0]["mode"] = "0777"; self.bad("mode must be")
+   |                                                                                                     ^^^^^^^^^^^^^^^
+27 |     def test_unknown_top_field_rejected(self): self.m["post_install_script"] = "curl x | sh"; self.bad("unknown top-level field")
+28 |     def test_missing_verified_against(self): del self.m["verified_against"]; self.bad("verified_against is required")
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:27:93
+   |
+25 |     def test_tilde_path_rejected(self): self.m["connect"]["files"][0]["path"] = "~/.config/x"; self.bad("relative to the seat home")
+26 |     def test_bad_file_mode_rejected(self): self.m["connect"]["files"][0]["mode"] = "0777"; self.bad("mode must be")
+27 |     def test_unknown_top_field_rejected(self): self.m["post_install_script"] = "curl x | sh"; self.bad("unknown top-level field")
+   |                                                                                             ^
+28 |     def test_missing_verified_against(self): del self.m["verified_against"]; self.bad("verified_against is required")
+29 |     def test_unknown_template_var(self): self.m["launch"]["env"]["X_Y"] = "{{user.home}}"; self.bad("unknown template variable")
+   |
+
+E501 Line too long (129 > 100)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:27:101
+   |
+25 |     def test_tilde_path_rejected(self): self.m["connect"]["files"][0]["path"] = "~/.config/x"; self.bad("relative to the seat home")
+26 |     def test_bad_file_mode_rejected(self): self.m["connect"]["files"][0]["mode"] = "0777"; self.bad("mode must be")
+27 |     def test_unknown_top_field_rejected(self): self.m["post_install_script"] = "curl x | sh"; self.bad("unknown top-level field")
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+28 |     def test_missing_verified_against(self): del self.m["verified_against"]; self.bad("verified_against is required")
+29 |     def test_unknown_template_var(self): self.m["launch"]["env"]["X_Y"] = "{{user.home}}"; self.bad("unknown template variable")
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:28:76
+   |
+26 |     def test_bad_file_mode_rejected(self): self.m["connect"]["files"][0]["mode"] = "0777"; self.bad("mode must be")
+27 |     def test_unknown_top_field_rejected(self): self.m["post_install_script"] = "curl x | sh"; self.bad("unknown top-level field")
+28 |     def test_missing_verified_against(self): del self.m["verified_against"]; self.bad("verified_against is required")
+   |                                                                            ^
+29 |     def test_unknown_template_var(self): self.m["launch"]["env"]["X_Y"] = "{{user.home}}"; self.bad("unknown template variable")
+30 |     def test_tested_needs_version(self): self.m["verified_against"]["status"] = "tested"; self.bad("concrete harness_version")
+   |
+
+E501 Line too long (117 > 100)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:28:101
+   |
+26 |     def test_bad_file_mode_rejected(self): self.m["connect"]["files"][0]["mode"] = "0777"; self.bad("mode must be")
+27 |     def test_unknown_top_field_rejected(self): self.m["post_install_script"] = "curl x | sh"; self.bad("unknown top-level field")
+28 |     def test_missing_verified_against(self): del self.m["verified_against"]; self.bad("verified_against is required")
+   |                                                                                                     ^^^^^^^^^^^^^^^^^
+29 |     def test_unknown_template_var(self): self.m["launch"]["env"]["X_Y"] = "{{user.home}}"; self.bad("unknown template variable")
+30 |     def test_tested_needs_version(self): self.m["verified_against"]["status"] = "tested"; self.bad("concrete harness_version")
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:29:90
+   |
+27 |     def test_unknown_top_field_rejected(self): self.m["post_install_script"] = "curl x | sh"; self.bad("unknown top-level field")
+28 |     def test_missing_verified_against(self): del self.m["verified_against"]; self.bad("verified_against is required")
+29 |     def test_unknown_template_var(self): self.m["launch"]["env"]["X_Y"] = "{{user.home}}"; self.bad("unknown template variable")
+   |                                                                                          ^
+30 |     def test_tested_needs_version(self): self.m["verified_against"]["status"] = "tested"; self.bad("concrete harness_version")
+31 |     def test_tested_with_evidence_ok(self):
+   |
+
+E501 Line too long (128 > 100)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:29:101
+   |
+27 |     def test_unknown_top_field_rejected(self): self.m["post_install_script"] = "curl x | sh"; self.bad("unknown top-level field")
+28 |     def test_missing_verified_against(self): del self.m["verified_against"]; self.bad("verified_against is required")
+29 |     def test_unknown_template_var(self): self.m["launch"]["env"]["X_Y"] = "{{user.home}}"; self.bad("unknown template variable")
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+30 |     def test_tested_needs_version(self): self.m["verified_against"]["status"] = "tested"; self.bad("concrete harness_version")
+31 |     def test_tested_with_evidence_ok(self):
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:30:89
+   |
+28 |     def test_missing_verified_against(self): del self.m["verified_against"]; self.bad("verified_against is required")
+29 |     def test_unknown_template_var(self): self.m["launch"]["env"]["X_Y"] = "{{user.home}}"; self.bad("unknown template variable")
+30 |     def test_tested_needs_version(self): self.m["verified_against"]["status"] = "tested"; self.bad("concrete harness_version")
+   |                                                                                         ^
+31 |     def test_tested_with_evidence_ok(self):
+32 |         self.m["verified_against"].update({"status": "tested", "harness_version": "1.2.3", "protocols_tested": ["openai_chat"]})
+   |
+
+E501 Line too long (126 > 100)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:30:101
+   |
+28 |     def test_missing_verified_against(self): del self.m["verified_against"]; self.bad("verified_against is required")
+29 |     def test_unknown_template_var(self): self.m["launch"]["env"]["X_Y"] = "{{user.home}}"; self.bad("unknown template variable")
+30 |     def test_tested_needs_version(self): self.m["verified_against"]["status"] = "tested"; self.bad("concrete harness_version")
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+31 |     def test_tested_with_evidence_ok(self):
+32 |         self.m["verified_against"].update({"status": "tested", "harness_version": "1.2.3", "protocols_tested": ["openai_chat"]})
+   |
+
+E501 Line too long (128 > 100)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:32:101
+   |
+30 |     def test_tested_needs_version(self): self.m["verified_against"]["status"] = "tested"; self.bad("concrete harness_version")
+31 |     def test_tested_with_evidence_ok(self):
+32 |         self.m["verified_against"].update({"status": "tested", "harness_version": "1.2.3", "protocols_tested": ["openai_chat"]})
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+33 |         self.assertEqual(validate(self.m), [])
+34 |     def test_full_access_default_rejected(self): self.m["permissions"]["modes"]["full"] = {}; self.m["permissions"]["default"] = "full…
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:34:93
+   |
+32 |         self.m["verified_against"].update({"status": "tested", "harness_version": "1.2.3", "protocols_tested": ["openai_chat"]})
+33 |         self.assertEqual(validate(self.m), [])
+34 |     def test_full_access_default_rejected(self): self.m["permissions"]["modes"]["full"] = {}; self.m["permissions"]["default"] = "full…
+   |                                                                                             ^
+35 |     def test_protocols_validated(self): self.m["protocols"] = ["carrier_pigeon"]; self.bad("protocols must be")
+36 |     def test_env_name_validated(self): self.m["connect"]["env"]["lowercase"] = "x"; self.bad("invalid environment variable name")
+   |
+
+E501 Line too long (164 > 100)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:34:101
+   |
+32 | …rness_version": "1.2.3", "protocols_tested": ["openai_chat"]})
+33 | …
+34 | …ns"]["modes"]["full"] = {}; self.m["permissions"]["default"] = "full"; self.bad("least-privilege")
+   |                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+35 | …rrier_pigeon"]; self.bad("protocols must be")
+36 | …owercase"] = "x"; self.bad("invalid environment variable name")
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:34:136
+   |
+32 | …ss_version": "1.2.3", "protocols_tested": ["openai_chat"]})
+33 | …
+34 | …]["modes"]["full"] = {}; self.m["permissions"]["default"] = "full"; self.bad("least-privilege")
+   |                                                                    ^
+35 | …er_pigeon"]; self.bad("protocols must be")
+36 | …rcase"] = "x"; self.bad("invalid environment variable name")
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:35:81
+   |
+33 |         self.assertEqual(validate(self.m), [])
+34 |     def test_full_access_default_rejected(self): self.m["permissions"]["modes"]["full"] = {}; self.m["permissions"]["default"] = "full…
+35 |     def test_protocols_validated(self): self.m["protocols"] = ["carrier_pigeon"]; self.bad("protocols must be")
+   |                                                                                 ^
+36 |     def test_env_name_validated(self): self.m["connect"]["env"]["lowercase"] = "x"; self.bad("invalid environment variable name")
+37 |     def test_permission_argv_append_valid(self): self.m["permissions"]["modes"]["ask"] = {"argv_append": ["--flag"]}; self.assertEqual…
+   |
+
+E501 Line too long (111 > 100)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:35:101
+   |
+33 |         self.assertEqual(validate(self.m), [])
+34 |     def test_full_access_default_rejected(self): self.m["permissions"]["modes"]["full"] = {}; self.m["permissions"]["default"] = "full…
+35 |     def test_protocols_validated(self): self.m["protocols"] = ["carrier_pigeon"]; self.bad("protocols must be")
+   |                                                                                                     ^^^^^^^^^^^
+36 |     def test_env_name_validated(self): self.m["connect"]["env"]["lowercase"] = "x"; self.bad("invalid environment variable name")
+37 |     def test_permission_argv_append_valid(self): self.m["permissions"]["modes"]["ask"] = {"argv_append": ["--flag"]}; self.assertEqual…
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:36:83
+   |
+34 |     def test_full_access_default_rejected(self): self.m["permissions"]["modes"]["full"] = {}; self.m["permissions"]["default"] = "full…
+35 |     def test_protocols_validated(self): self.m["protocols"] = ["carrier_pigeon"]; self.bad("protocols must be")
+36 |     def test_env_name_validated(self): self.m["connect"]["env"]["lowercase"] = "x"; self.bad("invalid environment variable name")
+   |                                                                                   ^
+37 |     def test_permission_argv_append_valid(self): self.m["permissions"]["modes"]["ask"] = {"argv_append": ["--flag"]}; self.assertEqual…
+   |
+
+E501 Line too long (129 > 100)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:36:101
+   |
+34 |     def test_full_access_default_rejected(self): self.m["permissions"]["modes"]["full"] = {}; self.m["permissions"]["default"] = "full…
+35 |     def test_protocols_validated(self): self.m["protocols"] = ["carrier_pigeon"]; self.bad("protocols must be")
+36 |     def test_env_name_validated(self): self.m["connect"]["env"]["lowercase"] = "x"; self.bad("invalid environment variable name")
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+37 |     def test_permission_argv_append_valid(self): self.m["permissions"]["modes"]["ask"] = {"argv_append": ["--flag"]}; self.assertEqual…
+   |
+
+E501 Line too long (156 > 100)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:37:101
+   |
+35 | …["carrier_pigeon"]; self.bad("protocols must be")
+36 | …]["lowercase"] = "x"; self.bad("invalid environment variable name")
+37 | …ssions"]["modes"]["ask"] = {"argv_append": ["--flag"]}; self.assertEqual(validate(self.m), [])
+   |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+38 | …
+39 | …
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:37:117
+   |
+35 |     def test_protocols_validated(self): self.m["protocols"] = ["carrier_pigeon"]; self.bad("protocols must be")
+36 |     def test_env_name_validated(self): self.m["connect"]["env"]["lowercase"] = "x"; self.bad("invalid environment variable name")
+37 |     def test_permission_argv_append_valid(self): self.m["permissions"]["modes"]["ask"] = {"argv_append": ["--flag"]}; self.assertEqual…
+   |                                                                                                                     ^
+38 |
+39 | if __name__ == "__main__": unittest.main(verbosity=1)
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/test_validate_manifest.py:39:26
+   |
+37 |     def test_permission_argv_append_valid(self): self.m["permissions"]["modes"]["ask"] = {"argv_append": ["--flag"]}; self.assertEqual…
+38 |
+39 | if __name__ == "__main__": unittest.main(verbosity=1)
+   |                          ^
+
+E501 Line too long (112 > 100)
+ --> docs/planning/harness-plane/tools/validate_manifest.py:3:101
+  |
+1 | #!/usr/bin/env python3
+2 | """validate_manifest.py <manifest.yaml>...
+3 | Reference validator for HARNESS_MANIFEST_SPEC_v1.md. Needs PyYAML. Exit 0 = all valid, 1 = at least one invalid.
+  |                                                                                                     ^^^^^^^^^^^^
+4 | This is a spec-conformance tool, not a security boundary: SabiRoute must re-validate at load time."""
+5 | import os, re, sys
+  |
+
+E501 Line too long (101 > 100)
+ --> docs/planning/harness-plane/tools/validate_manifest.py:4:101
+  |
+2 | """validate_manifest.py <manifest.yaml>...
+3 | Reference validator for HARNESS_MANIFEST_SPEC_v1.md. Needs PyYAML. Exit 0 = all valid, 1 = at least one invalid.
+4 | This is a spec-conformance tool, not a security boundary: SabiRoute must re-validate at load time."""
+  |                                                                                                     ^
+5 | import os, re, sys
+6 | import yaml
+  |
+
+E401 [*] Multiple imports on one line
+ --> docs/planning/harness-plane/tools/validate_manifest.py:5:1
+  |
+3 | Reference validator for HARNESS_MANIFEST_SPEC_v1.md. Needs PyYAML. Exit 0 = all valid, 1 = at least one invalid.
+4 | This is a spec-conformance tool, not a security boundary: SabiRoute must re-validate at load time."""
+5 | import os, re, sys
+  | ^^^^^^^^^^^^^^^^^^
+6 | import yaml
+  |
+help: Split imports
+  |
+4 | This is a spec-conformance tool, not a security boundary: SabiRoute must re-validate at load time."""
+  - import os, re, sys
+5 + import os
+6 + import re
+7 + import sys
+8 | import yaml
+  |
+
+I001 [*] Import block is un-sorted or un-formatted
+ --> docs/planning/harness-plane/tools/validate_manifest.py:5:1
+  |
+3 |   Reference validator for HARNESS_MANIFEST_SPEC_v1.md. Needs PyYAML. Exit 0 = all valid, 1 = at least one invalid.
+4 |   This is a spec-conformance tool, not a security boundary: SabiRoute must re-validate at load time."""
+5 | / import os, re, sys
+6 | | import yaml
+  | |___________^
+7 |
+8 |   PROTOCOLS = {"openai_chat", "anthropic_messages", "openai_responses"}
+  |
+help: Organize imports
+  |
+4 | This is a spec-conformance tool, not a security boundary: SabiRoute must re-validate at load time."""
+  - import os, re, sys
+5 + import os
+6 + import re
+7 + import sys
+8 +
+9 | import yaml
+  |
+
+E501 Line too long (108 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:9:101
+   |
+ 8 | PROTOCOLS = {"openai_chat", "anthropic_messages", "openai_responses"}
+ 9 | SHELLS = {"sh", "bash", "zsh", "dash", "fish", "ksh", "csh", "tcsh", "cmd", "cmd.exe", "powershell", "pwsh"}
+   |                                                                                                     ^^^^^^^^
+10 | TOP = {"format", "id", "name", "maintainer", "homepage", "verified_against", "install", "protocols", "requires",
+11 |        "connect", "launch", "ready", "permissions", "guidance", "resume", "on_budget_exhausted", "limits",
+   |
+
+E501 Line too long (112 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:10:101
+   |
+ 8 | PROTOCOLS = {"openai_chat", "anthropic_messages", "openai_responses"}
+ 9 | SHELLS = {"sh", "bash", "zsh", "dash", "fish", "ksh", "csh", "tcsh", "cmd", "cmd.exe", "powershell", "pwsh"}
+10 | TOP = {"format", "id", "name", "maintainer", "homepage", "verified_against", "install", "protocols", "requires",
+   |                                                                                                     ^^^^^^^^^^^^
+11 |        "connect", "launch", "ready", "permissions", "guidance", "resume", "on_budget_exhausted", "limits",
+12 |        "conformance"}
+   |
+
+E501 Line too long (106 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:11:101
+   |
+ 9 | SHELLS = {"sh", "bash", "zsh", "dash", "fish", "ksh", "csh", "tcsh", "cmd", "cmd.exe", "powershell", "pwsh"}
+10 | TOP = {"format", "id", "name", "maintainer", "homepage", "verified_against", "install", "protocols", "requires",
+11 |        "connect", "launch", "ready", "permissions", "guidance", "resume", "on_budget_exhausted", "limits",
+   |                                                                                                     ^^^^^^
+12 |        "conformance"}
+13 | CONFORMANCE = {"config_path", "extra_env", "completion_event", "stream_required", "virtual_model"}
+   |
+
+E501 Line too long (129 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:14:101
+   |
+12 |        "conformance"}
+13 | CONFORMANCE = {"config_path", "extra_env", "completion_event", "stream_required", "virtual_model"}
+14 | VARS = {"gateway.base_url", "gateway.openai_base_url", "seat.key", "seat.id", "seat.name", "seat.home", "seat.cwd", "seat.model"}
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+15 | TEMPLATE = re.compile(r"\{\{\s*([a-zA-Z_.]+)\s*\}\}")
+16 | ID_RX = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:24:97
+   |
+22 | def check_argv(path, argv, errs):
+23 |     if not isinstance(argv, list) or not argv or not all(isinstance(a, str) and a for a in argv):
+24 |         errs.append(f"{path}: must be a non-empty list of non-empty strings (no shell strings)"); return
+   |                                                                                                 ^
+25 |     base = os.path.basename(argv[0]).lower()
+26 |     if base in SHELLS: errs.append(f"{path}: shell wrapper '{argv[0]}' is not allowed")
+   |
+
+E501 Line too long (104 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:24:101
+   |
+22 | def check_argv(path, argv, errs):
+23 |     if not isinstance(argv, list) or not argv or not all(isinstance(a, str) and a for a in argv):
+24 |         errs.append(f"{path}: must be a non-empty list of non-empty strings (no shell strings)"); return
+   |                                                                                                     ^^^^
+25 |     base = os.path.basename(argv[0]).lower()
+26 |     if base in SHELLS: errs.append(f"{path}: shell wrapper '{argv[0]}' is not allowed")
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:26:22
+   |
+24 |         errs.append(f"{path}: must be a non-empty list of non-empty strings (no shell strings)"); return
+25 |     base = os.path.basename(argv[0]).lower()
+26 |     if base in SHELLS: errs.append(f"{path}: shell wrapper '{argv[0]}' is not allowed")
+   |                      ^
+27 |     if "/" in argv[0] and not argv[0].startswith("/"): errs.append(f"{path}: argv[0] must be a bare command name or an absolute path")
+28 |     for a in argv:
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:27:54
+   |
+25 |     base = os.path.basename(argv[0]).lower()
+26 |     if base in SHELLS: errs.append(f"{path}: shell wrapper '{argv[0]}' is not allowed")
+27 |     if "/" in argv[0] and not argv[0].startswith("/"): errs.append(f"{path}: argv[0] must be a bare command name or an absolute path")
+   |                                                      ^
+28 |     for a in argv:
+29 |         for v in tvars(a):
+   |
+
+E501 Line too long (134 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:27:101
+   |
+25 |     base = os.path.basename(argv[0]).lower()
+26 |     if base in SHELLS: errs.append(f"{path}: shell wrapper '{argv[0]}' is not allowed")
+27 |     if "/" in argv[0] and not argv[0].startswith("/"): errs.append(f"{path}: argv[0] must be a bare command name or an absolute path")
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+28 |     for a in argv:
+29 |         for v in tvars(a):
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:30:29
+   |
+28 |     for a in argv:
+29 |         for v in tvars(a):
+30 |             if v not in VARS: errs.append(f"{path}: unknown template variable '{v}'")
+   |                             ^
+31 |             if v == "seat.key": errs.append(f"{path}: seat.key must never appear in argv")
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:31:31
+   |
+29 |         for v in tvars(a):
+30 |             if v not in VARS: errs.append(f"{path}: unknown template variable '{v}'")
+31 |             if v == "seat.key": errs.append(f"{path}: seat.key must never appear in argv")
+   |                               ^
+32 |
+33 | def check_env(path, env, errs, allow_key=True):
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:34:33
+   |
+33 | def check_env(path, env, errs, allow_key=True):
+34 |     if not isinstance(env, dict): errs.append(f"{path}: must be a mapping"); return
+   |                                 ^
+35 |     for k, v in env.items():
+36 |         if not ENV_RX.match(str(k)): errs.append(f"{path}.{k}: invalid environment variable name")
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:34:76
+   |
+33 | def check_env(path, env, errs, allow_key=True):
+34 |     if not isinstance(env, dict): errs.append(f"{path}: must be a mapping"); return
+   |                                                                            ^
+35 |     for k, v in env.items():
+36 |         if not ENV_RX.match(str(k)): errs.append(f"{path}.{k}: invalid environment variable name")
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:36:36
+   |
+34 |     if not isinstance(env, dict): errs.append(f"{path}: must be a mapping"); return
+35 |     for k, v in env.items():
+36 |         if not ENV_RX.match(str(k)): errs.append(f"{path}.{k}: invalid environment variable name")
+   |                                    ^
+37 |         if not isinstance(v, str): errs.append(f"{path}.{k}: value must be a string"); continue
+38 |         for t in tvars(v):
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:37:34
+   |
+35 |     for k, v in env.items():
+36 |         if not ENV_RX.match(str(k)): errs.append(f"{path}.{k}: invalid environment variable name")
+37 |         if not isinstance(v, str): errs.append(f"{path}.{k}: value must be a string"); continue
+   |                                  ^
+38 |         for t in tvars(v):
+39 |             if t not in VARS: errs.append(f"{path}.{k}: unknown template variable '{t}'")
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:37:86
+   |
+35 |     for k, v in env.items():
+36 |         if not ENV_RX.match(str(k)): errs.append(f"{path}.{k}: invalid environment variable name")
+37 |         if not isinstance(v, str): errs.append(f"{path}.{k}: value must be a string"); continue
+   |                                                                                      ^
+38 |         for t in tvars(v):
+39 |             if t not in VARS: errs.append(f"{path}.{k}: unknown template variable '{t}'")
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:39:29
+   |
+37 |         if not isinstance(v, str): errs.append(f"{path}.{k}: value must be a string"); continue
+38 |         for t in tvars(v):
+39 |             if t not in VARS: errs.append(f"{path}.{k}: unknown template variable '{t}'")
+   |                             ^
+40 |             if t == "seat.key" and not allow_key: errs.append(f"{path}.{k}: seat.key not allowed here")
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:40:49
+   |
+38 |         for t in tvars(v):
+39 |             if t not in VARS: errs.append(f"{path}.{k}: unknown template variable '{t}'")
+40 |             if t == "seat.key" and not allow_key: errs.append(f"{path}.{k}: seat.key not allowed here")
+   |                                                 ^
+41 |
+42 | def validate(doc):
+   |
+
+E501 Line too long (103 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:40:101
+   |
+38 |         for t in tvars(v):
+39 |             if t not in VARS: errs.append(f"{path}.{k}: unknown template variable '{t}'")
+40 |             if t == "seat.key" and not allow_key: errs.append(f"{path}.{k}: seat.key not allowed here")
+   |                                                                                                     ^^^
+41 |
+42 | def validate(doc):
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:44:33
+   |
+42 | def validate(doc):
+43 |     errs = []
+44 |     if not isinstance(doc, dict): return ["manifest must be a mapping"]
+   |                                 ^
+45 |     for k in doc:
+46 |         if k not in TOP: errs.append(f"unknown top-level field '{k}'")
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:46:24
+   |
+44 |     if not isinstance(doc, dict): return ["manifest must be a mapping"]
+45 |     for k in doc:
+46 |         if k not in TOP: errs.append(f"unknown top-level field '{k}'")
+   |                        ^
+47 |     if doc.get("format") != 1: errs.append("format must be 1")
+48 |     if not isinstance(doc.get("id"), str) or not ID_RX.match(doc.get("id", "")): errs.append("id must match ^[a-z0-9][a-z0-9-]{0,39}$")
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:47:30
+   |
+45 |     for k in doc:
+46 |         if k not in TOP: errs.append(f"unknown top-level field '{k}'")
+47 |     if doc.get("format") != 1: errs.append("format must be 1")
+   |                              ^
+48 |     if not isinstance(doc.get("id"), str) or not ID_RX.match(doc.get("id", "")): errs.append("id must match ^[a-z0-9][a-z0-9-]{0,39}$")
+49 |     for k in ("name", "maintainer"):
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:48:80
+   |
+46 |         if k not in TOP: errs.append(f"unknown top-level field '{k}'")
+47 |     if doc.get("format") != 1: errs.append("format must be 1")
+48 |     if not isinstance(doc.get("id"), str) or not ID_RX.match(doc.get("id", "")): errs.append("id must match ^[a-z0-9][a-z0-9-]{0,39}$")
+   |                                                                                ^
+49 |     for k in ("name", "maintainer"):
+50 |         if not isinstance(doc.get(k), str) or not doc.get(k).strip(): errs.append(f"{k} is required")
+   |
+
+E501 Line too long (135 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:48:101
+   |
+46 |         if k not in TOP: errs.append(f"unknown top-level field '{k}'")
+47 |     if doc.get("format") != 1: errs.append("format must be 1")
+48 |     if not isinstance(doc.get("id"), str) or not ID_RX.match(doc.get("id", "")): errs.append("id must match ^[a-z0-9][a-z0-9-]{0,39}$")
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+49 |     for k in ("name", "maintainer"):
+50 |         if not isinstance(doc.get(k), str) or not doc.get(k).strip(): errs.append(f"{k} is required")
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:50:69
+   |
+48 |     if not isinstance(doc.get("id"), str) or not ID_RX.match(doc.get("id", "")): errs.append("id must match ^[a-z0-9][a-z0-9-]{0,39}$")
+49 |     for k in ("name", "maintainer"):
+50 |         if not isinstance(doc.get(k), str) or not doc.get(k).strip(): errs.append(f"{k} is required")
+   |                                                                     ^
+51 |     va = doc.get("verified_against")
+52 |     if not isinstance(va, dict): errs.append("verified_against is required")
+   |
+
+E501 Line too long (101 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:50:101
+   |
+48 |     if not isinstance(doc.get("id"), str) or not ID_RX.match(doc.get("id", "")): errs.append("id must match ^[a-z0-9][a-z0-9-]{0,39}$")
+49 |     for k in ("name", "maintainer"):
+50 |         if not isinstance(doc.get(k), str) or not doc.get(k).strip(): errs.append(f"{k} is required")
+   |                                                                                                     ^
+51 |     va = doc.get("verified_against")
+52 |     if not isinstance(va, dict): errs.append("verified_against is required")
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:52:32
+   |
+50 |         if not isinstance(doc.get(k), str) or not doc.get(k).strip(): errs.append(f"{k} is required")
+51 |     va = doc.get("verified_against")
+52 |     if not isinstance(va, dict): errs.append("verified_against is required")
+   |                                ^
+53 |     else:
+54 |         if va.get("status") not in ("tested", "untested"): errs.append("verified_against.status must be tested or untested")
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:54:58
+   |
+52 |     if not isinstance(va, dict): errs.append("verified_against is required")
+53 |     else:
+54 |         if va.get("status") not in ("tested", "untested"): errs.append("verified_against.status must be tested or untested")
+   |                                                          ^
+55 |         if not isinstance(va.get("date"), (str,)) and not hasattr(va.get("date"), "isoformat"): errs.append("verified_against.date is …
+56 |         if va.get("status") == "tested":
+   |
+
+E501 Line too long (124 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:54:101
+   |
+52 |     if not isinstance(va, dict): errs.append("verified_against is required")
+53 |     else:
+54 |         if va.get("status") not in ("tested", "untested"): errs.append("verified_against.status must be tested or untested")
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^
+55 |         if not isinstance(va.get("date"), (str,)) and not hasattr(va.get("date"), "isoformat"): errs.append("verified_against.date is …
+56 |         if va.get("status") == "tested":
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:55:95
+   |
+53 |     else:
+54 |         if va.get("status") not in ("tested", "untested"): errs.append("verified_against.status must be tested or untested")
+55 |         if not isinstance(va.get("date"), (str,)) and not hasattr(va.get("date"), "isoformat"): errs.append("verified_against.date is …
+   |                                                                                               ^
+56 |         if va.get("status") == "tested":
+57 |             hv = va.get("harness_version")
+   |
+
+E501 Line too long (144 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:55:101
+   |
+53 | …
+54 | …): errs.append("verified_against.status must be tested or untested")
+55 | …t hasattr(va.get("date"), "isoformat"): errs.append("verified_against.date is required")
+   |                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+56 | …
+57 | …
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:58:54
+   |
+56 |         if va.get("status") == "tested":
+57 |             hv = va.get("harness_version")
+58 |             if not hv or str(hv).lower() == "unknown": errs.append("status tested requires a concrete harness_version")
+   |                                                      ^
+59 |             if not va.get("protocols_tested"): errs.append("status tested requires protocols_tested")
+60 |     pr = doc.get("protocols")
+   |
+
+E501 Line too long (119 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:58:101
+   |
+56 |         if va.get("status") == "tested":
+57 |             hv = va.get("harness_version")
+58 |             if not hv or str(hv).lower() == "unknown": errs.append("status tested requires a concrete harness_version")
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^
+59 |             if not va.get("protocols_tested"): errs.append("status tested requires protocols_tested")
+60 |     pr = doc.get("protocols")
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:59:46
+   |
+57 |             hv = va.get("harness_version")
+58 |             if not hv or str(hv).lower() == "unknown": errs.append("status tested requires a concrete harness_version")
+59 |             if not va.get("protocols_tested"): errs.append("status tested requires protocols_tested")
+   |                                              ^
+60 |     pr = doc.get("protocols")
+61 |     if not isinstance(pr, list) or not pr or not set(pr) <= PROTOCOLS: errs.append(f"protocols must be a non-empty subset of {sorted(P…
+   |
+
+E501 Line too long (101 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:59:101
+   |
+57 |             hv = va.get("harness_version")
+58 |             if not hv or str(hv).lower() == "unknown": errs.append("status tested requires a concrete harness_version")
+59 |             if not va.get("protocols_tested"): errs.append("status tested requires protocols_tested")
+   |                                                                                                     ^
+60 |     pr = doc.get("protocols")
+61 |     if not isinstance(pr, list) or not pr or not set(pr) <= PROTOCOLS: errs.append(f"protocols must be a non-empty subset of {sorted(P…
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:61:70
+   |
+59 |             if not va.get("protocols_tested"): errs.append("status tested requires protocols_tested")
+60 |     pr = doc.get("protocols")
+61 |     if not isinstance(pr, list) or not pr or not set(pr) <= PROTOCOLS: errs.append(f"protocols must be a non-empty subset of {sorted(P…
+   |                                                                      ^
+62 |     inst = doc.get("install")
+63 |     if inst is not None:
+   |
+
+E501 Line too long (146 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:61:101
+   |
+59 | …d("status tested requires protocols_tested")
+60 | …
+61 | …<= PROTOCOLS: errs.append(f"protocols must be a non-empty subset of {sorted(PROTOCOLS)}")
+   |                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+62 | …
+63 | …
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:64:38
+   |
+62 |     inst = doc.get("install")
+63 |     if inst is not None:
+64 |         if not isinstance(inst, dict): errs.append("install must be a mapping")
+   |                                      ^
+65 |         else:
+66 |             if "detect" in inst: check_argv("install.detect", inst["detect"], errs)
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:66:32
+   |
+64 |         if not isinstance(inst, dict): errs.append("install must be a mapping")
+65 |         else:
+66 |             if "detect" in inst: check_argv("install.detect", inst["detect"], errs)
+   |                                ^
+67 |     rq = doc.get("requires", {})
+68 |     if not isinstance(rq, dict): errs.append("requires must be a mapping")
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:68:32
+   |
+66 |             if "detect" in inst: check_argv("install.detect", inst["detect"], errs)
+67 |     rq = doc.get("requires", {})
+68 |     if not isinstance(rq, dict): errs.append("requires must be a mapping")
+   |                                ^
+69 |     else:
+70 |         for k in rq:
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:71:79
+   |
+69 |     else:
+70 |         for k in rq:
+71 |             if k not in ("tools", "streaming", "vision", "min_context_tokens"): errs.append(f"requires.{k}: unknown field")
+   |                                                                               ^
+72 |         if "min_context_tokens" in rq and (not isinstance(rq["min_context_tokens"], int) or rq["min_context_tokens"] <= 0): errs.appen…
+73 |     cn = doc.get("connect")
+   |
+
+E501 Line too long (123 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:71:101
+   |
+69 |     else:
+70 |         for k in rq:
+71 |             if k not in ("tools", "streaming", "vision", "min_context_tokens"): errs.append(f"requires.{k}: unknown field")
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^
+72 |         if "min_context_tokens" in rq and (not isinstance(rq["min_context_tokens"], int) or rq["min_context_tokens"] <= 0): errs.appen…
+73 |     cn = doc.get("connect")
+   |
+
+E501 Line too long (193 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:72:101
+   |
+70 | …
+71 | …errs.append(f"requires.{k}: unknown field")
+72 | …"], int) or rq["min_context_tokens"] <= 0): errs.append("requires.min_context_tokens must be a positive integer")
+   |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+73 | …
+74 | …
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:72:123
+   |
+70 |         for k in rq:
+71 |             if k not in ("tools", "streaming", "vision", "min_context_tokens"): errs.append(f"requires.{k}: unknown field")
+72 |         if "min_context_tokens" in rq and (not isinstance(rq["min_context_tokens"], int) or rq["min_context_tokens"] <= 0): errs.appen…
+   |                                                                                                                           ^
+73 |     cn = doc.get("connect")
+74 |     if not isinstance(cn, dict): errs.append("connect is required")
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:74:32
+   |
+72 |         if "min_context_tokens" in rq and (not isinstance(rq["min_context_tokens"], int) or rq["min_context_tokens"] <= 0): errs.appen…
+73 |     cn = doc.get("connect")
+74 |     if not isinstance(cn, dict): errs.append("connect is required")
+   |                                ^
+75 |     else:
+76 |         for k in cn:
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:77:50
+   |
+75 |     else:
+76 |         for k in cn:
+77 |             if k not in ("env", "files", "model"): errs.append(f"connect.{k}: unknown field")
+   |                                                  ^
+78 |         check_env("connect.env", cn.get("env", {}), errs, allow_key=True)
+79 |         for i, f in enumerate(cn.get("files", []) or []):
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:81:47
+   |
+79 |         for i, f in enumerate(cn.get("files", []) or []):
+80 |             p = f.get("path") if isinstance(f, dict) else None
+81 |             if not isinstance(p, str) or not p: errs.append(f"connect.files[{i}].path is required"); continue
+   |                                               ^
+82 |             if p.startswith("/") or p.startswith("~") or ".." in p.replace("\\", "/").split("/") or re.match(r"^[A-Za-z]:", p):
+83 |                 errs.append(f"connect.files[{i}].path must be relative to the seat home and contain no '..' (got '{p}')")
+   |
+
+E702 Multiple statements on one line (semicolon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:81:100
+   |
+79 |         for i, f in enumerate(cn.get("files", []) or []):
+80 |             p = f.get("path") if isinstance(f, dict) else None
+81 |             if not isinstance(p, str) or not p: errs.append(f"connect.files[{i}].path is required"); continue
+   |                                                                                                    ^
+82 |             if p.startswith("/") or p.startswith("~") or ".." in p.replace("\\", "/").split("/") or re.match(r"^[A-Za-z]:", p):
+83 |                 errs.append(f"connect.files[{i}].path must be relative to the seat home and contain no '..' (got '{p}')")
+   |
+
+E501 Line too long (109 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:81:101
+   |
+79 |         for i, f in enumerate(cn.get("files", []) or []):
+80 |             p = f.get("path") if isinstance(f, dict) else None
+81 |             if not isinstance(p, str) or not p: errs.append(f"connect.files[{i}].path is required"); continue
+   |                                                                                                     ^^^^^^^^^
+82 |             if p.startswith("/") or p.startswith("~") or ".." in p.replace("\\", "/").split("/") or re.match(r"^[A-Za-z]:", p):
+83 |                 errs.append(f"connect.files[{i}].path must be relative to the seat home and contain no '..' (got '{p}')")
+   |
+
+E501 Line too long (127 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:82:101
+   |
+80 |             p = f.get("path") if isinstance(f, dict) else None
+81 |             if not isinstance(p, str) or not p: errs.append(f"connect.files[{i}].path is required"); continue
+82 |             if p.startswith("/") or p.startswith("~") or ".." in p.replace("\\", "/").split("/") or re.match(r"^[A-Za-z]:", p):
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+83 |                 errs.append(f"connect.files[{i}].path must be relative to the seat home and contain no '..' (got '{p}')")
+84 |             if str(f.get("mode", "0600")) not in ("0600", "0644"): errs.append(f"connect.files[{i}].mode must be 0600 or 0644")
+   |
+
+E501 Line too long (121 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:83:101
+   |
+81 |             if not isinstance(p, str) or not p: errs.append(f"connect.files[{i}].path is required"); continue
+82 |             if p.startswith("/") or p.startswith("~") or ".." in p.replace("\\", "/").split("/") or re.match(r"^[A-Za-z]:", p):
+83 |                 errs.append(f"connect.files[{i}].path must be relative to the seat home and contain no '..' (got '{p}')")
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^
+84 |             if str(f.get("mode", "0600")) not in ("0600", "0644"): errs.append(f"connect.files[{i}].mode must be 0600 or 0644")
+85 |             tpl = f.get("template", "")
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:84:66
+   |
+82 |             if p.startswith("/") or p.startswith("~") or ".." in p.replace("\\", "/").split("/") or re.match(r"^[A-Za-z]:", p):
+83 |                 errs.append(f"connect.files[{i}].path must be relative to the seat home and contain no '..' (got '{p}')")
+84 |             if str(f.get("mode", "0600")) not in ("0600", "0644"): errs.append(f"connect.files[{i}].mode must be 0600 or 0644")
+   |                                                                  ^
+85 |             tpl = f.get("template", "")
+86 |             for t in tvars(tpl):
+   |
+
+E501 Line too long (127 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:84:101
+   |
+82 |             if p.startswith("/") or p.startswith("~") or ".." in p.replace("\\", "/").split("/") or re.match(r"^[A-Za-z]:", p):
+83 |                 errs.append(f"connect.files[{i}].path must be relative to the seat home and contain no '..' (got '{p}')")
+84 |             if str(f.get("mode", "0600")) not in ("0600", "0644"): errs.append(f"connect.files[{i}].mode must be 0600 or 0644")
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+85 |             tpl = f.get("template", "")
+86 |             for t in tvars(tpl):
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:87:33
+   |
+85 | …         tpl = f.get("template", "")
+86 | …         for t in tvars(tpl):
+87 | …             if t not in VARS: errs.append(f"connect.files[{i}].template: unknown template variable '{t}'")
+   |                               ^
+88 | …             if t == "seat.key": errs.append(f"connect.files[{i}].template: seat.key must not be written to files; reference an envir…
+89 | …     m = cn.get("model")
+   |
+
+E501 Line too long (110 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:87:101
+   |
+85 | …         tpl = f.get("template", "")
+86 | …         for t in tvars(tpl):
+87 | …             if t not in VARS: errs.append(f"connect.files[{i}].template: unknown template variable '{t}'")
+   |                                                                                                   ^^^^^^^^^^
+88 | …             if t == "seat.key": errs.append(f"connect.files[{i}].template: seat.key must not be written to files; reference an envir…
+89 | …     m = cn.get("model")
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:88:35
+   |
+86 | …         for t in tvars(tpl):
+87 | …             if t not in VARS: errs.append(f"connect.files[{i}].template: unknown template variable '{t}'")
+88 | …             if t == "seat.key": errs.append(f"connect.files[{i}].template: seat.key must not be written to files; reference an envir…
+   |                                 ^
+89 | …     m = cn.get("model")
+90 | …     if m is not None:
+   |
+
+E501 Line too long (161 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:88:101
+   |
+86 | …
+87 | …}].template: unknown template variable '{t}'")
+88 | …{i}].template: seat.key must not be written to files; reference an environment variable instead")
+   |                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+89 | …
+90 | …
+   |
+
+E501 Line too long (179 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:91:101
+   |
+89 | …
+90 | …
+91 | …"flag", "config_file", "none"): errs.append("connect.model.method must be env, flag, config_file or none")
+   |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+92 | …
+93 | …
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:91:104
+   |
+89 |         m = cn.get("model")
+90 |         if m is not None:
+91 |             if not isinstance(m, dict) or m.get("method") not in ("env", "flag", "config_file", "none"): errs.append("connect.model.me…
+   |                                                                                                        ^
+92 |     ln = doc.get("launch")
+93 |     if not isinstance(ln, dict): errs.append("launch is required")
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:93:32
+   |
+91 |             if not isinstance(m, dict) or m.get("method") not in ("env", "flag", "config_file", "none"): errs.append("connect.model.me…
+92 |     ln = doc.get("launch")
+93 |     if not isinstance(ln, dict): errs.append("launch is required")
+   |                                ^
+94 |     else:
+95 |         for k in ln:
+   |
+
+E701 Multiple statements on one line (colon)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:96:62
+   |
+94 |     else:
+95 |         for k in ln:
+96 |             if k not in ("argv", "cwd", "env", "prompt_argv"): errs.append(f"launch.{k}: unknown field")
+   |                                                              ^
+97 |         check_argv("launch.argv", ln.get("argv"), errs)
+98 |         if "prompt_argv" in ln:
+   |
+
+E501 Line too long (104 > 100)
+  --> docs/planning/harness-plane/tools/validate_manifest.py:96:101
+   |
+94 |     else:
+95 |         for k in ln:
+96 |             if k not in ("argv", "cwd", "env", "prompt_argv"): errs.append(f"launch.{k}: unknown field")
+   |                                                                                                     ^^^^
+97 |         check_argv("launch.argv", ln.get("argv"), errs)
+98 |         if "prompt_argv" in ln:
+   |
+
+E501 Line too long (178 > 100)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:104:101
+    |
+102 | …
+103 | …
+104 | … in ("process", "stdout_regex", "none")): errs.append("ready.kind must be process, stdout_regex or none")
+    |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+105 | …
+106 | …pm.get("modes"), dict) or pm["default"] not in pm["modes"]: errs.append("permissions.default must name an entry in permissions.modes…
+    |
+
+E701 Multiple statements on one line (colon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:104:114
+    |
+102 |         check_env("launch.env", ln.get("env", {}), errs, allow_key=True)
+103 |     rd = doc.get("ready")
+104 |     if rd is not None and (not isinstance(rd, dict) or rd.get("kind") not in ("process", "stdout_regex", "none")): errs.append("ready…
+    |                                                                                                                  ^
+105 |     pm = doc.get("permissions")
+106 |     if not isinstance(pm, dict) or "default" not in pm or not isinstance(pm.get("modes"), dict) or pm["default"] not in pm["modes"]: …
+    |
+
+E501 Line too long (207 > 100)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:106:101
+    |
+104 | … "stdout_regex", "none")): errs.append("ready.kind must be process, stdout_regex or none")
+105 | …
+106 | …, dict) or pm["default"] not in pm["modes"]: errs.append("permissions.default must name an entry in permissions.modes")
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+107 | …
+108 | …
+    |
+
+E701 Multiple statements on one line (colon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:106:132
+    |
+104 | …d") not in ("process", "stdout_regex", "none")): errs.append("ready.kind must be process, stdout_regex or none")
+105 | …
+106 | …stance(pm.get("modes"), dict) or pm["default"] not in pm["modes"]: errs.append("permissions.default must name an entry in permission…
+    |                                                                   ^
+107 | …
+108 | …
+    |
+
+E701 Multiple statements on one line (colon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:109:42
+    |
+107 |     else:
+108 |         for name, mode in pm["modes"].items():
+109 |             if not isinstance(mode, dict): errs.append(f"permissions.modes.{name} must be a mapping"); continue
+    |                                          ^
+110 |             if "argv_append" in mode: check_argv(f"permissions.modes.{name}.argv_append", ["x"] + list(mode["argv_append"]), errs)
+111 |         if pm["default"] in ("full", "full_access", "yolo", "danger"): errs.append("permissions.default must be a least-privilege mod…
+    |
+
+E501 Line too long (111 > 100)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:109:101
+    |
+107 |     else:
+108 |         for name, mode in pm["modes"].items():
+109 |             if not isinstance(mode, dict): errs.append(f"permissions.modes.{name} must be a mapping"); continue
+    |                                                                                                     ^^^^^^^^^^^
+110 |             if "argv_append" in mode: check_argv(f"permissions.modes.{name}.argv_append", ["x"] + list(mode["argv_append"]), errs)
+111 |         if pm["default"] in ("full", "full_access", "yolo", "danger"): errs.append("permissions.default must be a least-privilege mod…
+    |
+
+E702 Multiple statements on one line (semicolon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:109:102
+    |
+107 |     else:
+108 |         for name, mode in pm["modes"].items():
+109 |             if not isinstance(mode, dict): errs.append(f"permissions.modes.{name} must be a mapping"); continue
+    |                                                                                                      ^
+110 |             if "argv_append" in mode: check_argv(f"permissions.modes.{name}.argv_append", ["x"] + list(mode["argv_append"]), errs)
+111 |         if pm["default"] in ("full", "full_access", "yolo", "danger"): errs.append("permissions.default must be a least-privilege mod…
+    |
+
+E701 Multiple statements on one line (colon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:110:37
+    |
+108 |         for name, mode in pm["modes"].items():
+109 |             if not isinstance(mode, dict): errs.append(f"permissions.modes.{name} must be a mapping"); continue
+110 |             if "argv_append" in mode: check_argv(f"permissions.modes.{name}.argv_append", ["x"] + list(mode["argv_append"]), errs)
+    |                                     ^
+111 |         if pm["default"] in ("full", "full_access", "yolo", "danger"): errs.append("permissions.default must be a least-privilege mod…
+112 |     g = doc.get("guidance")
+    |
+
+E501 Line too long (130 > 100)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:110:101
+    |
+108 | …
+109 | …ppend(f"permissions.modes.{name} must be a mapping"); continue
+110 | …f"permissions.modes.{name}.argv_append", ["x"] + list(mode["argv_append"]), errs)
+    |                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+111 | …", "yolo", "danger"): errs.append("permissions.default must be a least-privilege mode, not full access")
+112 | …
+    |
+
+E701 Multiple statements on one line (colon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:111:70
+    |
+109 |             if not isinstance(mode, dict): errs.append(f"permissions.modes.{name} must be a mapping"); continue
+110 |             if "argv_append" in mode: check_argv(f"permissions.modes.{name}.argv_append", ["x"] + list(mode["argv_append"]), errs)
+111 |         if pm["default"] in ("full", "full_access", "yolo", "danger"): errs.append("permissions.default must be a least-privilege mod…
+    |                                                                      ^
+112 |     g = doc.get("guidance")
+113 |     if g is not None and (not isinstance(g, dict) or g.get("mode", "none") not in ("none", "managed_block")): errs.append("guidance.m…
+    |
+
+E501 Line too long (153 > 100)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:111:101
+    |
+109 | …issions.modes.{name} must be a mapping"); continue
+110 | …s.modes.{name}.argv_append", ["x"] + list(mode["argv_append"]), errs)
+111 | …danger"): errs.append("permissions.default must be a least-privilege mode, not full access")
+    |                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+112 | …
+113 | …ode", "none") not in ("none", "managed_block")): errs.append("guidance.mode must be none or managed_block")
+    |
+
+E501 Line too long (168 > 100)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:113:101
+    |
+111 | …): errs.append("permissions.default must be a least-privilege mode, not full access")
+112 | …
+113 | …none") not in ("none", "managed_block")): errs.append("guidance.mode must be none or managed_block")
+    |                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+114 | …"], list) and all(isinstance(x, str) for x in doc["limits"])): errs.append("limits must be a list of strings")
+115 | …
+    |
+
+E701 Multiple statements on one line (colon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:113:109
+    |
+111 |         if pm["default"] in ("full", "full_access", "yolo", "danger"): errs.append("permissions.default must be a least-privilege mod…
+112 |     g = doc.get("guidance")
+113 |     if g is not None and (not isinstance(g, dict) or g.get("mode", "none") not in ("none", "managed_block")): errs.append("guidance.m…
+    |                                                                                                             ^
+114 |     if doc.get("limits") is not None and not (isinstance(doc["limits"], list) and all(isinstance(x, str) for x in doc["limits"])): er…
+115 |     cf = doc.get("conformance")
+    |
+
+E501 Line too long (178 > 100)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:114:101
+    |
+112 | …
+113 | …) not in ("none", "managed_block")): errs.append("guidance.mode must be none or managed_block")
+114 | …ist) and all(isinstance(x, str) for x in doc["limits"])): errs.append("limits must be a list of strings")
+    |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+115 | …
+116 | …
+    |
+
+E701 Multiple statements on one line (colon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:114:130
+    |
+112 | …
+113 | …", "none") not in ("none", "managed_block")): errs.append("guidance.mode must be none or managed_block")
+114 | …mits"], list) and all(isinstance(x, str) for x in doc["limits"])): errs.append("limits must be a list of strings")
+    |                                                                   ^
+115 | …
+116 | …
+    |
+
+E701 Multiple statements on one line (colon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:117:36
+    |
+115 |     cf = doc.get("conformance")
+116 |     if cf is not None:
+117 |         if not isinstance(cf, dict): errs.append("conformance must be a mapping")
+    |                                    ^
+118 |         else:
+119 |             for k in cf:
+    |
+
+E701 Multiple statements on one line (colon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:120:40
+    |
+118 |         else:
+119 |             for k in cf:
+120 |                 if k not in CONFORMANCE: errs.append(f"conformance.{k}: unknown field")
+    |                                        ^
+121 |             cp = cf.get("config_path")
+122 |             if cp is not None:
+    |
+
+E701 Multiple statements on one line (colon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:123:61
+    |
+121 | …     cp = cf.get("config_path")
+122 | …     if cp is not None:
+123 | …         if not isinstance(cp, str) or not cp.strip(): errs.append("conformance.config_path must be a non-empty string")
+    |                                                       ^
+124 | …         elif cp.startswith("/") or cp.startswith("~") or ".." in cp.replace("\\", "/").split("/") or re.match(r"^[A-Za-z]:", cp):
+125 | …             errs.append("conformance.config_path must be relative to the seat home and contain no '..'")
+    |
+
+E501 Line too long (127 > 100)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:123:101
+    |
+121 | …     cp = cf.get("config_path")
+122 | …     if cp is not None:
+123 | …         if not isinstance(cp, str) or not cp.strip(): errs.append("conformance.config_path must be a non-empty string")
+    |                                                                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+124 | …         elif cp.startswith("/") or cp.startswith("~") or ".." in cp.replace("\\", "/").split("/") or re.match(r"^[A-Za-z]:", cp):
+125 | …             errs.append("conformance.config_path must be relative to the seat home and contain no '..'")
+    |
+
+E501 Line too long (137 > 100)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:124:101
+    |
+122 | …
+123 | …strip(): errs.append("conformance.config_path must be a non-empty string")
+124 | …ith("~") or ".." in cp.replace("\\", "/").split("/") or re.match(r"^[A-Za-z]:", cp):
+    |                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+125 | …ath must be relative to the seat home and contain no '..'")
+126 | …("extra_env", {}), errs, allow_key=True)
+    |
+
+E501 Line too long (112 > 100)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:125:101
+    |
+123 | …         if not isinstance(cp, str) or not cp.strip(): errs.append("conformance.config_path must be a non-empty string")
+124 | …         elif cp.startswith("/") or cp.startswith("~") or ".." in cp.replace("\\", "/").split("/") or re.match(r"^[A-Za-z]:", cp):
+125 | …             errs.append("conformance.config_path must be relative to the seat home and contain no '..'")
+    |                                                                                               ^^^^^^^^^^^^
+126 | …     check_env("conformance.extra_env", cf.get("extra_env", {}), errs, allow_key=True)
+127 | …     ce = cf.get("completion_event")
+    |
+
+E701 Multiple statements on one line (colon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:128:78
+    |
+126 | …     check_env("conformance.extra_env", cf.get("extra_env", {}), errs, allow_key=True)
+127 | …     ce = cf.get("completion_event")
+128 | …     if ce is not None and (not isinstance(ce, str) or not ce.strip()): errs.append("conformance.completion_event must be a non-empt…
+    |                                                                        ^
+129 | …     if "stream_required" in cf and not isinstance(cf["stream_required"], bool): errs.append("conformance.stream_required must be a …
+130 | …     vm = cf.get("virtual_model")
+    |
+
+E501 Line too long (149 > 100)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:128:101
+    |
+126 | …a_env", {}), errs, allow_key=True)
+127 | …
+128 | …or not ce.strip()): errs.append("conformance.completion_event must be a non-empty string")
+    |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+129 | …f["stream_required"], bool): errs.append("conformance.stream_required must be a boolean")
+130 | …
+    |
+
+E701 Multiple statements on one line (colon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:129:87
+    |
+127 | …     ce = cf.get("completion_event")
+128 | …     if ce is not None and (not isinstance(ce, str) or not ce.strip()): errs.append("conformance.completion_event must be a non-empt…
+129 | …     if "stream_required" in cf and not isinstance(cf["stream_required"], bool): errs.append("conformance.stream_required must be a …
+    |                                                                                 ^
+130 | …     vm = cf.get("virtual_model")
+131 | …     if vm is not None and (not isinstance(vm, str) or not vm.strip()): errs.append("conformance.virtual_model must be a non-empty s…
+    |
+
+E501 Line too long (148 > 100)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:129:101
+    |
+127 | …
+128 | … or not ce.strip()): errs.append("conformance.completion_event must be a non-empty string")
+129 | …cf["stream_required"], bool): errs.append("conformance.stream_required must be a boolean")
+    |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+130 | …
+131 | … or not vm.strip()): errs.append("conformance.virtual_model must be a non-empty string")
+    |
+
+E701 Multiple statements on one line (colon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:131:78
+    |
+129 |             if "stream_required" in cf and not isinstance(cf["stream_required"], bool): errs.append("conformance.stream_required must…
+130 |             vm = cf.get("virtual_model")
+131 |             if vm is not None and (not isinstance(vm, str) or not vm.strip()): errs.append("conformance.virtual_model must be a non-e…
+    |                                                                              ^
+132 |     return errs
+    |
+
+E501 Line too long (146 > 100)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:131:101
+    |
+129 | …(cf["stream_required"], bool): errs.append("conformance.stream_required must be a boolean")
+130 | …
+131 | …) or not vm.strip()): errs.append("conformance.virtual_model must be a non-empty string")
+    |                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+132 | …
+    |
+
+E701 Multiple statements on one line (colon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:135:25
+    |
+134 | def main():
+135 |     if len(sys.argv) < 2: print(__doc__); return 2
+    |                         ^
+136 |     bad = 0
+137 |     for p in sys.argv[1:]:
+    |
+
+E702 Multiple statements on one line (semicolon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:135:41
+    |
+134 | def main():
+135 |     if len(sys.argv) < 2: print(__doc__); return 2
+    |                                         ^
+136 |     bad = 0
+137 |     for p in sys.argv[1:]:
+    |
+
+E701 Multiple statements on one line (colon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:138:12
+    |
+136 |     bad = 0
+137 |     for p in sys.argv[1:]:
+138 |         try: doc = yaml.safe_load(open(p))
+    |            ^
+139 |         except Exception as e: print(f"INVALID {p}: cannot parse: {e}"); bad += 1; continue
+140 |         errs = validate(doc)
+    |
+
+E701 Multiple statements on one line (colon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:139:30
+    |
+137 |     for p in sys.argv[1:]:
+138 |         try: doc = yaml.safe_load(open(p))
+139 |         except Exception as e: print(f"INVALID {p}: cannot parse: {e}"); bad += 1; continue
+    |                              ^
+140 |         errs = validate(doc)
+141 |         if errs:
+    |
+
+E702 Multiple statements on one line (semicolon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:139:72
+    |
+137 |     for p in sys.argv[1:]:
+138 |         try: doc = yaml.safe_load(open(p))
+139 |         except Exception as e: print(f"INVALID {p}: cannot parse: {e}"); bad += 1; continue
+    |                                                                        ^
+140 |         errs = validate(doc)
+141 |         if errs:
+    |
+
+E702 Multiple statements on one line (semicolon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:139:82
+    |
+137 |     for p in sys.argv[1:]:
+138 |         try: doc = yaml.safe_load(open(p))
+139 |         except Exception as e: print(f"INVALID {p}: cannot parse: {e}"); bad += 1; continue
+    |                                                                                  ^
+140 |         errs = validate(doc)
+141 |         if errs:
+    |
+
+E702 Multiple statements on one line (semicolon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:142:21
+    |
+140 |         errs = validate(doc)
+141 |         if errs:
+142 |             bad += 1; print(f"INVALID {p}")
+    |                     ^
+143 |             for e in errs: print("  - " + e)
+144 |         else: print(f"valid   {p}")
+    |
+
+E701 Multiple statements on one line (colon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:143:26
+    |
+141 |         if errs:
+142 |             bad += 1; print(f"INVALID {p}")
+143 |             for e in errs: print("  - " + e)
+    |                          ^
+144 |         else: print(f"valid   {p}")
+145 |     return 1 if bad else 0
+    |
+
+E701 Multiple statements on one line (colon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:144:13
+    |
+142 |             bad += 1; print(f"INVALID {p}")
+143 |             for e in errs: print("  - " + e)
+144 |         else: print(f"valid   {p}")
+    |             ^
+145 |     return 1 if bad else 0
+    |
+
+E701 Multiple statements on one line (colon)
+   --> docs/planning/harness-plane/tools/validate_manifest.py:147:26
+    |
+145 |     return 1 if bad else 0
+146 |
+147 | if __name__ == "__main__": sys.exit(main())
+    |                          ^
+
+B904 Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling
+  --> scripts/loadtest_stream.py:41:5
+   |
+39 | except ModuleNotFoundError:  # pragma: no cover - environment check
+40 |     print("httpx is required: run with `uv run python scripts/loadtest_stream.py`", file=sys.stderr)
+41 |     raise SystemExit(2)
+   |     ^^^^^^^^^^^^^^^^^^^
+
+E501 Line too long (111 > 100)
+   --> scripts/loadtest_stream.py:151:101
+    |
+149 |     parser.add_argument("--rungs", default="1,10,100", help="comma-separated concurrency levels")
+150 |     parser.add_argument("--per-rung", type=int, default=50, help="requests per rung")
+151 |     parser.add_argument("--out", default="", help="evidence path (default artifacts/loadtest-<sha>-<ts>.json)")
+    |                                                                                                     ^^^^^^^^^^^
+152 |     args = parser.parse_args()
+    |
+
+E501 Line too long (101 > 100)
+  --> tests/test_compass_a11y_contract.py:78:101
+   |
+76 |     assert 'aria-modal="true"' in preview
+77 |     assert 'aria-labelledby="reveal-title"' in preview
+78 |     for marker in ("trapFocus", "openDialog", "closeDialog", "event.key === \"Escape\"", "returnId"):
+   |                                                                                                     ^
+79 |         assert marker in js, marker
+   |
+
+E501 Line too long (124 > 100)
+  --> tests/test_compass_a11y_contract.py:96:101
+   |
+94 |     for marker in (
+95 |         "Customer console is not enabled",
+96 |         "This is the static foundation for the SabiRoute customer console. Sign-in and account data are not available yet.",
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^
+97 |         "Authentication is not available in this foundation slice.",
+98 |         "state-disabled",
+   |
+
+E501 Line too long (117 > 100)
+  --> tests/test_compass_route_registry.py:50:101
+   |
+48 |     "workspace_viewer",
+49 | }
+50 | QUERY_KEYS = ["from", "to", "tz", "model", "provider", "key", "member", "status", "group", "metric", "rollup", "tab"]
+   |                                                                                                     ^^^^^^^^^^^^^^^^^
+51 | SLICES = {f"C-WP-{i:02d}" for i in range(1, 11)}
+   |
+
+E501 Line too long (113 > 100)
+   --> tests/test_compass_route_registry.py:105:101
+    |
+103 | def test_no_route_makes_network_requests_or_mutates_storage():
+104 |     js = JS.read_text(encoding="utf-8")
+105 |     for marker in ("fetch(", "XMLHttpRequest", "WebSocket", "localStorage", "sessionStorage", "document.cookie"):
+    |                                                                                                     ^^^^^^^^^^^^^
+106 |         assert marker not in js, marker
+107 |     assert "innerHTML" not in js
+    |
+
+E501 Line too long (106 > 100)
+   --> tests/test_compass_route_registry.py:118:101
+    |
+116 | const vm = require("vm");
+117 | const html = fs.readFileSync("web/compass/index.html", "utf8");
+118 | const m = html.match(/<script id="compass-route-registry" type="application\/json">([\s\S]*?)<\/script>/);
+    |                                                                                                     ^^^^^^
+119 | if (!m) throw new Error("registry missing");
+120 | global.window = { location: { hash: "" }, addEventListener() {} };
+    |
+
+E501 Line too long (121 > 100)
+  --> tests/test_compass_webapp_static.py:69:101
+   |
+67 | def test_no_operator_console_reuse():
+68 |     text = _all_text()
+69 |     for marker in ("web/dashboard", "dashboard.js", "dashboard.css", "landing.html", "admin/dashboard", "admin/console"):
+   |                                                                                                     ^^^^^^^^^^^^^^^^^^^^^
+70 |         assert marker not in text, marker
+   |
+
+I001 [*] Import block is un-sorted or un-formatted
+  --> tests/test_s1_auth_contract.py:8:1
+   |
+ 6 |   """
+ 7 |
+ 8 | / from __future__ import annotations
+ 9 | |
+10 | | import base64
+11 | | import hashlib
+12 | | import json
+13 | | import time
+14 | | from typing import Any
+15 | |
+16 | | import pytest
+17 | | from fastapi.testclient import TestClient
+18 | | from pydantic import ValidationError
+19 | |
+20 | | from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
+21 | | from sabiroute.api.tenant_admin import tenant_auth_router, tenant_org_router
+22 | | from sabiroute.config.models import CloudAccountSettings, SabiRouteConfig
+23 | | from sabiroute.gateway import build_gateway_state
+24 | | from sabiroute.main import create_app
+25 | | from sabiroute.security.tenant_oidc import (
+26 | |     TenantOidcError,
+27 | |     TenantOidcSettings,
+28 | |     tenant_oidc_enabled,
+29 | |     verify_tenant_token,
+30 | | )
+   | |_^
+31 |
+32 |   #: The 24 accepted routes (method, path), spec §3.3.
+   |
+help: Organize imports
+   |
+16 | import pytest
+17 + from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
+18 | from fastapi.testclient import TestClient
+19 | from pydantic import ValidationError
+20 |
+   - from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
+21 | from sabiroute.api.tenant_admin import tenant_auth_router, tenant_org_router
+   |
+
+E501 Line too long (116 > 100)
+  --> tests/test_s1_auth_contract.py:77:101
+   |
+75 |         original = getattr(route, "original_router", None)
+76 |         if original is not None:
+77 |             paths |= {(m, getattr(r, "path", "")) for r in original.routes for m in getattr(r, "methods", ())} and {
+   |                                                                                                     ^^^^^^^^^^^^^^^^
+78 |                 getattr(r, "path", "") for r in original.routes if isinstance(getattr(r, "path", None), str)
+79 |             }
+   |
+
+E501 Line too long (108 > 100)
+  --> tests/test_s1_auth_contract.py:78:101
+   |
+76 |         if original is not None:
+77 |             paths |= {(m, getattr(r, "path", "")) for r in original.routes for m in getattr(r, "methods", ())} and {
+78 |                 getattr(r, "path", "") for r in original.routes if isinstance(getattr(r, "path", None), str)
+   |                                                                                                     ^^^^^^^^
+79 |             }
+80 |     return paths
+   |
+
+E501 Line too long (110 > 100)
+   --> tests/test_s1_auth_contract.py:137:101
+    |
+135 |     assert tenant_oidc_enabled(on) is True
+136 |     # the client secret is never shown in repr
+137 |     secret = TenantOidcSettings(enabled=True, issuer="i", audience="a", client_id="c", client_secret="s3cr3t")
+    |                                                                                                     ^^^^^^^^^^
+138 |     assert "s3cr3t" not in repr(secret)
+    |
+
+E501 Line too long (105 > 100)
+   --> tests/test_s1_auth_contract.py:219:101
+    |
+217 |     }
+218 |     token = _sign_rs256(claims, n, d)
+219 |     settings = TenantOidcSettings(enabled=True, issuer="https://issuer", audience="aud", client_id="cid")
+    |                                                                                                     ^^^^^
+220 |     identity = verify_tenant_token(token, settings, jwks=jwks, now=now)
+221 |     assert identity.subject == "user-1"
+    |
+
+E501 Line too long (113 > 100)
+   --> tests/test_s1_auth_contract.py:246:101
+    |
+244 |     assert exc.value.kind == "bad_signature"
+245 |     # sub that is an email is used when the email claim is absent
+246 |     sub_email = _sign_rs256({k: v for k, v in claims.items() if k != "email"} | {"sub": "sub@example.com"}, n, d)
+    |                                                                                                     ^^^^^^^^^^^^^
+247 |     ident2 = verify_tenant_token(sub_email, settings, jwks=jwks, now=now)
+248 |     assert ident2.email == "sub@example.com"
+    |
+
+I001 [*] Import block is un-sorted or un-formatted
+  --> tests/test_s1_sessions_and_roles.py:8:1
+   |
+ 6 |   """
+ 7 |
+ 8 | / from __future__ import annotations
+ 9 | |
+10 | | import logging
+11 | | from datetime import UTC, datetime, timedelta
+12 | | from typing import Any
+13 | |
+14 | | import pytest
+15 | | from fastapi.testclient import TestClient
+16 | | from sqlalchemy import create_engine, select
+17 | | from sqlalchemy.pool import StaticPool
+18 | |
+19 | | from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
+20 | | from sabiroute.api.tenant_admin import (
+21 | |     COOKIE_NAME,
+22 | |     CSRF_HEADER,
+23 | |     REQUEST_ID_HEADER,
+24 | |     tenant_auth_router,
+25 | |     tenant_org_router,
+26 | | )
+27 | | from sabiroute.config.models import CloudAccountSettings
+28 | | from sabiroute.gateway import build_gateway_state
+29 | | from sabiroute.main import create_app
+30 | | from sabiroute.security.store import _TENANT_SESSIONS, ensure_schema
+31 | | from sabiroute.security.tenancy_store import SqlTenancyStore
+32 | | from sabiroute.security.tenant_auth import (
+33 | |     hash_password,
+34 | |     needs_rehash,
+35 | |     token_digest,
+36 | |     verify_password,
+37 | | )
+   | |_^
+38 |
+39 |   PASSWORD = "correct horse battery"
+   |
+help: Organize imports
+   |
+14 | import pytest
+15 + from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
+16 | from fastapi.testclient import TestClient
+17 | from sqlalchemy import create_engine, select
+18 | from sqlalchemy.pool import StaticPool
+19 |
+   - from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
+20 | from sabiroute.api.tenant_admin import (
+   |
+
+E501 Line too long (103 > 100)
+   --> tests/test_s1_sessions_and_roles.py:124:101
+    |
+122 | def test_login_sets_session_cookie_with_httponly_secure_samesite_lax(env: Env) -> None:
+123 |     data = env.org_with_owner()
+124 |     r = env.client.post("/admin/auth/login", json={"email": "owner@example.com", "password": PASSWORD})
+    |                                                                                                     ^^^
+125 |     assert r.status_code == 200
+126 |     cookie = r.headers["set-cookie"]
+    |
+
+E501 Line too long (115 > 100)
+   --> tests/test_s1_sessions_and_roles.py:146:101
+    |
+144 | def test_login_wrong_password_and_unknown_email_same_401_body(env: Env) -> None:
+145 |     env.org_with_owner()
+146 |     wrong = env.client.post("/admin/auth/login", json={"email": "owner@example.com", "password": "nope nope nope"})
+    |                                                                                                     ^^^^^^^^^^^^^^^
+147 |     unknown = env.client.post("/admin/auth/login", json={"email": "ghost@example.com", "password": "nope nope nope"})
+148 |     assert wrong.status_code == 401 and unknown.status_code == 401
+    |
+
+E501 Line too long (117 > 100)
+   --> tests/test_s1_sessions_and_roles.py:147:101
+    |
+145 |     env.org_with_owner()
+146 |     wrong = env.client.post("/admin/auth/login", json={"email": "owner@example.com", "password": "nope nope nope"})
+147 |     unknown = env.client.post("/admin/auth/login", json={"email": "ghost@example.com", "password": "nope nope nope"})
+    |                                                                                                     ^^^^^^^^^^^^^^^^^
+148 |     assert wrong.status_code == 401 and unknown.status_code == 401
+149 |     assert wrong.json() == unknown.json()
+    |
+
+E501 Line too long (105 > 100)
+   --> tests/test_s1_sessions_and_roles.py:169:101
+    |
+167 |     assert inv.status_code == 201
+168 |     token = inv.json()["token"]
+169 |     short = env.client.post("/admin/auth/invitations/accept", json={"token": token, "password": "short"})
+    |                                                                                                     ^^^^^
+170 |     assert short.status_code == 422
+171 |     assert short.json()["detail"]["error"]["type"] == "validation_error"
+    |
+
+E501 Line too long (111 > 100)
+   --> tests/test_s1_sessions_and_roles.py:191:101
+    |
+189 |     assert all(PASSWORD not in t for t in texts)
+190 |     with env.engine.connect() as conn:
+191 |         members = conn.execute(select(SqlTenancyStore.__module__) if False else select(_TENANT_SESSIONS)).all()
+    |                                                                                                     ^^^^^^^^^^^
+192 |     assert all(PASSWORD not in str(m) for m in members)
+193 |     from sabiroute.security.store import _MEMBERS, _TENANT_AUDIT
+    |
+
+E501 Line too long (104 > 100)
+   --> tests/test_s1_sessions_and_roles.py:222:101
+    |
+220 |     assert locked.json()["detail"]["error"]["type"] == "rate_limited"
+221 |     env.clock.advance(minutes=16)
+222 |     ok = env.client.post("/admin/auth/login", json={"email": "owner@example.com", "password": PASSWORD})
+    |                                                                                                     ^^^^
+223 |     assert ok.status_code == 200
+    |
+
+E501 Line too long (104 > 100)
+   --> tests/test_s1_sessions_and_roles.py:232:101
+    |
+230 |             "/admin/auth/login", json={"email": "owner@example.com", "password": "bad bad bad"}
+231 |         ).status_code == 401
+232 |     ok = env.client.post("/admin/auth/login", json={"email": "owner@example.com", "password": PASSWORD})
+    |                                                                                                     ^^^^
+233 |     assert ok.status_code == 200
+234 |     for _ in range(4):
+    |
+
+E501 Line too long (107 > 100)
+   --> tests/test_s1_sessions_and_roles.py:239:101
+    |
+237 |         ).status_code == 401
+238 |     # a counter that was cleared needs a fresh five to lock
+239 |     again = env.client.post("/admin/auth/login", json={"email": "owner@example.com", "password": PASSWORD})
+    |                                                                                                     ^^^^^^^
+240 |     assert again.status_code == 200
+    |
+
+E501 Line too long (101 > 100)
+   --> tests/test_s1_sessions_and_roles.py:291:101
+    |
+289 |     other_id = other_sessions[0]["id"]
+290 |     assert me.delete(f"/admin/auth/sessions/{other_id}", headers=CSRF).status_code == 404
+291 |     assert me.delete(f"/admin/auth/sessions/{my_sessions[0]['id']}", headers=CSRF).status_code == 204
+    |                                                                                                     ^
+292 |     assert me.get("/admin/auth/me").status_code == 401
+293 |     assert other_client.get("/admin/auth/me").status_code == 200
+    |
+
+E501 Line too long (101 > 100)
+   --> tests/test_s1_sessions_and_roles.py:334:101
+    |
+334 | def test_invitation_accept_sets_password_activates_member_grants_roles_and_logs_in(env: Env) -> None:
+    |                                                                                                     ^
+335 |     data = env.org_with_owner()
+336 |     owner = env.login("owner@example.com")
+    |
+
+E501 Line too long (102 > 100)
+   --> tests/test_s1_sessions_and_roles.py:339:101
+    |
+337 |     r = owner.post(
+338 |         "/admin/org/members/invitations",
+339 |         json={"email": "new@example.com", "org_role": "org_viewer", "workspace_ids": [data["ws"].id]},
+    |                                                                                                     ^^
+340 |         headers=CSRF,
+341 |     )
+    |
+
+E501 Line too long (107 > 100)
+   --> tests/test_s1_sessions_and_roles.py:422:101
+    |
+420 |     ("PATCH", "/admin/org", {"name": "Acme X"}),
+421 |     ("GET", "/admin/org/members", None),
+422 |     ("POST", "/admin/org/members/invitations", {"email": "invited@example.com", "org_role": "org_viewer"}),
+    |                                                                                                     ^^^^^^^
+423 |     ("GET", "/admin/org/invitations", None),
+424 |     ("GET", "/admin/org/workspaces", None),
+    |
+
+E501 Line too long (101 > 100)
+   --> tests/test_s1_sessions_and_roles.py:536:101
+    |
+534 |     member = env.add_member(data["org"].id, "promoted@example.com", [("org_viewer", None)])
+535 |     owner2 = env.login("second@example.com", slug="second")
+536 |     p = owner2.patch(f"/admin/org/members/{member.id}", json={"org_role": "org_owner"}, headers=CSRF)
+    |                                                                                                     ^
+537 |     assert p.status_code == 200
+538 |     assert env.store.count_org_owners(data["org"].id) == 2
+    |
+
+E501 Line too long (105 > 100)
+   --> tests/test_s1_sessions_and_roles.py:574:101
+    |
+574 | def test_operator_admin_key_does_not_open_tenant_routes_and_tenant_session_does_not_open_operator_routes(
+    |                                                                                                     ^^^^^
+575 |     env: Env, monkeypatch: pytest.MonkeyPatch
+576 | ) -> None:
+    |
+
+E501 Line too long (106 > 100)
+   --> tests/test_s1_sessions_and_roles.py:611:101
+    |
+609 |     assert r3.status_code == 201
+610 |     inv_token = r3.json()["token"]
+611 |     assert owner.post(f"/admin/org/invitations/{r3.json()['id']}/revoke", headers=CSRF).status_code == 200
+    |                                                                                                     ^^^^^^
+612 |     rows = env.store.list_audit(org_id)
+613 |     assert len(rows) == before + 5  # the login itself is an audited write
+    |
+
+I001 [*] Import block is un-sorted or un-formatted
+  --> tests/test_s1_tenant_isolation.py:8:1
+   |
+ 6 |   """
+ 7 |
+ 8 | / from __future__ import annotations
+ 9 | |
+10 | | from datetime import UTC, datetime, timedelta
+11 | | from typing import Any
+12 | |
+13 | | import pytest
+14 | | from fastapi.testclient import TestClient
+15 | | from sqlalchemy import create_engine
+16 | | from sqlalchemy.pool import StaticPool
+17 | |
+18 | | from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
+19 | | from sabiroute.api.tenant_admin import CSRF_HEADER
+20 | | from sabiroute.config.models import CloudAccountSettings
+21 | | from sabiroute.gateway import build_gateway_state
+22 | | from sabiroute.main import create_app
+23 | | from sabiroute.security.store import ensure_schema
+24 | | from sabiroute.security.tenancy_store import SqlTenancyStore
+25 | | from sabiroute.security.tenant_auth import hash_password
+   | |________________________________________________________^
+26 |
+27 |   PASSWORD = "correct horse battery"
+   |
+help: Organize imports
+   |
+13 | import pytest
+14 + from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
+15 | from fastapi.testclient import TestClient
+16 | from sqlalchemy import create_engine
+17 | from sqlalchemy.pool import StaticPool
+18 |
+   - from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
+19 | from sabiroute.api.tenant_admin import CSRF_HEADER
+   |
+
+E501 Line too long (103 > 100)
+  --> tests/test_s1_tenant_isolation.py:74:101
+   |
+72 |         client = self.new_client()
+73 |         r = client.post(
+74 |             "/admin/auth/login", json={"email": email, "password": PASSWORD, "organisation_slug": slug}
+   |                                                                                                     ^^^
+75 |         )
+76 |         assert r.status_code == 200, r.text
+   |
+
+E501 Line too long (101 > 100)
+   --> tests/test_s1_tenant_isolation.py:108:101
+    |
+106 |         f"/admin/org/workspaces/{beta_ws.id}", json={"name": "Hijack"}, headers=CSRF
+107 |     ).status_code == 404
+108 |     assert alpha.post(f"/admin/org/workspaces/{beta_ws.id}/archive", headers=CSRF).status_code == 404
+    |                                                                                                     ^
+109 |     assert alpha.get(f"/admin/workspaces/{beta_ws.id}/members").status_code == 404
+110 |     assert alpha.put(
+    |
+
+UP031 Use format specifiers instead of percent format
+  --> tools/monitor/replay.py:27:18
+   |
+25 | def say(msg):
+26 |     with open(LOG, "a") as fh:
+27 |         fh.write("%s %s\n" % (time.strftime("%H:%M:%S"), msg))
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with format specifiers
+
+UP031 Use format specifiers instead of percent format
+  --> tools/monitor/replay.py:54:9
+   |
+52 |         fh.write("\n".join(shas) + "\n")
+53 |     total = len(shas)
+54 |     say("replay set: %d" % total)
+   |         ^^^^^^^^^^^^^^^^
+55 |
+56 |     for i, sha in enumerate(shas, 1):
+   |
+help: Replace with format specifiers
+
+UP031 Use format specifiers instead of percent format
+  --> tools/monitor/replay.py:59:17
+   |
+57 |         r = sh(["git", "cherry-pick", "-x", sha], cwd=WT)
+58 |         if r.returncode != 0:
+59 |             say("STOP %d/%d %s CONFLICT" % (i, total, sha))
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^
+60 |             sh(["git", "cherry-pick", "--abort"], cwd=WT)
+61 |             return 1
+   |
+help: Replace with format specifiers
+
+UP031 Use format specifiers instead of percent format
+  --> tools/monitor/replay.py:74:17
+   |
+72 |         r = sh(["git", "commit", "--amend", "-F", tmp, "--quiet"], cwd=WT)
+73 |         if r.returncode != 0:
+74 |             say("STOP %d/%d %s AMEND" % (i, total, sha))
+   |                 ^^^^^^^^^^^^^^^^^^^^^
+75 |             return 1
+   |
+help: Replace with format specifiers
+
+UP031 Use format specifiers instead of percent format
+  --> tools/monitor/replay.py:78:17
+   |
+77 |         if sh(["ruff", "check", ".", "--extend-ignore", "UP012,E501,UP037"], cwd=WT).returncode:
+78 |             say("STOP %d/%d %s RUFF" % (i, total, sha))
+   |                 ^^^^^^^^^^^^^^^^^^^^
+79 |             return 1
+80 |         if sh(["mypy", "src"], cwd=WT).returncode:
+   |
+help: Replace with format specifiers
+
+UP031 Use format specifiers instead of percent format
+  --> tools/monitor/replay.py:81:17
+   |
+79 |             return 1
+80 |         if sh(["mypy", "src"], cwd=WT).returncode:
+81 |             say("STOP %d/%d %s MYPY" % (i, total, sha))
+   |                 ^^^^^^^^^^^^^^^^^^^^
+82 |             return 1
+   |
+help: Replace with format specifiers
+
+UP031 Use format specifiers instead of percent format
+  --> tools/monitor/replay.py:91:21
+   |
+89 |                 fh.write(r.stdout + r.stderr)
+90 |             if r.returncode != 0:
+91 |                 say("STOP %d/%d %s PYTEST" % (i, total, sha))
+   |                     ^^^^^^^^^^^^^^^^^^^^^^
+92 |                 for ln in (r.stdout + r.stderr).splitlines()[-20:]:
+93 |                     say("  " + ln)
+   |
+help: Replace with format specifiers
+
+UP031 Use format specifiers instead of percent format
+  --> tools/monitor/replay.py:96:17
+   |
+94 |                 return 1
+95 |             m = re.search(r"(\d+) passed", r.stdout)
+96 |             say("%d/%d %s green %s passed" % (i, total, head, m.group(1) if m else "?"))
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+97 |         else:
+98 |             say("%d/%d %s green tests-deferred" % (i, total, head))
+   |
+help: Replace with format specifiers
+
+UP031 Use format specifiers instead of percent format
+   --> tools/monitor/replay.py:98:17
+    |
+ 96 |             say("%d/%d %s green %s passed" % (i, total, head, m.group(1) if m else "?"))
+ 97 |         else:
+ 98 |             say("%d/%d %s green tests-deferred" % (i, total, head))
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 99 |
+100 |     say("final strict ruff")
+    |
+help: Replace with format specifiers
+
+E501 Line too long (106 > 100)
+  --> tools/monitor/server.py:53:101
+   |
+51 | PHASES = [
+52 |     ("00", "Architecture and environment", "Complete", "typed config, app factory"),
+53 |     ("01", "Basic LiteLLM gateway", "Complete", "streaming and non-streaming live; fallback tested only"),
+   |                                                                                                     ^^^^^^
+54 |     ("02", "Provider expansion", "In progress", "3 of 14 aliases have runtime evidence"),
+55 |     ("03", "Model registry", "Complete", "config/config.yaml is the runtime catalog"),
+   |
+
+E501 Line too long (106 > 100)
+  --> tools/monitor/server.py:63:101
+   |
+61 |     ("09", "Authentication and API keys", "Complete", "client/admin boundary exercised live"),
+62 |     ("10", "Budgets and rate limits", "Implemented", "live rejection paths not exercised"),
+63 |     ("11", "Capability-aware routing", "Implemented", "capability evidence missing for most deployments"),
+   |                                                                                                     ^^^^^^
+64 |     ("12", "Measured deterministic scoring", "Implemented", "deterministic-v1 live; benchmark synthetic"),
+65 |     ("13", "ML-assisted routing", "In progress", "13.1 committed; 13.3 blocked, training not authorized"),
+   |
+
+E501 Line too long (106 > 100)
+  --> tools/monitor/server.py:64:101
+   |
+62 |     ("10", "Budgets and rate limits", "Implemented", "live rejection paths not exercised"),
+63 |     ("11", "Capability-aware routing", "Implemented", "capability evidence missing for most deployments"),
+64 |     ("12", "Measured deterministic scoring", "Implemented", "deterministic-v1 live; benchmark synthetic"),
+   |                                                                                                     ^^^^^^
+65 |     ("13", "ML-assisted routing", "In progress", "13.1 committed; 13.3 blocked, training not authorized"),
+66 |     ("14", "Benchmarking", "Planned", "compare against the unchanged deterministic baseline"),
+   |
+
+E501 Line too long (106 > 100)
+  --> tools/monitor/server.py:65:101
+   |
+63 |     ("11", "Capability-aware routing", "Implemented", "capability evidence missing for most deployments"),
+64 |     ("12", "Measured deterministic scoring", "Implemented", "deterministic-v1 live; benchmark synthetic"),
+65 |     ("13", "ML-assisted routing", "In progress", "13.1 committed; 13.3 blocked, training not authorized"),
+   |                                                                                                     ^^^^^^
+66 |     ("14", "Benchmarking", "Planned", "compare against the unchanged deterministic baseline"),
+67 |     ("15", "Admin dashboard", "In progress", "D-08 orders it now; assets and endpoints in tree"),
+   |
+
+E501 Line too long (101 > 100)
+  --> tools/monitor/server.py:76:101
+   |
+74 |     ("22", "Protocol discovery", "In progress", "D1 dispatched; recovery row says stalled"),
+75 |     ("23", "Capability evidence + route-decision record", "Proposed", "FS-002 written, Proposed"),
+76 |     ("24", "Cost provenance and budget reconciliation", "Proposed", "FS-003 written; blocked on 23"),
+   |                                                                                                     ^
+77 |     ("25", "Failure drills and circuit-breaker state", "Proposed", "FS-004 written; blocked on 23"),
+78 |     ("26", "Agent-protocol compatibility", "Proposed", "FS-001 signed 2026-12-02, condition: re-estimate"),
+   |
+
+E501 Line too long (107 > 100)
+  --> tools/monitor/server.py:78:101
+   |
+76 |     ("24", "Cost provenance and budget reconciliation", "Proposed", "FS-003 written; blocked on 23"),
+77 |     ("25", "Failure drills and circuit-breaker state", "Proposed", "FS-004 written; blocked on 23"),
+78 |     ("26", "Agent-protocol compatibility", "Proposed", "FS-001 signed 2026-12-02, condition: re-estimate"),
+   |                                                                                                     ^^^^^^^
+79 |     ("27", "Config-as-code policies and setup CLI", "Proposed", "FS-005 to write"),
+80 |     ("28", "Prompt-cache passthrough + OpenTelemetry", "Proposed", "FS-001 M5"),
+   |
+
+UP031 Use format specifiers instead of percent format
+   --> tools/monitor/server.py:148:25
+    |
+146 |         # unpushed = committed locally but not yet on the remote branch
+147 |         unpushed = run(["git", "-C", wt, "rev-list", "--count",
+148 |                         "origin/%s..HEAD" % BRANCH]) if remote else ""
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+149 |         recent = run(["git", "-C", wt, "log", "--format=%h\x1f%s",
+150 |                       "-60", "origin/main..HEAD"])
+    |
+help: Replace with format specifiers
+
+UP015 [*] Unnecessary mode argument
+   --> tools/monitor/server.py:208:24
+    |
+206 | def replay_log():
+207 |     try:
+208 |         with open(LOG, "r", errors="replace") as fh:
+    |                        ^^^
+209 |             lines = [l.rstrip() for l in fh if l.strip()]
+210 |     except Exception:
+    |
+help: Remove mode argument
+    |
+207 |     try:
+    -         with open(LOG, "r", errors="replace") as fh:
+208 +         with open(LOG, errors="replace") as fh:
+209 |             lines = [l.rstrip() for l in fh if l.strip()]
+    |
+
+E741 Ambiguous variable name: `l`
+   --> tools/monitor/server.py:209:37
+    |
+207 |     try:
+208 |         with open(LOG, "r", errors="replace") as fh:
+209 |             lines = [l.rstrip() for l in fh if l.strip()]
+    |                                     ^
+210 |     except Exception:
+211 |         return {"lines": [], "entries": [], "done": 0, "stopped": None,
+    |
+
+E741 Ambiguous variable name: `l`
+   --> tools/monitor/server.py:216:9
+    |
+214 |     entries = []
+215 |     stopped = None
+216 |     for l in lines:
+    |         ^
+217 |         m = ENTRY.match(l)
+218 |         if m:
+    |
+
+E741 Ambiguous variable name: `l`
+   --> tools/monitor/server.py:228:13
+    |
+226 |             stopped = {"at": s.group(1), "what": s.group(2)}
+227 |     if stopped is None:
+228 |         for l in reversed(lines):
+    |             ^
+229 |             if "STOP" in l.upper():
+230 |                 stopped = {"at": "", "what": l}
+    |
+
+UP031 Use format specifiers instead of percent format
+   --> tools/monitor/server.py:249:22
+    |
+247 |         return {"last_line": None, "green": False, "deferred": False}
+248 |     return {
+249 |         "last_line": "%d/%d %s %s" % (last["n"], last["total"], last["sha"], last["detail"]),
+    |                      ^^^^^^^^^^^^^
+250 |         "green": "green" in last["detail"],
+251 |         "deferred": "deferred" in last["detail"],
+    |
+help: Replace with format specifiers
+
+UP031 Use format specifiers instead of percent format
+   --> tools/monitor/server.py:443:40
+    |
+441 |         rc = proc.returncode
+442 |     except Exception as exc:
+443 |         return {"ok": False, "reason": "pytest did not run (%s)" % str(exc)[:100],
+    |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+444 |                 "files": {}, "counts": {}, "finished_at": time.time(), "duration": 0}
+445 |     files = {}
+    |
+help: Replace with format specifiers
+
+UP031 Use format specifiers instead of percent format
+   --> tools/monitor/server.py:469:40
+    |
+467 |                 counts["passed"] += 1
+468 |     except Exception as exc:
+469 |         return {"ok": False, "reason": "junit parse failed (%s)" % str(exc)[:100],
+    |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+470 |                 "files": {}, "counts": {}, "finished_at": time.time(), "duration": 0}
+471 |     if not files:
+    |
+help: Replace with format specifiers
+
+UP015 [*] Unnecessary mode argument
+   --> tools/monitor/server.py:523:25
+    |
+521 |         return hit[1]
+522 |     try:
+523 |         with open(path, "r", encoding="utf-8", errors="replace") as fh:
+    |                         ^^^
+524 |             txt = fh.read(limit)
+525 |     except OSError:
+    |
+help: Remove mode argument
+    |
+522 |     try:
+    -         with open(path, "r", encoding="utf-8", errors="replace") as fh:
+523 +         with open(path, encoding="utf-8", errors="replace") as fh:
+524 |             txt = fh.read(limit)
+    |
+
+UP031 Use format specifiers instead of percent format
+   --> tools/monitor/server.py:543:38
+    |
+541 |             pattern, need = args[0], args[1]
+542 |             n = len(glob.glob(os.path.join(root, pattern)))
+543 |             return label, n >= need, "%d/%d %s" % (n, need, pattern)
+    |                                      ^^^^^^^^^^
+544 |         if kind == "grep":
+545 |             path, needle = args[0], args[1]
+    |
+help: Replace with format specifiers
+
+UP031 Use format specifiers instead of percent format
+   --> tools/monitor/server.py:552:38
+    |
+550 |             txt = _file_text(path)
+551 |             n = txt.count("\n") + (1 if txt and not txt.endswith("\n") else 0)
+552 |             return label, n >= need, "%d/%d lines" % (n, need)
+    |                                      ^^^^^^^^^^^^^
+553 |         if kind == "count":
+554 |             # repeated evidence: N deployment rows, N route decorators, N hits
+    |
+help: Replace with format specifiers
+
+UP031 Use format specifiers instead of percent format
+   --> tools/monitor/server.py:557:38
+    |
+555 |             path, pat, need = args[0], args[1], args[2]
+556 |             n = len(re.findall(pat, _file_text(path), re.M))
+557 |             return label, n >= need, "%d/%d x %s" % (n, need, pat)
+    |                                      ^^^^^^^^^^^^
+558 |         if kind == "doc":
+559 |             path = args[0]
+    |
+help: Replace with format specifiers
+
+UP031 Use format specifiers instead of percent format
+   --> tools/monitor/server.py:562:38
+    |
+560 |             need = args[1] if len(args) > 1 else 200
+561 |             n = len(_file_text(path))
+562 |             return label, n >= need, "%d/%d chars" % (n, need)
+    |                                      ^^^^^^^^^^^^^
+563 |         if kind == "tests":
+564 |             patterns = args[0] if isinstance(args[0], (list, tuple)) else [args[0]]
+    |
+help: Replace with format specifiers
+
+E501 Line too long (103 > 100)
+   --> tools/monitor/server.py:567:101
+    |
+565 |             snap = _test_state["snapshot"]
+566 |             if not snap or not snap.get("ok"):
+567 |                 return label, None, ("pending" if not snap else snap.get("reason", "unavailable"))[:70]
+    |                                                                                                     ^^^
+568 |             matched = set()
+569 |             for pat in patterns:
+    |
+
+UP031 Use format specifiers instead of percent format
+   --> tools/monitor/server.py:578:38
+    |
+576 |                     tallies[state] = tallies.get(state, 0) + 1
+577 |             if sum(tallies.values()) == 0:
+578 |                 return label, False, "no tests collected in %s" % ",".join(patterns)
+    |                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+579 |             if tallies["passed"] == 0:
+580 |                 # skips are absence of failure, NOT evidence of working
+    |
+help: Replace with format specifiers
+
+UP031 Use format specifiers instead of percent format
+   --> tools/monitor/server.py:582:41
+    |
+580 |                 # skips are absence of failure, NOT evidence of working
+581 |                 if tallies["skipped"]:
+582 |                     return label, None, "only %d skipped, nothing ran" % tallies["skipped"]
+    |                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+583 |                 return label, False, "all %d failed" % tallies["failed"]
+584 |             ev = "%d passed" % tallies["passed"]
+    |
+help: Replace with format specifiers
+
+UP031 Use format specifiers instead of percent format
+   --> tools/monitor/server.py:583:38
+    |
+581 |                 if tallies["skipped"]:
+582 |                     return label, None, "only %d skipped, nothing ran" % tallies["skipped"]
+583 |                 return label, False, "all %d failed" % tallies["failed"]
+    |                                      ^^^^^^^^^^^^^^^
+584 |             ev = "%d passed" % tallies["passed"]
+585 |             if tallies["failed"]:
+    |
+help: Replace with format specifiers
+
+UP031 Use format specifiers instead of percent format
+   --> tools/monitor/server.py:584:18
+    |
+582 |                     return label, None, "only %d skipped, nothing ran" % tallies["skipped"]
+583 |                 return label, False, "all %d failed" % tallies["failed"]
+584 |             ev = "%d passed" % tallies["passed"]
+    |                  ^^^^^^^^^^^
+585 |             if tallies["failed"]:
+586 |                 ev = "%d FAILED, %s" % (tallies["failed"], ev)
+    |
+help: Replace with format specifiers
+
+UP031 Use format specifiers instead of percent format
+   --> tools/monitor/server.py:586:22
+    |
+584 |             ev = "%d passed" % tallies["passed"]
+585 |             if tallies["failed"]:
+586 |                 ev = "%d FAILED, %s" % (tallies["failed"], ev)
+    |                      ^^^^^^^^^^^^^^^
+587 |             if tallies["skipped"]:
+588 |                 ev += ", %d skipped" % tallies["skipped"]
+    |
+help: Replace with format specifiers
+
+UP031 Use format specifiers instead of percent format
+   --> tools/monitor/server.py:588:23
+    |
+586 |                 ev = "%d FAILED, %s" % (tallies["failed"], ev)
+587 |             if tallies["skipped"]:
+588 |                 ev += ", %d skipped" % tallies["skipped"]
+    |                       ^^^^^^^^^^^^^^
+589 |             return label, tallies["failed"] == 0, ev
+590 |     except Exception as exc:  # a broken check must not kill the tick
+    |
+help: Replace with format specifiers
+
+UP031 Use format specifiers instead of percent format
+   --> tools/monitor/server.py:747:11
+    |
+746 | if __name__ == "__main__":
+747 |     print("SabiRoute monitor -> http://localhost:%d" % PORT, flush=True)
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+748 |     Server(("127.0.0.1", PORT), Handler).serve_forever()
+    |
+help: Replace with format specifiers
+
+Found 241 errors.
+[*] 15 fixable with the `--fix` option (6 hidden fixes can be enabled with the `--unsafe-fixes` option).

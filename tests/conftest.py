@@ -118,14 +118,47 @@ class InMemoryApiKeyStore:
             return self.records.get(key_id)
 
     def list_keys(
-        self, *, limit: int, offset: int
+        self,
+        *,
+        limit: int,
+        offset: int,
+        organisation_id: str | None = None,
+        workspace_id: str | None = None,
+        workspace_ids: tuple[str, ...] | list[str] | None = None,
+        owner_member_id: str | None = None,
+        include_owned_by: str | None = None,
     ) -> tuple[list[ApiKeyRecord], int]:
         with self._lock:
-            # Same stable order as PostgresApiKeyStore.list_keys.
+            # Same stable order and S2 scope filters as PostgresApiKeyStore.
             ordered = sorted(
                 self.records.values(), key=lambda r: (r.created_at, r.key_id)
             )
+            if organisation_id is not None:
+                ordered = [r for r in ordered if r.organisation_id == organisation_id]
+            if workspace_id is not None:
+                ordered = [r for r in ordered if r.workspace_id == workspace_id]
+            if workspace_ids is not None:
+                wanted = set(workspace_ids)
+                if include_owned_by is not None:
+                    ordered = [
+                        r
+                        for r in ordered
+                        if r.workspace_id in wanted
+                        or r.owner_member_id == include_owned_by
+                    ]
+                else:
+                    ordered = [r for r in ordered if r.workspace_id in wanted]
+            if owner_member_id is not None:
+                ordered = [r for r in ordered if r.owner_member_id == owner_member_id]
             return ordered[offset : offset + limit], len(ordered)
+
+    def touch_last_used(self, key_id: str, at: datetime) -> bool:
+        with self._lock:
+            record = self.records.get(key_id)
+            if record is None or record.revoked_at is not None:
+                return False
+            self.records[key_id] = replace(record, last_used_at=at)
+            return True
 
     def revoke(self, key_id: str, at: datetime) -> bool:
         with self._lock:

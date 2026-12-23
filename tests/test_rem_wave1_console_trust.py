@@ -181,8 +181,8 @@ def test_dsh05_seats_is_not_fetched_before_the_flag_is_known():
     js = read("dashboard.js")
     load = _strip_function(js, "load")
     assert load, "load() is missing"
-    assert 'names[i] === "seats" && !seatDashboardEnabled()' in load, (
-        "the seats fetch must wait for the console payload's flag"
+    assert 'gatedViewOff(names[i])' in load, (
+        "the seats and plugins fetches must wait for the console payload's flag"
     )
 
 
@@ -224,4 +224,27 @@ def test_dsh08_empty_states_pass_their_source():
     )
     assert sourced >= 25, (
         f"only {sourced} empty states name their endpoint; the rest are generic"
+    )
+
+
+# ---------- TBR-19 WP-01: the plugins route shares the seats gate ----------
+
+
+def test_tbr19_wp01_plugins_use_the_seat_dashboard_gate():
+    """The plugin routes mount under the same flag as the seats routes, so a
+    default install must not poll /dashboard/plugins and count its 404 as a
+    failed read (the P0 defect found 2026-12-21)."""
+    js = read("dashboard.js")
+    gate = _strip_function(js, "gatedViewOff")
+    assert gate, "gatedViewOff is missing"
+    assert 'id === "plugins"' in gate and "!seatDashboardEnabled()" in gate, (
+        "the gate must cover plugins and defer to the console payload flag"
+    )
+    for fn in ("renderRail", "load", "routeFromHash"):
+        body = _strip_function(js, fn)
+        assert body, f"{fn} is missing"
+        assert "gatedViewOff(" in body, f"{fn} bypasses the gate"
+    panel = _strip_function(js, "buildPluginsPanel")
+    assert panel and 'gatedViewOff("plugins")' in panel, (
+        "the plugins view must say the catalogue is off, not show a failed read"
     )

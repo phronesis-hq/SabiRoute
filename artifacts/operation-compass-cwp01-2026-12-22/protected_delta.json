@@ -1,0 +1,21 @@
+{
+  "note": "Pre/post snapshot for C-WP-01. C-WP-01 wrote only its ledger-listed files. Concurrent Glasshouse S1 and Lantern work was active in this workspace; changed paths below are outside C-WP-01 scope.",
+  "checked_files": 823,
+  "changed": [
+    "src/sabiroute/api/tenant_admin.py",
+    "tests/test_schema_validators.py",
+    "web/dashboard/dashboard.css"
+  ],
+  "missing": [],
+  "cwp01_written_paths": [
+    "web/compass/",
+    "scripts/compass_a11y_tree_verify.mjs",
+    "tests/test_compass_webapp_static.py",
+    "tests/test_compass_route_registry.py",
+    "tests/test_compass_a11y_contract.py",
+    "tests/test_compass_a11y_tree.py",
+    "docs/planning/C_WP01_CUSTOMER_WEBAPP_FOUNDATION_SCOPE_SPEC.md",
+    "docs/planning/APPROVALS.md (C-WP-01 acceptance entry only)",
+    "artifacts/operation-compass-cwp01-2026-12-22/"
+  ]
+}

@@ -152,6 +152,12 @@ def test_migrations_rerun_idempotently(tmp_path):
             "0008-fs003-cost-provenance",
             # FS-006 (phase 35): the additive memory_injected usage column.
             "0009-fs006-memory-injected",
+            # S0 (WP-01, Phase 58): tenant foundation and nullable key ownership.
+            "0010-s0-account-tenancy",
+            "0011-s0-api-key-ownership",
+            # S1 (WP-02, Phase 58): sessions, login throttle, tenant audit.
+            "0012-wp02-sessions-and-tenant-audit",
+            "0013-wp03-api-key-tenant-extensions",
         ]
     finally:
         second.close()
