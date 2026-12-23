@@ -1,0 +1,25 @@
+### command: /tmp/sabicrew-readme-verify.BlBdfl/venv/bin/sabicrew approve answer 1fdfff552b28990e allow-once --by owner --config /tmp/sabicrew-exec.H5Cp9o/sabicrew.exec.yaml --project-dir /tmp/sabicrew-exec.H5Cp9o/project --state-dir /tmp/sabicrew-exec.H5Cp9o/state --json
+### cwd: /tmp/sabicrew-exec.H5Cp9o
+### venv: /tmp/sabicrew-readme-verify.BlBdfl/venv
+### started: 2026-12-23T12:36:05Z
+--- output ---
+/Users/airm2/My ML Hub/SabiRoute/.env defines LITELLM_MASTER_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines SABIROUTE_ADMIN_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines LITELLM_MASTER_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines SABIROUTE_ADMIN_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines LITELLM_MASTER_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines SABIROUTE_ADMIN_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+{
+  "action": "connect.exec",
+  "answer": "allow-once",
+  "answered_at": "2026-12-23T12:36:06.049436+00:00",
+  "answered_by": "owner",
+  "detail": "connect.exec",
+  "expires_at": "2026-12-23T12:51:05.404371+00:00",
+  "project": "project",
+  "request_id": "1fdfff552b28990e",
+  "requested_at": "2026-12-23T12:36:05.404371+00:00",
+  "seat": "stub-harness",
+  "status": "allow-once"
+}
+--- exit code: 0 ---

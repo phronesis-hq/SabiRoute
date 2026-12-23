@@ -1,0 +1,7 @@
+### command: sabicrew connect claude-code --model demo-model --print
+### cwd: /tmp/sabicrew-readme-verify.BlBdfl/work
+### venv python: Python 3.11.16
+### started: 2026-12-23T11:53:31Z
+--- output ---
+sabicrew: sabicrew host not configured: the gateway adapter must call sabicrew.host_shim.configure() before host-dependent verbs run
+--- exit code: 2 ---

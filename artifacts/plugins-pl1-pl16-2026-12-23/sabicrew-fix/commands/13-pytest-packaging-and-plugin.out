@@ -1,0 +1,8 @@
+### command: /Users/airm2/My ML Hub/SabiRoute/.venv/bin/python -m pytest -q tests/test_sc_t7_01_packaging.py tests/test_sabicrew_plugin.py tests/test_rem_wave2_plugin_discovery.py tests/test_sc_t7_02_plugin_index.py
+### cwd: /Users/airm2/My ML Hub/SabiRoute
+### venv python: Python 3.11.16
+### started: 2026-12-23T11:53:33Z
+--- output ---
+.....................................................                    [100%]
+53 passed in 1.63s
+--- exit code: 0 ---

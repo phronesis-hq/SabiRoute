@@ -1,0 +1,4 @@
+### key row issued in the disposable database during connect --exec
+c32d89f9f493e22933e4b0c9|seat:seat_7bef8e86d9f04ec7846f22956841627e|local|["demo-model"]|t|t
+### seat home rendered by connect
+-rw-------@ 1 airm2  wheel  24 Dec 23 13:36 /tmp/sabicrew-exec.H5Cp9o/state/homes/stub-harness/a591d28858da4b7b9b6424e32688098d/stub/config.json

@@ -1,0 +1,47 @@
+### command: /tmp/sabicrew-readme-verify.BlBdfl/venv/bin/sabicrew connect stub-harness --model demo-model --config /tmp/sabicrew-exec.H5Cp9o/sabicrew.exec.yaml --project-dir /tmp/sabicrew-exec.H5Cp9o/project --state-dir /tmp/sabicrew-exec.H5Cp9o/state --exec --allow-unverified --json
+### cwd: /tmp/sabicrew-exec.H5Cp9o
+### venv: /tmp/sabicrew-readme-verify.BlBdfl/venv
+### started: 2026-12-23T12:36:06Z
+--- output ---
+/Users/airm2/My ML Hub/SabiRoute/.env defines LITELLM_MASTER_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines SABIROUTE_ADMIN_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines LITELLM_MASTER_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines SABIROUTE_ADMIN_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+stub-harness-launched
+{
+  "command": [
+    "/bin/echo",
+    "stub-harness-launched"
+  ],
+  "cwd": "/private/tmp/sabicrew-exec.H5Cp9o/project",
+  "environment": {
+    "ANTHROPIC_AUTH_TOKEN": "<redacted>",
+    "ANTHROPIC_BASE_URL": "<redacted>",
+    "ANTHROPIC_MODEL": "<redacted>",
+    "STUB_HOME": "<redacted>"
+  },
+  "files": [
+    {
+      "content": "{\"model\": \"demo-model\"}\n",
+      "mode": "0600",
+      "path": "/private/tmp/sabicrew-exec.H5Cp9o/state/homes/stub-harness/a591d28858da4b7b9b6424e32688098d/stub/config.json"
+    }
+  ],
+  "harness": "stub-harness",
+  "key_fingerprint": "d4bb135190a6",
+  "key_id": "c32d89f9f493e22933e4b0c9",
+  "manifest_id": "stub-harness",
+  "model": "demo-model",
+  "seat_home": "/private/tmp/sabicrew-exec.H5Cp9o/state/homes/stub-harness/a591d28858da4b7b9b6424e32688098d",
+  "seat_id": "seat_7bef8e86d9f04ec7846f22956841627e",
+  "status": "exec",
+  "verified_against": {
+    "date": "2026-12-23",
+    "harness_version": "0.0.1",
+    "protocols_tested": [
+      "anthropic_messages"
+    ],
+    "status": "tested"
+  }
+}
+--- exit code: 0 ---

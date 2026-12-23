@@ -1,0 +1,45 @@
+### command: sabicrew connect claude-code --model demo-model --config sabicrew.local.yaml --print --json
+### cwd: /tmp/sabicrew-readme-verify.BlBdfl/work
+### venv python: Python 3.11.16
+### started: 2026-12-23T11:53:30Z
+--- output ---
+/Users/airm2/My ML Hub/SabiRoute/.env defines LITELLM_MASTER_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines SABIROUTE_ADMIN_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines LITELLM_MASTER_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines SABIROUTE_ADMIN_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+{
+  "command": [
+    "claude"
+  ],
+  "cwd": "/private/tmp/sabicrew-readme-verify.BlBdfl/work",
+  "environment": {
+    "ANTHROPIC_AUTH_TOKEN": "<redacted>",
+    "ANTHROPIC_BASE_URL": "<redacted>",
+    "ANTHROPIC_MODEL": "<redacted>",
+    "CLAUDE_CONFIG_DIR": "<redacted>"
+  },
+  "files": [
+    {
+      "content": "{\n  \"model\": \"demo-model\"\n}\n",
+      "mode": "0600",
+      "path": "/Users/airm2/.local/state/sabiroute/harness/homes/claude-code/dry-run/claude/settings.json"
+    }
+  ],
+  "harness": "claude-code",
+  "key_fingerprint": null,
+  "key_id": null,
+  "manifest_id": "claude-code",
+  "model": "demo-model",
+  "seat_home": "/Users/airm2/.local/state/sabiroute/harness/homes/claude-code/dry-run",
+  "seat_id": null,
+  "status": "dry-run",
+  "verified_against": {
+    "date": "2026-12-12",
+    "harness_version": "2.1.347",
+    "protocols_tested": [
+      "anthropic_messages"
+    ],
+    "status": "tested"
+  }
+}
+--- exit code: 0 ---

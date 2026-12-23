@@ -52,6 +52,27 @@ def refuse_admin_credential(request: Request) -> None:
 router = APIRouter(tags=["models"])
 
 
+def model_names_for_identity(state: Any, identity: Any) -> list[str]:
+    """The sorted model names one API-key identity may call.
+
+    Shared by ``GET /v1/models`` and the MCP ``gateway.models`` capability so
+    both surfaces answer the allowlist question the same way.
+    """
+    allowed = getattr(identity, "allowed_models", None)
+    return sorted(allowed) if allowed is not None else sorted(resolvable_models(state))
+
+
+def models_payload(state: Any, identity: Any) -> dict[str, Any]:
+    """The ``/v1/models`` response body for one identity."""
+    return {
+        "object": "list",
+        "data": [
+            {"id": name, "object": "model", "owned_by": "sabiroute"}
+            for name in model_names_for_identity(state, identity)
+        ],
+    }
+
+
 @router.get(
     "/v1/models",
     dependencies=[Depends(refuse_admin_credential), Depends(require_client_key)],
@@ -60,11 +81,4 @@ async def list_models(request: Request) -> dict[str, Any]:
     """List the model names this API key may call."""
     state = request.app.state.gateway
     identity = getattr(request.state, "api_identity", None)
-    allowed = getattr(identity, "allowed_models", None)
-    names = sorted(allowed) if allowed is not None else sorted(resolvable_models(state))
-    return {
-        "object": "list",
-        "data": [
-            {"id": name, "object": "model", "owned_by": "sabiroute"} for name in names
-        ],
-    }
+    return models_payload(state, identity)

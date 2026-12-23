@@ -1,0 +1,13 @@
+### command: sabicrew connect stub-harness --model demo-model --config sabicrew.exec.yaml --project-dir project --state-dir <fresh-state> --exec --allow-unverified
+### cwd: /tmp/sabicrew-repro-after.HzTlMi (fresh uv venv with gateway editable + standalone sabicrew fixed copy)
+--- output (no approval row) ---
+approval_required: connect --exec for seat 'stub-harness' action 'connect.exec' has no live allow-once/allow-session approval; request one with `seat approve request` and answer it first
+--- exit code: 2 ---
+
+### command: sabicrew connect stub-harness --model demo-model --config sabicrew.exec.yaml --project-dir project --state-dir state --exec --allow-unverified --json (approval row allow-once seeded)
+--- output (summary; last 4 lines of traceback) ---
+LINE 1: ...reated_at, revoked_at, metadata_json, lineage_id, allowed_mo...
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+sqlalchemy.exc.ProgrammingError: (psycopg.errors.UndefinedColumn) column "allowed_models" of relation "sabiroute_api_keys" does not exist
+LINE 1: ...reated_at, revoked_at, metadata_json, lineage_id, allowed_mo...
+--- exit code: 1 (uncaught DB ProgrammingError: local sabiroute_api_keys table lacks allowed_models column) ---

@@ -1,0 +1,8 @@
+### schema check on disposable db
+35
+allowed_models
+lineage_id
+organisation_id
+owner_member_id
+workspace_id
+0

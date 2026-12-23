@@ -623,7 +623,9 @@ def _build_approval_store(state_dir: Path) -> Any:
     try:
         from .harness.supervisor import SupervisorStore
 
-        return SupervisorStore(state_dir / "supervisor" / "state.json")
+        # The daemon's approve verb writes this same file; a different
+        # name here left real approvals invisible to the gate.
+        return SupervisorStore(state_dir / "supervisor" / "supervisor.json")
     except Exception:  # noqa: BLE001 - unwired store = closed gate
         return None
 

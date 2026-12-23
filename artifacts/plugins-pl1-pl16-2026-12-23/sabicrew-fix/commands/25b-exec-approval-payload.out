@@ -1,0 +1,18 @@
+### supervisor payload file written by the daemon
+path=state/supervisor/supervisor.json
+[
+  {
+    "action": "connect.exec",
+    "answer": "allow-once",
+    "answered_at": "2026-12-23T12:36:06.049436+00:00",
+    "answered_by": "owner",
+    "detail": "connect.exec",
+    "expires_at": "2026-12-23T12:51:05.404371+00:00",
+    "project": "project",
+    "request_id": "1fdfff552b28990e",
+    "requested_at": "2026-12-23T12:36:05.404371+00:00",
+    "seat": "stub-harness",
+    "status": "allow-once"
+  }
+]
+events: ['approval.requested', 'approval.answered']

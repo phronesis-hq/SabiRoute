@@ -1,0 +1,1 @@
+HarnessPlugin(name='sabicrew', version='0.1.0', api_version=1, cli_command='seat', description='SabiRoute harness connector: seats for OpenCode, Claude Code, Codex (standalone distribution)')
