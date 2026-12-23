@@ -1,0 +1,200 @@
+........................................................................ [  1%]
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  5%]
+........................................................................ [  6%]
+........................................................................ [  8%]
+........................................................................ [  9%]
+........................................................................ [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 13%]
+........................................................................ [ 15%]
+........................................................................ [ 16%]
+........................................................................ [ 17%]
+........................................................................ [ 19%]
+........................................................................ [ 20%]
+........................................................................ [ 21%]
+........................................................................ [ 23%]
+........................................................................ [ 24%]
+........................................................................ [ 25%]
+........................................................................ [ 27%]
+........................................................................ [ 28%]
+........................................................................ [ 30%]
+........................................................................ [ 31%]
+........................................................................ [ 32%]
+........................................................................ [ 34%]
+........................................................................ [ 35%]
+........................................................................ [ 36%]
+........................................................................ [ 38%]
+........................................................................ [ 39%]
+.............................................................sssss.....F [ 40%]
+........................................................................ [ 42%]
+........................................................................ [ 43%]
+........................................................................ [ 45%]
+........................................................................ [ 46%]
+........................................................................ [ 47%]
+........................................................................ [ 49%]
+........................................................................ [ 50%]
+........................................................................ [ 51%]
+........................................................................ [ 53%]
+........................................................................ [ 54%]
+........................................................................ [ 55%]
+........................................................................ [ 57%]
+........................................................................ [ 58%]
+....................................s................................... [ 60%]
+........................................................................ [ 61%]
+................s....................................................... [ 62%]
+..............................................................ssss...... [ 64%]
+........................................................................ [ 65%]
+........................................................................ [ 66%]
+........................................................................ [ 68%]
+........................................................................ [ 69%]
+........................................................................ [ 71%]
+........................................................................ [ 72%]
+........................................................................ [ 73%]
+........................................................................ [ 75%]
+........................................................................ [ 76%]
+........................................................................ [ 77%]
+........................................................................ [ 79%]
+........................................................................ [ 80%]
+........................................................................ [ 81%]
+........................................................................ [ 83%]
+........................................................................ [ 84%]
+........................................................................ [ 86%]
+........................................................................ [ 87%]
+........................................................................ [ 88%]
+........................................................................ [ 90%]
+........................................................................ [ 91%]
+........................................................................ [ 92%]
+........................................................................ [ 94%]
+........................................................................ [ 95%]
+........................................................................ [ 96%]
+........................................................................ [ 98%]
+........................................................................ [ 99%]
+................                                                         [100%]
+=================================== FAILURES ===================================
+________________________ test_accessibility_tree_census ________________________
+
+    def test_accessibility_tree_census() -> None:
+        node = shutil.which("node")
+        if node is None:
+            _require("node", "")
+        if not SCRIPT.exists():
+            pytest.fail(f"census script missing: {SCRIPT}")
+    
+        chrome = os.environ.get("PHASE15_CHROME", "")
+        if not chrome and Path(DEFAULT_CHROME).exists():
+            chrome = DEFAULT_CHROME
+            os.environ["PHASE15_CHROME"] = chrome
+        _require("chrome", chrome)
+    
+        # imported late so a missing dependency fails this test, not collection
+        import uvicorn
+    
+        from sabiroute.main import create_app
+    
+        port = _free_port()
+        previous_key = os.environ.get("SABIROUTE_ADMIN_KEY")
+        os.environ["SABIROUTE_ADMIN_KEY"] = ADMIN_KEY
+    
+        # TBR-19 WP-04 (A18). The census test starts the app without the
+        # phase15_browser_verify harness, so the trace ring would be empty and the
+        # drawer check would have no row to open. Record the same three FIXTURE
+        # rows the harness seeds (seed_traces() only calls REQUEST_LOG.record in
+        # this process; no write route and no state change).
+        import importlib.util
+    
+        _spec = importlib.util.spec_from_file_location(
+            "phase15_browser_verify", ROOT / "scripts" / "phase15_browser_verify.py"
+        )
+        assert _spec is not None and _spec.loader is not None
+        _harness = importlib.util.module_from_spec(_spec)
+        _spec.loader.exec_module(_harness)
+        _harness.seed_traces()
+    
+        app = create_app()
+        config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error")
+        server = uvicorn.Server(config)
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+    
+        try:
+            deadline = time.time() + 30
+            while time.time() < deadline and not server.started:
+                time.sleep(0.1)
+            if not server.started:
+                pytest.fail("the application did not start within 30s")
+    
+            # TBR-19 WP-07 (A22). The census app has no key store (DATABASE_URL is
+            # unset), so the Keys view would have no active row to expand. Give it
+            # the harness's in-memory store and seed the same one FIXTURE key the
+            # browser harness seeds (seed_keys writes FIXTURE data only).
+            from conftest import InMemoryApiKeyStore
+    
+            app.state.gateway.key_store = InMemoryApiKeyStore()
+            _harness.seed_keys(app.state.gateway)
+    
+            proc = subprocess.run(
+                [node, str(SCRIPT), "--url", f"http://127.0.0.1:{port}/admin/dashboard/"],
+>               capture_output=True,
+                text=True,
+                timeout=600,
+                env={**os.environ, "PHASE15_ADMIN_KEY": ADMIN_KEY, "PHASE15_CHROME": chrome},
+            )
+E           Failed: accessibility-tree census failed
+E           FAIL  A22  Keys: an active row's expand button toggles aria-expanded under aria-controls, keeps focus, and fills the named region with budget, rate-limit and usage words
+E           --- stdout ---
+E           PASS  A0  console renders its panels
+E           PASS  A1  rail is a named landmark and marks exactly one current view
+E           PASS  A2  every panel is labelled by its own level-2 title heading
+E           PASS  A3  heading levels do not skip
+E           PASS  A4  every ARIA IDREF resolves to a real element
+E           PASS  A5  no focusable control is inside aria-hidden
+E           PASS  A15  every keyboard-focusable control shows a computed focus indicator
+E           PASS  A6  every focusable control in the accessibility tree has a name and a computed box
+E           PASS  A7  #announcer is a polite, atomic status region
+E           PASS  A8  theme control is a legend-named fieldset with exactly one checked radio
+E           PASS  A9  a failed refresh marks panels stale in text a screen reader can read
+E           PASS  A10  the degraded refresh is announced through the live region
+E           PASS  A11  Enter on a map node sets aria-pressed on that same route
+E           PASS  A12  the pressed route is reported as pressed in the accessibility tree
+E           PASS  A13  Escape clears the selection in the DOM and in the accessibility tree
+E           PASS  A14  no CSS animation keeps running under prefers-reduced-motion
+E           PASS  A16  every Tier A view renders a panel with its own title
+E           PASS  A17  the 390px mobile nav is a closed off-canvas rail until its toggle opens it; Esc closes and restores focus
+E           PASS  A18  the request-detail drawer is a named, non-modal dialog: Enter opens it, Escape closes it to the row, and #requests/<id> deep-links it
+E           PASS  A19  Models is a named tablist whose ArrowRight selection moves the tabpanel's accessible name; the detail table is labelled
+E           PASS  A20  Routes is a named horizontal tablist: ArrowRight moves selection, focus and hash together, and every legacy alias lands on its tab
+E           PASS  A21  data-table headers are sticky at top 0 on a surface token, and a focusable data row shows a --focus-ring outline of at least 2px
+E           FAIL  A22  Keys: an active row's expand button toggles aria-expanded under aria-controls, keeps focus, and fills the named region with budget, rate-limit and usage words
+E                   {"a22":{"btn":false,"expanded":null,"focusOnBtn":false,"controlsMatch":false,"regionRole":null,"regionName":null,"text":"","before":null},"a22Open":null}
+E           PASS  A23  Providers: the credential status table is named and shows set/empty words from the allowlist-only summary, or the plain-text fallback sentence
+E           PASS  A24  Latency: the table shows p50 and p95 columns when the payload carries them, otherwise the panel states avg only
+E           
+E           25/26 checks passed, 1 failed
+
+tests/test_phase15_a11y_tree_census.py:120: Failed
+=============================== warnings summary ===============================
+tests/test_migrate.py::test_running_the_module_exits_with_the_main_return_code
+  <frozen runpy>:128: RuntimeWarning: 'sabiroute.migrate' found in sys.modules after import of package 'sabiroute', but prior to execution of 'sabiroute.migrate'; this may result in unpredictable behaviour
+
+tests/test_s2_tenant_scoped_keys.py::test_tenant_routes_absent_or_403_when_cloud_account_disabled
+  /Users/airm2/My ML Hub/SabiRoute/.venv/lib/python3.11/site-packages/starlette/testclient.py:463: DeprecationWarning: Setting per-request cookies=<...> is being deprecated, because the expected behaviour on cookie persistence is ambiguous. Set cookies directly on the client instance instead.
+    return super().request(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_phase12_persistence_redis.py:110: SABIROUTE_TEST_REDIS_URL is not set; Redis persistence tests skipped
+SKIPPED [1] tests/test_phase12_persistence_redis.py:132: SABIROUTE_TEST_REDIS_URL is not set; Redis persistence tests skipped
+SKIPPED [1] tests/test_phase12_persistence_redis.py:157: SABIROUTE_TEST_REDIS_URL is not set; Redis persistence tests skipped
+SKIPPED [1] tests/test_phase12_persistence_redis.py:176: SABIROUTE_TEST_REDIS_URL is not set; Redis persistence tests skipped
+SKIPPED [1] tests/test_phase12_persistence_redis.py:189: SABIROUTE_TEST_REDIS_URL is not set; Redis persistence tests skipped
+SKIPPED [1] tests/test_r3_real_service_controls.py:373: SABIROUTE_TEST_REDIS_URL is not set; real Redis control skipped
+SKIPPED [1] tests/test_r6_registration_digest_conformance.py:570: awaiting authorised ledger instantiation
+SKIPPED [1] tests/test_rate_limit_redis.py:81: SABIROUTE_TEST_REDIS_URL is not set; Redis integration tests skipped
+SKIPPED [1] tests/test_rate_limit_redis.py:92: SABIROUTE_TEST_REDIS_URL is not set; Redis integration tests skipped
+SKIPPED [1] tests/test_rate_limit_redis.py:103: SABIROUTE_TEST_REDIS_URL is not set; Redis integration tests skipped
+SKIPPED [1] tests/test_rate_limit_redis.py:114: SABIROUTE_TEST_REDIS_URL is not set; Redis integration tests skipped
+FAILED tests/test_phase15_a11y_tree_census.py::test_accessibility_tree_census
+1 failed, 5260 passed, 11 skipped, 2 warnings in 271.34s (0:04:31)
+full suite exit 1

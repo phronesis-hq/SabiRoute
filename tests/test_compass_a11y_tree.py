@@ -139,14 +139,14 @@ def test_compass_accessibility_tree_census() -> None:
                 + "\n".join(failures)
                 + f"\n--- stdout ---\n{proc.stdout[-4000:]}\n--- stderr ---\n{proc.stderr[-2000:]}"
             )
-        assert "16/16 checks passed" in proc.stdout, proc.stdout
+        assert "28/28 checks passed" in proc.stdout, proc.stdout
         out_path = os.environ.get("COMPASS_A11Y_OUT")
         if out_path:
             import json
 
             summary = json.loads(Path(out_path).read_text(encoding="utf-8"))
-            assert summary["expectedChecks"] == 16
-            assert summary["passed"] == 16
+            assert summary["expectedChecks"] == 28
+            assert summary["passed"] == 28
             assert summary["failed"] == 0
     finally:
         server.should_exit = True

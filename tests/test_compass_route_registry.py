@@ -59,6 +59,12 @@ QUERY_KEYS = [
     "group",
     "metric",
     "rollup",
+    "bucket",
+    "subgroup",
+    "limit",
+    "offset",
+    "workspace",
+    "trace",
     "tab",
 ]
 SLICES = {f"C-WP-{i:02d}" for i in range(1, 11)}
@@ -73,6 +79,13 @@ ALLOWED_S1_PATHS = {
     "/admin/org/workspaces",
     "/admin/org/workspaces/",
     "/admin/org/workspaces?limit=200",
+    "/admin/activity/overview",
+    "/admin/activity/trends",
+    "/admin/activity/explore",
+    "/admin/activity/export",
+    "/admin/api-keys",
+    "/admin/api-keys/",
+    "/admin/workspaces",
 }
 
 
@@ -176,7 +189,7 @@ vm.runInThisContext(fs.readFileSync("web/compass/compass.js", "utf8"));
 const cases = [
   "",
   "#/",
-  "#/activity?tab=trends&from=1&bogus=2",
+  "#/activity?tab=trends&from=2026-12-22T00:00:00Z&model=alpha&bogus=2",
   "#/activity?tab=guardrails",
   "#/keys/abc123",
   "#/does-not-exist",
@@ -201,9 +214,153 @@ console.log(JSON.stringify(out));
     assert out[0]["id"] == "overview"
     assert out[1]["id"] == "overview"
     assert out[2]["id"] == "activity" and out[2]["tab"] == "trends"
-    assert "from" in out[2]["keys"] and "bogus" not in out[2]["keys"]
+    assert "from" in out[2]["keys"] and "model" in out[2]["keys"] and "bogus" not in out[2]["keys"]
     assert out[3]["id"] == "activity" and out[3]["tab"] == "overview"
     assert out[4]["id"] == "key-detail"
     assert out[5]["id"] == "not-found"
     assert out[6]["id"] == "settings-billing"
     assert out[7]["id"] == "invitation-accept" and out[7]["keys"] == []
+
+
+def test_activity_contract_metadata() -> None:
+    reg = _registry()
+    contract = reg["activityContract"]
+    assert contract["metrics"] == ["spend", "requests", "tokens"]
+    assert contract["buckets"] == ["hour", "day", "week"]
+    assert contract["exportRoles"] == ["org_owner", "org_admin", "org_viewer"]
+    assert contract["limitMax"] == 200 and contract["limitDefault"] == 50
+    assert contract["maxRangeDays"] == 366
+    routes = {r["id"]: r for r in reg["routes"]}
+    for rid in ("overview", "activity"):
+        assert routes[rid]["contract"] == "activity-v1"
+        assert routes[rid]["state"] == "disabled"
+    assert {"bucket", "subgroup", "limit", "workspace", "trace"} <= set(reg["queryKeys"])
+    assert "token" not in reg["queryKeys"]
+
+
+def test_keys_contract_metadata() -> None:
+    reg = _registry()
+    contract = reg["keysContract"]
+    assert contract["nameMax"] == 128
+    assert contract["projectIdFrom"] == "workspace"
+    assert contract["rateLimitMin"] == 1 and contract["rateLimitMax"] == 1_000_000
+    assert contract["budgetFields"] == [
+        "daily_tokens",
+        "monthly_tokens",
+        "daily_cost_usd",
+        "monthly_cost_usd",
+    ]
+    assert contract["pageSizeDefault"] == 50 and contract["pageSizeMax"] == 200
+    assert contract["keyIdPattern"] == "^[A-Za-z0-9_-]{1,64}$"
+    assert set(contract["mutatingRoles"]) == {
+        "create",
+        "rotate",
+        "revoke",
+        "rate_limit_write",
+        "budget_write",
+    }
+    for role_list in contract["mutatingRoles"].values():
+        assert set(role_list) <= ROLES
+        assert role_list
+    assert "org_viewer" not in contract["mutatingRoles"]["create"]
+    assert "workspace_member" not in contract["mutatingRoles"]["rate_limit_write"]
+    assert "workspace_member" not in contract["mutatingRoles"]["budget_write"]
+    routes = {r["id"]: r for r in reg["routes"]}
+    for rid in ("keys", "key-detail"):
+        assert routes[rid]["contract"] == "keys-v2"
+        assert routes[rid]["state"] == "disabled"
+    assert "offset" in reg["queryKeys"]
+    assert "prefix" not in reg["queryKeys"] and "last4" not in reg["queryKeys"]
+    assert "secret" not in reg["queryKeys"]
+
+
+def test_budgets_contract_metadata() -> None:
+    reg = _registry()
+    contract = reg["budgetsContract"]
+    assert contract == {
+        "intervals": ["daily", "weekly", "monthly", "lifetime"],
+        "intervalOrder": ["lifetime", "monthly", "weekly", "daily"],
+        "workspaceIdPattern": "^[A-Za-z0-9_-]{1,64}$",
+        "editRoles": ["org_owner", "org_admin"],
+        "microUsdScale": 1000000,
+        "contract": "budgets-v1",
+    }
+    routes = {r["id"]: r for r in reg["routes"]}
+    assert routes["budgets"]["contract"] == "budgets-v1"
+    assert routes["budgets"]["state"] == "disabled"
+    assert routes["budgets"]["hash"] == "#/budgets"
+    assert set(routes["budgets"]["roles"]) == ROLES
+    assert set(contract["editRoles"]) <= ROLES
+    assert "workspace" in reg["queryKeys"]
+    assert len(reg["routes"]) == 23
+
+
+def test_budgets_hash_normalization_and_budgets_contract_js() -> None:
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not available")
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const html = fs.readFileSync("web/compass/index.html", "utf8");
+const open = '<script id="compass-route-registry" type="application/json">';
+const start = html.indexOf(open);
+const end = html.indexOf("</script>", start);
+const registry = html.slice(start + open.length, end);
+global.window = { location: { hash: "" }, addEventListener() {} };
+global.document = {
+  getElementById(id) { return id === "compass-route-registry" ? { textContent: registry } : null; },
+  querySelectorAll() { return []; },
+  addEventListener() {},
+  title: "",
+};
+vm.runInThisContext(fs.readFileSync("web/compass/compass.js", "utf8"));
+const C = window.Compass;
+const cases = [
+  "#/budgets",
+  "#/budgets?workspace=default",
+  "#/budgets?workspace=second",
+  "#/budgets?from=1&workspace=second",
+  "#/budgets?x=1",
+  "#/budgets?workspace=../x",
+  "#/budgets?workspace=has space",
+  "#/budgets?workspace=" + "a".repeat(65),
+  "#/budgets?workspace=ok_id-1",
+];
+const out = cases.map((hash) => {
+  const r = C.resolve(hash);
+  return {
+    id: r.route.id, keys: [...r.params.keys()],
+    workspace: r.params.get("workspace"), hash: C.budgetsHash(r.params),
+  };
+});
+console.log(JSON.stringify({
+  out,
+  contract: C.budgetsContract(),
+  path: C.budgetsPath("ws-1"),
+  parse: [
+    C.parseWorkspaceId("abc_1"), C.parseWorkspaceId("../x"),
+    C.parseWorkspaceId("a".repeat(65)), C.parseWorkspaceId(""),
+  ],
+}));
+"""
+    proc = subprocess.run(
+        [node, "-e", script], cwd=ROOT, capture_output=True, text=True, timeout=60
+    )
+    assert proc.returncode == 0, proc.stderr
+    data = json.loads(proc.stdout)
+    out = data["out"]
+    assert out[0] == {"id": "budgets", "keys": [], "workspace": None, "hash": "#/budgets"}
+    assert out[1]["keys"] == ["workspace"] and out[1]["workspace"] == "default"
+    assert out[1]["hash"] == "#/budgets?workspace=default"
+    assert out[2]["hash"] == "#/budgets?workspace=second"
+    assert out[3]["keys"] == ["workspace"] and out[3]["workspace"] == "second"
+    assert out[4]["keys"] == [] and out[4]["hash"] == "#/budgets"
+    assert out[5]["keys"] == [] and out[5]["hash"] == "#/budgets"
+    assert out[6]["keys"] == [] and out[6]["hash"] == "#/budgets"
+    assert out[7]["keys"] == [] and out[7]["hash"] == "#/budgets"
+    assert out[8]["workspace"] == "ok_id-1" and out[8]["hash"] == "#/budgets?workspace=ok_id-1"
+    assert data["contract"]["contract"] == "budgets-v1"
+    assert data["contract"]["microUsdScale"] == 1000000
+    assert data["path"] == "/admin/workspaces/ws-1/budgets"
+    assert data["parse"] == ["abc_1", None, None, None]

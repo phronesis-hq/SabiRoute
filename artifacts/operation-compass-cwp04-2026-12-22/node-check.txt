@@ -1,0 +1,4 @@
+$ node --check web/compass/compass.js
+OK
+$ node --check scripts/compass_a11y_tree_verify.mjs
+OK

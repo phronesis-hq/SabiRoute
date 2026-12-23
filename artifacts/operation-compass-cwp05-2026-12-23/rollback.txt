@@ -1,0 +1,32 @@
+C-WP-05 (Phase 86) rollback — spec §9 (P-CWP05-18)
+
+No commit, branch, merge, rebase or push was made. To roll back C-WP-05, revert only the C-WP-05 edits
+(stay on the current branch; leave other owners' uncommitted work in the shared tree untouched):
+
+1. Customer UI (web/compass/):
+   - compass.js: remove the "// C-WP-05 Budgets ..." section (everything between that marker and
+     `window.Compass = {`), its 14 exports in `window.Compass`, and the C-WP-05 wiring:
+     state.budgets* slices, `resetBudgets()` in resetSignedIn, the `budgets` branch in filterParams,
+     `budgetsHash` in canonicalizeActivityHash, the budgets condition/branch and announcer line in
+     renderRoute, and the hashchange lines clearing budgetsNotice/budgetsAnnounce/budgetsKeepAnnounce.
+   - index.html: remove `budgetsContract` from the registry, restore the `budgets` route row to no
+     `contract` key, and delete the two hidden dialog shells `#budget-edit-dialog` and
+     `#budget-remove-dialog`. queryKeys is unchanged either way.
+   - compass.css: delete the trailing "/* C-WP-05 — Budgets */" block.
+2. Harness and tests:
+   - scripts/compass_a11y_tree_verify.mjs: restore `EXPECTED_CHECKS = 24`, delete C25–C28, the
+     `budgetRequests` tracking, the `/admin/workspaces/{id}/budgets` ALLOWED_ADMIN entry and the
+     `portal-budgets-*` screenshot block. The C-WP-04 result (24/24) still holds.
+   - delete tests/test_compass_budgets_contract.py.
+   - revert the C-WP-05 additions in tests/test_compass_webapp_static.py,
+     tests/test_compass_route_registry.py, tests/test_compass_a11y_contract.py,
+     tests/test_compass_a11y_tree.py (back to 24/24 / expectedChecks 24) and tests/conftest.py
+     (remove the four workspace-budget methods get_workspace_budgets, set_workspace_budgets,
+     get_workspace_settings, get_workspace_budget_spend and the two workspace_budgets /
+     workspace_settings dicts added in __init__; no other test used them).
+3. Docs: docs/planning/APPROVALS.md and C_WP05_WORKSPACE_BUDGETS_SCOPE_SPEC.md are owner records; rollback of
+   the acceptance entry/status is the owner's act (append-only file).
+4. Nothing to roll back in src/sabiroute/**, schema, migrations, config or flags: S3 was already
+   built and accepted (Phase 82); `cloud_account.enabled` stays False by default outside the pytest
+   fixture; /portal/ mount unchanged. No data created outside the test-local SQLite fixtures.
+5. Evidence: keep artifacts/operation-compass-cwp05-2026-12-23/ with this rollback.txt.

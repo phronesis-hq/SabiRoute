@@ -1,0 +1,26 @@
+diff --git a/scripts/phase15_console_table_probe.mjs b/scripts/phase15_console_table_probe.mjs
+index 0dd49339..5a6c21b1 100644
+--- a/scripts/phase15_console_table_probe.mjs
++++ b/scripts/phase15_console_table_probe.mjs
+@@ -389,7 +389,8 @@ async function runTargets(cdp) {
+       ? `injected 24x24 control measured ${selfTest.hitArea.join('x')} (must be under the floor)`
+       : 'the injected control was not enumerated — the walk is broken');
+ 
+-  console.log(JSON.stringify({ scenario: 'targets', total, perView, skipped: skippedAll, checks }, null, 2));
++  // Compact: the inventory is ~166 targets; pretty-printing pushed stdout past the pipe buffer under pytest.
++  console.log(JSON.stringify({ scenario: 'targets', total, perView, skipped: skippedAll, checks }));
+   const failed = checks.filter((c) => !c.ok);
+   if (failed.length) { console.error('FAILED: ' + failed.map((c) => c.id).join(', ')); return 1; }
+   console.error(`PASS: ${checks.length}/${checks.length} checks (targets) across ${total} targets`);
+@@ -734,4 +735,10 @@ async function main() {
+   }
+ }
+ 
+-main().then((c) => process.exit(c)).catch((e) => { console.error('ERROR: ' + e.message); process.exit(2); });
++// Pipes on POSIX are async: process.exit() drops buffered stdout. Wait for the flush first.
++const flushOut = () => new Promise((res) => {
++  if (process.stdout.writableLength === 0) { res(); return; }
++  process.stdout.write('', () => res());
++});
++main().then(async (c) => { await flushOut(); process.exit(c); })
++  .catch((e) => { console.error('ERROR: ' + e.message); process.exit(2); });

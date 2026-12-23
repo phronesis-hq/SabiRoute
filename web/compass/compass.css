@@ -376,3 +376,247 @@ p { margin: 0 0 0.8rem; color: var(--text-2); }
 .auth-shell .state-hint { margin-top: var(--space-2); }
 
 .header-meta { position: relative; flex-wrap: wrap; }
+
+/* C-WP-03 — Overview and Activity */
+.activity-view { display: grid; gap: var(--space-3); }
+.tablist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: var(--space-2);
+}
+.tab {
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.4rem 0.9rem;
+  font: inherit;
+  cursor: pointer;
+}
+.tab:hover { color: var(--text); }
+.tab.is-selected,
+.tab[aria-selected="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  font-weight: 700;
+}
+.tab-panel { display: grid; gap: var(--space-3); }
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+}
+.filter-field { min-width: 9rem; }
+.filter-meta { margin: 0; color: var(--text-3); font-size: 0.85rem; align-self: center; }
+.filter-bar input[disabled],
+.filter-bar select[disabled] { opacity: 0.6; cursor: not-allowed; }
+.export-control { display: grid; gap: var(--space-1); margin-left: auto; }
+.export-control .state-hint { margin-top: 0; }
+.export-control button[disabled] { opacity: 0.6; cursor: not-allowed; }
+.metric-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
+}
+.metric-card {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.metric-label { color: var(--text-2); font-size: 0.86rem; font-weight: 600; }
+.metric-value { font-size: 1.6rem; font-variant-numeric: tabular-nums; color: var(--text); }
+.metric-delta { color: var(--text-3); font-size: 0.82rem; }
+.source-badge {
+  justify-self: start;
+  display: inline-block;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.1rem 0.55rem;
+  font-size: 0.78rem;
+  color: var(--text-2);
+  background: var(--surface-2);
+}
+.activity-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.activity-table caption { text-align: left; color: var(--text-3); padding-bottom: var(--space-2); }
+.activity-table th,
+.activity-table td {
+  text-align: left;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.activity-table th { color: var(--text-2); font-size: 0.82rem; }
+.notice {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--warning);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
+  color: var(--text);
+}
+.activity-status { margin: 0; }
+.trace-view {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  background: var(--surface);
+  display: grid;
+  gap: var(--space-3);
+place-items: start;
+}
+.trace-view h2 { margin: 0; font-size: 1.1rem; }
+.trace-fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.3rem var(--space-3);
+  margin: 0;
+  width: 100%;
+}
+.trace-fields dt { color: var(--text-3); font-size: 0.82rem; }
+.trace-fields dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  .tab, .tab-panel, .metric-card, .trace-view { transition: none; animation: none; }
+}
+
+/* C-WP-04 — Keys */
+.keys-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.keys-view, .key-detail { display: grid; gap: var(--space-3); }
+.keys-table td.mono, .reveal-secret { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+.status-chip {
+  display: inline-block;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.1rem 0.55rem;
+  font-size: 0.78rem;
+  color: var(--text-2);
+  background: var(--surface-2);
+}
+.status-chip.status-revoked { border-color: var(--warning); color: var(--text); }
+.status-chip.status-active { border-color: var(--accent); color: var(--text); }
+.keys-pager { display: flex; gap: var(--space-2); }
+.key-meta {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.3rem var(--space-3);
+  margin: 0;
+}
+.key-meta dt { color: var(--text-3); font-size: 0.82rem; }
+.key-meta dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.key-section {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.key-section h2 { margin: 0; font-size: 1.05rem; }
+.key-form { display: grid; gap: var(--space-2); }
+.field-inline { display: flex; align-items: center; gap: var(--space-2); }
+.key-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.key-actions h2 { flex-basis: 100%; }
+.button-danger { border-color: var(--warning); }
+.state-error-text { margin: 0; color: var(--text); min-height: 1.2em; }
+.dialog.reveal-dialog .reveal-secret {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  user-select: all;
+}
+
+/* C-WP-05 — Budgets */
+.budgets-view { display: grid; gap: var(--space-3); }
+.budgets-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.budgets-toolbar label { color: var(--text-2); font-size: 0.86rem; font-weight: 600; }
+.budgets-toolbar select {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.4rem 0.6rem;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.budget-settings { display: grid; gap: 0.2rem; }
+.budget-settings .state-hint { margin-top: 0; }
+.budget-refusal-note { margin: 0; color: var(--text-2); font-size: 0.9rem; }
+.budget-rows { display: grid; gap: var(--space-3); }
+.budget-row {
+  display: grid;
+  gap: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  background: var(--surface);
+}
+.budget-row .budget-interval { margin: 0; font-size: 1.1rem; }
+.budget-amounts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.2rem var(--space-3);
+  margin: 0;
+}
+.budget-amounts dt { color: var(--text-3); font-size: 0.82rem; }
+.budget-amounts dd { margin: 0; color: var(--text); font-variant-numeric: tabular-nums; }
+.budget-bar {
+  width: 100%;
+  height: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.budget-bar-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+}
+.budget-bar.is-exceeded .budget-bar-fill { background: var(--danger); }
+.budget-percent { margin: 0; color: var(--text-2); font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+.budget-exceeded {
+  margin: 0;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px solid var(--danger);
+  border-radius: 999px;
+  padding: 0.1rem 0.6rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+}
+.budget-exceeded-symbol {
+  display: inline-block;
+  min-width: 1rem;
+  text-align: center;
+  font-weight: 800;
+}
+.budget-exceeded-note { margin: 0; color: var(--text); font-size: 0.9rem; }
+.budget-reset { margin: 0; color: var(--text-3); font-size: 0.86rem; }
+.budget-reset time { color: var(--text-2); }
+.budget-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.budget-form { display: grid; gap: var(--space-2); }
+.budget-form .state-hint { margin-top: 0; }
+@media (max-width: 720px) {
+  .budget-row { padding: var(--space-3); }
+  .budgets-toolbar select { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .budget-bar-fill { transition: none; animation: none; }
+}
