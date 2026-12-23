@@ -1,0 +1,5 @@
+$ $G/bin/sabiroute plugins index --check   # after index write and README table update
+plugins index: ok (/Users/airm2/My ML Hub/SabiRoute/plugins/index.json)
+check-exit=0
+$ $G/bin/sabiroute plugins | grep sabiroute-mcp
+sabiroute-mcp	0.1.0	api=1	command=sabiroute-mcp	registered	readme=README.md	SabiRoute MCP server: stdio bridge to the gateway MCP surface

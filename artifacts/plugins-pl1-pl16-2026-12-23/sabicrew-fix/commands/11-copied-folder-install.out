@@ -1,0 +1,22 @@
+### command: /tmp/sabicrew-readme-verify.BlBdfl/venv/bin/pip install /tmp/sabicrew-readme-verify.BlBdfl/work/copied/sabicrew
+### cwd: /Users/airm2/My ML Hub/SabiRoute
+### venv python: Python 3.11.16
+### started: 2026-12-23T11:53:31Z
+--- output ---
+Processing /tmp/sabicrew-readme-verify.BlBdfl/work/copied/sabicrew
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Getting requirements to build wheel: started
+  Getting requirements to build wheel: finished with status 'done'
+  Preparing metadata (pyproject.toml): started
+  Preparing metadata (pyproject.toml): finished with status 'done'
+Requirement already satisfied: pyyaml>=6.0.2 in /tmp/sabicrew-readme-verify.BlBdfl/venv/lib/python3.11/site-packages (from sabicrew==0.1.0) (6.0.5)
+Building wheels for collected packages: sabicrew
+  Building wheel for sabicrew (pyproject.toml): started
+  Building wheel for sabicrew (pyproject.toml): finished with status 'done'
+  Created wheel for sabicrew: filename=sabicrew-0.1.0-py3-none-any.whl size=8181 sha256=a0f4e409f1524905fe22f013ae6c60eee1943b07c15209a573a6334898f038a9
+  Stored in directory: /private/var/folders/vg/k3hvkp554l3753l245ysjs9r0000gn/T/pip-ephem-wheel-cache-r_ode646/wheels/e2/c1/0b/68f5f31f28f59d1cd65c8a67f7892201f946511e4377a9a9c0
+Successfully built sabicrew
+Installing collected packages: sabicrew
+Successfully installed sabicrew-0.1.0
+--- exit code: 0 ---

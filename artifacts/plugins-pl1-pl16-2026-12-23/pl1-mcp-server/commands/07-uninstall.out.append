@@ -1,0 +1,6 @@
+# (command run under zsh; PIPESTATUS is bash-only - re-check import exit directly)
+$ $V/bin/python -c 'import sabiroute_mcp'; echo exit=$?
+import-exit=1
+$ $V/bin/python -m pip install ./plugins/sabiroute-mcp   # restore after uninstall proof
+Successfully installed sabiroute-mcp-0.1.0
+sabiroute-mcp 0.1.0

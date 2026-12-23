@@ -1,0 +1,7 @@
+### disposable PostgreSQL 17 cluster
+data_dir=/tmp/sabicrew-pg.ptjtKw/data
+port=61307
+endpoint=127.0.0.1:61307 db=sabiroute_disc user=sabiroute auth=trust
+owner_database_unused=yes (no connection made to 127.0.0.1:5432)
+postgres (PostgreSQL) 17.10 (Homebrew)
+sabiroute_disc|sabiroute|PostgreSQL 17.10 (Homebrew) on aarch64-apple-darwin25.4.0, compiled by Apple clang version 21.0.0 (clang-2100.0.123.102), 64-bit

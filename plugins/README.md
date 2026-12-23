@@ -18,3 +18,4 @@ plugins/<name>/
 | Plugin | Folder | Status |
 |---|---|---|
 | SabiCrew | [sabicrew/](sabicrew/) | ✅ registered, v0.1.0 |
+| SabiRoute MCP server | [sabiroute-mcp/](sabiroute-mcp/) | ✅ registered, v0.1.0 (PL-1: stdio MCP bridge to the gateway `/mcp` surface) |

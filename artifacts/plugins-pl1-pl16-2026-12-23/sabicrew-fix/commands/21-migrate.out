@@ -1,0 +1,8 @@
+### command: /tmp/sabicrew-readme-verify.BlBdfl/venv/bin/python -m sabiroute.migrate
+### cwd: /Users/airm2/My ML Hub/SabiRoute
+### venv: /tmp/sabicrew-readme-verify.BlBdfl/venv
+### started: 2026-12-23T12:36:03Z
+--- output ---
+SABIROUTE_SCHEMA_GROUPS unset; defaulting to 'full' for backward compatibility.
+Migrations applied (groups=full).
+--- exit code: 0 ---

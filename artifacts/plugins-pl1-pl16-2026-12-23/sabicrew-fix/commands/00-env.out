@@ -1,0 +1,16 @@
+### python: Python 3.11.16
+### pip: pip 26.3.1 from /tmp/sabicrew-readme-verify.BlBdfl/venv/lib/python3.11/site-packages/pip (python 3.11)
+### installed:
+litellm==1.115.0
+pydantic==2.14.4
+PyYAML==6.0.5
+sabicrew==0.1.0
+sabiroute==0.1.0
+### sabiroute --version:
+/Users/airm2/My ML Hub/SabiRoute/.env defines LITELLM_MASTER_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines SABIROUTE_ADMIN_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines LITELLM_MASTER_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines SABIROUTE_ADMIN_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines LITELLM_MASTER_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines SABIROUTE_ADMIN_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+sabiroute 0.1.0

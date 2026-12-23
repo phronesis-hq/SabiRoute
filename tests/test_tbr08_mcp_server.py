@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config, provision_test_key
@@ -9,8 +10,8 @@ from fastapi.testclient import TestClient
 
 from sabiroute.gateway import build_gateway_state
 from sabiroute.main import create_app
-from sabiroute.mcp.server import CAPABILITY_NAME
-from sabiroute.security.keys import ApiKeyBudget
+from sabiroute.mcp.server import CAPABILITY_NAME, MODELS_CAPABILITY_NAME
+from sabiroute.security.keys import ApiKeyBudget, issue_api_key
 
 PATH = "/mcp"
 
@@ -54,8 +55,16 @@ def test_fixed_registry_rejects_client_supplied_tools() -> None:
     stub = StubLiteLLMClient()
     client, _ = _client(stub)
     listed = _call(client, "tools/list").json()["result"]["tools"]
-    assert [tool["name"] for tool in listed] == [CAPABILITY_NAME]
+    assert [tool["name"] for tool in listed] == [
+        CAPABILITY_NAME,
+        MODELS_CAPABILITY_NAME,
+    ]
     assert listed[0]["inputSchema"]["additionalProperties"] is False
+    assert listed[1]["inputSchema"] == {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {},
+    }
 
     unknown = _call(client, "tools/call", {"name": "client_tool", "arguments": {}})
     assert unknown.json()["error"]["code"] == -32602
@@ -100,3 +109,76 @@ def test_budget_is_shared_with_ordinary_api_keys() -> None:
     assert response.status_code >= 400
     assert response.json()["error"]["code"] == -32000
     assert stub.calls == []
+
+
+def _models_payload(client: TestClient) -> dict[str, Any]:
+    response = _call(
+        client, "tools/call", {"name": MODELS_CAPABILITY_NAME, "arguments": {}}
+    )
+    assert response.status_code == 200
+    return json.loads(response.json()["result"]["content"][0]["text"])
+
+
+def test_models_capability_matches_the_v1_models_payload() -> None:
+    from sabiroute.api.model_discovery import models_payload
+
+    client, state = _client()
+    text_payload = _models_payload(client)
+    assert text_payload == models_payload(state, None)
+    assert text_payload["object"] == "list"
+    assert text_payload["data"][0]["owned_by"] == "sabiroute"
+
+
+def test_models_capability_respects_the_key_allowlist() -> None:
+    state = build_gateway_state(
+        config=make_config(),
+        client=StubLiteLLMClient(),
+        key_store=InMemoryApiKeyStore(),
+    )
+    assert isinstance(state.key_store, InMemoryApiKeyStore)
+    _, restricted = issue_api_key(
+        state.key_store,
+        project_id="project-test",
+        name="restricted",
+        allowed_models=("primary",),
+    )
+    client = TestClient(
+        create_app(state=state),
+        headers={"Authorization": f"Bearer {restricted}"},
+    )
+    payload = _models_payload(client)
+    assert [row["id"] for row in payload["data"]] == ["primary"]
+
+
+def test_models_capability_takes_no_arguments() -> None:
+    client, _ = _client()
+    response = _call(
+        client,
+        "tools/call",
+        {"name": MODELS_CAPABILITY_NAME, "arguments": {"tenant": "other"}},
+    )
+    assert response.json()["error"]["code"] == -32602
+
+
+def test_models_capability_refuses_an_admin_credential(
+    monkeypatch: Any,
+) -> None:
+    state = build_gateway_state(
+        config=make_config(),
+        client=StubLiteLLMClient(),
+        key_store=InMemoryApiKeyStore(),
+    )
+    assert isinstance(state.key_store, InMemoryApiKeyStore)
+    _, plaintext = issue_api_key(
+        state.key_store, project_id="project-test", name="dual-role"
+    )
+    monkeypatch.setenv("SABIROUTE_ADMIN_KEY", plaintext)
+    client = TestClient(
+        create_app(state=state),
+        headers={"Authorization": f"Bearer {plaintext}"},
+    )
+    response = _call(
+        client, "tools/call", {"name": MODELS_CAPABILITY_NAME, "arguments": {}}
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"]["error"]["type"] == "wrong_credential_type"

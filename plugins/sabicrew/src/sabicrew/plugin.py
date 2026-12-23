@@ -39,12 +39,63 @@ def sabicrew_plugin() -> HarnessPlugin:
     )
 
 
+def _config_path_from_args(args: Sequence[str]) -> str | None:
+    """Resolve ``--config`` from the seat CLI args, then the env var."""
+    import os
+
+    override: str | None = None
+    for index, item in enumerate(args):
+        if item == "--config" and index + 1 < len(args):
+            override = args[index + 1]
+        elif item.startswith("--config="):
+            override = item.split("=", 1)[1]
+    if override:
+        return override
+    return (os.environ.get("SABIROUTE_CONFIG_PATH") or "").strip() or None
+
+
+def _configure_from_gateway(args: Sequence[str]) -> bool:
+    """Ask an installed SabiRoute gateway to inject the host into the shim.
+
+    The standalone distribution carries no seat implementation: the seat
+    CLI and the host adapters live in the ``sabiroute`` gateway package.
+    When that package is installed beside this distribution, its adapter
+    :func:`sabiroute.seat_host.configure_standalone` wires the shim with
+    the gateway's harness-plane settings. Returns False when no gateway
+    is installed (a dist-only environment), so the caller keeps the closed
+    ``host_not_configured`` refusal. Everything is imported lazily: the
+    module still loads zero host modules at import time.
+    """
+    try:
+        from sabiroute.config.loader import load_config
+        from sabiroute.seat_host import configure_standalone
+    except Exception: # gateway not installed beside the plugin
+        return False
+    from .host_shim import ConfiguredHost, PlaneView, configure
+
+    try:
+        config = load_config(_config_path_from_args(args))
+    except Exception: # no usable config: let the seat CLI name that error
+        configure(ConfiguredHost(plane=PlaneView(enabled=False)))
+        return True
+    known_models: tuple[str, ...] = ()
+    try:
+        from sabiroute.policy import config_routing_table
+
+        known_models = tuple(config_routing_table(config))
+    except Exception: # routing table unavailable: an empty model set is honest
+        known_models = ()
+    configure_standalone(config.harness_plane, known_models=known_models)
+    return True
+
+
 def sabicrew_main(argv: Sequence[str] | None = None) -> int:
     """``sabicrew`` console script.
 
-    With no host configured, still answers metadata verbs that need no
-    host (``--version``); host-dependent verbs refuse closed via
-    :func:`sabicrew.host_shim.configured_host`.
+    Answers metadata verbs that need no host (``--version``). Host verbs
+    first try to wire an installed SabiRoute gateway through the shim
+    (:func:`_configure_from_gateway`); with no gateway installed they
+    refuse closed via :func:`sabicrew.host_shim.configured_host`.
     """
     import sys as _sys
 
@@ -59,8 +110,9 @@ def sabicrew_main(argv: Sequence[str] | None = None) -> int:
     try:
         configured_host()
     except HostNotConfigured as exc:
-        print(f"sabicrew: {exc}")
-        return 2
+        if not _configure_from_gateway(args):
+            print(f"sabicrew: {exc}")
+            return 2
     # Host configured: dispatch to the in-tree seat CLI, which the
     # gateway adapter has wired with real host capabilities. The lazy
     # import keeps metadata paths host-free.

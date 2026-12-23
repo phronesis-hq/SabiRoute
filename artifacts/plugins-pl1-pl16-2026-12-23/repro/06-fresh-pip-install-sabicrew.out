@@ -1,0 +1,19 @@
+Processing ./plugins/sabicrew
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Getting requirements to build wheel: started
+  Getting requirements to build wheel: finished with status 'done'
+  Preparing metadata (pyproject.toml): started
+  Preparing metadata (pyproject.toml): finished with status 'done'
+Collecting pyyaml>=6.0.2 (from sabicrew==0.1.0)
+  Downloading pyyaml-6.0.5-cp311-cp311-macosx_11_0_arm64.whl.metadata (2.3 kB)
+Downloading pyyaml-6.0.5-cp311-cp311-macosx_11_0_arm64.whl (181 kB)
+Building wheels for collected packages: sabicrew
+  Building wheel for sabicrew (pyproject.toml): started
+  Building wheel for sabicrew (pyproject.toml): finished with status 'done'
+  Created wheel for sabicrew: filename=sabicrew-0.1.0-py3-none-any.whl size=5010 sha256=be0e939e940f28247467384567d6324585c57655845e9432737d638be5287738
+  Stored in directory: /private/var/folders/vg/k3hvkp554l3753l245ysjs9r0000gn/T/pip-ephem-wheel-cache-uvbdd4g2/wheels/18/e0/a3/b50581a60f0c2b253bded0f44b7fb27321baa37bac9d964369
+Successfully built sabicrew
+Installing collected packages: pyyaml, sabicrew
+
+Successfully installed pyyaml-6.0.5 sabicrew-0.1.0

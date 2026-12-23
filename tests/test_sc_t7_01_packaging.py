@@ -39,8 +39,11 @@ def _dist_env() -> dict[str, str]:
 
 
 def _run_dist(code: str) -> subprocess.CompletedProcess[str]:
+    # -S: no site-packages, so a gateway installed in the runner's
+    # environment (editable sabiroute) cannot leak into the "distribution
+    # only" run; PYTHONPATH still puts the distribution's src on the path.
     return subprocess.run(
-        [sys.executable, "-c", code],
+        [sys.executable, "-S", "-c", code],
         capture_output=True,
         text=True,
         check=False,
@@ -141,3 +144,68 @@ def test_gateway_adapter_configures_standalone() -> None:
         assert shim.configured_host() is host
     finally:
         sys.path.remove(str(DIST_SRC))
+
+
+def test_standalone_script_wires_installed_gateway(tmp_path) -> None:
+    """With the gateway installed, ``sabicrew connect`` runs through the shim.
+
+    Regression: the standalone script used to refuse every host verb with
+    ``host_not_configured`` because nothing called
+    ``sabiroute.seat_host.configure_standalone`` at CLI startup.
+    """
+    config = tmp_path / "sabicrew.local.yaml"
+    config.write_text(
+        "model_list:\n"
+        "  - model_name: demo-model\n"
+        "    litellm_params:\n"
+        "      model: openai/gpt-4o-mini\n"
+        "harness_plane:\n"
+        "  enabled: true\n",
+        encoding="utf-8",
+    )
+    code = (
+        "import sabicrew.plugin as p\n"
+        "import sabicrew.host_shim as shim\n"
+        "code = p.sabicrew_main(['connect', 'claude-code', '--model', "
+        f" 'demo-model', '--config', {str(config)!r}, '--print'])\n"
+        "print('configured:', shim.configured_host().plane.enabled)\n"
+        "print('rc', code)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=str(REPO),
+        env={**_dist_env(), "PATH": "/usr/bin:/bin:/usr/local/bin", "HOME": "/tmp"},
+    )
+    assert result.returncode == 0, result.stderr
+    assert "configured: True" in result.stdout, result.stdout
+    assert "dry-run: harness=claude-code model=demo-model" in result.stdout
+    assert result.stdout.strip().endswith("rc 0")
+
+
+def test_standalone_script_names_host_config_error(tmp_path) -> None:
+    """Gateway installed + config missing: the seat CLI names the real error."""
+    missing = tmp_path / "nope.yaml"
+    code = (
+        "import sabicrew.plugin as p\n"
+        "import sabicrew.host_shim as shim\n"
+        "code = p.sabicrew_main(['connect', 'claude-code', '--model', "
+        f" 'demo-model', '--config', {str(missing)!r}, '--print'])\n"
+        "print('configured:', shim.configured_host().plane.enabled)\n"
+        "print('rc', code)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=str(REPO),
+        env={**_dist_env(), "PATH": "/usr/bin:/bin:/usr/local/bin", "HOME": "/tmp"},
+    )
+    assert result.returncode == 0, result.stderr
+    assert "configured: False" in result.stdout
+    assert "host not configured" not in result.stderr
+    assert "config_load_failed" in result.stderr
+    assert result.stdout.strip().endswith("rc 2")

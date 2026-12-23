@@ -121,6 +121,70 @@ def test_discovery_refuses_conflicting_registration() -> None:
         _discover([_point("sabicrew", lambda: impostor)])
 
 
+def test_discovery_accepts_by_value_descriptor_from_standalone() -> None:
+    """The standalone distribution's own same-shape dataclass is accepted.
+
+    ``sabicrew.plugin.HarnessPlugin`` is a different class (physical
+    extraction severed the class identity) with the same API-v1 fields.
+    """
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True)
+    class _ForeignDescriptor:
+        name: str
+        version: str
+        api_version: int
+        cli_command: str
+        description: str = ""
+
+    foreign = _ForeignDescriptor(
+        name="byvalue-harness",
+        version="0.1.0",
+        api_version=PLUGIN_API_VERSION,
+        cli_command="seat",
+        description="standalone shape",
+    )
+    plugins = _discover([_point("byvalue-harness", lambda: foreign)])
+    names = {p.name for p in plugins}
+    assert "byvalue-harness" in names
+    matched = next(p for p in plugins if p.name == "byvalue-harness")
+    assert isinstance(matched, HarnessPlugin)
+    assert matched.description == "standalone shape"
+
+    bad_api = _ForeignDescriptor(
+        name="bad-shape", version="1", api_version=99, cli_command="x"
+    )
+    with pytest.raises(HarnessPluginError, match="api_version"):
+        _discover([_point("bad-shape", lambda: bad_api)])
+
+
+def test_discovery_dedupes_same_identity_registration() -> None:
+    """The standalone distribution re-registers the built-in sabicrew.
+
+    Same name/version/api/command with different description wording is one
+    plugin registered twice (SC-T7-01), not a conflict.
+    """
+    same = HarnessPlugin(
+        name="sabicrew",
+        version=BUILTIN_PLUGIN.version,
+        api_version=PLUGIN_API_VERSION,
+        cli_command="seat",
+        description="SabiRoute harness connector (standalone distribution)",
+    )
+    plugins = _discover([_point("sabicrew", lambda: same)])
+    assert [p.name for p in plugins] == ["sabicrew"]
+    assert plugins[0] is BUILTIN_PLUGIN
+
+    other_command = HarnessPlugin(
+        name="sabicrew",
+        version=BUILTIN_PLUGIN.version,
+        api_version=PLUGIN_API_VERSION,
+        cli_command="other",
+    )
+    with pytest.raises(HarnessPluginError, match="conflicting"):
+        _discover([_point("sabicrew", lambda: other_command)])
+
+
 def test_descriptor_rejects_empty_fields() -> None:
     with pytest.raises(HarnessPluginError):
         HarnessPlugin(name=" ", version="1", api_version=1, cli_command="x")
@@ -255,6 +319,16 @@ def test_sabicrew_main_delegates_to_seat_run() -> None:
     with patch("sabiroute.seat_cli.run", return_value=7) as run:
         assert sabicrew_main(["registry"]) == 7
     run.assert_called_once_with(["registry"])
+
+
+def test_sabicrew_main_answers_version_without_host(capsys) -> None:
+    """``sabicrew --version`` prints a version, not the seat usage text."""
+    from sabiroute.harness.plugin import sabicrew_main
+
+    assert sabicrew_main(["--version"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("sabicrew ")
+    assert "Usage:" not in out
 
 
 def test_pyproject_registers_plugin_and_script() -> None:

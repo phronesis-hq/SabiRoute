@@ -1,0 +1,11 @@
+### command: /tmp/sabicrew-readme-verify.BlBdfl/venv/bin/sabicrew connect stub-harness --model demo-model --config /tmp/sabicrew-exec.H5Cp9o/sabicrew.exec.yaml --project-dir /tmp/sabicrew-exec.H5Cp9o/project --state-dir /tmp/sabicrew-exec.H5Cp9o/state --exec --allow-unverified --json
+### cwd: /tmp/sabicrew-exec.H5Cp9o
+### venv: /tmp/sabicrew-readme-verify.BlBdfl/venv
+### started: 2026-12-23T12:36:03Z
+--- output ---
+/Users/airm2/My ML Hub/SabiRoute/.env defines LITELLM_MASTER_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines SABIROUTE_ADMIN_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines LITELLM_MASTER_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+/Users/airm2/My ML Hub/SabiRoute/.env defines SABIROUTE_ADMIN_KEY more than once; the last definition wins and any earlier value will be rejected. Remove the duplicate.
+approval_required: connect --exec for seat 'stub-harness' action 'connect.exec' has no live allow-once/allow-session approval; request one with `seat approve request` and answer it first
+--- exit code: 2 ---

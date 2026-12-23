@@ -1,0 +1,15 @@
+$ .venv/bin/python -m pytest tests/test_fs003_key_lifecycle.py tests/test_p1_model_discovery.py tests/test_sc_t7_02_plugin_index.py tests/test_pl1_sabiroute_mcp.py tests/test_tbr08_mcp_server.py -q
+........................................................................ [ 98%]
+.                                                                        [100%]
+73 passed in 2.36s
+
+$ .venv/bin/python -m pytest tests/test_pl1_sabiroute_mcp.py tests/test_sabicrew_plugin.py tests/test_sc_t7_01_packaging.py -q
+...............................................                          [100%]
+47 passed in 2.93s
+
+$ .venv/bin/python -m ruff check tests/test_pl1_sabiroute_mcp.py plugins/sabiroute-mcp src/sabiroute/mcp/server.py src/sabiroute/api/model_discovery.py tests/test_tbr08_mcp_server.py
+All checks passed!
+
+$ .venv/bin/sabiroute plugins index --check
+plugins index: ok (/Users/airm2/My ML Hub/SabiRoute/plugins/index.json)
+check_exit=0
