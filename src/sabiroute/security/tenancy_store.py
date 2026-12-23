@@ -226,6 +226,13 @@ AUDIT_ACTIONS: frozenset[str] = frozenset(
         "key.revoked",
         "key.budget_updated",
         "key.rate_limit_updated",
+        # S3 (WP-04, P-S3-15): workspace budget/settings writes.
+        "workspace.budget_updated",
+        "workspace.settings_updated",
+        # S4a (WP-05, P-S4A-20): wallet writes/verify.
+        "wallet.checkout_intent_created",
+        "wallet.adjustment_recorded",
+        "wallet.verify_attempted",
     }
 )
 

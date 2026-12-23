@@ -37,6 +37,12 @@ class Capability(StrEnum):
     KEY_REVOKE = "key:revoke"
     KEY_BUDGET_WRITE = "key:budget_write"
     KEY_RATE_LIMIT_WRITE = "key:rate_limit_write"
+    # S3 (WP-04, P-S3-14): workspace budget refusal activity (owner, admin,
+    # workspace_admin); budget edits use ORG_EDIT (CR-OD-C2).
+    WORKSPACE_BUDGET_ACTIVITY = "workspace:budget:activity"
+    # S4a (WP-05, P-S4A-09): wallet read (org roles) and owner-only manage.
+    WALLET_READ = "wallet:read"
+    WALLET_MANAGE = "wallet:manage"
 
 
 #: Capabilities held by an org-scoped role (they apply to every workspace).
@@ -64,6 +70,8 @@ _ORG_ROLE_CAPABILITIES: dict[str, frozenset[Capability]] = {
  Capability.KEY_REVOKE,
  Capability.KEY_BUDGET_WRITE,
  Capability.KEY_RATE_LIMIT_WRITE,
+ Capability.WORKSPACE_BUDGET_ACTIVITY,
+            Capability.WALLET_READ,
         }
     ),
     "org_viewer": frozenset(
@@ -75,6 +83,7 @@ _ORG_ROLE_CAPABILITIES: dict[str, frozenset[Capability]] = {
             Capability.ORG_AUDIT_READ,
             Capability.SELF_SESSION,
  Capability.KEY_READ,
+            Capability.WALLET_READ,
         }
     ),
 }
@@ -94,6 +103,7 @@ _WORKSPACE_ROLE_CAPABILITIES: dict[str, frozenset[Capability]] = {
  Capability.KEY_REVOKE,
  Capability.KEY_BUDGET_WRITE,
  Capability.KEY_RATE_LIMIT_WRITE,
+ Capability.WORKSPACE_BUDGET_ACTIVITY,
         }
     ),
     "workspace_member": frozenset(

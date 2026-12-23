@@ -112,6 +112,13 @@ from ..security.tool_policy import (
     decision_headers,
     filter_stream_frames,
 )
+from ..security.workspace_budgets import (
+    WorkspaceBudgetRefusal,
+    admission_order,
+    evaluate_admission,
+    usd_to_micro_usd,
+    workspace_refusal_body,
+)
 
 # R-DB-09: the pure helpers now live in ``completion_helpers``. They are
 # re-exported here so every existing import path keeps working; the
@@ -1050,6 +1057,9 @@ async def chat_completions(
         return response
 
     budget_reserved = False
+    workspace_budget_reserved = False
+    wallet_reserved = False
+    consolidated_admission = False
     estimated_input = 0
     reserved_tokens = 0
     estimated_cost: Decimal | None = None
@@ -1263,7 +1273,8 @@ async def chat_completions(
         # feature exists to remove. Reachable only by a programming error.
         if actual_cost is not None and cost_fields is None:
             raise RuntimeError("a settled request computed a cost but supplied no provenance")
-        nonlocal budget_reserved, quota_reserved, recent_recorded
+        nonlocal budget_reserved, quota_reserved, workspace_budget_reserved
+        nonlocal wallet_reserved, recent_recorded
         # Wait for any in-flight accounting worker before inspecting state:
         # cleanup decisions must observe committed outcomes, not races.
         # Repeated cancellation re-waits on the same barrier.
@@ -1313,6 +1324,62 @@ async def chat_completions(
                     "Budget reservation could not be reconciled.",
                     "budget_store_unavailable",
                 )
+        if workspace_budget_reserved:
+            try:
+                if release_budget:
+                    await _run_accounting(
+                        "workspace_budget_cleanup",
+                        store.release_workspace_budget,
+                        identity.workspace_id,
+                        request_id,
+                        shield_cancellation=True,
+                    )
+                else:
+                    await _run_accounting(
+                        "workspace_budget_cleanup",
+                        store.reconcile_workspace_budget,
+                        identity.workspace_id,
+                        request_id,
+                        usd_to_micro_usd(actual_cost),
+                        shield_cancellation=True,
+                    )
+                workspace_budget_reserved = False
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.error(
+                    "Workspace budget reservation could not be reconciled: %s",
+                    redact_secrets(exc),
+                )
+                cleanup_errors.append("workspace_budget_cleanup_failed")
+        if wallet_reserved:
+            _wstore = getattr(state, "wallet_store", None)
+            _worg = getattr(identity, "organisation_id", None)
+            if _wstore is not None and _worg:
+                try:
+                    if release_budget:
+                        await _run_accounting(
+                            "wallet_cleanup",
+                            _wstore.release_wallet_hold,
+                            _worg,
+                            request_id,
+                            shield_cancellation=True,
+                        )
+                    else:
+                        await _run_accounting(
+                            "wallet_cleanup",
+                            _wstore.settle_wallet_spend,
+                            _worg,
+                            request_id,
+                            usd_to_micro_usd(actual_cost),
+                            shield_cancellation=True,
+                        )
+                    wallet_reserved = False
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.error("Wallet hold could not be settled: %s", redact_secrets(exc))
+                    cleanup_errors.append("wallet_cleanup_failed")
         if quota_reserved and quota_user_id is not None:
             # Quota settlement mirrors budget reconciliation: attempts made
             # settle with summed actuals (unknown usage holds the estimate);
@@ -1573,7 +1640,7 @@ async def chat_completions(
         are recorded in ``cleanup_errors``, and repeated cancellations during
         one cleanup step never skip remaining cleanup steps.
         """
-        nonlocal budget_reserved, quota_reserved
+        nonlocal budget_reserved, quota_reserved, workspace_budget_reserved, wallet_reserved
         # Reverse order of acquisition (budget held after quota).
         if budget_reserved:
             try:
@@ -1590,6 +1657,41 @@ async def chat_completions(
             except Exception as exc:
                 logger.error("Budget reservation release failed: %s", redact_secrets(exc))
                 cleanup_errors.append("budget_cleanup_failed")
+        if workspace_budget_reserved:
+            try:
+                await _run_accounting(
+                    "workspace_budget_cleanup",
+                    store.release_workspace_budget,
+                    identity.workspace_id,
+                    request_id,
+                    shield_cancellation=True,
+                )
+                workspace_budget_reserved = False
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.error(
+                    "Workspace budget reservation release failed: %s", redact_secrets(exc)
+                )
+                cleanup_errors.append("workspace_budget_cleanup_failed")
+        if wallet_reserved:
+            _wstore = getattr(state, "wallet_store", None)
+            _worg = getattr(identity, "organisation_id", None)
+            if _wstore is not None and _worg:
+                try:
+                    await _run_accounting(
+                        "wallet_cleanup",
+                        _wstore.release_wallet_hold,
+                        _worg,
+                        request_id,
+                        shield_cancellation=True,
+                    )
+                    wallet_reserved = False
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.error("Wallet hold release failed: %s", redact_secrets(exc))
+                    cleanup_errors.append("wallet_cleanup_failed")
         if quota_reserved and quota_user_id is not None:
             try:
                 await _run_accounting(
@@ -1690,7 +1792,7 @@ async def chat_completions(
         return response
 
     async def snapshot_persistence_failure() -> JSONResponse:
-        nonlocal budget_reserved, quota_reserved
+        nonlocal budget_reserved, quota_reserved, workspace_budget_reserved, wallet_reserved
         if budget_reserved:
             try:
                 await _run_accounting(
@@ -1709,6 +1811,42 @@ async def chat_completions(
                     redact_secrets(exc),
                 )
                 cleanup_errors.append("budget_cleanup_failed")
+        if workspace_budget_reserved:
+            try:
+                await _run_accounting(
+                    "workspace_budget_cleanup",
+                    store.release_workspace_budget,
+                    identity.workspace_id,
+                    request_id,
+                    shield_cancellation=True,
+                )
+                workspace_budget_reserved = False
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.error(
+                    "Workspace budget reservation release failed after snapshot error: %s",
+                    redact_secrets(exc),
+                )
+                cleanup_errors.append("workspace_budget_cleanup_failed")
+        if wallet_reserved:
+            _wstore = getattr(state, "wallet_store", None)
+            _worg = getattr(identity, "organisation_id", None)
+            if _wstore is not None and _worg:
+                try:
+                    await _run_accounting(
+                        "wallet_cleanup",
+                        _wstore.release_wallet_hold,
+                        _worg,
+                        request_id,
+                        shield_cancellation=True,
+                    )
+                    wallet_reserved = False
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.error("Wallet hold release failed: %s", redact_secrets(exc))
+                    cleanup_errors.append("wallet_cleanup_failed")
         if quota_reserved and quota_user_id is not None:
             # Same contract as budgets on this path: release, matching the
             # adjacent budget handling exactly.
@@ -1737,6 +1875,11 @@ async def chat_completions(
         response.headers["X-SabiRoute-Request-ID"] = request_id
         return response
 
+    _cloud_cfg = getattr(getattr(state, "config", None), "cloud_account", None)
+    consolidated_admission = bool(getattr(_cloud_cfg, "enabled", False)) and bool(
+        getattr(identity, "workspace_id", None)
+    )
+
     try:
         key_limit = await state.store_executor.run(store.get_rate_limit, identity.key_id)
     except Exception:
@@ -1749,7 +1892,7 @@ async def chat_completions(
             failure_category="rate_limit_config_unavailable",
         )
 
-    if key_limit is not None:
+    if key_limit is not None and not consolidated_admission:
         if state.rate_limiter is None:
             return await finish(
                 _error_response(503, "Rate limiting is unavailable.", "rate_limiter_unavailable"),
@@ -2115,64 +2258,365 @@ async def chat_completions(
             quota_user_id = sabi_user_id
             ledger.append(("quota", sabi_user_id))
 
-    try:
-        eligibility = state.router.evaluate_candidates(
-            candidates,
-            required_capabilities=classification.required_capabilities,
-            **_route_source_filter(policy),
-            **_key_provider_filter(identity),
-        )
-    except (KeyError, ValueError):
-        return await finish(
-            _error_response(
-                503,
-                "The requested route is misconfigured.",
-                "route_configuration_error",
-            ),
-            failure_category="route_configuration_error",
-        )
-    if not eligibility.capability_eligible_deployments:
-        provider_excluded = any(
-            reason.startswith("provider:")
-            for reasons in eligibility.capability_excluded_deployments.values()
-            for reason in reasons
-        )
-        provider_only = provider_excluded and all(
-            all(reason.startswith("provider:") for reason in reasons)
-            for reasons in eligibility.capability_excluded_deployments.values()
-        )
-        return await finish(
-            _error_response(
-                503,
-                (
-                    "No eligible deployment is allowed for this API key's providers."
-                    if provider_only
-                    else "No configured deployment is verified for this request's capabilities."
+    if not consolidated_admission:
+        try:
+            eligibility = state.router.evaluate_candidates(
+                candidates,
+                required_capabilities=classification.required_capabilities,
+                **_route_source_filter(policy),
+                **_key_provider_filter(identity),
+            )
+        except (KeyError, ValueError):
+            return await finish(
+                _error_response(
+                    503,
+                    "The requested route is misconfigured.",
+                    "route_configuration_error",
                 ),
-                "no_capable_deployment",
-                **(
-                    {
-                        "allowed_providers": sorted(
-                            getattr(identity, "allowed_providers", ()) or ()
-                        )
-                    }
-                    if provider_only
-                    else {}
+                failure_category="route_configuration_error",
+            )
+        if not eligibility.capability_eligible_deployments:
+            provider_excluded = any(
+                reason.startswith("provider:")
+                for reasons in eligibility.capability_excluded_deployments.values()
+                for reason in reasons
+            )
+            provider_only = provider_excluded and all(
+                all(reason.startswith("provider:") for reason in reasons)
+                for reasons in eligibility.capability_excluded_deployments.values()
+            )
+            return await finish(
+                _error_response(
+                    503,
+                    (
+                        "No eligible deployment is allowed for this API key's providers."
+                        if provider_only
+                        else "No configured deployment is verified for this request's capabilities."
+                    ),
+                    "no_capable_deployment",
+                    **(
+                        {
+                            "allowed_providers": sorted(
+                                getattr(identity, "allowed_providers", ()) or ()
+                            )
+                        }
+                        if provider_only
+                        else {}
+                    ),
                 ),
-            ),
-            failure_category="no_capable_deployment",
-        )
-    if not eligibility.available_deployments:
-        return await finish(
-            _error_response(
-                503,
-                "No healthy deployment is currently eligible for this request.",
-                "no_healthy_deployment",
-            ),
-            failure_category="no_healthy_deployment",
-        )
+                failure_category="no_capable_deployment",
+            )
+        if not eligibility.available_deployments:
+            return await finish(
+                _error_response(
+                    503,
+                    "No healthy deployment is currently eligible for this request.",
+                    "no_healthy_deployment",
+                ),
+                failure_category="no_healthy_deployment",
+            )
 
-    if budget is not None:
+    if consolidated_admission:
+        # S3 (WP-04, P-S3-10): consolidated order workspace budget -> key
+        # budget -> rate limit -> routing, evaluated by one function. Reached
+        # only when cloud_account.enabled is true AND the key is
+        # workspace-scoped; the flag-off / legacy path above is unchanged.
+        _ws_id = identity.workspace_id
+        assert _ws_id is not None
+        _billing_cfg = getattr(getattr(state, "config", None), "billing", None)
+        _wallet_store = getattr(state, "wallet_store", None)
+        _wallet_org = getattr(identity, "organisation_id", None)
+        wallet_admission = bool(
+            getattr(_billing_cfg, "enabled", False)
+            and _wallet_org
+            and _wallet_store is not None
+        )
+        try:
+            estimated_input = estimate_input_tokens(payload.messages)
+        except UnsupportedBudgetRequest:
+            return await finish(
+                _error_response(
+                    400,
+                    "This request shape cannot be budgeted.",
+                    "budget_request_unsupported",
+                ),
+                failure_category="budget_request_unsupported",
+            )
+        _out_tokens = (
+            max_tokens
+            if isinstance(max_tokens, int) and not isinstance(max_tokens, bool) and max_tokens > 0
+            else 0
+        )
+        if _out_tokens == 0:
+            # Same output-cap requirement the key-budget path enforces: a
+            # workspace budget must never admit on a zero worst-case estimate.
+            _ws_configured = await state.store_executor.run(
+                store.get_workspace_budgets, _ws_id
+            )
+            if _ws_configured:
+                return await finish(
+                    _error_response(
+                        400,
+                        "A positive max_tokens is required for budgeted requests.",
+                        "budget_output_cap_required",
+                    ),
+                    failure_category="budget_output_cap_required",
+                )
+        candidate_deployments = [state.registry.get(name) for name in candidates]
+        _ws_estimated_cost = estimated_cost_usd(
+            candidate_deployments, estimated_input, _out_tokens
+        )
+        _ws_micro = usd_to_micro_usd(_ws_estimated_cost)
+        if budget is not None:
+            reserved_tokens = estimated_input + memory_cap + max_tokens
+        _ws_eligibility: Any = None
+
+        async def _workspace_gate() -> Any:
+            nonlocal workspace_budget_reserved
+            if _ws_micro is None:
+                configured = await state.store_executor.run(
+                    store.get_workspace_budgets, _ws_id
+                )
+                if configured:
+                    return _error_response(
+                        503,
+                        "Pricing metadata is unavailable for this request's routing candidates.",
+                        "budget_pricing_unavailable",
+                    )
+                return None
+            denial = await _run_accounting(
+                "workspace_budget_reserve",
+                store.reserve_workspace_budget,
+                _ws_id,
+                request_id,
+                _ws_micro,
+                event.created_at,
+            )
+            if denial is None:
+                workspace_budget_reserved = True
+                return None
+            refusal = WorkspaceBudgetRefusal(
+                interval=denial["interval"],
+                limit_micro_usd=denial["limit_micro_usd"],
+                spent_micro_usd=denial["spent_micro_usd"],
+            )
+            state.webhooks.emit(
+                "budget.exhausted",
+                key_id=identity.key_id,
+                window=refusal.interval,
+                request_id=request_id,
+                scope="workspace",
+                workspace_id=_ws_id,
+                limit_micro_usd=refusal.limit_micro_usd,
+                spent_micro_usd=refusal.spent_micro_usd,
+            )
+            return JSONResponse(status_code=403, content=workspace_refusal_body(refusal))
+
+        async def _key_budget_gate() -> Any:
+            nonlocal budget_reserved
+            _kb = budget
+            assert _kb is not None
+            if (
+                _kb.daily_cost_usd is not None or _kb.monthly_cost_usd is not None
+            ) and _ws_estimated_cost is None:
+                return _error_response(
+                    503,
+                    "Pricing metadata is unavailable for this request's routing candidates.",
+                    "budget_pricing_unavailable",
+                )
+            try:
+                denial = await _run_accounting(
+                    "budget_reserve",
+                    store.reserve_budget,
+                    identity.key_id,
+                    request_id,
+                    reserved_tokens,
+                    _ws_estimated_cost,
+                    event.created_at,
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                return _error_response(
+                    503,
+                    "Budget reservation is unavailable.",
+                    "budget_store_unavailable",
+                )
+            if denial is not None:
+                if denial == "budget_changed":
+                    return _error_response(
+                        503,
+                        "Budget configuration changed during admission.",
+                        "budget_store_unavailable",
+                    )
+                if denial.endswith("pricing_unknown"):
+                    return _error_response(
+                        503,
+                        "Pricing metadata is unavailable for the configured monetary budget.",
+                        "budget_pricing_unavailable",
+                    )
+                state.webhooks.emit(
+                    "budget.exhausted",
+                    key_id=identity.key_id,
+                    window=denial.split("_", 1)[0],
+                    request_id=request_id,
+                )
+                return _error_response(
+                    429,
+                    "The API key's configured budget would be exceeded.",
+                    "budget_exceeded",
+                    window=denial.split("_", 1)[0],
+                )
+            budget_reserved = True
+            ledger.append(("budget", None))
+            return None
+
+        async def _rate_limit_gate() -> Any:
+            try:
+                _limit = await state.store_executor.run(store.get_rate_limit, identity.key_id)
+            except Exception:
+                return _error_response(
+                    503,
+                    "Rate-limit configuration is unavailable.",
+                    "rate_limit_unavailable",
+                )
+            if _limit is None:
+                return None
+            if state.rate_limiter is None:
+                return _error_response(
+                    503, "Rate limiting is unavailable.", "rate_limiter_unavailable"
+                )
+            _rl_key = identity.lineage_id or identity.key_id
+            try:
+                _decision = await state.rate_limiter.admit(_rl_key, _limit)
+            except Exception:
+                return _error_response(
+                    503, "Rate limiting is unavailable.", "rate_limiter_unavailable"
+                )
+            if _decision.admitted:
+                return None
+            state.metrics.record_rate_limited()
+            _denied = _error_response(
+                429,
+                "Per-key request rate limit exceeded.",
+                "rate_limit_exceeded",
+            )
+            _denied.headers["Retry-After"] = str(_decision.retry_after_seconds or 1)
+            return _denied
+
+        async def _routing_gate() -> Any:
+            nonlocal eligibility, _ws_eligibility
+            try:
+                _elig = state.router.evaluate_candidates(
+                    candidates,
+                    required_capabilities=classification.required_capabilities,
+                    **_route_source_filter(policy),
+                    **_key_provider_filter(identity),
+                )
+            except (KeyError, ValueError):
+                return _error_response(
+                    503,
+                    "The requested route is misconfigured.",
+                    "route_configuration_error",
+                )
+            if not _elig.capability_eligible_deployments:
+                _provider_excluded = any(
+                    reason.startswith("provider:")
+                    for reasons in _elig.capability_excluded_deployments.values()
+                    for reason in reasons
+                )
+                _provider_only = _provider_excluded and all(
+                    all(reason.startswith("provider:") for reason in reasons)
+                    for reasons in _elig.capability_excluded_deployments.values()
+                )
+                return _error_response(
+                    503,
+                    (
+                        "No eligible deployment is allowed for this API key's providers."
+                        if _provider_only
+                        else "No configured deployment is verified for this request's capabilities."
+                    ),
+                    "no_capable_deployment",
+                    **(
+                        {
+                            "allowed_providers": sorted(
+                                getattr(identity, "allowed_providers", ()) or ()
+                            )
+                        }
+                        if _provider_only
+                        else {}
+                    ),
+                )
+            if not _elig.available_deployments:
+                return _error_response(
+                    503,
+                    "No healthy deployment is currently eligible for this request.",
+                    "no_healthy_deployment",
+                )
+            eligibility = _elig
+            _ws_eligibility = _elig
+            return None
+
+        async def _wallet_gate() -> Any:
+            nonlocal wallet_reserved
+            assert _wallet_store is not None
+            if _ws_micro is None:
+                return _error_response(
+                    503,
+                    "Pricing metadata is unavailable for this request's routing candidates.",
+                    "budget_pricing_unavailable",
+                )
+            denial = await _run_accounting(
+                "wallet_reserve",
+                _wallet_store.reserve_wallet,
+                _wallet_org,
+                request_id,
+                _ws_micro,
+                event.created_at,
+            )
+            if denial is None:
+                wallet_reserved = True
+                return None
+            return JSONResponse(
+                status_code=402,
+                content={
+                    "detail": {
+                        "type": "wallet_insufficient_funds",
+                        "message": "Wallet balance is insufficient for this request.",
+                        "scope": "wallet",
+                        "balance_micro_usd": denial["balance_micro_usd"],
+                        "required_micro_usd": denial["required_micro_usd"],
+                    }
+                },
+            )
+
+        _gates: dict[str, Any] = {
+            "workspace_budget": _workspace_gate,
+            "key_budget": _key_budget_gate if budget is not None else None,
+            "wallet": _wallet_gate if wallet_admission else None,
+            "rate_limit": _rate_limit_gate,
+            "routing": _routing_gate,
+        }
+        _refusal = await evaluate_admission(
+            admission_order(
+                cloud_account_enabled=True,
+                workspace_id=_ws_id,
+                wallet_enabled=wallet_admission,
+            ),
+            _gates,
+        )
+        if _refusal is not None:
+            _is_budget = _refusal.status_code == 403 or (
+                _refusal.status_code == 429
+                and b"rate_limit_exceeded" not in _refusal.body
+            )
+            return await finish(
+                _refusal,
+                failure_category="budget_exceeded" if _is_budget else None,
+                release_budget=True,
+            )
+        memory_reserved = budget is not None
+    if budget is not None and not consolidated_admission:
         # FS-006 phase 35 (step 2): the memory cap joins the reservation in
         # bytes. A non-budgeted project has no reservation, so
         # ``memory_reserved`` stays False and it has nothing to release.
@@ -2222,6 +2666,43 @@ async def chat_completions(
                     redact_secrets(exc),
                 )
                 cleanup_errors.append("budget_cleanup_failed")
+            if workspace_budget_reserved:
+                try:
+                    await _run_accounting(
+                        "workspace_budget_cleanup",
+                        store.release_workspace_budget,
+                        identity.workspace_id,
+                        request_id,
+                        shield_cancellation=True,
+                    )
+                    workspace_budget_reserved = False
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.error(
+                        "Workspace budget reservation release failed after cancellation: %s",
+                        redact_secrets(exc),
+                    )
+                    cleanup_errors.append("workspace_budget_cleanup_failed")
+            if wallet_reserved:
+                _wstore = getattr(state, "wallet_store", None)
+                _worg = getattr(identity, "organisation_id", None)
+                if _wstore is not None and _worg:
+                    try:
+                        await _run_accounting(
+                            "wallet_cleanup",
+                            _wstore.release_wallet_hold,
+                            _worg,
+                            request_id,
+                            shield_cancellation=True,
+                        )
+                        wallet_reserved = False
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as exc:
+                        logger.error("Wallet hold release failed: %s", redact_secrets(exc))
+                        cleanup_errors.append("wallet_cleanup_failed")
+
             # A quota reservation may already be held from the earlier
             # gate; release it too so pre-dispatch cancellation leaves
             # neither resource reserved.

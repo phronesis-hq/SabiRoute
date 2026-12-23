@@ -132,6 +132,14 @@ class GatewayState:
     key_audit: KeyAuditLog = field(default_factory=KeyAuditLog)
     startup_error: str | None = None
     key_store: ApiKeyStore | None = None
+    wallet_store: Any = None
+    paystack_initiator: Any = None
+    paystack_verifier: Any = None
+    # G-WP-05B: provider-neutral billing seams (all inert unless both flags on).
+    billing_catalogue: Any = None
+    fx_service: Any = None
+    checkout_providers: dict[str, Any] = field(default_factory=dict)
+    checkout_success_url: str | None = None
     rate_limiter: RedisTokenBucket | None = None
     #: SEC-05: the same Redis client the API-key limiter uses, exposed so
     #: SabiChat's auth/chat windows are shared across processes instead of
@@ -334,6 +342,13 @@ def build_gateway_state(
     free_pool: FreePoolPolicy | None = None,
     chat_store: SabiChatStore | None = None,
     quota_policy: QuotaPolicy | None = None,
+    wallet_store: Any = None,
+    paystack_initiator: Any = None,
+    paystack_verifier: Any = None,
+    billing_catalogue: Any = None,
+    fx_service: Any = None,
+    checkout_providers: dict[str, Any] | None = None,
+    checkout_success_url: str | None = None,
 ) -> GatewayState:
     """Build gateway state from configuration.
 
@@ -667,6 +682,13 @@ def build_gateway_state(
         chat_store=chat_store,
         quota_policy=quota_policy,
         optimization=optimization,
+        wallet_store=wallet_store,
+        paystack_initiator=paystack_initiator,
+        paystack_verifier=paystack_verifier,
+        billing_catalogue=billing_catalogue,
+        fx_service=fx_service,
+        checkout_providers=dict(checkout_providers or {}),
+        checkout_success_url=checkout_success_url,
     )
 
 

@@ -1,0 +1,40 @@
+now_utc=2026-12-23T10:20:29.052271+00:00
+--- configured default sources
+exchange_api: enabled=True cache_seconds=21600 max_age_seconds=259200 base_url=https://latest.currency-api.pages.dev credential_env=None
+frankfurter: enabled=True cache_seconds=21600 max_age_seconds=259200 base_url=https://api.frankfurter.dev credential_env=None
+open_exchange_rates: enabled=False cache_seconds=21600 max_age_seconds=21600 base_url=https://openexchangerates.org credential_env=SABIROUTE_OXR_APP_ID
+fx_provider_order=('exchange_api', 'frankfurter', 'open_exchange_rates') fx_max_disagreement_bps=200
+exchange_api: ok as_of=2026-12-23T00:00:00+00:00 age_hours=10.34 currencies=288
+  exchange_api[USD]=present 1
+  exchange_api[XOF]=present 614.05278885
+  exchange_api[KWD]=present 0.31087027
+  cache: second snapshot() made 0 fetches (cache_seconds=21600)
+frankfurter: ok as_of=2026-12-22T00:00:00+00:00 age_hours=34.34 currencies=29
+  frankfurter[USD]=absent 
+  frankfurter[XOF]=absent 
+  frankfurter[KWD]=absent 
+  cache: second snapshot() made 0 fetches (cache_seconds=21600)
+--- live get_rate
+USD: rate=1 source=identity as_of=2026-12-23T10:20:29.052271+00:00
+EUR: rate=0.93611744 source=exchange_api as_of=2026-12-23T00:00:00+00:00
+GBP: rate=0.7834238 source=exchange_api as_of=2026-12-23T00:00:00+00:00
+CAD: rate=1.43619179 source=exchange_api as_of=2026-12-23T00:00:00+00:00
+CNY: rate=6.70727982 source=exchange_api as_of=2026-12-23T00:00:00+00:00
+INR: rate=92.86011539 source=exchange_api as_of=2026-12-23T00:00:00+00:00
+NGN: rate=1396.46262818 source=exchange_api as_of=2026-12-23T00:00:00+00:00
+GHS: rate=12.00458587 source=exchange_api as_of=2026-12-23T00:00:00+00:00
+KES: rate=130.26858726 source=exchange_api as_of=2026-12-23T00:00:00+00:00
+ZAR: rate=17.8650524 source=exchange_api as_of=2026-12-23T00:00:00+00:00
+RWF: rate=1478.69884981 source=exchange_api as_of=2026-12-23T00:00:00+00:00
+XOF: rate=614.05278885 source=exchange_api as_of=2026-12-23T00:00:00+00:00
+KWD: rate=0.31087027 source=exchange_api as_of=2026-12-23T00:00:00+00:00
+failover: primary unavailable -> EUR served by frankfurter rate=0.93545 (expected frankfurter)
+disagreement: +5% synthetic frankfurter EUR -> FxUnavailable(FX sources disagree for EUR) (fail-closed)
+disagreement-within: +10 bps synthetic -> selected source=exchange_api (allowed)
+outage EUR: FxUnavailable(no fresh FX quote for EUR) (no fallback constant)
+outage NGN: FxUnavailable(no fresh FX quote for NGN) (no fallback constant)
+outage RWF: FxUnavailable(no fresh FX quote for RWF) (no fallback constant)
+absent-check XOF: rate present from exchange_api
+oxr: enabled=False max_age_seconds=21600 url_without_credential=None snapshot=None
+total_http_fetches=2
+DONE

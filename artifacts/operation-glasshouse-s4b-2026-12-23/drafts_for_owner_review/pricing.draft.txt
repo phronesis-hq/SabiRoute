@@ -1,0 +1,11 @@
+# DRAFT — NOT APPROVED — NOT SERVED
+page: pricing
+candidate version: 1
+
+Prices are in USD. One list price.
+
+Free / self-host: $0. MIT licence, unlimited.
+
+Starter: $5/month flat. Top-ups never expire. No expiring credits. Inference is passed through at cost with zero token markup. No percentage-of-inference fee. Payment processor fees are disclosed separately and passed through separately. Paystack is the payment processor at checkout (Nigeria, converting at checkout).
+
+Starter includes a small prepaid token credit at cost; the amount is [OWNER INPUT REQUIRED — the amount is set by the owner].

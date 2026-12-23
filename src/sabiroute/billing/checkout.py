@@ -7,6 +7,24 @@ from dataclasses import dataclass
 from typing import Any
 
 PaystackInitiator = Callable[[int, str, str], str]
+#: S4a (P-S4A-14): server-side verify-by-reference seam. Injected, never a
+#: live HTTP client in this slice.
+PaystackVerifier = Callable[[str], "VerifyResult"]
+
+
+@dataclass(frozen=True)
+class VerifyResult:
+    """What a verifier reports for one checkout reference.
+
+    G-WP-05B: ``amount_minor`` is the ISO 4217 presentment minor-unit amount
+    the provider reports paid; ``amount_cents`` stays for S4a-era callers.
+    """
+
+    status: str  # "paid" | "pending" | "failed"
+    amount_cents: int | None = None
+    currency: str | None = None
+    amount_minor: int | None = None
+    provider_order_id: str | None = None
 
 
 @dataclass(frozen=True)

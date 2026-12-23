@@ -1,0 +1,6 @@
+upgrade x2 ok; 0015/0016 recorded once; tables present; check_schema ok
+reverse SQL ok; four tables dropped
+re-upgrade ok; check_schema ok
+append-only trigger ok on PG (UPDATE refused)
+append-only trigger ok on PG (DELETE refused)
+pg wallet race ok: admitted=1 refused=1 -> {'balance_micro_usd': 1000, 'available_micro_usd': 400, 'required_micro_usd': 600}

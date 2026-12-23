@@ -1,0 +1,9 @@
+# DRAFT — NOT APPROVED — NOT SERVED
+page: refunds
+candidate version: 1
+
+Refunds and chargebacks on wallet top-ups are handled only as manual, audited adjustments to the wallet ledger.
+
+To request one, [OWNER INPUT REQUIRED: the contact route, e.g. support email]. Each request is reviewed by the owner, and the decision is recorded.
+
+An approved refund is recorded as a new, superseding adjustment entry that references the original top-up; no existing ledger row is edited or deleted. Processor fees already incurred are [OWNER INPUT REQUIRED: refunded / not refunded].

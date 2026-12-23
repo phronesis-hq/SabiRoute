@@ -1,0 +1,15 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.11.15, pytest-9.1.1, pluggy-1.6.0 -- /Users/airm2/My ML Hub/SabiRoute/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /Users/airm2/My ML Hub/SabiRoute
+configfile: pyproject.toml
+plugins: cov-7.1.0, asyncio-1.4.0, platformdirs-4.12.1, anyio-4.15.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 3 items
+
+tests/test_s4a_entitlement_wiring.py::test_flag_off_routes_absent_and_request_path_unchanged PASSED [ 33%]
+tests/test_g_wp05b_routes.py::test_flag_off_new_routes_refused_and_no_provider_call PASSED [ 66%]
+tests/test_p59_billing.py::test_billing_off_by_default PASSED            [100%]
+
+============================== 3 passed in 0.85s ===============================
+EXIT=0

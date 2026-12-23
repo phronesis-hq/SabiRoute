@@ -1,0 +1,9 @@
+server: PostgreSQL 17.10 (Homebrew) on aarch64-apple-darwin25.4.0, compiled by Apple clang version 21.0.0 (clang-2100.0.123.102), 64-bit
+dialect: postgresql
+PASS upgrade twice + check_schema: all 0017 columns present on PostgreSQL
+PASS revision 0017-wp05b-dual-gateway-fx recorded
+PASS reverse SQL drops only the 19 added columns; tables, pre-0017 columns and revision row remain
+PASS re-upgrade after reverse restores 0017 and check_schema passes
+PASS append-only triggers block UPDATE and DELETE on sabiroute_wallet_ledger after 0017 DDL
+PASS legacy pre-0017 NULL intent readable and creditable (Paystack/USD fallback)
+DONE

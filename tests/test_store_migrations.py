@@ -226,11 +226,15 @@ def test_migration_lock_falls_back_to_the_connection_dialect() -> None:
 def test_s0_revisions_are_appended_after_0009() -> None:
     """S0 (WP-01) adds exactly 0010 and 0011 after the previous chain end."""
     revisions = [revision for revision, _ in SCHEMA_MIGRATIONS]
-    assert revisions[-4:] == [
+    assert revisions[-8:] == [
         "0010-s0-account-tenancy",
         "0011-s0-api-key-ownership",
         "0012-wp02-sessions-and-tenant-audit",
         "0013-wp03-api-key-tenant-extensions",
+        "0014-wp04-workspace-budgets",
+        "0015-wp05-wallet-ledger",
+        "0016-wp05-checkout-payments",
+        "0017-wp05b-dual-gateway-fx",
     ]
     assert revisions.index("0009-fs006-memory-injected") < revisions.index(
         "0010-s0-account-tenancy"

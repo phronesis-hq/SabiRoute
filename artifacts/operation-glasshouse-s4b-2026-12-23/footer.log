@@ -1,0 +1,12 @@
+== landing.html footer (working tree) ==
+  <footer>
+    <strong>Demo surface.</strong> Every route state on this page is an injected
+    fixture written into the markup, so the motion can be judged without a running
+    gateway. The live console at <strong>/admin/dashboard/</strong> shows real
+    traffic, where a route's packets stop when its traffic stops.
+  </footer>
+
+== legal hrefs in footer ==
+0
+== content.footer_nav_html(published_links(docs/legal)) ==
+'' | published: []

@@ -1,0 +1,5 @@
+# DRAFT — NOT APPROVED — NOT SERVED (receipt record only; rendered later by Compass C-WP-06, never a route)
+page: receipt
+candidate version: 1
+
+Top-up receipt fields: top-up reference, amount in USD, date, payment status, processor fee shown as a separate line. No card number, no expiry, no security code, no email is shown on a receipt.
