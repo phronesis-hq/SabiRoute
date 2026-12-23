@@ -1,0 +1,768 @@
+{
+  "url": "http://127.0.0.1:8098/admin/dashboard/",
+  "checks": {
+    "dark-1440-overview": {
+      "vw": 1440,
+      "docScrollW": 1440,
+      "bodyScrollW": 1440,
+      "topbar": {
+        "x": 256,
+        "y": 22,
+        "w": 1132,
+        "h": 58.8,
+        "right": 1388,
+        "bottom": 80.8
+      },
+      "topbarRight": {
+        "x": 1018.9,
+        "y": 22,
+        "w": 369.1,
+        "h": 28.5,
+        "right": 1388,
+        "bottom": 50.5
+      },
+      "qsSnippet": {
+        "clientW": 368,
+        "scrollW": 368,
+        "rect": {
+          "x": 1017,
+          "y": 1149.3,
+          "w": 370,
+          "h": 215.6,
+          "right": 1387,
+          "bottom": 1364.9
+        },
+        "inHead": true
+      },
+      "routesBtn": {
+        "rect": {
+          "x": 896.9,
+          "y": 1039.8,
+          "w": 84.1,
+          "h": 44,
+          "right": 981,
+          "bottom": 1083.8
+        },
+        "overlapTitle": false,
+        "sameRow": true
+      },
+      "mapFilter": {
+        "rect": {
+          "x": 257,
+          "y": 279.3,
+          "w": 1130,
+          "h": 107.5,
+          "right": 1387,
+          "bottom": 386.8
+        },
+        "labels": 3,
+        "labelH": [
+          44,
+          44,
+          44
+        ],
+        "checkedBg": "rgba(200, 255, 122, 0.12)",
+        "radiosVisible": 0,
+        "overflowsPanel": false
+      },
+      "legend": {
+        "x": 1015.7,
+        "y": 242,
+        "w": 253.9,
+        "h": 18,
+        "right": 1269.5,
+        "bottom": 260
+      },
+      "svg": {
+        "x": 257,
+        "y": 390.8,
+        "w": 1130,
+        "h": 420,
+        "right": 1387,
+        "bottom": 810.8
+      },
+      "legendOverlapsSvg": false,
+      "spineMaxRight": null,
+      "epChips": 0,
+      "epText": "",
+      "latencyBadgesUnknown": null,
+      "latencyDashCells": null,
+      "homeTwo": [
+        441.3,
+        655.1
+      ],
+      "nodeLabelFill": "rgb(142, 142, 134)",
+      "nodeEdge": "rgba(200, 255, 122, 0.32)",
+      "overflowEls": []
+    },
+    "dark-1440-latency": {
+      "vw": 1440,
+      "docScrollW": 1440,
+      "bodyScrollW": 1440,
+      "topbar": {
+        "x": 256,
+        "y": 22,
+        "w": 1132,
+        "h": 58.8,
+        "right": 1388,
+        "bottom": 80.8
+      },
+      "topbarRight": {
+        "x": 1018.9,
+        "y": 22,
+        "w": 369.1,
+        "h": 28.5,
+        "right": 1388,
+        "bottom": 50.5
+      },
+      "qsSnippet": null,
+      "routesBtn": null,
+      "mapFilter": null,
+      "legend": null,
+      "svg": null,
+      "legendOverlapsSvg": false,
+      "spineMaxRight": null,
+      "epChips": 0,
+      "epText": "",
+      "latencyBadgesUnknown": 0,
+      "latencyDashCells": 10,
+      "homeTwo": [],
+      "nodeLabelFill": null,
+      "nodeEdge": null,
+      "overflowEls": []
+    },
+    "dark-1440-routes": {
+      "vw": 1440,
+      "docScrollW": 1440,
+      "bodyScrollW": 1440,
+      "topbar": {
+        "x": 256,
+        "y": 22,
+        "w": 1132,
+        "h": 58.8,
+        "right": 1388,
+        "bottom": 80.8
+      },
+      "topbarRight": {
+        "x": 1018.9,
+        "y": 22,
+        "w": 369.1,
+        "h": 28.5,
+        "right": 1388,
+        "bottom": 50.5
+      },
+      "qsSnippet": null,
+      "routesBtn": null,
+      "mapFilter": null,
+      "legend": null,
+      "svg": null,
+      "legendOverlapsSvg": false,
+      "spineMaxRight": null,
+      "epChips": 0,
+      "epText": "",
+      "latencyBadgesUnknown": null,
+      "latencyDashCells": null,
+      "homeTwo": [],
+      "nodeLabelFill": null,
+      "nodeEdge": null,
+      "overflowEls": []
+    },
+    "light-1440-overview": {
+      "vw": 1440,
+      "docScrollW": 1440,
+      "bodyScrollW": 1440,
+      "topbar": {
+        "x": 256,
+        "y": 22,
+        "w": 1132,
+        "h": 58.8,
+        "right": 1388,
+        "bottom": 80.8
+      },
+      "topbarRight": {
+        "x": 1018.5,
+        "y": 22,
+        "w": 369.5,
+        "h": 28.5,
+        "right": 1388,
+        "bottom": 50.5
+      },
+      "qsSnippet": {
+        "clientW": 368,
+        "scrollW": 368,
+        "rect": {
+          "x": 1017,
+          "y": 1149.3,
+          "w": 370,
+          "h": 215.6,
+          "right": 1387,
+          "bottom": 1364.9
+        },
+        "inHead": true
+      },
+      "routesBtn": {
+        "rect": {
+          "x": 896.9,
+          "y": 1039.8,
+          "w": 84.1,
+          "h": 44,
+          "right": 981,
+          "bottom": 1083.8
+        },
+        "overlapTitle": false,
+        "sameRow": true
+      },
+      "mapFilter": {
+        "rect": {
+          "x": 257,
+          "y": 279.3,
+          "w": 1130,
+          "h": 107.5,
+          "right": 1387,
+          "bottom": 386.8
+        },
+        "labels": 3,
+        "labelH": [
+          44,
+          44,
+          44
+        ],
+        "checkedBg": "rgba(76, 122, 11, 0.1)",
+        "radiosVisible": 0,
+        "overflowsPanel": false
+      },
+      "legend": {
+        "x": 1015.7,
+        "y": 242,
+        "w": 253.9,
+        "h": 18,
+        "right": 1269.5,
+        "bottom": 260
+      },
+      "svg": {
+        "x": 257,
+        "y": 390.8,
+        "w": 1130,
+        "h": 420,
+        "right": 1387,
+        "bottom": 810.8
+      },
+      "legendOverlapsSvg": false,
+      "spineMaxRight": null,
+      "epChips": 0,
+      "epText": "",
+      "latencyBadgesUnknown": null,
+      "latencyDashCells": null,
+      "homeTwo": [
+        441.3,
+        655.1
+      ],
+      "nodeLabelFill": "rgb(85, 85, 78)",
+      "nodeEdge": "rgb(76, 122, 11)",
+      "overflowEls": []
+    },
+    "light-1440-latency": {
+      "vw": 1440,
+      "docScrollW": 1440,
+      "bodyScrollW": 1440,
+      "topbar": {
+        "x": 256,
+        "y": 22,
+        "w": 1132,
+        "h": 58.8,
+        "right": 1388,
+        "bottom": 80.8
+      },
+      "topbarRight": {
+        "x": 1018.5,
+        "y": 22,
+        "w": 369.5,
+        "h": 28.5,
+        "right": 1388,
+        "bottom": 50.5
+      },
+      "qsSnippet": null,
+      "routesBtn": null,
+      "mapFilter": null,
+      "legend": null,
+      "svg": null,
+      "legendOverlapsSvg": false,
+      "spineMaxRight": null,
+      "epChips": 0,
+      "epText": "",
+      "latencyBadgesUnknown": 0,
+      "latencyDashCells": 10,
+      "homeTwo": [],
+      "nodeLabelFill": null,
+      "nodeEdge": null,
+      "overflowEls": []
+    },
+    "light-1440-routes": {
+      "vw": 1440,
+      "docScrollW": 1440,
+      "bodyScrollW": 1440,
+      "topbar": {
+        "x": 256,
+        "y": 22,
+        "w": 1132,
+        "h": 58.8,
+        "right": 1388,
+        "bottom": 80.8
+      },
+      "topbarRight": {
+        "x": 1018.5,
+        "y": 22,
+        "w": 369.5,
+        "h": 28.5,
+        "right": 1388,
+        "bottom": 50.5
+      },
+      "qsSnippet": null,
+      "routesBtn": null,
+      "mapFilter": null,
+      "legend": null,
+      "svg": null,
+      "legendOverlapsSvg": false,
+      "spineMaxRight": null,
+      "epChips": 0,
+      "epText": "",
+      "latencyBadgesUnknown": null,
+      "latencyDashCells": null,
+      "homeTwo": [],
+      "nodeLabelFill": null,
+      "nodeEdge": null,
+      "overflowEls": []
+    },
+    "dark-390-overview": {
+      "vw": 390,
+      "docScrollW": 390,
+      "bodyScrollW": 390,
+      "topbar": {
+        "x": 16,
+        "y": 72,
+        "w": 358,
+        "h": 131.8,
+        "right": 374,
+        "bottom": 203.8
+      },
+      "topbarRight": {
+        "x": 16,
+        "y": 124.8,
+        "w": 358,
+        "h": 63,
+        "right": 374,
+        "bottom": 187.8
+      },
+      "qsSnippet": {
+        "clientW": 354,
+        "scrollW": 354,
+        "rect": {
+          "x": 17,
+          "y": 2358.1,
+          "w": 356,
+          "h": 236.3,
+          "right": 373,
+          "bottom": 2594.4
+        },
+        "inHead": true
+      },
+      "routesBtn": {
+        "rect": {
+          "x": 270.9,
+          "y": 1726.6,
+          "w": 84.1,
+          "h": 44,
+          "right": 355,
+          "bottom": 1770.6
+        },
+        "overlapTitle": false,
+        "sameRow": false
+      },
+      "mapFilter": {
+        "rect": {
+          "x": 17,
+          "y": 495.8,
+          "w": 356,
+          "h": 189,
+          "right": 373,
+          "bottom": 684.8
+        },
+        "labels": 3,
+        "labelH": [
+          44,
+          44,
+          44
+        ],
+        "checkedBg": "rgba(200, 255, 122, 0.12)",
+        "radiosVisible": 0,
+        "overflowsPanel": false
+      },
+      "legend": {
+        "x": 35,
+        "y": 440,
+        "w": 253.9,
+        "h": 18,
+        "right": 288.9,
+        "bottom": 458
+      },
+      "svg": {
+        "x": 17,
+        "y": 688.8,
+        "w": 356,
+        "h": 704.1,
+        "right": 373,
+        "bottom": 1392.9
+      },
+      "legendOverlapsSvg": false,
+      "spineMaxRight": 257.2,
+      "epChips": 0,
+      "epText": "",
+      "latencyBadgesUnknown": null,
+      "latencyDashCells": null,
+      "homeTwo": [
+        553.8,
+        675.8
+      ],
+      "nodeLabelFill": null,
+      "nodeEdge": "rgba(200, 255, 122, 0.32)",
+      "overflowEls": [
+        "TABLE.req-table@577",
+        "THEAD.@577",
+        "TR.@577",
+        "TH.@417",
+        "TH.r@496",
+        "TH.@577"
+      ]
+    },
+    "dark-390-latency": {
+      "vw": 390,
+      "docScrollW": 390,
+      "bodyScrollW": 390,
+      "topbar": {
+        "x": 16,
+        "y": 72,
+        "w": 358,
+        "h": 131.8,
+        "right": 374,
+        "bottom": 203.8
+      },
+      "topbarRight": {
+        "x": 16,
+        "y": 124.8,
+        "w": 358,
+        "h": 63,
+        "right": 374,
+        "bottom": 187.8
+      },
+      "qsSnippet": null,
+      "routesBtn": null,
+      "mapFilter": null,
+      "legend": null,
+      "svg": null,
+      "legendOverlapsSvg": false,
+      "spineMaxRight": null,
+      "epChips": 0,
+      "epText": "",
+      "latencyBadgesUnknown": 0,
+      "latencyDashCells": 10,
+      "homeTwo": [],
+      "nodeLabelFill": null,
+      "nodeEdge": null,
+      "overflowEls": [
+        "TABLE.data@757",
+        "THEAD.@757",
+        "TR.@757",
+        "TH.num@433",
+        "TH.num@499",
+        "TH.num@565"
+      ]
+    },
+    "dark-390-routes": {
+      "vw": 390,
+      "docScrollW": 390,
+      "bodyScrollW": 390,
+      "topbar": {
+        "x": 16,
+        "y": 72,
+        "w": 358,
+        "h": 131.8,
+        "right": 374,
+        "bottom": 203.8
+      },
+      "topbarRight": {
+        "x": 16,
+        "y": 124.8,
+        "w": 358,
+        "h": 63,
+        "right": 374,
+        "bottom": 187.8
+      },
+      "qsSnippet": null,
+      "routesBtn": null,
+      "mapFilter": null,
+      "legend": null,
+      "svg": null,
+      "legendOverlapsSvg": false,
+      "spineMaxRight": null,
+      "epChips": 0,
+      "epText": "",
+      "latencyBadgesUnknown": null,
+      "latencyDashCells": null,
+      "homeTwo": [],
+      "nodeLabelFill": null,
+      "nodeEdge": null,
+      "overflowEls": [
+        "BUTTON.routes-tab@455",
+        "SPAN.routes-tab-label@440",
+        "BUTTON.routes-tab@555",
+        "SPAN.routes-tab-label@540",
+        "TABLE.data@676",
+        "THEAD.@676"
+      ]
+    },
+    "light-390-overview": {
+      "vw": 390,
+      "docScrollW": 390,
+      "bodyScrollW": 390,
+      "topbar": {
+        "x": 16,
+        "y": 72,
+        "w": 358,
+        "h": 131.8,
+        "right": 374,
+        "bottom": 203.8
+      },
+      "topbarRight": {
+        "x": 16,
+        "y": 124.8,
+        "w": 358,
+        "h": 63,
+        "right": 374,
+        "bottom": 187.8
+      },
+      "qsSnippet": {
+        "clientW": 354,
+        "scrollW": 354,
+        "rect": {
+          "x": 17,
+          "y": 2358.1,
+          "w": 356,
+          "h": 236.3,
+          "right": 373,
+          "bottom": 2594.4
+        },
+        "inHead": true
+      },
+      "routesBtn": {
+        "rect": {
+          "x": 270.9,
+          "y": 1726.6,
+          "w": 84.1,
+          "h": 44,
+          "right": 355,
+          "bottom": 1770.6
+        },
+        "overlapTitle": false,
+        "sameRow": false
+      },
+      "mapFilter": {
+        "rect": {
+          "x": 17,
+          "y": 495.8,
+          "w": 356,
+          "h": 189,
+          "right": 373,
+          "bottom": 684.8
+        },
+        "labels": 3,
+        "labelH": [
+          44,
+          44,
+          44
+        ],
+        "checkedBg": "rgba(76, 122, 11, 0.1)",
+        "radiosVisible": 0,
+        "overflowsPanel": false
+      },
+      "legend": {
+        "x": 35,
+        "y": 440,
+        "w": 253.9,
+        "h": 18,
+        "right": 288.9,
+        "bottom": 458
+      },
+      "svg": {
+        "x": 17,
+        "y": 688.8,
+        "w": 356,
+        "h": 704.1,
+        "right": 373,
+        "bottom": 1392.9
+      },
+      "legendOverlapsSvg": false,
+      "spineMaxRight": 257.2,
+      "epChips": 0,
+      "epText": "",
+      "latencyBadgesUnknown": null,
+      "latencyDashCells": null,
+      "homeTwo": [
+        553.8,
+        675.8
+      ],
+      "nodeLabelFill": null,
+      "nodeEdge": "rgb(76, 122, 11)",
+      "overflowEls": [
+        "TABLE.req-table@577",
+        "THEAD.@577",
+        "TR.@577",
+        "TH.@417",
+        "TH.r@496",
+        "TH.@577"
+      ]
+    },
+    "light-390-latency": {
+      "vw": 390,
+      "docScrollW": 390,
+      "bodyScrollW": 390,
+      "topbar": {
+        "x": 16,
+        "y": 72,
+        "w": 358,
+        "h": 131.8,
+        "right": 374,
+        "bottom": 203.8
+      },
+      "topbarRight": {
+        "x": 16,
+        "y": 124.8,
+        "w": 358,
+        "h": 63,
+        "right": 374,
+        "bottom": 187.8
+      },
+      "qsSnippet": null,
+      "routesBtn": null,
+      "mapFilter": null,
+      "legend": null,
+      "svg": null,
+      "legendOverlapsSvg": false,
+      "spineMaxRight": null,
+      "epChips": 0,
+      "epText": "",
+      "latencyBadgesUnknown": 0,
+      "latencyDashCells": 10,
+      "homeTwo": [],
+      "nodeLabelFill": null,
+      "nodeEdge": null,
+      "overflowEls": [
+        "TABLE.data@757",
+        "THEAD.@757",
+        "TR.@757",
+        "TH.num@433",
+        "TH.num@499",
+        "TH.num@565"
+      ]
+    },
+    "light-390-routes": {
+      "vw": 390,
+      "docScrollW": 390,
+      "bodyScrollW": 390,
+      "topbar": {
+        "x": 16,
+        "y": 72,
+        "w": 358,
+        "h": 131.8,
+        "right": 374,
+        "bottom": 203.8
+      },
+      "topbarRight": {
+        "x": 16,
+        "y": 124.8,
+        "w": 358,
+        "h": 63,
+        "right": 374,
+        "bottom": 187.8
+      },
+      "qsSnippet": null,
+      "routesBtn": null,
+      "mapFilter": null,
+      "legend": null,
+      "svg": null,
+      "legendOverlapsSvg": false,
+      "spineMaxRight": null,
+      "epChips": 0,
+      "epText": "",
+      "latencyBadgesUnknown": null,
+      "latencyDashCells": null,
+      "homeTwo": [],
+      "nodeLabelFill": null,
+      "nodeEdge": null,
+      "overflowEls": [
+        "BUTTON.routes-tab@455",
+        "SPAN.routes-tab-label@440",
+        "BUTTON.routes-tab@555",
+        "SPAN.routes-tab-label@540",
+        "TABLE.data@676",
+        "THEAD.@676"
+      ]
+    },
+    "dark-1440-errorstate": {
+      "vw": 1440,
+      "docScrollW": 1440,
+      "bodyScrollW": 1440,
+      "topbar": {
+        "x": 256,
+        "y": 22,
+        "w": 1132,
+        "h": 97.3,
+        "right": 1388,
+        "bottom": 119.3
+      },
+      "topbarRight": {
+        "x": 256,
+        "y": 74.8,
+        "w": 798.4,
+        "h": 28.5,
+        "right": 1054.4,
+        "bottom": 103.3
+      },
+      "qsSnippet": null,
+      "routesBtn": null,
+      "mapFilter": null,
+      "legend": null,
+      "svg": null,
+      "legendOverlapsSvg": false,
+      "spineMaxRight": null,
+      "epChips": 1,
+      "epText": "6 admin reads unavailablefailedRetry",
+      "latencyBadgesUnknown": null,
+      "latencyDashCells": null,
+      "homeTwo": [],
+      "nodeLabelFill": null,
+      "nodeEdge": null,
+      "overflowEls": []
+    }
+  },
+  "shots": [
+    "dark-1440-overview.png",
+    "dark-1440-latency.png",
+    "dark-1440-routes.png",
+    "light-1440-overview.png",
+    "light-1440-latency.png",
+    "light-1440-routes.png",
+    "dark-390-overview.png",
+    "dark-390-latency.png",
+    "dark-390-routes.png",
+    "light-390-overview.png",
+    "light-390-latency.png",
+    "light-390-routes.png",
+    "dark-1440-errorstate.png",
+    "crop-1440-topology.png",
+    "crop-1440-quickstart.png",
+    "crop-1440-routestop.png",
+    "crop-1440-latency.png",
+    "crop-390-topology.png",
+    "crop-390-quickstart.png"
+  ]
+}

@@ -1,0 +1,128 @@
+{
+  "scenario": "default",
+  "rows": [
+    {
+      "route": "beta/down",
+      "state": "down",
+      "stateClass": "badge bad",
+      "cells": [
+        "beta/down",
+        "down",
+        "2",
+        "5",
+        "1",
+        "50",
+        "—",
+        "—"
+      ]
+    },
+    {
+      "route": "gamma/held",
+      "state": "held",
+      "stateClass": "badge warn",
+      "cells": [
+        "gamma/held",
+        "held",
+        "4",
+        "2",
+        "0",
+        "—",
+        "—",
+        "120"
+      ]
+    },
+    {
+      "route": "delta/cold",
+      "state": "unknown",
+      "stateClass": "badge unknown",
+      "cells": [
+        "delta/cold",
+        "unknown",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—"
+      ]
+    },
+    {
+      "route": "alpha/up",
+      "state": "up",
+      "stateClass": "badge up",
+      "cells": [
+        "alpha/up",
+        "up",
+        "10",
+        "0",
+        "0",
+        "123.4",
+        "200.1",
+        "—"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "column-order",
+      "ok": true,
+      "detail": "headers: [\"Route\",\"State\",\"OK\",\"Fail\",\"Rel\",\"Avg\",\"Last\",\"Hold\"]"
+    },
+    {
+      "id": "one-row-per-deployment",
+      "ok": true,
+      "detail": "rows: 4"
+    },
+    {
+      "id": "state-up",
+      "ok": true,
+      "detail": "alpha state: up"
+    },
+    {
+      "id": "state-down",
+      "ok": true,
+      "detail": "beta state: down"
+    },
+    {
+      "id": "cooldown-beats-unavailable",
+      "ok": true,
+      "detail": "gamma state: held"
+    },
+    {
+      "id": "unobserved-is-unknown",
+      "ok": true,
+      "detail": "delta state: unknown"
+    },
+    {
+      "id": "latency-joined",
+      "ok": true,
+      "detail": "alpha avg: 123.4"
+    },
+    {
+      "id": "latency-joined-second",
+      "ok": true,
+      "detail": "beta avg: 50"
+    },
+    {
+      "id": "unknown-is-em-dash-not-zero",
+      "ok": true,
+      "detail": "delta cells: [\"delta/cold\",\"unknown\",\"—\",\"—\",\"—\",\"—\",\"—\",\"—\"]"
+    },
+    {
+      "id": "severity-order",
+      "ok": true,
+      "detail": "order: beta/down,gamma/held,delta/cold,alpha/up"
+    },
+    {
+      "id": "hold-seconds",
+      "ok": true,
+      "detail": "hold: 120"
+    },
+    {
+      "id": "up-counters",
+      "ok": true,
+      "detail": "alpha cells: [\"alpha/up\",\"up\",\"10\",\"0\",\"0\",\"123.4\",\"200.1\",\"—\"]"
+    }
+  ]
+}
+PASS: 12/12 checks (default)

@@ -1225,34 +1225,49 @@ function railStat(label, value) {
  return badge;
  }
 
- /* DSH-01. One chip per failed endpoint, naming the read and its status.
-A single 503 on /admin/api-keys used to render as "Admin endpoint
-unreachable" over every panel and "0 need attention" beside it -- a
-contradiction the operator could not resolve from the page. The chips say
-which reads failed, so partial degradation reads as partial. */
+ /* DSH-01. Partial degradation must read as partial, but one chip per failed
+   read turned a 503 across the admin surface into a wall of red pills that
+   buried the verdict. One state names how many reads are unavailable, the
+   statuses they share, and offers the retry; detail stays in the title and
+   each panel still names its own unreachable source. */
 function buildEndpointChips() {
- if (!state.polledOnce) { return null; }
- var errs = state.errors || {};
- var names = Object.keys(errs);
- if (!names.length) { return null; }
- names.sort();
- var box = el("div", "ep-chips");
- box.setAttribute("role", "status");
- box.setAttribute("aria-label", "Failed admin reads");
- for (var i = 0; i < names.length; i++) {
- var name = names[i];
- var err = errs[name] || {};
- var status = err.status ? "HTTP " + err.status
- : (err.code === "TIMEOUT" ? "timed out"
- : (err.code === "AUTH" ? "401/403" : "failed"));
- var chip = el("span", "ep-chip" + (err.code === "AUTH" ? " is-auth" : ""));
- chip.setAttribute("data-endpoint", name);
- chip.setAttribute("title", ENDPOINTS[name] + " - " + (err.message || status));
- chip.appendChild(el("span", "ep-chip-name", ENDPOINT_LABELS[name] || name));
- chip.appendChild(el("span", "ep-chip-status", status));
- box.appendChild(chip);
- }
- return box;
+  if (!state.polledOnce) { return null; }
+  var errs = state.errors || {};
+  var names = Object.keys(errs);
+  if (!names.length) { return null; }
+  names.sort();
+  var box = el("div", "ep-chips");
+  box.setAttribute("role", "status");
+  box.setAttribute("aria-label", "Unavailable admin reads");
+  var codes = {}, labels = [];
+  for (var i = 0; i < names.length; i++) {
+    var name = names[i];
+    var err = errs[name] || {};
+    var status = err.status ? "HTTP " + err.status
+      : (err.code === "TIMEOUT" ? "timed out"
+      : (err.code === "AUTH" ? "401/403" : "failed"));
+    codes[status] = true;
+    labels.push((ENDPOINT_LABELS[name] || name) + " - " + (err.message || status));
+  }
+  var codeList = Object.keys(codes);
+  var chip = el("span", "ep-chip" + (codes["401/403"] ? " is-auth" : ""));
+  chip.setAttribute("data-endpoints", names.join(","));
+  chip.setAttribute("title", labels.join("\n"));
+  chip.appendChild(el("span", "ep-chip-name",
+    names.length === 1 ? (ENDPOINT_LABELS[names[0]] || names[0]) + " unavailable"
+      : names.length + " admin reads unavailable"));
+  chip.appendChild(el("span", "ep-chip-status", codeList.join(" · ")));
+  box.appendChild(chip);
+  var retry = el("button", "copy ep-retry", "Retry");
+  retry.type = "button";
+  retry.setAttribute("aria-label", "Retry failed admin reads");
+  retry.addEventListener("click", function () {
+    retry.disabled = true;
+    retry.textContent = "Retrying...";
+    load();
+  });
+  box.appendChild(retry);
+  return box;
 }
 
 function nextPollDelay() {
@@ -1940,7 +1955,7 @@ function buildVerdict() {
     for (var ak in state.okNow) {
       if (typeof state.okNow[ak] === "number") { agg += state.okNow[ak]; }
     }
-    if (agg > 0) {
+    if (agg > 0 && !motionOff()) {
       hubRing.appendChild(svgEl("animate", {
         attributeName: "opacity",
         values: "0.2;0.7;0.2",
@@ -2416,10 +2431,12 @@ function buildVerdict() {
         "stroke-dasharray": c.toFixed(1), "stroke-dashoffset": "0",
         transform: "rotate(-90 " + p.x.toFixed(1) + " " + p.y.toFixed(1) + ")"
       });
-      arc.appendChild(svgEl("animate", {
-        attributeName: "stroke-dashoffset", from: "0", to: c.toFixed(1),
-        dur: "1s", repeatCount: "indefinite", calcMode: "linear"
-      }));
+      if (!motionReduced()) {
+        arc.appendChild(svgEl("animate", {
+          attributeName: "stroke-dashoffset", from: "0", to: c.toFixed(1),
+          dur: "1s", repeatCount: "indefinite", calcMode: "linear"
+        }));
+      }
       g.appendChild(arc);
       var rem = svgEl("text", { "class": "arc-num", x: p.x.toFixed(1), y: (p.y + 40).toFixed(1) });
       rem.textContent = n + "s";
@@ -2710,10 +2727,19 @@ function buildVerdict() {
       tr.appendChild(el("td", "route", String(r.route || DASH)));
 
       var tdState = document.createElement("td");
-      var badge = el("span", "badge " + st.tone);
-      badge.appendChild(el("span", "bd"));
-      badge.appendChild(el("span", null, st.label));
-      tdState.appendChild(badge);
+      if (opts && opts.stateDash && st.tone === "unknown") {
+        // Latency is measured independently of health. A cold or unmeasured
+        // route has no health verdict to add, so the cell is an honest dash
+        // instead of a column of identical UNKNOWN pills.
+        tdState.className = "unknown";
+        tdState.textContent = DASH;
+        tdState.title = "No health sample";
+      } else {
+        var badge = el("span", "badge " + st.tone);
+        badge.appendChild(el("span", "bd"));
+        badge.appendChild(el("span", null, st.label));
+        tdState.appendChild(badge);
+      }
       tr.appendChild(tdState);
 
       tr.appendChild(numCell(pick(r, ["ok", "successes", "success", "requests_successful", "total_successes"])));
@@ -2936,7 +2962,7 @@ function buildVerdict() {
     var p95 = vals.length
       ? vals[Math.min(vals.length - 1, Math.floor((vals.length - 1) * 0.95))]
       : null;
-    panel.appendChild(routeTable(rows, { bars: true, p95: p95, percentiles: withPct }));
+    panel.appendChild(routeTable(rows, { bars: true, p95: p95, percentiles: withPct, stateDash: true }));
     stageEl.appendChild(panel);
   }
 
@@ -5910,6 +5936,7 @@ cols, out, "request rows");
     left.appendChild(el("h2", "panel-title", "Quick start"));
     left.appendChild(el("div", "panel-sub", "A first request, in under a minute."));
     head.appendChild(left);
+    var copyRow = el("div", "qs-copy-row");
     panel.appendChild(head);
     // Quick start reads no source, so it never went through freshHead; without
     // this it was the one panel a screen reader could not name.
@@ -5931,14 +5958,15 @@ cols, out, "request rows");
     var pre = el("pre", "qs-snippet");
     pre.appendChild(snippetNode(origin));
     panel.appendChild(pre);
-    var copyRow = el("div", "qs-copy-row");
+    // The copy control sits in the panel header, beside the title it copies
+    // for, instead of floating under a snippet that scrolls on its own.
     copyRow.appendChild(copyButton(
       "curl -s " + origin + "/v1/chat/completions -H \"Authorization: Bearer $SABIROUTE_API_KEY\" " +
         "-H \"Content-Type: application/json\" -d '" +
         JSON.stringify({ model: state.qsModel, messages: [{ role: "user", content: "hello" }] }) + "'",
       "Copy curl"
     ));
-    panel.appendChild(copyRow);
+    head.appendChild(copyRow);
 
     var aliases = el("div", "qs-aliases");
     var shown = names.slice(0, 10);
@@ -6634,7 +6662,9 @@ cols, out, "request rows");
     }
     state.reqStatusPrev = seenStatus;  // prune: only rows still on screen
     t.appendChild(tbody);
-    panel.appendChild(t);
+    var reqWrap = el("div", "table-wrap");
+    reqWrap.appendChild(t);
+    panel.appendChild(reqWrap);
 
     // A bounded table without a footer silently implies that only this many
     // requests happened. Two bounds bite here, not one: the server page this
@@ -7021,7 +7051,7 @@ cols, out, "request rows");
     // The map swaps between the ellipse and the narrow spine at 900px. Watch
     // the boundary rather than polling it, so the swap is not deferred to the
     // next 15-second poll.
-    // C13. The inline bootstrap already set `data-theme` before first paint;
+    // C13. The theme bootstrap script already set `data-theme` before first paint;
     // this re-applies it so the `color-scheme` meta agrees with the tokens,
     // and then follows the OS while (and only while) the choice is System.
     applyTheme(readThemeChoice());
