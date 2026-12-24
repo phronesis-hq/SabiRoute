@@ -1,6 +1,6 @@
 # SCIE-06 — Developer Output Optimizer (phase 69)
 
-**Status:** implemented on `feat/scie-06-developer-output` (Wave C phase 69).
+**Status:** implementation merged on `main` (Wave C phase 69, #297, `75abf3a`, 2026-12-19). Local end-to-end proof on real captured developer-command output recorded 2026-12-24: `artifacts/scie-06-e2e-2026-12-24/e2e-evidence.json`. RTK remains not evaluated (`rtk_not_available`).
 **Work package:** SCIE-06, spec §6.3 / §9 SCIE-06.
 **Plan:** `SCIE/plans/WAVE_C_BUILD_PLAN.md` phase 69.
 
@@ -184,6 +184,27 @@ output wrapper is local and does not touch the provider request path.
 Agent configuration for the wrapper is the `developer_output` block above;
 for the gateway it is the standard `context_intelligence` config and
 `sabiroute optimization policy set <route>`.
+
+## Local end-to-end proof (2026-12-24)
+
+`artifacts/scie-06-e2e-2026-12-24/e2e-evidence.json` (runner:
+`artifacts/scie-06-e2e-2026-12-24/run_e2e.py`) records real captured output from
+`main` @ `0c101c56`, passed through `optimize_command_output` with
+`DeveloperOutputSettings(enabled=True, lossy_enabled=False)`:
+
+| Case | Exit status (raw → returned) | Tokens before → after | Applied |
+|---|---|---|---|
+| `git status --short` | 0 → 0 | 6491 → 6491 | no (`no_reduction`) |
+| `git status` | 0 → 0 | 6562 → 6562 | no (`no_reduction`) |
+| `python -m pytest -v tests/test_scie_06_developer_output.py` | 0 → 0 | 9631 → 628 | yes, lossless |
+| `python -m pytest -v tests/test_harness_conformance_r2b.py` (2 pre-existing pin-drift failures) | 1 → 1 | 4460 → 2916 | yes, lossless |
+| `ruff check src/sabiroute/context_intelligence/developer_output/` | 0 → 0 | 19 → 19 | no (`no_reduction`) |
+
+Every case: exit status preserved, stderr byte-identical (sha256 equal), streams
+not merged, failing `FAILED` names present (32 markers on the failing run),
+recoverable under the lossless loss class, with the transform record's recovery
+and token fields captured. RTK is not installed, so this proof claims no RTK
+comparison (`rtk.available: false`, `rtk_not_available`).
 
 ## RTK comparison benchmark
 
