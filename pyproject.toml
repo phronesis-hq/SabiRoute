@@ -28,7 +28,10 @@ classifiers = [
 ]
 
 dependencies = [
-    "litellm[proxy,extra_proxy]>=1.110.2",
+    "litellm>=1.110.2",
+    "mcp>=2.4,<3",
+    "cryptography>=50.0.0",
+    "httpx2>=2.13.1",
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.34.0",
     "pydantic>=2.10.0",

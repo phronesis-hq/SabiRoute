@@ -29,6 +29,21 @@ body {
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
 }
+.skip-link {
+  position: absolute;
+  left: 24px;
+  top: -48px;
+  z-index: 10;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--lime);
+  color: #05060a;
+  font: 700 12px/1 var(--sans);
+  text-decoration: none;
+}
+.skip-link:focus {
+  top: 12px;
+}
 .wrap { max-width: 1180px; margin: 0 auto; padding: 40px 24px 56px; }
 
 header.top { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
@@ -72,7 +87,8 @@ h1 em { font-style: normal; color: var(--lime); }
   color: var(--amber); border: 1px solid rgba(227,167,60,.4);
   background: rgba(227,167,60,.08); border-radius: 999px; padding: 5px 9px;
 }
-.topo-svg { display: block; width: 100%; height: auto; overflow: visible; }
+#topo { overflow-x: auto; }
+.topo-svg { display: block; width: 100%; min-width: 720px; height: auto; overflow: visible; }
 
 /* spokes */
 .spoke { fill: none; stroke-width: 1.6; stroke-linecap: round; }

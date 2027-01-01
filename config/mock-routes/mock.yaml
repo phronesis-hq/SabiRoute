@@ -1,0 +1,8 @@
+# Local-only route set for D04c. Point SabiRoute at this directory with
+# SABIROUTE_ROUTES_PATH=config/mock-routes so startup does not validate the
+# production routes against the mock-only deployment list.
+name: mock
+deployments:
+  - mock-model
+strategy: priority
+max_attempts: 1

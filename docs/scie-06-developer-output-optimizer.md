@@ -192,7 +192,7 @@ for the gateway it is the standard `context_intelligence` config and
 `main` @ `0c101c56`, passed through `optimize_command_output` with
 `DeveloperOutputSettings(enabled=True, lossy_enabled=False)`:
 
-| Case | Exit status (raw → returned) | Tokens before → after | Applied |
+| Case | Exit status (raw → returned) | Tokens before → after (Conservative UTF-8 byte upper bound before → after) | Applied |
 |---|---|---|---|
 | `git status --short` | 0 → 0 | 6491 → 6491 | no (`no_reduction`) |
 | `git status` | 0 → 0 | 6562 → 6562 | no (`no_reduction`) |

@@ -821,6 +821,7 @@ async def _complete_hedged_or_plain(
     temperature: Any,
     max_tokens: Any,
     extras: dict[str, Any],
+    durable_idempotent: bool = False,
 ) -> Any:
     """Phase 53 wiring: race a hedged second branch when the trigger arms.
 
@@ -832,6 +833,15 @@ async def _complete_hedged_or_plain(
     trigger refuses it), so races only run on the non-streaming path.
     """
     config = state.config.hedging
+
+    if durable_idempotent:
+        return await state.client.chat_completion(
+            route_decision,
+            provider_messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            **extras,
+        )
 
     async def _plain() -> Any:
         return await state.client.chat_completion(
@@ -917,6 +927,7 @@ async def _complete_hedged_or_plain(
         primary=route_decision.deployment,
         primary_branch=_primary,
         hedge_branch=_second,
+        durable_idempotent=durable_idempotent,
     )
     # F2: price completed branches from response usage so the window
     # cap accumulates real spend. Branches without usage/pricing stay
@@ -1211,6 +1222,18 @@ async def chat_completions(
                         result = await asyncio.shield(shielded_task)
                         break
                     except asyncio.CancelledError:
+                        durable_claim = bool(
+                            idem_claim and idem_claim.get("durable") == "true"
+                        )
+                        if durable_claim:
+                            idem_store = state.idempotency
+                            if idem_store is not None:
+                                idem_store.mark_unknown(
+                                    idem_claim["operation_id"],
+                                    idem_claim["owner"],
+                                    idem_claim["lease_id"],
+                                    int(idem_claim["generation"]),
+                                )
                         if shielded_task.done() and shielded_task.cancelled():
                             # The worker itself ended cancelled. ``shield``
                             # re-raises that on every await, so retrying here
@@ -1265,9 +1288,18 @@ async def chat_completions(
         release_budget: bool = False,
     ) -> JSONResponse:
         if idem_claim and response.status_code != 200:
-            state.idempotency.release(
-                idem_claim["project_id"], idem_claim["key_id"], idem_claim["key"]
-            )
+            idem_store = state.idempotency
+            if getattr(idem_store, "durable", False):
+                if idem_store is None:
+                    pass
+                # PostgreSQL claims are handled by owner/fencing transitions.
+            else:
+                if idem_store is not None:
+                    idem_store.release(
+                        idem_claim["project_id"],
+                        idem_claim["key_id"],
+                        idem_claim["key"],
+                    )
             idem_claim.clear()
         # A cost with no labels cannot be stored: that is the defect this
         # feature exists to remove. Reachable only by a programming error.
@@ -1510,7 +1542,7 @@ async def chat_completions(
                 _transform_entry = dict(_transform_entry)
                 _transform_entry["priced_deployment"] = deployment
             _rd[-1]["transform"] = _transform_entry
-        if not _persist_decision_record(store, _rid, _cls, _rd):
+        if not _persist_decision_record(state.key_store, _rid, _cls, _rd):
             state.metrics.record_decision_record_write_failure()
         n_features = len(_prf)
         n_outcomes = len(_rd)
@@ -1744,7 +1776,7 @@ async def chat_completions(
             _frid = request_id
         except (UnboundLocalError, NameError):
             _frid = ""
-        if not _persist_decision_record(store, _frid, _fcls, _final_decisions):
+        if not _persist_decision_record(state.key_store, _frid, _fcls, _final_decisions):
             state.metrics.record_decision_record_write_failure()
         final_event = replace(
             event,
@@ -2788,52 +2820,210 @@ async def chat_completions(
     idem_key = request.headers.get("idempotency-key")
     idem_replay = None
     if idem_key and not stream_requested:
-        idem_fingerprint = payload_fingerprint(payload.model_dump(mode="json"))
-        outcome, entry = state.idempotency.claim(
-            identity.project_id, identity.key_id, idem_key, idem_fingerprint
-        )
-        if outcome == "conflict":
+        if len(idem_key) > 128 or not idem_key.isascii() or any(
+            char.isspace() or ord(char) < 33 or ord(char) > 126
+            for char in idem_key
+        ):
             return await finish(
                 _error_response(
-                    409,
-                    "Idempotency-Key was already used with a different payload.",
-                    "idempotency_key_conflict",
+                    400,
+                    "Idempotency-Key must contain 1-128 ASCII visible characters.",
+                    "idempotency_key_invalid",
                 ),
-                failure_category="idempotency_key_conflict",
+                failure_category="idempotency_key_invalid",
             )
-        if outcome == "claimed":
-            idem_claim.update(
-                project_id=identity.project_id, key_id=identity.key_id, key=idem_key
+        idem_fingerprint = payload_fingerprint(payload.model_dump(mode="json"))
+        idem_store = state.idempotency
+        if idem_store is None:
+            return await finish(
+                _error_response(
+                    503,
+                    "Durable idempotency is unavailable.",
+                    "idempotency_store_unavailable",
+                ),
+                failure_category="idempotency_store_unavailable",
             )
-        elif outcome == "in_flight":
-            # Another request owns this key: wait briefly for its record,
-            # then fall through to ordinary execution without claiming
-            # (documented residual: a >5s owner still allows a second
-            # execution; the common lost-response retry lands in-window).
-            done_entry = None
-            for _ in range(100):
-                await asyncio.sleep(0.05)
-                done_entry = state.idempotency.get(
-                    identity.project_id, identity.key_id, idem_key
+        if getattr(idem_store, "durable", False):
+            if (
+                not getattr(identity, "organisation_id", None)
+                or not getattr(identity, "workspace_id", None)
+                or not getattr(identity, "lineage_id", None)
+            ):
+                return await finish(
+                    _error_response(
+                        503,
+                        "The authenticated key does not have a trusted tenant/lineage identity.",
+                        "idempotency_tenant_identity_unavailable",
+                    ),
+                    failure_category="idempotency_tenant_identity_unavailable",
                 )
-                if done_entry is not None:
-                    break
-            if done_entry is not None and done_entry.body is not None:
+            if not idem_store.ready():
+                return await finish(
+                    _error_response(
+                        503,
+                        "Durable idempotency is unavailable.",
+                        "idempotency_store_unavailable",
+                    ),
+                    failure_category="idempotency_store_unavailable",
+                )
+            outcome, entry = idem_store.claim(
+                organisation_id=identity.organisation_id,
+                workspace_id=identity.workspace_id,
+                key_lineage_id=identity.lineage_id,
+                authenticated_key_id=identity.key_id,
+                operation_class="chat_completion",
+                client_key=idem_key,
+                fingerprint=idem_fingerprint,
+            )
+            if outcome == "store_unavailable":
+                return await finish(
+                    _error_response(
+                        503,
+                        "Durable idempotency is unavailable.",
+                        "idempotency_store_unavailable",
+                    ),
+                    failure_category="idempotency_store_unavailable",
+                )
+            if outcome == "tenant_identity_unavailable":
+                return await finish(
+                    _error_response(
+                        503,
+                        "The authenticated key does not have a trusted tenant/lineage identity.",
+                        "idempotency_tenant_identity_unavailable",
+                    ),
+                    failure_category="idempotency_tenant_identity_unavailable",
+                )
+            if outcome == "conflict":
+                return await finish(
+                    _error_response(
+                        409,
+                        "Idempotency-Key was already used with a different payload.",
+                        "idempotency_key_conflict",
+                    ),
+                    failure_category="idempotency_key_conflict",
+                )
+            if outcome == "replay" and entry is not None:
                 from ..cache.response_cache import CacheEntry as _CacheEntry
 
                 idem_replay = _CacheEntry(
-                    body=done_entry.body,
-                    deployment=done_entry.deployment or "",
-                    stored_at=done_entry.stored_at,
+                    body=entry["response_body"],
+                    deployment=entry["response_deployment"] or "",
+                    stored_at=(
+                        entry["completed_at"].timestamp()
+                        if hasattr(entry["completed_at"], "timestamp")
+                        else 0.0
+                    ),
                 )
-        elif outcome == "replay" and entry is not None and entry.body is not None:
-            from ..cache.response_cache import CacheEntry as _CacheEntry
-
-            idem_replay = _CacheEntry(
-                body=entry.body,
-                deployment=entry.deployment or "",
-                stored_at=entry.stored_at,
+            elif outcome == "in_progress":
+                response = _error_response(
+                    429,
+                    "The matching operation is still in progress.",
+                    "operation_in_progress",
+                )
+                response.headers["Retry-After"] = "1"
+                return await finish(response, failure_category="operation_in_progress")
+            elif outcome == "unresolved":
+                return await finish(
+                    _error_response(
+                        409,
+                        "The matching operation outcome is unresolved.",
+                        "idempotency_operation_unresolved",
+                    ),
+                    failure_category="idempotency_operation_unresolved",
+                )
+            elif outcome == "response_not_replayable":
+                return await finish(
+                    _error_response(
+                        409,
+                        "The matching operation completed but no replay-safe "
+                        "response is available.",
+                        "idempotency_response_not_replayable",
+                    ),
+                    failure_category="idempotency_response_not_replayable",
+                )
+            elif outcome == "confirmed_failure":
+                return await finish(
+                    _error_response(
+                        409,
+                        "The matching operation has a confirmed provider failure.",
+                        "idempotency_confirmed_failure",
+                    ),
+                    failure_category="idempotency_confirmed_failure",
+                )
+            elif outcome == "claimed" and entry is not None:
+                operation_id = entry["operation_id"]
+                owner = entry["reservation_owner"]
+                lease_id = entry["lease_id"]
+                generation = entry["fencing_generation"]
+                if not idem_store.authorize(
+                    operation_id, owner, lease_id, generation
+                ):
+                    return await finish(
+                        _error_response(
+                            503,
+                            "The durable idempotency reservation could not be authorized.",
+                            "idempotency_reservation_unavailable",
+                        ),
+                        failure_category="idempotency_reservation_unavailable",
+                    )
+                if not idem_store.mark_invocation_started(
+                    operation_id, owner, lease_id, generation
+                ):
+                    return await finish(
+                        _error_response(
+                            503,
+                            "The durable provider execution boundary could not be recorded.",
+                            "idempotency_execution_boundary_unavailable",
+                        ),
+                        failure_category="idempotency_execution_boundary_unavailable",
+                    )
+                idem_claim.update(
+                    durable="true",
+                    operation_id=operation_id,
+                    owner=owner,
+                    lease_id=lease_id,
+                    generation=str(generation),
+                )
+        else:
+            outcome, entry = idem_store.claim(
+                identity.project_id, identity.key_id, idem_key, idem_fingerprint
             )
+            if outcome == "conflict":
+                return await finish(
+                    _error_response(
+                        409,
+                        "Idempotency-Key was already used with a different payload.",
+                        "idempotency_key_conflict",
+                    ),
+                    failure_category="idempotency_key_conflict",
+                )
+            if outcome == "claimed":
+                idem_claim.update(
+                    project_id=identity.project_id, key_id=identity.key_id, key=idem_key
+                )
+            elif outcome == "in_flight":
+                done_entry = None
+                for _ in range(100):
+                    await asyncio.sleep(0.05)
+                    done_entry = idem_store.get(identity.project_id, identity.key_id, idem_key)
+                    if done_entry is not None:
+                        break
+                if done_entry is not None and done_entry.body is not None:
+                    from ..cache.response_cache import CacheEntry as _CacheEntry
+
+                    idem_replay = _CacheEntry(
+                        body=done_entry.body,
+                        deployment=done_entry.deployment or "",
+                        stored_at=done_entry.stored_at,
+                    )
+            elif outcome == "replay" and entry is not None and entry.body is not None:
+                from ..cache.response_cache import CacheEntry as _CacheEntry
+
+                idem_replay = _CacheEntry(
+                    body=entry.body,
+                    deployment=entry.deployment or "",
+                    stored_at=entry.stored_at,
+                )
     cache_key_value: str | None = None
     if state.response_cache is not None or idem_replay is not None:
         cache_key_value = _cache_key_for(
@@ -3553,6 +3743,9 @@ async def chat_completions(
                     temperature=temperature,
                     max_tokens=attempt_max_tokens,
                     extras=extras,
+                    durable_idempotent=bool(
+                        idem_claim and idem_claim.get("durable") == "true"
+                    ),
                 )
                 _hw = getattr(body, "_sabi_hedge_winner", None)
                 if _hw and _hw != route_decision.deployment:
@@ -3569,6 +3762,21 @@ async def chat_completions(
                     )
         except EngineError as exc:
             attempt_completed_at = datetime.now(UTC)
+            durable_claim = bool(
+                idem_claim and idem_claim.get("durable") == "true"
+            )
+            if durable_claim:
+                idem_store = state.idempotency
+                operation_id = idem_claim["operation_id"]
+                owner = idem_claim["owner"]
+                lease_id = idem_claim["lease_id"]
+                generation = int(idem_claim["generation"])
+                if idem_store is not None and exc.status_code is None:
+                    idem_store.mark_unknown(operation_id, owner, lease_id, generation)
+                elif idem_store is not None:
+                    idem_store.mark_confirmed_failure(
+                        operation_id, owner, lease_id, generation
+                    )
             if stream_session is not None:
                 try:
                     await stream_session.aclose()
@@ -3588,7 +3796,6 @@ async def chat_completions(
             state.errors.record(
                 _error_category(exc), route_decision.deployment, redact_secrets(exc)
             )
-            state.latency.record(route_decision.deployment, elapsed_ms)
             last_error_category = _error_category(exc)
             failure_usage = _actual_tokens(exc.response_body)
             _cache_part = _cache_usage(exc.response_body)
@@ -3629,6 +3836,8 @@ async def chat_completions(
             )
 
             status = exc.status_code
+            if durable_claim:
+                break
             retryable = status is None or status >= 500 or status in RETRYABLE_STATUS_CODES
             if not retryable or (budget_reserved and provider_usage_unknown):
                 break
@@ -3864,14 +4073,16 @@ async def chat_completions(
                         else "stream_interrupted"
                     )
                     if not client_cancelled and not deadline_expired:
-                        state.health.mark_failure(decision.deployment)
+                        state.health.mark_failure(
+                            decision.deployment,
+                            failure_class="stream_interrupted",
+                        )
                         state.metrics.record_failure()
                     state.errors.record(
                         category,
                         decision.deployment,
                         stream_error or "Provider stream ended without [DONE].",
                     )
-                    state.latency.record(decision.deployment, elapsed_ms)
                     usage = _actual_tokens(streamed_usage) if streamed_usage else None
                     actual_cost = _actual_cost(
                         state,
@@ -4018,13 +4229,51 @@ async def chat_completions(
         # TBR-12: store only a successful, cacheable response. A failure never
         # reaches this point, so a failed upstream response is never stored.
         if idem_claim and isinstance(body, dict):
-            state.idempotency.complete(
-                idem_claim["project_id"],
-                idem_claim["key_id"],
-                idem_claim["key"],
-                body=body,
-                deployment=route_decision.deployment,
-            )
+            idem_store = state.idempotency
+            if getattr(idem_store, "durable", False):
+                if idem_store is None:
+                    return await finish(
+                        _error_response(
+                            503,
+                            "The provider result could not be durably completed.",
+                            "idempotency_completion_unavailable",
+                        ),
+                        deployment=route_decision.deployment,
+                    )
+                completed = idem_store.complete(
+                    idem_claim["operation_id"],
+                    idem_claim["owner"],
+                    idem_claim["lease_id"],
+                    int(idem_claim["generation"]),
+                    body=body,
+                    deployment=route_decision.deployment,
+                )
+                if not completed:
+                    return await finish(
+                        _error_response(
+                            503,
+                            "The provider result could not be durably completed.",
+                            "idempotency_completion_unavailable",
+                        ),
+                        deployment=route_decision.deployment,
+                        actual_cost=(
+                            _prov := _cost_provenance(
+                                state,
+                                cost_usage_parts,
+                                provider_usage_unknown,
+                            )
+                        ).cost_usd,
+                        cost_fields=_cost_fields(state, _prov),
+                    )
+            else:
+                if idem_store is not None:
+                    idem_store.complete(
+                        idem_claim["project_id"],
+                        idem_claim["key_id"],
+                        idem_claim["key"],
+                        body=body,
+                        deployment=route_decision.deployment,
+                    )
         if state.response_cache is not None:
             if cache_key_value is not None and isinstance(body, dict):
                 state.response_cache.put(
@@ -4119,7 +4368,7 @@ async def chat_completions(
                 estimated_prompt_tokens=_estimate_prompt_tokens(provider_messages),
             ),
         )
-        if attempted
+        if attempted and not (idem_claim and idem_claim.get("durable") == "true")
         else None
     )
     if fallback_plan is not None and fallback_plan.attempted and stream_requested:
@@ -4273,6 +4522,9 @@ async def chat_completions(
             identity=identity,
             stream_requested=stream_requested,
             extras=extras,
+            durable_idempotent=bool(
+                idem_claim and idem_claim.get("durable") == "true"
+            ),
         )
         if receipt is not None:
             return await finish(
@@ -4516,6 +4768,7 @@ def _queue_exhausted_request(
     identity: Any,
     stream_requested: bool,
     extras: dict[str, Any],
+    durable_idempotent: bool = False,
 ) -> tuple[Any, str | None]:
     """FS-013: offer an exhausted request to the offline queue.
 
@@ -4532,6 +4785,8 @@ def _queue_exhausted_request(
     settings = getattr(state.config, "queue", None)
     if settings is None or not getattr(settings, "enabled", False):
         return None, None
+    if durable_idempotent:
+        return None, "durable_idempotent_not_queueable"
     try:
         from ..queue.enqueue import maybe_queue
 
@@ -4544,6 +4799,13 @@ def _queue_exhausted_request(
             identity=_queue_client_identity(identity),
             has_tool_calls=bool(getattr(payload, "tools", None)),
             stream=stream_requested,
+            authority_store=getattr(state, "idempotency", None),
+            authority_identity={
+                "organisation_id": getattr(identity, "organisation_id", None) or "",
+                "workspace_id": getattr(identity, "workspace_id", None) or "",
+                "lineage_id": getattr(identity, "lineage_id", None) or "",
+                "key_id": getattr(identity, "key_id", None) or "",
+            },
         )
     except Exception as exc:  # noqa: BLE001 - the original error must survive
         logger.warning("offline_queue_unavailable error=%s", type(exc).__name__)

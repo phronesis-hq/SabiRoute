@@ -64,6 +64,33 @@ def test_mark_success_resets_failure_state():
     assert state.total_successes == 1
 
 
+def test_client_and_auth_failures_do_not_change_provider_health():
+    health = HealthRegistry(failure_threshold=3, cooldown_seconds=30)
+    health.register("m")
+
+    for failure_class in ("client", "auth", "client_cancelled", "deadline_exceeded"):
+        for _ in range(5):
+            health.mark_failure("m", failure_class=failure_class)
+
+    snapshot = health.snapshot()["m"]
+    assert snapshot["healthy"] is None
+    assert snapshot["consecutive_failures"] == 0
+    assert snapshot["total_failures"] == 0
+    assert snapshot["available"] is True
+
+
+def test_server_and_rate_limit_failures_still_trip_provider_cooldown():
+    health = HealthRegistry(failure_threshold=3, cooldown_seconds=30)
+
+    for failure_class in ("server", "transport", "timeout", "rate_limit"):
+        registry = HealthRegistry(failure_threshold=3, cooldown_seconds=30)
+        for _ in range(3):
+            registry.mark_failure("m", failure_class=failure_class)
+        snapshot = registry.snapshot()["m"]
+        assert snapshot["healthy"] is False
+        assert snapshot["available"] is False
+
+
 def test_snapshot_is_read_only():
     health = HealthRegistry(failure_threshold=3, cooldown_seconds=30)
 

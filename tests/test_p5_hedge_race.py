@@ -40,6 +40,26 @@ def _outcomes(result: RaceResult[str]) -> dict[str, BranchOutcome]:
     return {branch.deployment: branch.outcome for branch in result.branches}
 
 
+def test_durable_idempotent_request_cannot_enter_hedge_race() -> None:
+    async def branch() -> str:
+        return "unexpected"
+
+    try:
+        asyncio.run(
+            run_hedged(
+                _armed(),
+                primary="primary",
+                primary_branch=branch,
+                hedge_branch=branch,
+                durable_idempotent=True,
+            )
+        )
+    except ValueError as exc:
+        assert "durable idempotent" in str(exc)
+    else:
+        raise AssertionError("durable idempotent hedge race was not rejected")
+
+
 # --- the race -------------------------------------------------------------
 
 

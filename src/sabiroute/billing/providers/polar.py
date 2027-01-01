@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import json
 import os
+import time
 from typing import Any
 
 from ...billing.checkout import VerifyResult
@@ -34,6 +35,7 @@ def _minor_from_polar_units(amount: int, exponent: int) -> int:
 
 POLAR_API_BASE = "https://api.polar.sh"
 _PAID_STATUSES = {"confirmed", "succeeded"}
+_WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS = 300
 
 
 class PolarAdapter:
@@ -148,6 +150,12 @@ class PolarAdapter:
         timestamp = headers.get("webhook-timestamp", "") if headers else ""
         signature_header = headers.get("webhook-signature", "") if headers else ""
         if not event_id or not timestamp or not signature_header:
+            raise InvalidSignature("invalid_signature")
+        try:
+            timestamp_seconds = int(timestamp)
+        except (TypeError, ValueError):
+            raise InvalidSignature("invalid_signature") from None
+        if abs(int(time.time()) - timestamp_seconds) > _WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS:
             raise InvalidSignature("invalid_signature")
         signed = f"{event_id}.{timestamp}.".encode() + raw_body
         presented = [

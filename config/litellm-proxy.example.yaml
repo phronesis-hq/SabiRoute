@@ -6,49 +6,49 @@ model_list:
   litellm_params:
     model: openai/gpt-4o-mini
     api_key: os.environ/OPENAI_API_KEY
-    num_retries: 1
+    num_retries: 0
 - model_name: sabiroute-gemini
   litellm_params:
     model: gemini/gemini-3.8-flash
     api_key: os.environ/GEMINI_API_KEY
-    num_retries: 1
+    num_retries: 0
 - model_name: sabiroute-groq
   litellm_params:
     model: groq/openai/gpt-oss-120b
     api_key: os.environ/GROQ_API_KEY
-    num_retries: 1
+    num_retries: 0
 - model_name: sabiroute-together
   litellm_params:
     model: together_ai/openai/gpt-oss-120B
     api_key: os.environ/TOGETHERAI_API_KEY
-    num_retries: 1
+    num_retries: 0
 - model_name: sabiroute-deepinfra
   litellm_params:
     model: deepinfra/meta-llama/Meta-Llama-3-70B-Instruct
     api_key: os.environ/DEEPINFRA_API_KEY
-    num_retries: 1
+    num_retries: 0
 - model_name: sabiroute-kimi
   litellm_params:
     model: moonshot/moonshot-v1-128k
     api_key: os.environ/MOONSHOT_API_KEY
-    num_retries: 1
+    num_retries: 0
 - model_name: sabiroute-minimax
   litellm_params:
     model: minimax/MiniMax-M3
     api_key: os.environ/MINIMAX_API_KEY
-    num_retries: 1
+    num_retries: 0
     api_base: https://api.minimax.io/v1
 - model_name: sabiroute-cloudflare
   litellm_params:
     model: cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast
     api_key: os.environ/CLOUDFLARE_API_KEY
-    num_retries: 1
+    num_retries: 0
     account_id: os.environ/CLOUDFLARE_ACCOUNT_ID
 - model_name: sabiroute-openrouter
   litellm_params:
     model: openrouter/google/gemini-3.8-flash
     api_key: os.environ/OPENROUTER_API_KEY
-    num_retries: 1
+    num_retries: 0
   source_type: upstream_aggregator
   aggregator: openrouter
   credential_owner: sabiroute
@@ -57,28 +57,28 @@ model_list:
   litellm_params:
     model: huggingface/meta-llama/Llama-3.3-70B-Instruct
     api_key: os.environ/HF_TOKEN
-    num_retries: 1
+    num_retries: 0
 - model_name: sabiroute-cerebras
   litellm_params:
     model: cerebras/gpt-oss-120b
     api_key: os.environ/CEREBRAS_API_KEY
-    num_retries: 1
+    num_retries: 0
 - model_name: sabiroute-nvidia
   litellm_params:
     model: nvidia_nim/nvidia/nemotron-3.5-bolt-e4b
     api_key: os.environ/NVIDIA_NIM_API_KEY
-    num_retries: 1
+    num_retries: 0
 - model_name: sabiroute-cohere
   litellm_params:
     model: cohere_chat/command-a-03-2025
     api_key: os.environ/COHERE_API_KEY
-    num_retries: 1
+    num_retries: 0
 - model_name: sabiroute-pollinations
   litellm_params:
     model: openai/openai
     api_base: https://gen.pollinations.ai/v1
     api_key: os.environ/POLLINATION_API_KEY
-    num_retries: 1
+    num_retries: 0
 litellm_settings:
   request_timeout: 120
   drop_params: true

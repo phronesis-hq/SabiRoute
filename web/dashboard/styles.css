@@ -1,0 +1,755 @@
+/* ==========================================================================
+   SabiRoute dashboard — token layer + Home surface
+   §1.3 no-literal rule: every colour value lives in one of the three token
+   scopes below. Nothing outside them may carry a hex, an rgba() or a
+   named colour that expresses state or meaning (acceptance check A-T1).
+   Alpha is forbidden in component CSS: every translucent value is a solid
+   composite token defined per theme.
+   ========================================================================== */
+
+/* 1. Light is the root default */
+:root {
+  --bg: #ffffff;
+  --panel: #f7f7f8;
+  --panel-2: #efeff1;
+  --panel-3: #e6e6e9;
+  --border: #dcdce1;
+  --border-control: #949499;
+  --text: #14151a;
+  --text-muted: #5a5c66;
+  --text-faint: #74767f;
+  --focus-ring: #1c4fd8;
+
+  --state-up-stroke: #1c7a4a;
+  --state-up-fill: #e6f4ec;
+  --state-held-stroke: #8a5a00;
+  --state-held-fill: #fdf3e0;
+  --state-down-stroke: #b3261e;
+  --state-down-fill: #fbe9e7;
+  --state-unknown-stroke: #5a5c66;
+  --state-unknown-fill: transparent;
+  --state-stale-stroke: #74767f;
+
+  --accent: #b8e600;
+  --accent-ink: #14151a;
+  --accent-rail: #5f7a00;
+
+  --chart-ok: #2c6e4f;
+  --chart-failed: #b3261e;
+  --chart-unfinished: #5a5c66;
+  --chart-track: #ececef;
+  --chart-axis: #74767f;
+  --chart-grid: #f0f0f3;
+
+  /* Solid composites (no alpha) for the map */
+  --map-spoke: #e2e2e7;
+  --map-spoke-strong: #cdcdd4;
+  --map-halo: #f2f2f5;
+  --map-hub-core: #ffffff;
+  --map-hub-stroke: #949499;
+  --map-label: #14151a;
+  --map-panel-sheen: #fafafb;
+
+  --shadow-panel: 0 1px 2px #00000014;
+}
+
+/* 2. System dark, suppressed by an explicit light choice */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d0d0f;
+    --panel: #16161a;
+    --panel-2: #1e1e24;
+    --panel-3: #26262e;
+    --border: #2a2a31;
+    --border-control: #6a6a74;
+    --text: #ececf0;
+    --text-muted: #a3a3ad;
+    --text-faint: #7d7d88;
+    --focus-ring: #8ab4ff;
+
+    --state-up-stroke: #4ac97e;
+    --state-up-fill: #12281c;
+    --state-held-stroke: #e2a63c;
+    --state-held-fill: #2a2110;
+    --state-down-stroke: #ef6b62;
+    --state-down-fill: #2c1414;
+    --state-unknown-stroke: #a3a3ad;
+    --state-unknown-fill: transparent;
+    --state-stale-stroke: #7d7d88;
+
+    --accent: #b8e600;
+    --accent-ink: #14151a;
+    --accent-rail: #b8e600;
+
+    --chart-ok: #4ac97e;
+    --chart-failed: #ef6b62;
+    --chart-unfinished: #a3a3ad;
+    --chart-track: #232329;
+    --chart-axis: #7d7d88;
+    --chart-grid: #1b1b21;
+
+    --map-spoke: #26262e;
+    --map-spoke-strong: #33333d;
+    --map-halo: #1e1e24;
+    --map-hub-core: #0d0d0f;
+    --map-hub-stroke: #6a6a74;
+    --map-label: #ececf0;
+    --map-panel-sheen: #131317;
+
+    --shadow-panel: 0 1px 2px #00000000;
+  }
+}
+
+/* 3. Explicit dark, wins over everything */
+:root[data-theme="dark"] {
+  --bg: #0d0d0f;
+  --panel: #16161a;
+  --panel-2: #1e1e24;
+  --panel-3: #26262e;
+  --border: #2a2a31;
+  --border-control: #6a6a74;
+  --text: #ececf0;
+  --text-muted: #a3a3ad;
+  --text-faint: #7d7d88;
+  --focus-ring: #8ab4ff;
+
+  --state-up-stroke: #4ac97e;
+  --state-up-fill: #12281c;
+  --state-held-stroke: #e2a63c;
+  --state-held-fill: #2a2110;
+  --state-down-stroke: #ef6b62;
+  --state-down-fill: #2c1414;
+  --state-unknown-stroke: #a3a3ad;
+  --state-unknown-fill: transparent;
+  --state-stale-stroke: #7d7d88;
+
+  --accent: #b8e600;
+  --accent-ink: #14151a;
+  --accent-rail: #b8e600;
+
+  --chart-ok: #4ac97e;
+  --chart-failed: #ef6b62;
+  --chart-unfinished: #a3a3ad;
+  --chart-track: #232329;
+  --chart-axis: #7d7d88;
+  --chart-grid: #1b1b21;
+
+  --map-spoke: #26262e;
+  --map-spoke-strong: #33333d;
+  --map-halo: #1e1e24;
+  --map-hub-core: #0d0d0f;
+  --map-hub-stroke: #6a6a74;
+  --map-label: #ececf0;
+  --map-panel-sheen: #131317;
+
+  --shadow-panel: 0 1px 2px #00000000;
+}
+
+/* ==========================================================================
+   Base
+   ========================================================================== */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+/* Component display values (flex, grid, block) outrank the UA
+   `[hidden] { display: none }` rule, so an element toggled with the hidden
+   attribute would stay visible. This keeps `hidden` authoritative. */
+[hidden] { display: none !important; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, p { margin: 0; }
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.92em;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: 8px; top: -48px;
+  z-index: 20;
+  padding: 10px 14px;
+  background: var(--panel);
+  color: var(--text);
+  border: 2px solid var(--border-control);
+  border-radius: 8px;
+}
+.skip-link:focus { top: 8px; }
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   Shell
+   ========================================================================== */
+
+.shell {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  min-height: 100%;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 20px 14px;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.brand-mark {
+  width: 10px; height: 10px;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-rail);
+  flex: none;
+}
+
+.brand-name { font-size: 15px; }
+
+.nav {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  min-height: 44px;
+  border-radius: 8px;
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.nav-item:hover { background: var(--panel-3); color: var(--text); }
+
+/* The background tint alone marks the active item. A side accent bar on top
+   of it was redundant, so it is gone. */
+.nav-item[aria-current="page"] {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.nav-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+
+.sidebar-foot { margin-top: auto; }
+
+.theme-toggle {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  padding: 3px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.theme-toggle button {
+  min-height: 34px;
+  padding: 6px 4px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.theme-toggle button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border-control);
+}
+
+.content { min-width: 0; display: flex; flex-direction: column; }
+
+/* ==========================================================================
+   Topbar
+   ========================================================================== */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+.topbar h1 { font-size: 19px; font-weight: 650; letter-spacing: -0.015em; }
+
+.topbar-sub {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.alert-badge {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--state-down-stroke);
+  background: var(--state-down-fill);
+  box-shadow: inset 0 0 0 1px var(--state-down-stroke);
+  white-space: nowrap;
+}
+
+.alert-badge[data-unknown="true"] {
+  color: var(--state-unknown-stroke);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--state-unknown-stroke);
+}
+
+.alert-badge[data-zero="true"] {
+  color: var(--text-muted);
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+/* ==========================================================================
+   Main column — max-width 1180px, padding 0 24px
+   ========================================================================== */
+
+.main {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 20px 24px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* Region 1 — StatusLine */
+.status-line { padding: 2px; }
+
+.status-sentence {
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--text);
+  max-width: 78ch;
+}
+
+.status-sentence[data-tone="attention"] { color: var(--state-held-stroke); }
+.status-sentence[data-tone="unknown"] { color: var(--text-muted); }
+
+/* ==========================================================================
+   PanelShell
+   ========================================================================== */
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-panel);
+  overflow: clip;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--map-panel-sheen);
+}
+
+.panel-head h2 {
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  flex: 1 1 auto;
+}
+
+.panel-body { padding: 16px; }
+
+.as-of {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.as-of time { font-weight: 600; color: var(--text); }
+
+.as-of-zone { margin-left: 5px; color: var(--text-faint); }
+
+/* C9 — STALE badge. Text, not colour. Always visible when set. */
+.stale-badge {
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  padding: 3px 8px;
+  border-radius: 5px;
+  color: var(--state-stale-stroke);
+  box-shadow: inset 0 0 0 1px var(--state-stale-stroke);
+  background: var(--panel-2);
+}
+
+/* Stale dims the body and preserves the data (§6.2 rule 3) */
+.panel[data-freshness="stale"] .panel-body { opacity: 0.55; }
+.panel[data-freshness="stale"] .map-filter,
+.panel[data-freshness="stale"] .map-filter-note { opacity: 1; }
+.panel[data-freshness="stale"] .map-filter { opacity: 1; }
+
+/* ==========================================================================
+   Map
+   ========================================================================== */
+
+.map-wrap { position: relative; }
+
+.map { display: block; width: 100%; height: auto; max-height: 560px; }
+
+.map-spoke { stroke: var(--map-spoke); stroke-width: 1.5; fill: none; }
+.map-spoke[data-state="down"] { stroke: var(--map-spoke-strong); }
+
+.map-hub-halo { fill: var(--map-halo); stroke: none; }
+.map-hub-core { fill: var(--map-hub-core); stroke: var(--map-hub-stroke); stroke-width: 1.5; }
+
+.map-hub-title {
+  fill: var(--map-label);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.map-hub-sub {
+  fill: var(--text-muted);
+  font-size: 11px; /* functional text must not fall below 11px */
+  font-weight: 550;
+}
+
+.map-node { cursor: pointer; }
+.map-node:focus { outline: none; }
+.map-node:focus-visible .map-node-hit { stroke: var(--focus-ring); stroke-width: 2.5; }
+
+.map-node-hit { fill: transparent; stroke: transparent; stroke-width: 2; }
+
+.map-node-shape { transition: fill 140ms ease, stroke 140ms ease; }
+
+.map-node-label {
+  fill: var(--map-label);
+  font-size: 11px;
+  font-weight: 550;
+  pointer-events: none;
+}
+
+.map-node-state {
+  fill: var(--text-muted);
+  font-size: 11px; /* functional text must not fall below 11px */
+  font-weight: 600;
+  text-transform: lowercase;
+  pointer-events: none;
+}
+
+/* State = colour AND shape channel (§7.2). Never colour alone. */
+.map-node[data-state="up"] .map-node-shape {
+  fill: var(--state-up-fill);
+  stroke: var(--state-up-stroke);
+}
+.map-node[data-state="held"] .map-node-shape {
+  fill: var(--state-held-fill);
+  stroke: var(--state-held-stroke);
+}
+.map-node[data-state="down"] .map-node-shape {
+  fill: var(--state-down-fill);
+  stroke: var(--state-down-stroke);
+}
+.map-node[data-state="unknown"] .map-node-shape {
+  fill: var(--state-unknown-fill);
+  stroke: var(--state-unknown-stroke);
+  stroke-dasharray: 4 3;
+}
+
+.map-node[data-pinned="true"] .map-node-hit {
+  stroke: var(--focus-ring);
+  stroke-width: 2.5;
+}
+
+/* Filtered-out nodes are not rendered at all, so no rule is needed here. */
+
+@media (prefers-reduced-motion: reduce) {
+  .map-node-shape { transition: none; }
+}
+
+/* Unreachable (C11) */
+.unreachable {
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--text-muted);
+}
+.unreachable p { margin-bottom: 14px; font-size: 14px; }
+.unreachable button { font: inherit; }
+
+/* ==========================================================================
+   Map filter (C3)
+   ========================================================================== */
+
+.map-filter {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+
+.map-filter legend {
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.map-filter label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 4px 2px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.map-filter input {
+  width: 16px; height: 16px;
+  accent-color: var(--accent-rail);
+  margin: 0;
+  cursor: pointer;
+}
+
+.map-filter [data-count] {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+/* Caption is verbatim and permanent — never a tooltip, never collapsible */
+.map-filter-note {
+  flex-basis: 100%;
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.filter-notice {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--state-held-stroke);
+  background: var(--state-held-fill);
+  box-shadow: inset 0 0 0 1px var(--state-held-stroke);
+}
+
+/* ==========================================================================
+   Detail strip (C4) — fixed, never overlays
+   ========================================================================== */
+
+.detail-strip {
+  margin-top: 12px;
+  min-height: 44px;
+  padding: 11px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+}
+
+.detail-line { color: var(--text); }
+.detail-line strong { font-weight: 650; }
+.detail-line .state { font-weight: 650; }
+
+.detail-line[data-state="up"] .state { color: var(--state-up-stroke); }
+.detail-line[data-state="held"] .state { color: var(--state-held-stroke); }
+.detail-line[data-state="down"] .state { color: var(--state-down-stroke); }
+.detail-line[data-state="unknown"] .state { color: var(--state-unknown-stroke); }
+
+.detail-line .metric-missing { color: var(--text-muted); }
+
+/* ==========================================================================
+   Region 4
+   ========================================================================== */
+
+.region-4 {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 18px;
+}
+
+@media (max-width: 1023px) {
+  .region-4 { grid-template-columns: 1fr; }
+}
+
+/* ==========================================================================
+   Gate
+   ========================================================================== */
+
+.gate { max-width: 560px; }
+
+.gate-lead { font-size: 13.5px; color: var(--text-muted); margin-bottom: 14px; }
+
+.gate-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+.gate-form label { font-size: 13px; font-weight: 600; flex-basis: 100%; }
+
+.gate-form input {
+  flex: 1 1 260px;
+  min-height: 44px;
+  padding: 9px 12px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border-control);
+  border-radius: 8px;
+}
+
+button {
+  min-height: 44px;
+  padding: 9px 16px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: 1px solid var(--accent-rail);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+button:hover { filter: brightness(0.96); }
+
+.gate-note { margin-top: 12px; font-size: 12px; color: var(--text-muted); }
+
+.gate-error {
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--state-down-stroke);
+  background: var(--state-down-fill);
+  box-shadow: inset 0 0 0 1px var(--state-down-stroke);
+}
+
+.planned { font-size: 13px; color: var(--text-muted); }
+
+/* ==========================================================================
+   Responsive — sidebar collapses to an icon rail below 900px (§3, §7.2)
+   ========================================================================== */
+
+@media (max-width: 899px) {
+  .shell { grid-template-columns: 72px minmax(0, 1fr); }
+
+  .sidebar { padding: 16px 8px; align-items: center; }
+
+  .brand-name,
+  .nav-item .nav-dot { display: none; }
+
+  .nav-item {
+    justify-content: center;
+    padding: 10px 4px;
+    font-size: 11px;
+  }
+
+  .theme-toggle { grid-template-columns: 1fr; }
+  /* Functional UI text never drops below 11px, at any breakpoint. */
+  .theme-toggle button { font-size: 11px; min-height: 32px; }
+
+  .topbar { padding: 14px 16px; }
+  .main { padding: 16px 16px 48px; }
+}
+
+/* A-A10: no horizontal scroll at 320px / 200% zoom */
+@media (max-width: 639px) {
+  .main { padding: 14px 16px 40px; }
+  .map { max-height: none; }
+  /* Map labels keep the 11px floor: the SVG scales with its viewBox, so they
+     shrink visually without dropping below the functional-text minimum. */
+}
+
+/* A-A9: more contrast — composite fills go solid, no channel disappears */
+@media (prefers-contrast: more) {
+  /* Re-pointed to existing tokens rather than new literals, so the no-literal
+     rule (A-T1) still holds: colour values exist only in the three token
+     scopes at the top of this file. */
+  :root {
+    --text-muted: var(--text);
+    --text-faint: var(--text);
+    --border: var(--border-control);
+    --map-spoke: var(--map-spoke-strong);
+  }
+  .panel { border-width: 2px; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .panel { box-shadow: none; }
+  .topbar { background: var(--bg); }
+}

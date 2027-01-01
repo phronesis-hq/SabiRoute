@@ -1,0 +1,8 @@
+# Local-only LiteLLM proxy config for D04c load testing.
+# Start: uv run litellm --config config/litellm-mock.yaml --port 4000
+model_list:
+  - model_name: mock-model
+    litellm_params:
+      model: openai/mock-model
+      api_base: http://127.0.0.1:8081/v1
+      api_key: mock-not-a-secret

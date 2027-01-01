@@ -40,6 +40,24 @@ runtime-verified OpenRouter and Groq deployments. It uses the same configured
 measured scoring and fallback behavior as other measured routes; the label does
 not imply a verified reasoning or answer-quality capability.
 
+## Tenant project ownership
+
+For tenant-issued API keys, the canonical project scope is the verified
+workspace ID:
+
+- key issuance accepts `project_id` only when it equals the resolved workspace ID;
+- the persisted key stores `project_id = workspace_id`;
+- authentication derives cache, memory, conversation, outcome, tool, job and
+  idempotency scope from that verified workspace scope;
+- organisation and workspace ownership is checked against the tenant store;
+- archived or missing organisations/workspaces fail authentication;
+- tenant ownership-store faults fail closed;
+- mismatched or incomplete tenant ownership records are refused.
+
+Legacy operator keys remain project-scoped by their explicit project ID.
+No tenant key should be issued with a caller-chosen project ID that has not
+been matched to a workspace owned by the authenticated organisation.
+
 ## Per-protocol aliases (FS-007)
 
 A name means the same thing on every protocol unless `protocol_aliases` says
