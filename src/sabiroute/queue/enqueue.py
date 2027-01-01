@@ -15,7 +15,12 @@ from typing import Any
 
 from ..config.models import QueueSettings
 from .eligibility import Eligibility, check_eligibility
-from .store import QueueError, QueueStore, client_scope
+from .store import (
+    QueueError,
+    QueueStore,
+    client_scope,
+    new_queue_id,
+)
 
 #: The header a client sets to opt a tool-call request into replay (D-4).
 REPLAY_SAFE_HEADER = "x-sabiroute-replay-safe"
@@ -69,6 +74,9 @@ def maybe_queue(
     stream: bool,
     store: QueueStore | None = None,
     now: datetime | None = None,
+    durable_idempotent: bool = False,
+    authority_store: Any | None = None,
+    authority_identity: dict[str, str] | None = None,
 ) -> tuple[Receipt | None, str | None]:
     """Queue the request if it is eligible; return ``(receipt, refusal_code)``.
 
@@ -77,6 +85,8 @@ def maybe_queue(
     """
     if not settings.enabled:
         return None, None
+    if durable_idempotent:
+        return None, "durable_idempotent_not_queueable"
 
     queue = store or QueueStore(settings.path)
     try:
@@ -101,18 +111,97 @@ def maybe_queue(
         return None, refusal
 
     key = _header(headers, IDEMPOTENCY_HEADER) or ""
+    if (
+        authority_store is None
+        or not getattr(authority_store, "durable", False)
+        or not callable(getattr(authority_store, "bind_queue_authority", None))
+        or authority_identity is None
+    ):
+        return None, "durable_authority_unavailable"
     try:
-        entry = queue.enqueue(
+        if not authority_store.ready():
+            return None, "durable_authority_unavailable"
+    except Exception:
+        return None, "durable_authority_unavailable"
+    organisation_id = authority_identity.get("organisation_id")
+    workspace_id = authority_identity.get("workspace_id")
+    lineage_id = authority_identity.get("lineage_id")
+    key_id = authority_identity.get("key_id")
+    if not all((organisation_id, workspace_id, lineage_id, key_id)):
+        return None, "durable_authority_unavailable"
+
+    moment = now or datetime.now(UTC)
+    queue_id = new_queue_id(moment)
+    from ..idempotency import payload_fingerprint
+
+    fingerprint = payload_fingerprint(body)
+    try:
+        outcome, authority = authority_store.bind_queue_authority(
+            queue_id=queue_id,
+            organisation_id=organisation_id,
+            workspace_id=workspace_id,
+            key_lineage_id=lineage_id,
+            authenticated_key_id=key_id,
+            operation_class="chat_completion",
+            client_key=key,
+            fingerprint=fingerprint,
+        )
+    except Exception:
+        return None, "durable_authority_unavailable"
+    if outcome != "bound" or authority is None:
+        return None, "durable_authority_unavailable"
+    authority = dict(authority)
+    authority.update(
+        queue_id=queue_id,
+        organisation_id=organisation_id,
+        workspace_id=workspace_id,
+        key_lineage_id=lineage_id,
+        authenticated_key_id=key_id,
+        fingerprint=fingerprint,
+    )
+    try:
+        entry = queue.enqueue_ordinary_completion(
             idempotency_key=key,
             scope=client_scope(identity),
             body=body,
             ttl_hours=settings.ttl_hours,
-            now=now or datetime.now(UTC),
+            now=moment,
+            authority=authority,
         )
     except QueueError as exc:
+        try:
+            authority_store.release(
+                authority["operation_id"],
+                authority["reservation_owner"],
+                authority["lease_id"],
+                authority["fencing_generation"],
+            )
+        except Exception:
+            pass
         # Duplicate keys and storage failures both leave the caller with its
         # original error; neither is a queue success.
         return None, exc.kind
+
+    # Phase 2 admission site: when the offline provenance wiring is
+    # installed, the enqueued row is signed and bound to the evidence
+    # log and WORM store before the receipt is granted. Any admission
+    # refusal fails closed: the authority is released and the caller
+    # keeps its original error. With no wiring installed nothing here
+    # runs (no new default grants authority).
+    from .provenance_wiring import current_provenance_wiring
+
+    wiring = current_provenance_wiring()
+    if wiring is not None and wiring.admit(entry) is None:
+        try:
+            authority_store.release(
+                authority["operation_id"],
+                authority["reservation_owner"],
+                authority["lease_id"],
+                authority["fencing_generation"],
+            )
+        except Exception:
+            pass
+        return None, "provenance_unavailable"
 
     return (
         Receipt(

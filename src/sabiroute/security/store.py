@@ -382,6 +382,74 @@ _ORGANISATIONS = Table(
     Column("status", String(16), nullable=False, server_default="active"),
     Column("created_at", DateTime(timezone=True), nullable=False),
 )
+
+_IDEMPOTENCY_OPERATIONS = Table(
+    "sabiroute_idempotency_operations",
+    _METADATA,
+    Column("operation_id", String(36), primary_key=True),
+    Column("queue_id", String(36), nullable=True, unique=True),
+    Column("queue_fingerprint", String(64), nullable=True),
+    Column("queue_protocol_version", String(32), nullable=True),
+    Column("queue_admission_class", String(32), nullable=True),
+    Column("queue_bound_at", DateTime(timezone=True), nullable=True),
+    Column("organisation_id", String(36), nullable=False),
+    Column("workspace_id", String(36), nullable=False),
+    Column("key_lineage_id", String(36), nullable=False),
+    Column("authenticated_key_id", String(24), nullable=False),
+    Column("operation_class", String(32), nullable=False),
+    Column("blind_index", String(64), nullable=False),
+    Column("fingerprint", String(64), nullable=False),
+    Column("fingerprint_schema_version", String(16), nullable=False),
+    Column("state", String(32), nullable=False),
+    Column("execution_phase", String(32), nullable=False),
+    Column("reservation_owner", String(36), nullable=True),
+    Column("lease_id", String(36), nullable=True),
+    Column("lease_expires_at", DateTime(timezone=True), nullable=True),
+    Column("fencing_generation", Integer, nullable=False, default=1),
+    Column("provider_reference", String(512), nullable=True),
+    Column("reconciliation_metadata", JSON, nullable=True),
+    Column("response_body", JSON, nullable=True),
+    Column("response_deployment", String(256), nullable=True),
+    Column("response_fingerprint", String(64), nullable=True),
+    Column("replay_available", Boolean, nullable=False, default=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+    Column("completed_at", DateTime(timezone=True), nullable=True),
+    Column("replay_expires_at", DateTime(timezone=True), nullable=True),
+    UniqueConstraint(
+        "organisation_id",
+        "workspace_id",
+        "key_lineage_id",
+        "operation_class",
+        "blind_index",
+        name="uq_sabiroute_idempotency_logical_operation",
+    ),
+)
+Index(
+    "ix_sabiroute_idempotency_tenant_state",
+    _IDEMPOTENCY_OPERATIONS.c.organisation_id,
+    _IDEMPOTENCY_OPERATIONS.c.workspace_id,
+    _IDEMPOTENCY_OPERATIONS.c.state,
+)
+Index(
+    "ix_sabiroute_idempotency_cleanup",
+    _IDEMPOTENCY_OPERATIONS.c.state,
+    _IDEMPOTENCY_OPERATIONS.c.replay_expires_at,
+)
+
+_IDEMPOTENCY_ACTIVATION = Table(
+    "sabiroute_idempotency_activation",
+    _METADATA,
+    Column("id", String(16), primary_key=True),
+    Column("state", String(16), nullable=False),
+    Column("blind_index_key_fingerprint", String(64), nullable=True),
+    Column("blind_index_key_id", String(64), nullable=True),
+    Column("schema_revision", String(64), nullable=True),
+    Column("protocol_version", String(32), nullable=True),
+    Column("hedge_policy_digest", String(64), nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+)
 _WORKSPACES = Table(
     "sabiroute_workspaces",
     _METADATA,
@@ -543,6 +611,16 @@ SCHEMA_MIGRATIONS: tuple[tuple[str, str], ...] = (
         "0017-wp05b-dual-gateway-fx",
         "G-WP-05B: add nullable locked-quote/provider columns to checkout "
         "intents, wallet ledger and payment events. Additive; no backfill.",
+    ),
+    (
+        "0018-wp-idem-batch-a",
+        "WP-IDEM-06: add durable chat idempotency operations and activation "
+        "record. Additive; no chat legacy backfill.",
+    ),
+    (
+        "0019-wp-idem-07a-s4rb",
+        "WP-IDEM-07A-S4R-B: add exact SQLite queue-ID binding and replay "
+        "authority fields to durable idempotency operations.",
     ),
 )
 
@@ -992,6 +1070,42 @@ def _migrate_wp05b_columns(connection: Any, engine: Engine) -> None:
                 connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
 
 
+def _migrate_idempotency_queue_columns(connection: Any, engine: Engine) -> None:
+    """WP-IDEM-07A-S4R-B: add exact queue-ID replay authority columns."""
+    from sqlalchemy import inspect
+
+    dialect = connection.dialect.name or engine.dialect.name
+    inspector = inspect(connection)
+    table = _IDEMPOTENCY_OPERATIONS.name
+    if table not in set(inspector.get_table_names()):
+        return
+    timestamp_type = "TIMESTAMP WITH TIME ZONE" if dialect == "postgresql" else "DATETIME"
+    columns = (
+        ("queue_id", "VARCHAR(36)", True),
+        ("queue_fingerprint", "VARCHAR(64)", True),
+        ("queue_protocol_version", "VARCHAR(32)", True),
+        ("queue_admission_class", "VARCHAR(32)", True),
+        ("queue_bound_at", timestamp_type, True),
+    )
+    existing = {column["name"] for column in inspector.get_columns(table)}
+    for name, sql_type, _nullable in columns:
+        if name in existing:
+            continue
+        if dialect == "postgresql":
+            connection.exec_driver_sql(
+                f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {name} {sql_type}"
+            )
+        else:
+            connection.exec_driver_sql(
+                f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}"
+            )
+    connection.exec_driver_sql(
+        f"CREATE UNIQUE INDEX IF NOT EXISTS "
+        f"uq_{table}_queue_id ON {table} (queue_id)"
+        f" WHERE queue_id IS NOT NULL"
+    )
+
+
 def _migrate_api_key_tenant_extension_columns(connection: Any, engine: Engine) -> None:
     """S2 (WP-03, 0013): add nullable allowed_providers/expires_at/last_used_at.
 
@@ -1181,6 +1295,8 @@ def _schema_tables() -> list[Any]:
         _QUOTA_WINDOWS,
         _QUOTA_RESERVATIONS,
         _ACCOUNTING_LINEAGES,
+        _IDEMPOTENCY_OPERATIONS,
+        _IDEMPOTENCY_ACTIVATION,
         _DEPLOYMENT_CAPABILITY,
         _ROUTE_DECISION,
         _DECISION_EVENT,
@@ -1259,6 +1375,30 @@ def _ensure_wallet_ledger_append_only(connection: Any) -> None:
         )
 
 
+def _ensure_idempotency_activation(connection: Any) -> None:
+    """Create the Batch A activation row in PENDING state, never activated."""
+    now = datetime.now(UTC)
+    existing = connection.execute(
+        select(_IDEMPOTENCY_ACTIVATION.c.id).where(
+            _IDEMPOTENCY_ACTIVATION.c.id == "batch-a"
+        )
+    ).first()
+    if existing is None:
+        connection.execute(
+            insert(_IDEMPOTENCY_ACTIVATION).values(
+                id="batch-a",
+                state="PENDING",
+                blind_index_key_fingerprint=None,
+                blind_index_key_id=None,
+                schema_revision="0019-wp-idem-07a-s4rb",
+                protocol_version="wp-idem-06-v1",
+                hedge_policy_digest="durable-idempotency-plain-execution-v1",
+                created_at=now,
+                updated_at=now,
+            )
+        )
+
+
 def ensure_schema_in_connection(
     connection: Any, engine: Engine, *, groups: str | None = None
 ) -> None:
@@ -1303,6 +1443,8 @@ def ensure_schema_in_connection(
     _migrate_api_key_ownership_columns(connection, engine)
     _migrate_api_key_tenant_extension_columns(connection, engine)
     _migrate_wp05b_columns(connection, engine)
+    _migrate_idempotency_queue_columns(connection, engine)
+    _ensure_idempotency_activation(connection)
     _ensure_wallet_ledger_append_only(connection)
     check_schema(connection)
     if resolved == SCHEMA_GROUP_FULL:
@@ -1467,6 +1609,8 @@ CORE_TABLES: list[Any] = [
     _QUOTA_WINDOWS,
     _QUOTA_RESERVATIONS,
     _ACCOUNTING_LINEAGES,
+    _IDEMPOTENCY_OPERATIONS,
+    _IDEMPOTENCY_ACTIVATION,
     # S0 (WP-01, Phase 58): the tenant foundation is Core-owned so it exists
     # in both schema groups; the tables are additive and unwired.
     _ORGANISATIONS,
@@ -1695,6 +1839,34 @@ _REQUIRED_COLUMNS: dict[str, set[str]] = {
         "reserved_tokens", "accounted_tokens", "created_at",
     },
     _SCHEMA_VERSIONS.name: {"revision", "description", "applied_at"},
+    _IDEMPOTENCY_OPERATIONS.name: {
+        "operation_id",
+        "organisation_id",
+        "workspace_id",
+        "key_lineage_id",
+        "authenticated_key_id",
+        "operation_class",
+        "blind_index",
+        "fingerprint",
+        "state",
+        "execution_phase",
+        "lease_id",
+        "lease_expires_at",
+        "fencing_generation",
+        "queue_id",
+        "queue_fingerprint",
+        "queue_protocol_version",
+        "queue_admission_class",
+        "queue_bound_at",
+    },
+    _IDEMPOTENCY_ACTIVATION.name: {
+        "id",
+        "state",
+        "blind_index_key_fingerprint",
+        "schema_revision",
+        "protocol_version",
+        "hedge_policy_digest",
+    },
     _REQUEST_USAGE.name: {"request_id", "key_id", "project_id", "created_at", "final_status"},
     _ACCOUNTING_LINEAGES.name: {"lineage_id", "created_at", "status"},
     _ORGANISATIONS.name: {"id", "name", "slug", "status", "created_at"},

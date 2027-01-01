@@ -164,6 +164,8 @@ def test_migrations_rerun_idempotently(tmp_path):
             "0015-wp05-wallet-ledger",
             "0016-wp05-checkout-payments",
             "0017-wp05b-dual-gateway-fx",
+            "0018-wp-idem-batch-a",
+            "0019-wp-idem-07a-s4rb",
         ]
     finally:
         second.close()

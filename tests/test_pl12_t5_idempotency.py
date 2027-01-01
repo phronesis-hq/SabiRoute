@@ -14,6 +14,30 @@ from test_completions import MESSAGES, make_client
 IDEM_HEADERS = {"Idempotency-Key": "order-123"}
 
 
+def test_blind_index_key_requires_canonical_exact_length():
+    from sabiroute.idempotency import (
+        BlindIndexKeyError,
+        blind_index,
+        parse_blind_index_key,
+    )
+
+    key = bytes(range(32))
+    parsed_hex = parse_blind_index_key("hex:" + key.hex())
+    parsed_b64 = parse_blind_index_key(
+        "base64:" + __import__("base64").b64encode(key).decode("ascii")
+    )
+    assert parsed_hex == key
+    assert parsed_b64 == key
+    assert blind_index(key, "order-123") == blind_index(key, "order-123")
+    assert blind_index(key, "order-123") != blind_index(key, "order-124")
+    try:
+        parse_blind_index_key("hex:1234")
+    except BlindIndexKeyError:
+        pass
+    else:
+        raise AssertionError("incorrect-length blind index key was accepted")
+
+
 def _plain(client):
     # make_client already sets Authorization on the TestClient.
     return client

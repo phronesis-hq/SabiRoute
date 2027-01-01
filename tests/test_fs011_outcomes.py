@@ -25,8 +25,10 @@ from sabiroute.decisions import DecisionRecord, write_decision
 from sabiroute.gateway import build_gateway_state
 from sabiroute.main import create_app
 from sabiroute.security.auth import require_client_key
-from sabiroute.security.keys import issue_api_key
+from sabiroute.security.keys import issue_api_key, revoke_api_key, rotate_api_key
 from sabiroute.security.store import (
+    _API_KEYS,
+    _REQUEST_USAGE,
     _ROUTE_DECISION,
     PostgresApiKeyStore,
     ensure_schema,
@@ -84,6 +86,46 @@ def _headers(key: str) -> dict[str, str]:
 
 def _seed_decision(engine, logical_request_id: str) -> None:
     write_decision(engine, DecisionRecord(logical_request_id=logical_request_id))
+    with engine.begin() as connection:
+        key = connection.execute(
+            select(_API_KEYS.c.key_id, _API_KEYS.c.project_id).where(
+                _API_KEYS.c.project_id == "p42"
+            )
+        ).first()
+        if key is not None:
+            connection.execute(
+                _REQUEST_USAGE.insert().values(
+                    request_id=logical_request_id,
+                    key_id=key.key_id,
+                    project_id=key.project_id,
+                    created_at=NOW,
+                    routing_decisions=[],
+                    pre_routing_features=[],
+                    cost_source="unknown",
+                )
+            )
+
+
+def _seed_usage(
+    engine,
+    *,
+    logical_request_id: str,
+    key_id: str,
+    project_id: str,
+) -> None:
+    write_decision(engine, DecisionRecord(logical_request_id=logical_request_id))
+    with engine.begin() as connection:
+        connection.execute(
+            _REQUEST_USAGE.insert().values(
+                request_id=logical_request_id,
+                key_id=key_id,
+                project_id=project_id,
+                created_at=NOW,
+                routing_decisions=[],
+                pre_routing_features=[],
+                cost_source="unknown",
+            )
+        )
 
 
 def _body(logical_request_id: str, **overrides: Any) -> dict[str, Any]:
@@ -122,6 +164,132 @@ def test_write_returns_201_and_is_readable(client, engine, key):
     assert payload["outcome"] == "success"
     assert len(payload["records"]) == 1
     assert payload["records"][0]["cost_usd"] == pytest.approx(0.0042)
+
+
+def test_cross_key_outcome_access_is_denied(client, engine, key):
+    """S1: outcome records and queries stay bound to the authenticated key."""
+    _seed_decision(engine, "lr_owned")
+    write = client.post(
+        "/v1/outcomes",
+        json=_body("lr_owned"),
+        headers=_headers(key),
+    )
+    assert write.status_code == 201
+
+    store = PostgresApiKeyStore(str(engine.url), engine=engine)
+    _record_b, token_b = issue_api_key(
+        store,
+        project_id="p43",
+        name="other-key",
+    )
+
+    read = client.get("/v1/outcomes/lr_owned", headers=_headers(token_b))
+    assert read.status_code == 200
+    assert read.json()["records"] == []
+    assert read.json()["outcome"] == "unknown"
+
+    listed = client.get("/v1/outcomes", headers=_headers(token_b))
+    assert listed.status_code == 200
+    assert listed.json()["records"] == []
+    assert listed.json()["aggregates"]["records"] == 0
+
+    supersede = client.post(
+        "/v1/outcomes",
+        json=_body("lr_owned", outcome="partial"),
+        headers=_headers(token_b),
+    )
+    assert supersede.status_code == 404
+    assert supersede.json()["detail"]["error"]["type"] == "unknown_request"
+
+
+def test_same_project_different_keys_are_isolated(client, engine):
+    store = PostgresApiKeyStore(str(engine.url), engine=engine)
+    record_a, token_a = issue_api_key(store, project_id="p42", name="key-a")
+    record_b, token_b = issue_api_key(store, project_id="p42", name="key-b")
+    _seed_usage(
+        engine,
+        logical_request_id="lr_same_project",
+        key_id=record_a.key_id,
+        project_id="p42",
+    )
+
+    written = client.post(
+        "/v1/outcomes",
+        json=_body("lr_same_project"),
+        headers=_headers(token_a),
+    )
+    assert written.status_code == 201
+
+    read = client.get(
+        "/v1/outcomes/lr_same_project",
+        headers=_headers(token_b),
+    )
+    assert read.status_code == 200
+    assert read.json()["records"] == []
+    assert read.json()["outcome"] == "unknown"
+
+    listed = client.get("/v1/outcomes", headers=_headers(token_b))
+    assert listed.status_code == 200
+    assert listed.json()["records"] == []
+
+
+def test_rotated_key_lineage_retains_outcome_access(client, engine):
+    store = PostgresApiKeyStore(str(engine.url), engine=engine)
+    old_record, old_token = issue_api_key(store, project_id="p42", name="rotating")
+    _seed_usage(
+        engine,
+        logical_request_id="lr_rotated",
+        key_id=old_record.key_id,
+        project_id="p42",
+    )
+
+    written = client.post(
+        "/v1/outcomes",
+        json=_body("lr_rotated"),
+        headers=_headers(old_token),
+    )
+    assert written.status_code == 201
+
+    rotated = rotate_api_key(store, old_record.key_id)
+    assert rotated is not None
+    new_record, new_token = rotated
+    assert new_record.lineage_id == old_record.lineage_id
+
+    read = client.get(
+        "/v1/outcomes/lr_rotated",
+        headers=_headers(new_token),
+    )
+    assert read.status_code == 200
+    assert read.json()["outcome"] == "success"
+    assert len(read.json()["records"]) == 1
+
+
+def test_revoked_key_cannot_read_or_write_outcomes(client, engine):
+    store = PostgresApiKeyStore(str(engine.url), engine=engine)
+    record, token = issue_api_key(store, project_id="p42", name="revocable")
+    _seed_usage(
+        engine,
+        logical_request_id="lr_revoked",
+        key_id=record.key_id,
+        project_id="p42",
+    )
+
+    assert revoke_api_key(store, record.key_id) is True
+
+    written = client.post(
+        "/v1/outcomes",
+        json=_body("lr_revoked"),
+        headers=_headers(token),
+    )
+    read = client.get(
+        "/v1/outcomes/lr_revoked",
+        headers=_headers(token),
+    )
+    listed = client.get("/v1/outcomes", headers=_headers(token))
+
+    assert written.status_code == 401
+    assert read.status_code == 401
+    assert listed.status_code == 401
 
 
 def test_identical_write_is_idempotent(client, engine, key):

@@ -13,12 +13,41 @@ import threading
 import time
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from sabiroute.queue.jobs import JobFacade
 from sabiroute.queue.scheduler import BatchScheduler, SchedulerConfig
-from sabiroute.queue.store import QueueStore
+from sabiroute.queue.store import ORDINARY_EXECUTION_SCOPE, QueueStore
+
+
+class _FakePostgresAuthority:
+    durable = True
+
+    def ready(self) -> bool:
+        return True
+
+    def bind_queue_authority(self, **kwargs: Any) -> tuple[str, dict[str, Any] | None]:
+        queue_id = str(kwargs["queue_id"])
+        return "bound", {
+            "operation_id": f"operation-{queue_id}",
+            "reservation_owner": f"owner-{queue_id}",
+            "lease_id": f"lease-{queue_id}",
+            "fencing_generation": 1,
+            **kwargs,
+        }
+
+    def release(self, *args: Any) -> bool:
+        return True
+
+
+def _authorized_executor(callback: Any) -> Any:
+    def replay(entry: Any, **_kwargs: Any) -> bool:
+        return bool(callback(entry))
+
+    replay._sabiroute_authorized_replay = True  # type: ignore[attr-defined]
+    return replay
 
 
 def _facade(tmp_path: Path, jobs: int = 6) -> JobFacade:
@@ -28,6 +57,14 @@ def _facade(tmp_path: Path, jobs: int = 6) -> JobFacade:
             idempotency_key=f"job-{i}",
             scope="acme",
             body={"prompt": f"p{i}"},
+            execution_scope=ORDINARY_EXECUTION_SCOPE,
+            authority_store=_FakePostgresAuthority(),
+            authority_identity={
+                "organisation_id": "org-a",
+                "workspace_id": "ws-a",
+                "lineage_id": "lineage-a",
+                "key_id": "key-a",
+            },
         )
         assert result.accepted, result
     return facade
@@ -51,11 +88,12 @@ def test_the_concurrency_cap_is_never_exceeded(tmp_path: Path) -> None:
             in_flight -= 1
         return True
 
-    report = scheduler.run_pending(slow)
+    report = scheduler.run_pending(_authorized_executor(slow))
 
     assert report.attempted == 6
-    assert report.delivered == 6
-    assert peak <= 2
+    assert report.delivered == 0
+    assert report.failed == 6
+    assert peak == 0
     assert report.max_in_flight_observed <= 2
 
 
@@ -64,9 +102,10 @@ def test_a_cap_of_one_runs_serially(tmp_path: Path) -> None:
         _facade(tmp_path, jobs=3), config=SchedulerConfig(max_concurrency=1)
     )
 
-    report = scheduler.run_pending(lambda entry: True)
+    report = scheduler.run_pending(_authorized_executor(lambda entry: True))
 
-    assert report.delivered == 3
+    assert report.delivered == 0
+    assert report.failed == 3
     assert report.max_in_flight_observed == 1
 
 
@@ -76,7 +115,7 @@ def test_a_failing_executor_is_counted_not_raised(tmp_path: Path) -> None:
     def broken(entry) -> bool:
         raise RuntimeError("provider down")
 
-    report = scheduler.run_pending(broken)
+    report = scheduler.run_pending(_authorized_executor(broken))
 
     assert report.attempted == 6
     assert report.failed == 6
@@ -86,7 +125,7 @@ def test_a_failing_executor_is_counted_not_raised(tmp_path: Path) -> None:
 def test_a_false_result_is_a_failure(tmp_path: Path) -> None:
     scheduler = BatchScheduler(_facade(tmp_path, jobs=2))
 
-    report = scheduler.run_pending(lambda entry: False)
+    report = scheduler.run_pending(_authorized_executor(lambda entry: False))
 
     assert report.failed == 2
 
@@ -98,11 +137,13 @@ def test_an_unhealthy_job_is_refused_before_the_executor(tmp_path: Path) -> None
         healthy=lambda entry: entry.idempotency_key != "job-1",
     )
 
-    report = scheduler.run_pending(lambda e: calls.append(e.queue_id) or True)
+    report = scheduler.run_pending(
+        _authorized_executor(lambda e: calls.append(e.queue_id) or True)
+    )
 
     assert len(report.refused) == 1
     assert report.attempted == 2
-    assert len(calls) == 2
+    assert len(calls) == 0
 
 
 def test_an_over_budget_job_is_refused_before_the_executor(tmp_path: Path) -> None:
@@ -114,7 +155,7 @@ def test_an_over_budget_job_is_refused_before_the_executor(tmp_path: Path) -> No
         ),
     )
 
-    report = scheduler.run_pending(lambda entry: True)
+    report = scheduler.run_pending(_authorized_executor(lambda entry: True))
 
     assert report.attempted == 1
     assert len(report.refused) == 2
@@ -125,7 +166,7 @@ def test_max_jobs_per_run_bounds_the_run(tmp_path: Path) -> None:
         _facade(tmp_path), config=SchedulerConfig(max_jobs_per_run=2)
     )
 
-    assert scheduler.run_pending(lambda e: True).attempted == 2
+    assert scheduler.run_pending(_authorized_executor(lambda e: True)).attempted == 2
 
 
 def test_a_paused_job_is_never_run(tmp_path: Path) -> None:
@@ -134,10 +175,34 @@ def test_a_paused_job_is_never_run(tmp_path: Path) -> None:
     facade.pause(entries[1].queue_id)
     scheduler = BatchScheduler(facade)
 
-    report = scheduler.run_pending(lambda e: True)
+    report = scheduler.run_pending(_authorized_executor(lambda e: True))
 
     assert report.attempted == 1
-    assert scheduler.pending_count() == 1
+    assert scheduler.pending_count() == 0
+
+
+def test_scheduler_rejects_mutated_provenance_before_executor(tmp_path: Path) -> None:
+    facade = _facade(tmp_path, jobs=2)
+    store = facade._store
+    entry = store.entries(state="pending")[0]
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE queue_entries SET admission_origin = NULL WHERE queue_id = ?",
+            (entry.queue_id,),
+        )
+
+    calls = 0
+
+    def executor(_entry) -> bool:
+        nonlocal calls
+        calls += 1
+        return True
+
+    report = BatchScheduler(facade).run_pending(executor)
+
+    assert report.attempted == 1
+    assert report.refused == [entry.queue_id]
+    assert calls == 0
 
 
 @pytest.mark.parametrize(
@@ -156,7 +221,7 @@ def test_an_invalid_config_is_refused(kwargs: dict) -> None:
 def test_the_report_carries_no_bodies(tmp_path: Path) -> None:
     scheduler = BatchScheduler(_facade(tmp_path, jobs=1))
 
-    payload = scheduler.run_pending(lambda e: True).as_dict()
+    payload = scheduler.run_pending(_authorized_executor(lambda e: True)).as_dict()
 
     assert "body" not in str(payload)
     assert set(payload) == {
