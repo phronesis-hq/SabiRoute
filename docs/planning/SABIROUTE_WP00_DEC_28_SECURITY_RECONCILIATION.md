@@ -89,7 +89,7 @@ Files created or corrected in this reconciliation:
 | 2 | 🟠 HIGH | uv.lock | orjson dependency | orjson 3.12.0 is reported for CVE-2026-111182 and CVE-2026-111186 | 10/10 |
 | 3 | 🟡 MEDIUM | uv.lock | orjson dependency | orjson 3.12.0 is reported for CVE-2026-111189 | 10/10 |
 | 4 | 🔴 CRITICAL | .env | secret pattern | A credential-shaped HuggingFace/OpenAI pattern is present; validity unknown and not inspected | 9/10 |
-| 5 | 🔴 CRITICAL | .env.backup | secret pattern | Credential-shaped HuggingFace/OpenAI patterns are present; validity unknown | 9/10 |
+| 5 | 🔴 CRITICAL | the owner's local .env backup | secret pattern | Credential-shaped HuggingFace/OpenAI patterns are present; validity unknown | 9/10 |
 | 6 | 🟡 HIGH | .pytest_cache/v/cache/nodeids | Slack pattern | Stale pytest-node cache may contain a pattern; not proof of a live credential | 8/10 |
 | 7 | 🔴 CRITICAL | artifacts/operation-glasshouse-g-wp05b-2026-12-23/no-secret-scan.txt | AWS pattern | Existing artifact contains AWS credential-shaped patterns; validity unknown | 9/10 |
 | 8 | 🟠 HIGH | src/sabiroute/api/admin.py | create_client_api_key | Tenant project ownership is not established by a project registry | 8/10 |
@@ -149,7 +149,7 @@ the vulnerable function. It is also not proof of unreachability.
 
 No matched string or credential value is reproduced here.
 
-- `.env` and `.env.backup`: credential-shaped patterns; remain protected and untracked.
+- `.env` and `the owner's local .env backup`: credential-shaped patterns; remain protected and untracked.
 - `.pytest_cache/v/cache/nodeids`: stale test-node-cache pattern; treat as artifact, not a live secret.
 - named artifact: AWS credential-shaped pattern; owner must determine whether it is fixture, stale, or valid.
 

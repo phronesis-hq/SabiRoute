@@ -48,7 +48,7 @@ listed in the heading. Citations are 1-based source ranges.
 Every route first authenticates. Operator-only routes require `require_admin_key`.
 The exact key lifecycle routes may instead authenticate a tenant session and
 then enforce tenant capability plus key scope
-[admin.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/api/admin.py:270,312).
+[admin.py](../../src/sabiroute/api/admin.py:270,312).
 
 | Method | Relative path | Function / lines | Classification |
 |---|---|---|---|

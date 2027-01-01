@@ -320,7 +320,7 @@ detector category and exact individual finding split was not recoverable without
 exposing secret-bearing content. The known locations are:
 
 1. `.env`
-2. `.env.backup`
+2. `the owner's local .env backup`
 3. `.pytest_cache/v/cache/nodeids`
 4. `artifacts/operation-glasshouse-g-wp05b-2026-12-23/no-secret-scan.txt`
 5. another Trivy/pattern result, exact location and category unrecoverable

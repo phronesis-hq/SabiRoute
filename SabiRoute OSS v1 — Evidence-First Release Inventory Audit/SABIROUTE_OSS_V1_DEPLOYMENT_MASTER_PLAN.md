@@ -263,7 +263,7 @@ the default application.
 
 ## 2.4 EXCLUDE from public release archive
 
-Do not package: - `.git/`; - `.env`, `.env.backup` or real
+Do not package: - `.git/`; - `.env`, `the owner's local .env backup` or real
 credentials; - `__pycache__/`, `*.pyc`, `.DS_Store`; - local diagnostic
 logs; - `docs/business.zip` and internal business archives; -
 `.claude/`, `.mcp.json` and local agent state; - internal
@@ -1656,7 +1656,7 @@ preserve these restrictions unless the owner explicitly changes them.
 ## 18.3 Secrets
 
 -   Never read, print, copy, transmit or expose secret values.
--   Do not inspect `.env`, `.env.backup` or credential-bearing files.
+-   Do not inspect `.env`, `the owner's local .env backup` or credential-bearing files.
 -   Do not rotate/revoke/change credentials without explicit
     authorization.
 -   Use synthetic credentials for tests.

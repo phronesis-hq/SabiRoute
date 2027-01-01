@@ -68,7 +68,7 @@ Observed:
 ### Scope
 
 The shared `validated_urlopen` builds a normal urllib opener
-[outbound.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/security/outbound.py:184).
+[outbound.py](../../src/sabiroute/security/outbound.py:184).
 That opener retains urllib's default proxy handling. The confirmed OIDC,
 plugin registry, onboarding and semantic call sites all use this wrapper.
 The wrapper validates the URL before opening, but it does not bind the
@@ -76,7 +76,7 @@ proxy-selected destination to the validated address.
 
 The HTTPX webhook path uses an explicit custom transport and does not build
 an HTTPX proxy mount from environment variables
-[webhooks.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/monitoring/webhooks.py:263).
+[webhooks.py](../../src/sabiroute/monitoring/webhooks.py:263).
 
 ### Proposed bounded remediation
 
@@ -114,7 +114,7 @@ Observed:
 - The public answer was not sufficient to allow connection.
 
 The helper iterates every answer and rejects the private/link-local answer
-[outbound.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/security/outbound.py:96).
+[outbound.py](../../src/sabiroute/security/outbound.py:96).
 This residual is therefore **UNCONFIRMED** for the current helper.
 
 ## 3. Resolved-address log leakage
@@ -129,20 +129,20 @@ The helper's validation errors contain only generic policy text:
 - unsafe destination
 
 They do not interpolate `resolved_address` or a resolved address string
-[outbound.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/security/outbound.py:69).
+[outbound.py](../../src/sabiroute/security/outbound.py:69).
 
 Reviewed exception paths:
 
 - OIDC converts refusal to `OIDC JWKS destination is unsafe`
-  [oidc.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/security/oidc.py:265).
+  [oidc.py](../../src/sabiroute/security/oidc.py:265).
 - Plugin registry converts refusal to a generic unsafe-destination reason
-  [plugin_registry.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/harness/plugin_registry.py:588).
+  [plugin_registry.py](../../src/sabiroute/harness/plugin_registry.py:588).
 - Onboarding converts refusal to `ProviderError("unsafe_destination")`
-  [live.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/onboarding/live.py:150).
+  [live.py](../../src/sabiroute/onboarding/live.py:150).
 - Semantic adapter converts refusal to `remote_endpoint_unsafe`
-  [adapter.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/context_intelligence/semantic/adapter.py:65).
+  [adapter.py](../../src/sabiroute/context_intelligence/semantic/adapter.py:65).
 - Webhook delivery classifies failures without logging resolved addresses
-  [webhooks.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/monitoring/webhooks.py:263).
+  [webhooks.py](../../src/sabiroute/monitoring/webhooks.py:263).
 
 No direct resolved-address log was reproduced. This residual remains
 **UNCONFIRMED**, because a complete repository-wide logging audit was not

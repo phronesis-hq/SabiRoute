@@ -152,7 +152,7 @@ The fault proxy:
 
 Artifact:
 
-- `/Users/airm2/.copilot/session-state/15098120-9d23-42fd-b7eb-9f39c51ff999/files/s4_d2_05_live_evidence/provider_evidence.json`
+- `<owner-local-probe-dir>/s4_d2_05_live_evidence/provider_evidence.json`
 
 Redacted evidence:
 
@@ -191,7 +191,7 @@ Response ID presence and `x_groq.id` presence distinguish provider execution fro
 
 Artifact:
 
-- `/Users/airm2/.copilot/session-state/15098120-9d23-42fd-b7eb-9f39c51ff999/files/s4_d2_05_live_evidence/application_state.json`
+- `<owner-local-probe-dir>/s4_d2_05_live_evidence/application_state.json`
 
 Observed:
 
@@ -211,7 +211,7 @@ The second `drain_one()` returned current `REPLAYING` and did not invoke the pro
 Dry run:
 
 ```bash
-./.venv/bin/python /Users/airm2/.copilot/session-state/15098120-9d23-42fd-b7eb-9f39c51ff999/files/s4_d2_05_live_harness.py
+./.venv/bin/python <owner-local-probe-dir>/s4_d2_05_live_harness.py
 ```
 
 Exit: `0`
@@ -229,7 +229,7 @@ Live run:
 ```bash
 S4_D2_05_EXISTING_PROXY=1 \
 S4_D2_05_LITELLM_BIN=/tmp/s4d205-runtime-20261230/bin/litellm \
-./.venv/bin/python /Users/airm2/.copilot/session-state/15098120-9d23-42fd-b7eb-9f39c51ff999/files/s4_d2_05_live_harness.py --live --confirm-owner-scope
+./.venv/bin/python <owner-local-probe-dir>/s4_d2_05_live_harness.py --live --confirm-owner-scope
 ```
 
 Exit: `0`
@@ -477,7 +477,7 @@ Exit: `0`
 The live-evidence handoff was pre-existing untracked, so `git diff --check` does not inspect it. A separate untracked-file check was run:
 
 ```bash
-git diff --no-index --check -- /dev/null '/Users/airm2/My ML Hub/SabiRoute/docs/planning/SABIROUTE_WP_IDEM_07A_S4_D2_05_REAL_PROVIDER_RESPONSE_LOSS_LIVE_EVIDENCE_HANDOFF.md'
+git diff --no-index --check -- /dev/null 'docs/planning/SABIROUTE_WP_IDEM_07A_S4_D2_05_REAL_PROVIDER_RESPONSE_LOSS_LIVE_EVIDENCE_HANDOFF.md'
 ```
 
 Exit: `1`, expected because the command compares `/dev/null` with a new-file difference; output: `0` lines, so no whitespace error was reported.

@@ -23,7 +23,7 @@ No external exactly-once guarantee is claimed. No source code or tests were modi
 
 ## 2. Baseline repository state
 
-- Repository root: `/Users/airm2/My ML Hub/SabiRoute`
+- Repository root: `.`
 - Branch: `main`
 - HEAD: `c961d9a3a70d5ab82a1c78ced8ed586f010cda33`
 - Tracking: `main...origin/main [ahead 1, behind 2]`
@@ -149,7 +149,7 @@ The implementation also creates an inconsistency: `JobFacade.submit()` has no ex
 | `git --no-pager diff --check -- src/sabiroute/api/completions.py src/sabiroute/queue/enqueue.py src/sabiroute/queue/store.py src/sabiroute/commands.py tests/test_fs013_offline_queue.py tests/test_fs013_queue_http.py` | 0 | Clean |
 | `./.venv/bin/python -m pytest -q --ignore=tests/test_harness_conformance_r2b.py` | 0 | 5517 passed, 13 skipped, 2 warnings |
 
-Working directory for every command: `/Users/airm2/My ML Hub/SabiRoute`.
+Working directory for every command: `.`.
 
 The reported `103 passed` result was not reproduced exactly because no exact command was recoverable. It was broader than the focused 49, and a 122-test reproduced selection passed. Counts cannot be added as unique tests.
 

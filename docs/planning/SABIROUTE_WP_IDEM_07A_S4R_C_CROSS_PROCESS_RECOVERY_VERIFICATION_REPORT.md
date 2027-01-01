@@ -84,7 +84,7 @@ Residual limitation:
 
 ## 4. Final provider-boundary enforcement
 
-The canonical replay boundary is `_replay_entry()` in [commands.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/commands.py:506).
+The canonical replay boundary is `_replay_entry()` in [commands.py](../../src/sabiroute/commands.py:506).
 
 The queue store accepts only canonical `_replay_entry` function identity for ordinary/admin replay. A caller-supplied marker cannot authorize an arbitrary executor.
 

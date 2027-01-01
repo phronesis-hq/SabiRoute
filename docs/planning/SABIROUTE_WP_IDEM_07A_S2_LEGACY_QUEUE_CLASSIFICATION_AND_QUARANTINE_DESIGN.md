@@ -23,7 +23,7 @@ Runtime behavior that is only described by source or synthetic tests is labeled 
 
 ## 3. Actual schema and migration findings
 
-The `queue_entries` model is implemented in [src/sabiroute/queue/store.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/queue/store.py):
+The `queue_entries` model is implemented in [src/sabiroute/queue/store.py](../../src/sabiroute/queue/store.py):
 
 - `queue_id` — TEXT primary key.
 - `idempotency_key` — TEXT, not null, unique with `client_scope`.
@@ -39,7 +39,7 @@ The `queue_entries` model is implemented in [src/sabiroute/queue/store.py](/User
 
 There are no origin-route, writer-process, operation-class, durable-authority, lease-owner, lease-generation, start-time, completion-result, or software-version columns. The only PostgreSQL authority is a separate PostgreSQL idempotency table and activation mechanism; it is not linked to SQLite queue rows.
 
-[src/sabiroute/queue/store.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/queue/store.py:193-203) adds `execution_scope` at `QueueStore._connect()` by `ALTER TABLE ... ADD COLUMN execution_scope TEXT` when absent. It is not a formal PostgreSQL migration 0018 and does not backfill existing SQLite rows; an added column leaves existing values NULL. The current `_SCHEMA` declaration permits NULL.
+[src/sabiroute/queue/store.py](../../src/sabiroute/queue/store.py:193-203) adds `execution_scope` at `QueueStore._connect()` by `ALTER TABLE ... ADD COLUMN execution_scope TEXT` when absent. It is not a formal PostgreSQL migration 0018 and does not backfill existing SQLite rows; an added column leaves existing values NULL. The current `_SCHEMA` declaration permits NULL.
 
 The HEAD snapshot lacks `execution_scope`; the current worktree implementation was added by the pre-existing WP-IDEM-07A/S1 changes. Read-only diff evidence shows the scope column, scope constants, migration, drain guards, direct replay guard, and S1 admin admission changes were all in the current worktree rather than the original HEAD file content.
 
@@ -55,13 +55,13 @@ This means:
 
 | Writer | External reachability | Scope authority | Key/body metadata | Historical risk |
 |---|---|---|---|---|
-| `_queue_exhausted_request()` [completions.py](</Users/airm2/My ML Hub/SabiRoute/src/sabiroute/api/completions.py:4760-4810>) | `/v1/chat/completions` exhaustion path | Server receives `durable_idempotent`; durable claims are refused. Non-durable work calls `maybe_queue()` explicitly ordinary | Header/key and request passthrough body; may persist ordinary provider idempotency key | Eligible ordinary completion work is in scope; known durable work is not queued |
-| `maybe_queue()` [enqueue.py](</Users/airm2/My ML Hub/SabiRoute/src/sabiroute/queue/enqueue.py:67-126>) | Internal helper reached by completion exhaustion | Explicitly calls `QueueStore.enqueue(... execution_scope=ordinary)` | It can persist a header-derived key and redacted request body | Correct for this known caller, but it is not a general trust boundary |
-| `QueueStore.enqueue()` [store.py](</Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/queue/store.py:183-250>) | Library/internal SQL boundary | Validates scope; default is `ordinary` | Accepts caller-provided key, scope, body and scope | A reachable direct caller that omits scope can misclassify work as ordinary |
-| `JobFacade.submit()` [jobs.py](</Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/queue/jobs.py:184-269>) | HTTP admin facade and library callers | Now requires explicit scope; admin scope rejects key-bearing or malformed metadata and generates an internal key | Keyless admin uses a server-generated internal queue key; ordinary jobs use caller key | S1 contained new submissions; pre-S1 rows remain ordinary |
-| `POST /admin/jobs` [jobs_admin.py](</Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/queue/jobs.py:171-243>) | Admin-authenticated HTTP route | Server passes `admin_unkeyed` and rejects key/header/body metadata | Keyless body remains replayable, provider key not retained | New work protected; historical pre-S1 work lacks origin |
-| CLI `queue drain` [commands.py](</Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/commands.py:275-400>) | Operator CLI | No new write admission; executes existing rows through store drain guards | `_replay_entry()` forwards keys only for ordinary scope | CLI can recover ordinary REPLAYING and can transform unknown/NULL PENDING or REPLAYING |
-| Concurrent CLI drain/scheduler [scheduler.py](</Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/queue/scheduler.py:55-135>) | Operator CLI with `--concurrency` | Calls `drain_one()` before executor | Uses `_replay_entry()` at provider boundary | Same scope policy, but concurrent `REPLAYING` recovery is not proof of provider outcome |
+| `_queue_exhausted_request()` [completions.py](<src/sabiroute/api/completions.py:4760-4810>) | `/v1/chat/completions` exhaustion path | Server receives `durable_idempotent`; durable claims are refused. Non-durable work calls `maybe_queue()` explicitly ordinary | Header/key and request passthrough body; may persist ordinary provider idempotency key | Eligible ordinary completion work is in scope; known durable work is not queued |
+| `maybe_queue()` [enqueue.py](<src/sabiroute/queue/enqueue.py:67-126>) | Internal helper reached by completion exhaustion | Explicitly calls `QueueStore.enqueue(... execution_scope=ordinary)` | It can persist a header-derived key and redacted request body | Correct for this known caller, but it is not a general trust boundary |
+| `QueueStore.enqueue()` [store.py](../../src/sabiroute/queue/store.py:183-250>) | Library/internal SQL boundary | Validates scope; default is `ordinary` | Accepts caller-provided key, scope, body and scope | A reachable direct caller that omits scope can misclassify work as ordinary |
+| `JobFacade.submit()` [jobs.py](../../src/sabiroute/queue/jobs.py:184-269>) | HTTP admin facade and library callers | Now requires explicit scope; admin scope rejects key-bearing or malformed metadata and generates an internal key | Keyless admin uses a server-generated internal queue key; ordinary jobs use caller key | S1 contained new submissions; pre-S1 rows remain ordinary |
+| `POST /admin/jobs` [jobs_admin.py](../../src/sabiroute/queue/jobs.py:171-243>) | Admin-authenticated HTTP route | Server passes `admin_unkeyed` and rejects key/header/body metadata | Keyless body remains replayable, provider key not retained | New work protected; historical pre-S1 work lacks origin |
+| CLI `queue drain` [commands.py](../../src/sabiroute/commands.py:275-400>) | Operator CLI | No new write admission; executes existing rows through store drain guards | `_replay_entry()` forwards keys only for ordinary scope | CLI can recover ordinary REPLAYING and can transform unknown/NULL PENDING or REPLAYING |
+| Concurrent CLI drain/scheduler [scheduler.py](../../src/sabiroute/queue/scheduler.py:55-135>) | Operator CLI with `--concurrency` | Calls `drain_one()` before executor | Uses `_replay_entry()` at provider boundary | Same scope policy, but concurrent `REPLAYING` recovery is not proof of provider outcome |
 | Test/direct SQL callers | Test or application library only | Some omit scope and therefore exercise low-level default ordinary | Synthetic payload/key | Not evidence of production origin; direct SQL writes are only possible in source through `QueueStore`, except external SQLite users |
 
 No separate application insertion path or SQL write outside `QueueStore` was found. Any external process that can directly mutate SQLite remains outside the application trust boundary and cannot be attributed from row fields.

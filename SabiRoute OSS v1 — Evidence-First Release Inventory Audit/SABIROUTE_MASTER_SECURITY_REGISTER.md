@@ -832,7 +832,7 @@ Historical scans reported credential-shaped values in local or generated files.
 
 Recorded historical scan locations included:
 - `.env`
-- `.env.backup`
+- `the owner's local .env backup`
 - pytest cache
 - `no-secret-scan.txt`
 

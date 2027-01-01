@@ -597,7 +597,7 @@ Required controls:
 
 Historical Trivy scan reported seven secret detections in:
 - `.env`
-- `.env.backup`
+- `the owner's local .env backup`
 - pytest cache
 - `no-secret-scan.txt`
 

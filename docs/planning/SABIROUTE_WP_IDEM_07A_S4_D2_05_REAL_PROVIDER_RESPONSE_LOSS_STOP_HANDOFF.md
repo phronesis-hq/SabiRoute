@@ -63,7 +63,7 @@ The isolated harness loads only `GROQ_API_KEY` from `.env` into its process envi
 Command:
 
 ```bash
-./.venv/bin/python /Users/airm2/.copilot/session-state/15098120-9d23-42fd-b7eb-9f39c51ff999/files/s4_d2_05_live_harness.py
+./.venv/bin/python <owner-local-probe-dir>/s4_d2_05_live_harness.py
 ```
 
 Exit: `0`
@@ -92,7 +92,7 @@ The dry run verified:
 Command:
 
 ```bash
-./.venv/bin/python /Users/airm2/.copilot/session-state/15098120-9d23-42fd-b7eb-9f39c51ff999/files/s4_d2_05_live_harness.py --live --confirm-owner-scope
+./.venv/bin/python <owner-local-probe-dir>/s4_d2_05_live_harness.py --live --confirm-owner-scope
 ```
 
 Exit: `2`
@@ -192,11 +192,11 @@ The harness did not make a live call because local LiteLLM proxy startup failed.
 
 Temporary harness:
 
-- `/Users/airm2/.copilot/session-state/15098120-9d23-42fd-b7eb-9f39c51ff999/files/s4_d2_05_live_harness.py`
+- `<owner-local-probe-dir>/s4_d2_05_live_harness.py`
 
 Dry-run artifact:
 
-- `/Users/airm2/.copilot/session-state/15098120-9d23-42fd-b7eb-9f39c51ff999/files/s4_d2_05_live_evidence/manifest.json`
+- `<owner-local-probe-dir>/s4_d2_05_live_evidence/manifest.json`
 
 The artifact contains no credential value.
 

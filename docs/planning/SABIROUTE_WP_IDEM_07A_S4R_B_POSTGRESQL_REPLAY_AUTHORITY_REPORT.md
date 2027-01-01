@@ -66,13 +66,13 @@ Admin jobs do not use ordinary durable replay authority and remain separate. Arb
 
 ## 5. Source evidence
 
-- PG contract: [idempotency.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/idempotency.py:464), [idempotency.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/idempotency.py:563), [idempotency.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/idempotency.py:639)
-- PG 0019 migration: [security/store.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/security/store.py:390), [security/store.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/security/store.py:1073)
-- SQLite authority fields/admission: [store.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/queue/store.py:69), [store.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/queue/store.py:415)
-- Admission protocol: [enqueue.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/queue/enqueue.py:67)
-- Final replay/provider boundary: [commands.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/commands.py:506)
-- Scheduler/executor enforcement: [scheduler.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/queue/scheduler.py:90), [store.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/queue/store.py:673)
-- Resume and purge: [store.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/queue/store.py:484), [store.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/queue/store.py:622)
+- PG contract: [idempotency.py](../../src/sabiroute/idempotency.py:464), [idempotency.py](../../src/sabiroute/idempotency.py:563), [idempotency.py](../../src/sabiroute/idempotency.py:639)
+- PG 0019 migration: [security/store.py](../../src/sabiroute/security/store.py:390), [security/store.py](../../src/sabiroute/security/store.py:1073)
+- SQLite authority fields/admission: [store.py](../../src/sabiroute/queue/store.py:69), [store.py](../../src/sabiroute/queue/store.py:415)
+- Admission protocol: [enqueue.py](../../src/sabiroute/queue/enqueue.py:67)
+- Final replay/provider boundary: [commands.py](../../src/sabiroute/commands.py:506)
+- Scheduler/executor enforcement: [scheduler.py](../../src/sabiroute/queue/scheduler.py:90), [store.py](../../src/sabiroute/queue/store.py:673)
+- Resume and purge: [store.py](../../src/sabiroute/queue/store.py:484), [store.py](../../src/sabiroute/queue/store.py:622)
 
 ## 6. Adversarial acceptance matrix
 

@@ -258,7 +258,7 @@ SabiCrew conformance.
 - `orjson 3.12.0`: current LiteLLM transitive dependency; no fixed version is
   reported by Trivy. It remains an unresolved upstream-blocked dependency risk.
 - Secret patterns: owner-controlled disposition is required for `.env`,
-  `.env.backup`, pytest cache and the one named artifact.
+  `the owner's local .env backup`, pytest cache and the one named artifact.
 - Tenant project ownership: no project registry exists in the inspected
   implementation, so a project-ownership rule would require a product decision
   and schema/API design rather than an invented key-creation check.
@@ -285,7 +285,7 @@ Shared-file conflicts require one primary writer: outcome code, route decision c
 
 ## 5. Configuration blueprint
 
-The master configuration register remains [SABIROUTE_WP00_MASTER_CONFIG_PARAMETER_REGISTER.md](/Users/airm2/My%20ML%20Hub/SabiRoute/docs/planning/SABIROUTE_WP00_MASTER_CONFIG_PARAMETER_REGISTER.md). The source disposition addendum remains [SABIROUTE_WP00_CONFIGURATION_DISPOSITION_ADDENDUM.md](/Users/airm2/My%20ML%20Hub/SabiRoute/docs/planning/SABIROUTE_WP00_CONFIGURATION_DISPOSITION_ADDENDUM.md).
+The master configuration register remains [SABIROUTE_WP00_MASTER_CONFIG_PARAMETER_REGISTER.md](../../docs/planning/SABIROUTE_WP00_MASTER_CONFIG_PARAMETER_REGISTER.md). The source disposition addendum remains [SABIROUTE_WP00_CONFIGURATION_DISPOSITION_ADDENDUM.md](../../docs/planning/SABIROUTE_WP00_CONFIGURATION_DISPOSITION_ADDENDUM.md).
 
 Critical unresolved settings:
 

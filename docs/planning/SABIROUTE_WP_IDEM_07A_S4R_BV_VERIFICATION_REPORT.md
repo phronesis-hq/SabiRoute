@@ -87,7 +87,7 @@ The two-process test used a `multiprocessing.Barrier(2)`, independent OS process
 
 ## 6. Final provider-boundary verification
 
-The canonical replay boundary is [commands.py](/Users/airm2/My%20ML%20Hub/SabiRoute/src/sabiroute/commands.py:506).
+The canonical replay boundary is [commands.py](../../src/sabiroute/commands.py:506).
 
 The queue store no longer recognizes caller-supplied `_sabiroute_authorized_replay` markers. It checks canonical `_replay_entry` function identity and quarantines any other ordinary/admin executor.
 
