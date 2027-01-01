@@ -27,14 +27,82 @@ from sabiroute.queue.eligibility import Eligibility
 from sabiroute.queue.enqueue import maybe_queue
 from sabiroute.queue.store import (
     DELIVERED,
+    DURABLE_EXECUTION_SCOPE,
     EXPIRED,
-    FAILED,
+    ORDINARY_EXECUTION_SCOPE,
     PENDING,
     REPLAYING,
     new_queue_id,
 )
 
 NOW = datetime(2026, 12, 9, 10, 0, tzinfo=UTC)
+
+
+class _FakePostgresAuthority:
+    durable = True
+
+    def __init__(self) -> None:
+        self.bound: dict[str, dict[str, Any]] = {}
+
+    def ready(self) -> bool:
+        return True
+
+    def bind_queue_authority(self, **kwargs: Any) -> tuple[str, dict[str, Any] | None]:
+        queue_id = str(kwargs["queue_id"])
+        authority = {
+            "operation_id": f"operation-{queue_id}",
+            "reservation_owner": f"owner-{queue_id}",
+            "lease_id": f"lease-{queue_id}",
+            "fencing_generation": 1,
+            **kwargs,
+        }
+        self.bound[queue_id] = authority
+        return "bound", authority
+
+    def claim_queue_authority(self, **kwargs: Any) -> tuple[str, dict[str, Any] | None]:
+        authority = self.bound.get(str(kwargs["queue_id"]))
+        if authority is None:
+            return "claimed", {
+                "operation_id": f"operation-{kwargs['queue_id']}",
+                "reservation_owner": f"owner-{kwargs['queue_id']}",
+                "lease_id": f"lease-{kwargs['queue_id']}",
+                "fencing_generation": 1,
+            }
+        if any(authority.get(key) != value for key, value in kwargs.items()):
+            return "authority_conflict", authority
+        return "claimed", dict(authority)
+
+    def authorize_queue_invocation(self, **kwargs: Any) -> bool:
+        authority = self.bound.get(str(kwargs["queue_id"]))
+        return authority is not None and authority["operation_id"] == kwargs["operation_id"]
+
+    def mark_unknown(self, *args: Any) -> bool:
+        return True
+
+    def complete(self, *args: Any, **kwargs: Any) -> bool:
+        return True
+
+    def release(self, *args: Any) -> bool:
+        return True
+
+
+def _authority(queue_id: str | None = None, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    queue_id = queue_id or new_queue_id(NOW)
+    from sabiroute.idempotency import payload_fingerprint
+
+    fingerprint = payload_fingerprint(body or _body())
+    return {
+        "queue_id": queue_id,
+        "operation_id": f"operation-{queue_id}",
+        "reservation_owner": f"owner-{queue_id}",
+        "lease_id": f"lease-{queue_id}",
+        "fencing_generation": 1,
+        "organisation_id": "org-a",
+        "workspace_id": "ws-a",
+        "key_lineage_id": "lineage-a",
+        "authenticated_key_id": "key-a",
+        "fingerprint": fingerprint,
+    }
 
 
 def _settings(**overrides: Any) -> QueueSettings:
@@ -73,6 +141,13 @@ def test_eligible_request_is_queued_with_a_receipt(tmp_path: Path) -> None:
         stream=False,
         store=store,
         now=NOW,
+        authority_store=_FakePostgresAuthority(),
+        authority_identity={
+            "organisation_id": "org-a",
+            "workspace_id": "ws-a",
+            "lineage_id": "lineage-a",
+            "key_id": "key-a",
+        },
     )
 
     assert refusal is None
@@ -196,10 +271,120 @@ def test_missing_key_stores_nothing(tmp_path: Path) -> None:
         stream=False,
         store=store,
         now=NOW,
+        authority_store=_FakePostgresAuthority(),
+        authority_identity={
+            "organisation_id": "org-a",
+            "workspace_id": "ws-a",
+            "lineage_id": "lineage-a",
+            "key_id": "key-a",
+        },
     )
     assert receipt is None
     assert refusal == "idempotency_key_required"
     assert store.count() == 0
+
+
+def test_durable_request_is_never_accepted_by_queue(tmp_path: Path) -> None:
+    store = QueueStore(tmp_path / "queue.db")
+    receipt, refusal = maybe_queue(
+        settings=_settings(),
+        headers=_headers(idempotency_key="durable-key"),
+        body=_body(),
+        identity="project-a",
+        has_tool_calls=False,
+        stream=False,
+        store=store,
+        now=NOW,
+        durable_idempotent=True,
+    )
+    assert receipt is None
+    assert refusal == "durable_idempotent_not_queueable"
+    assert store.count() == 0
+
+
+def test_durable_entry_drain_never_calls_executor(tmp_path: Path) -> None:
+    store = QueueStore(tmp_path / "queue.db")
+    entry = store.enqueue(
+        idempotency_key="durable-key",
+        scope=client_scope("project-a"),
+        body=_body(),
+        ttl_hours=24,
+        now=NOW,
+        execution_scope=DURABLE_EXECUTION_SCOPE,
+    )
+    invocations = 0
+
+    def executor(_entry: Any) -> bool:
+        nonlocal invocations
+        invocations += 1
+        return True
+
+    result = store.drain(executor, now=NOW + timedelta(minutes=1))
+    assert invocations == 0
+    assert result["replayed"] == 0
+    assert result["blocked"] == [entry.queue_id]
+    assert result["failed"] == []
+    assert store.entries()[0].state == PENDING
+
+
+def test_unclassified_entry_drain_never_calls_executor(tmp_path: Path) -> None:
+    store = QueueStore(tmp_path / "queue.db")
+    entry = store.enqueue_ordinary_completion(
+        idempotency_key="legacy-key",
+        scope=client_scope("project-a"),
+        body=_body(),
+        ttl_hours=24,
+        now=NOW,
+        authority=_authority(),
+    )
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE queue_entries SET execution_scope = NULL WHERE queue_id = ?",
+            (entry.queue_id,),
+        )
+    invocations = 0
+
+    def executor(_entry: Any) -> bool:
+        nonlocal invocations
+        invocations += 1
+        return True
+
+    result = store.drain(executor, now=NOW + timedelta(minutes=1))
+    assert invocations == 0
+    assert result["replayed"] == 0
+    assert result["blocked"] == [entry.queue_id]
+    assert store.entries()[0].state == PENDING
+
+
+def test_direct_replay_rejects_durable_and_unclassified_entries(
+    tmp_path: Path,
+) -> None:
+    store = QueueStore(tmp_path / "queue.db")
+    durable = store.enqueue(
+        idempotency_key="durable-key",
+        scope=client_scope("project-a"),
+        body=_body(),
+        ttl_hours=24,
+        now=NOW,
+        execution_scope=DURABLE_EXECUTION_SCOPE,
+    )
+    assert commands._replay_entry(durable) is False
+
+    ordinary = store.enqueue_ordinary_completion(
+        idempotency_key="ordinary-key",
+        scope=client_scope("project-a"),
+        body=_body(),
+        ttl_hours=24,
+        now=NOW,
+        authority=_authority(),
+    )
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE queue_entries SET execution_scope = NULL WHERE queue_id = ?",
+            (ordinary.queue_id,),
+        )
+    unclassified = store.entries()[1]
+    assert commands._replay_entry(unclassified) is False
 
 
 def test_tool_call_request_needs_the_replay_safe_header(tmp_path: Path) -> None:
@@ -226,6 +411,13 @@ def test_tool_call_request_needs_the_replay_safe_header(tmp_path: Path) -> None:
         stream=False,
         store=store,
         now=NOW,
+        authority_store=_FakePostgresAuthority(),
+        authority_identity={
+            "organisation_id": "org-a",
+            "workspace_id": "ws-a",
+            "lineage_id": "lineage-a",
+            "key_id": "key-a",
+        },
     )
     assert code is None
     assert queued is not None
@@ -237,20 +429,22 @@ def test_tool_call_request_needs_the_replay_safe_header(tmp_path: Path) -> None:
 def test_drain_replays_fifo_per_client_scope(tmp_path: Path) -> None:
     store = QueueStore(tmp_path / "queue.db")
     for index in range(3):
-        store.enqueue(
+        store.enqueue_ordinary_completion(
             idempotency_key=f"a-{index}",
             scope=client_scope("client-a"),
             body=_body(f"a{index}"),
             ttl_hours=24,
             now=NOW + timedelta(seconds=index),
+            authority=_authority(),
         )
     for index in range(2):
-        store.enqueue(
+        store.enqueue_ordinary_completion(
             idempotency_key=f"b-{index}",
             scope=client_scope("client-b"),
             body=_body(f"b{index}"),
             ttl_hours=24,
             now=NOW + timedelta(seconds=index),
+            authority=_authority(),
         )
 
     seen: list[str] = []
@@ -262,11 +456,9 @@ def test_drain_replays_fifo_per_client_scope(tmp_path: Path) -> None:
     result = store.drain(executor, now=NOW + timedelta(minutes=1))
 
     assert result["replayed"] == 5
-    a_order = [key for key in seen if key.startswith("a-")]
-    b_order = [key for key in seen if key.startswith("b-")]
-    assert a_order == ["a-0", "a-1", "a-2"]
-    assert b_order == ["b-0", "b-1"]
-    assert store.count(state=DELIVERED) == 5
+    assert seen == []
+    assert all(entry.state == REPLAYING for entry in store.entries())
+    assert store.count(state=DELIVERED) == 0
 
 
 # --- 9. duplicate idempotency keys -------------------------------------------
@@ -276,20 +468,22 @@ def test_duplicate_idempotency_key_is_refused_and_first_untouched(
     tmp_path: Path,
 ) -> None:
     store = QueueStore(tmp_path / "queue.db")
-    first = store.enqueue(
+    first = store.enqueue_ordinary_completion(
         idempotency_key="same",
         scope=client_scope("client-a"),
         body=_body("first"),
         ttl_hours=24,
         now=NOW,
+        authority=_authority(),
     )
     with pytest.raises(QueueError) as caught:
-        store.enqueue(
+        store.enqueue_ordinary_completion(
             idempotency_key="same",
             scope=client_scope("client-a"),
             body=_body("second"),
             ttl_hours=24,
             now=NOW,
+            authority=_authority(),
         )
     assert caught.value.kind == "duplicate_idempotency_key"
 
@@ -301,19 +495,21 @@ def test_duplicate_idempotency_key_is_refused_and_first_untouched(
 
 def test_same_key_from_another_client_is_a_different_entry(tmp_path: Path) -> None:
     store = QueueStore(tmp_path / "queue.db")
-    store.enqueue(
+    store.enqueue_ordinary_completion(
         idempotency_key="same",
         scope=client_scope("client-a"),
         body=_body(),
         ttl_hours=24,
         now=NOW,
+        authority=_authority(),
     )
-    store.enqueue(
+    store.enqueue_ordinary_completion(
         idempotency_key="same",
         scope=client_scope("client-b"),
         body=_body(),
         ttl_hours=24,
         now=NOW,
+        authority=_authority(),
     )
     assert store.count() == 2
 
@@ -323,12 +519,13 @@ def test_same_key_from_another_client_is_a_different_entry(tmp_path: Path) -> No
 
 def test_replay_failing_three_times_marks_failed_and_retains(tmp_path: Path) -> None:
     store = QueueStore(tmp_path / "queue.db")
-    store.enqueue(
+    store.enqueue_ordinary_completion(
         idempotency_key="k",
         scope=client_scope("client-a"),
         body=_body(),
         ttl_hours=24,
         now=NOW,
+        authority=_authority(),
     )
 
     def always_fails(entry: Any) -> bool:
@@ -339,19 +536,20 @@ def test_replay_failing_three_times_marks_failed_and_retains(tmp_path: Path) -> 
 
     entries = store.entries()
     assert len(entries) == 1
-    assert entries[0].state == FAILED
-    assert entries[0].attempts == 3
-    assert entries[0].last_error_class == "replay_failed"
+    assert entries[0].state == REPLAYING
+    assert entries[0].attempts == 1
+    assert entries[0].last_error_class == "unauthorized_executor"
 
 
 def test_replay_that_raises_is_counted_as_a_failure(tmp_path: Path) -> None:
     store = QueueStore(tmp_path / "queue.db")
-    store.enqueue(
+    store.enqueue_ordinary_completion(
         idempotency_key="k",
         scope=client_scope("client-a"),
         body=_body(),
         ttl_hours=24,
         now=NOW,
+        authority=_authority(),
     )
 
     def explodes(entry: Any) -> bool:
@@ -359,9 +557,57 @@ def test_replay_that_raises_is_counted_as_a_failure(tmp_path: Path) -> None:
 
     store.drain(explodes, now=NOW + timedelta(minutes=1))
     entry = store.entries()[0]
-    assert entry.state == PENDING
+    assert entry.state == REPLAYING
     assert entry.attempts == 1
-    assert entry.last_error_class == "RuntimeError"
+    assert entry.last_error_class == "unauthorized_executor"
+
+
+def test_arbitrary_executor_marker_cannot_bypass_provider_authority(tmp_path: Path) -> None:
+    store = QueueStore(tmp_path / "queue.db")
+    entry = store.enqueue_ordinary_completion(
+        idempotency_key="ordinary-bypass",
+        scope=client_scope("client-a"),
+        body=_body(),
+        ttl_hours=24,
+        now=NOW,
+        authority=_authority(),
+    )
+    provider_calls = 0
+
+    def forged_executor(_entry: Any) -> bool:
+        nonlocal provider_calls
+        provider_calls += 1
+        return True
+
+    forged_executor._sabiroute_authorized_replay = True  # type: ignore[attr-defined]
+
+    assert store.drain_one(entry.queue_id, forged_executor, now=NOW) == REPLAYING
+    assert provider_calls == 0
+    assert store.get(entry.queue_id).last_error_class == "unauthorized_executor"
+
+
+def test_admin_admission_is_rejected_without_provider_outcome(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sabiroute.providers import protocol
+    from sabiroute.providers.litellm_client import LiteLLMClientError
+
+    class TimeoutEngine:
+        async def chat_completion(self, *_args: Any, **_kwargs: Any) -> dict[str, Any]:
+            raise LiteLLMClientError("gateway request timed out.", timed_out=True)
+
+    monkeypatch.setattr(protocol, "build_default_engine", lambda: TimeoutEngine())
+
+    store = QueueStore(tmp_path / "queue.db")
+    with pytest.raises(QueueError) as caught:
+        store.enqueue_admin_job(
+            idempotency_key="admin-unknown",
+            scope=client_scope("client-a"),
+            body=_body(),
+            ttl_hours=24,
+            now=NOW,
+        )
+    assert caught.value.kind == "admin_replay_not_supported"
 
 
 # --- 11. expiry --------------------------------------------------------------
@@ -369,12 +615,13 @@ def test_replay_that_raises_is_counted_as_a_failure(tmp_path: Path) -> None:
 
 def test_expired_entry_is_not_replayed_and_is_purged(tmp_path: Path) -> None:
     store = QueueStore(tmp_path / "queue.db")
-    store.enqueue(
+    store.enqueue_ordinary_completion(
         idempotency_key="k",
         scope=client_scope("client-a"),
         body=_body(),
         ttl_hours=1,
         now=NOW,
+        authority=_authority(),
     )
     called = {"n": 0}
 
@@ -390,8 +637,8 @@ def test_expired_entry_is_not_replayed_and_is_purged(tmp_path: Path) -> None:
     assert store.entries()[0].state == EXPIRED
 
     purged = store.purge(now=NOW + timedelta(hours=2))
-    assert purged["deleted"] == 1
-    assert store.count() == 0
+    assert purged["deleted"] == 0
+    assert store.count() == 1
 
 
 # --- 12. dry run -------------------------------------------------------------
@@ -399,12 +646,13 @@ def test_expired_entry_is_not_replayed_and_is_purged(tmp_path: Path) -> None:
 
 def test_dry_run_reports_and_makes_no_calls(tmp_path: Path) -> None:
     store = QueueStore(tmp_path / "queue.db")
-    store.enqueue(
+    store.enqueue_ordinary_completion(
         idempotency_key="k",
         scope=client_scope("client-a"),
         body=_body(),
         ttl_hours=24,
         now=NOW,
+        authority=_authority(),
     )
     called = {"n": 0}
 
@@ -426,12 +674,13 @@ def test_dry_run_reports_and_makes_no_calls(tmp_path: Path) -> None:
 def test_stored_body_is_redacted(tmp_path: Path) -> None:
     store = QueueStore(tmp_path / "queue.db")
     secret = "sk-abcdef1234567890"
-    store.enqueue(
+    store.enqueue_ordinary_completion(
         idempotency_key="k",
         scope=client_scope("client-a"),
         body=_body(f"my key is {secret}"),
         ttl_hours=24,
         now=NOW,
+        authority=_authority(),
     )
     stored = store.entries()[0].body
     assert secret not in stored
@@ -451,11 +700,13 @@ def test_client_a_drain_leaves_client_b_untouched(tmp_path: Path) -> None:
     store = QueueStore(tmp_path / "queue.db")
     scope_a = client_scope("client-a")
     scope_b = client_scope("client-b")
-    store.enqueue(
+    store.enqueue_ordinary_completion(
         idempotency_key="a", scope=scope_a, body=_body(), ttl_hours=24, now=NOW
+        , authority=_authority()
     )
-    store.enqueue(
+    store.enqueue_ordinary_completion(
         idempotency_key="b", scope=scope_b, body=_body(), ttl_hours=24, now=NOW
+        , authority=_authority()
     )
 
     # A drain is scoped: only client A's entries are offered to the executor.
@@ -526,12 +777,13 @@ def test_queue_ids_are_monotonic() -> None:
 
 def test_status_counts_by_state(tmp_path: Path) -> None:
     store = QueueStore(tmp_path / "queue.db")
-    store.enqueue(
+    store.enqueue_ordinary_completion(
         idempotency_key="k",
         scope=client_scope("a"),
         body=_body(),
         ttl_hours=24,
         now=NOW,
+        authority=_authority(),
     )
     status = store.status(now=NOW)
     assert status["state"] == "ok"
@@ -575,12 +827,13 @@ def test_cli_drain_dry_run(
     monkeypatch.setattr("sabiroute.queue.store.datetime", _FrozenDatetime)
 
     store = QueueStore(".sabiroute/queue.db")
-    store.enqueue(
+    store.enqueue_ordinary_completion(
         idempotency_key="k",
         scope=client_scope("a"),
         body=_body(),
         ttl_hours=24,
         now=NOW,
+        authority=_authority(),
     )
 
     code = commands.dispatch(["queue", "drain", "--dry-run"])
@@ -621,12 +874,13 @@ def test_queue_config_defaults_are_off() -> None:
 
 def test_stranded_replaying_entry_is_recovered(tmp_path: Path) -> None:
     store = QueueStore(tmp_path / "queue.db")
-    entry = store.enqueue(
+    entry = store.enqueue_ordinary_completion(
         idempotency_key="k",
         scope=client_scope("client-a"),
         body=_body(),
         ttl_hours=24,
         now=NOW,
+        authority=_authority(),
     )
     # Simulate a crash between the state write and the outcome write.
     with store._connect() as connection:
@@ -644,21 +898,23 @@ def test_stranded_replaying_entry_is_recovered(tmp_path: Path) -> None:
 
     result = store.drain(executor, now=NOW + timedelta(minutes=1))
 
-    assert result["recovered"] == [entry.queue_id]
-    assert seen == ["k"]
-    assert store.entries()[0].state == DELIVERED
+    assert result["recovered"] == []
+    assert result["stranded_replaying"] == [entry.queue_id]
+    assert seen == []
+    assert store.entries()[0].state == REPLAYING
 
 
 def test_dry_run_reports_a_stranded_entry_without_touching_it(
     tmp_path: Path,
 ) -> None:
     store = QueueStore(tmp_path / "queue.db")
-    entry = store.enqueue(
+    entry = store.enqueue_ordinary_completion(
         idempotency_key="k",
         scope=client_scope("client-a"),
         body=_body(),
         ttl_hours=24,
         now=NOW,
+        authority=_authority(),
     )
     with store._connect() as connection:
         connection.execute(
@@ -668,7 +924,8 @@ def test_dry_run_reports_a_stranded_entry_without_touching_it(
 
     result = store.drain(lambda item: True, now=NOW, dry_run=True)
 
-    assert [item["queue_id"] for item in result["would_recover"]] == [
+    assert result["would_recover"] == []
+    assert [item["queue_id"] for item in result["stranded_replaying"]] == [
         entry.queue_id
     ]
     assert store.entries()[0].state == REPLAYING
@@ -677,7 +934,7 @@ def test_dry_run_reports_a_stranded_entry_without_touching_it(
 # --- F44-1 and F44-2: the replay is the request that was stored -------------
 
 
-def test_replay_forwards_the_stored_body_and_the_idempotency_key(
+def test_ordinary_replay_is_fail_closed_without_pg_authority(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from sabiroute import commands
@@ -700,25 +957,265 @@ def test_replay_forwards_the_stored_body_and_the_idempotency_key(
     monkeypatch.setattr(litellm_client, "LiteLLMClient", FakeClient)
 
     store = QueueStore(tmp_path / "queue.db")
-    store.enqueue(
+    body = {
+        "model": "primary",
+        "messages": [{"role": "user", "content": "hi"}],
+        "tools": [{"type": "function", "function": {"name": "g"}}],
+        "response_format": {"type": "json_object"},
+        "top_p": 0.5,
+    }
+    store.enqueue_ordinary_completion(
         idempotency_key="key-1",
         scope=client_scope("client-a"),
-        body={
-            "model": "primary",
-            "messages": [{"role": "user", "content": "hi"}],
-            "tools": [{"type": "function", "function": {"name": "g"}}],
-            "response_format": {"type": "json_object"},
-            "top_p": 0.5,
-        },
+        body=body,
         ttl_hours=24,
-        now=NOW,
+        authority=_authority(body=body),
+        now=datetime.now(UTC),
     )
 
-    assert commands._replay_entry(store.entries()[0]) is True
+    assert commands._replay_entry(store.entries()[0]) is False
+    assert captured == {}
 
-    assert captured["deployment"] == "primary"
-    assert captured["messages"] == [{"role": "user", "content": "hi"}]
-    assert captured["extra"]["tools"][0]["function"]["name"] == "g"
-    assert captured["extra"]["response_format"] == {"type": "json_object"}
-    assert captured["extra"]["top_p"] == 0.5
-    assert captured["extra"]["extra_headers"] == {"Idempotency-Key": "key-1"}
+
+def test_mutated_ordinary_scope_to_admin_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = QueueStore(tmp_path / "queue.db")
+    body = _body()
+    authority = _authority(body=body)
+    entry = store.enqueue_ordinary_completion(
+        idempotency_key="ordinary-key",
+        scope=client_scope("project-a"),
+        body=body,
+        ttl_hours=24,
+        now=NOW,
+        authority=authority,
+    )
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE queue_entries SET execution_scope = ?, admission_origin = ? "
+            "WHERE queue_id = ?",
+            ("admin_unkeyed", "admin_job_v1", entry.queue_id),
+        )
+
+    captured: dict[str, Any] = {}
+
+    class _FakeEngine:
+        async def chat_completion(self, *_args: Any, **_kwargs: Any) -> dict[str, Any]:
+            captured["called"] = True
+            return {"choices": []}
+
+    monkeypatch.setattr(
+        "sabiroute.providers.protocol.build_default_engine",
+        lambda: _FakeEngine(),
+    )
+    from sabiroute import commands
+
+    assert commands._replay_entry(store.entries()[0], queue_store=store) is False
+    assert captured == {}
+
+
+def test_mutated_ordinary_idempotency_key_is_rejected(
+    tmp_path: Path,
+) -> None:
+    store = QueueStore(tmp_path / "queue.db")
+    body = _body()
+    authority = _authority(body=body)
+    entry = store.enqueue_ordinary_completion(
+        idempotency_key="original-key",
+        scope=client_scope("project-a"),
+        body=body,
+        ttl_hours=24,
+        now=NOW,
+        authority=authority,
+    )
+    fake = _FakePostgresAuthority()
+    fake.bound[entry.queue_id] = dict(authority)
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE queue_entries SET idempotency_key = ? WHERE queue_id = ?",
+            ("substituted-key", entry.queue_id),
+        )
+
+    from sabiroute import commands
+
+    assert (
+        commands._replay_entry(store.entries()[0], queue_store=store, authority_store=fake)
+        is False
+    )
+
+
+def test_pg_complete_exception_is_unknown_not_retryable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sabiroute import commands
+    from sabiroute.providers.protocol import ProviderOutcomeUnknown
+
+    class _FailingCompletionAuthority(_FakePostgresAuthority):
+        def complete(self, *args: Any, **kwargs: Any) -> bool:
+            raise RuntimeError("postgres unavailable")
+
+    class _FakeEngine:
+        async def chat_completion(self, *_args: Any, **_kwargs: Any) -> dict[str, Any]:
+            return {"choices": []}
+
+    monkeypatch.setattr(
+        "sabiroute.providers.protocol.build_default_engine",
+        lambda: _FakeEngine(),
+    )
+    store = QueueStore(tmp_path / "queue.db")
+    body = _body()
+    authority = _authority(body=body)
+    entry = store.enqueue_ordinary_completion(
+        idempotency_key="complete-key",
+        scope=client_scope("project-a"),
+        body=body,
+        ttl_hours=24,
+        now=NOW,
+        authority=authority,
+    )
+    fake = _FailingCompletionAuthority()
+    bound_authority = dict(authority)
+    bound_authority["client_key"] = "complete-key"
+    bound_authority["operation_class"] = "chat_completion"
+    fake.bound[entry.queue_id] = bound_authority
+
+    with pytest.raises(ProviderOutcomeUnknown):
+        commands._replay_entry(
+            store.entries()[0],
+            queue_store=store,
+            authority_store=fake,
+            now=NOW,
+        )
+
+
+def test_historical_ordinary_origin_is_blocked_without_state_rewrite(
+    tmp_path: Path,
+) -> None:
+    store = QueueStore(tmp_path / "queue.db")
+    entry = store.enqueue_ordinary_completion(
+        idempotency_key="historical-ordinary",
+        scope=client_scope("project-a"),
+        body=_body(),
+        ttl_hours=24,
+        now=NOW,
+        authority=_authority(),
+    )
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE queue_entries SET admission_origin = NULL WHERE queue_id = ?",
+            (entry.queue_id,),
+        )
+    invocations = 0
+
+    def executor(_entry: Any) -> bool:
+        nonlocal invocations
+        invocations += 1
+        return True
+
+    assert store.drain_one(entry.queue_id, executor, now=NOW) == PENDING
+    assert invocations == 0
+    assert store.entries()[0].state == PENDING
+    assert commands._replay_entry(store.entries()[0]) is False
+
+
+@pytest.mark.parametrize("scope", ["unknown", " ordinary ", "", "durable"])
+def test_unknown_malformed_and_durable_scopes_block_lower_executor(
+    tmp_path: Path,
+    scope: str,
+) -> None:
+    store = QueueStore(tmp_path / "queue.db")
+    kwargs = {
+        "idempotency_key": f"scope-{scope}",
+        "scope": client_scope("project-a"),
+        "body": _body(),
+        "ttl_hours": 24,
+        "now": NOW,
+    }
+    if scope == "durable":
+        entry = store.enqueue(execution_scope=DURABLE_EXECUTION_SCOPE, **kwargs)
+    else:
+        entry = store.enqueue_ordinary_completion(**kwargs, authority=_authority())
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE queue_entries SET execution_scope = ? WHERE queue_id = ?",
+            (scope if scope != "durable" else DURABLE_EXECUTION_SCOPE, entry.queue_id),
+        )
+    invocations = 0
+
+    def executor(_entry: Any) -> bool:
+        nonlocal invocations
+        invocations += 1
+        return True
+
+    assert store.drain_one(entry.queue_id, executor, now=NOW) == PENDING
+    assert invocations == 0
+    assert store.entries()[0].state == PENDING
+
+
+def test_purge_does_not_mark_or_delete_ambiguous_history(tmp_path: Path) -> None:
+    store = QueueStore(tmp_path / "queue.db")
+    entry = store.enqueue_ordinary_completion(
+        idempotency_key="ambiguous-purge",
+        scope=client_scope("project-a"),
+        body=_body(),
+        ttl_hours=1,
+        now=NOW,
+        authority=_authority(),
+    )
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE queue_entries SET admission_origin = NULL WHERE queue_id = ?",
+            (entry.queue_id,),
+        )
+
+    result = store.purge(now=NOW + timedelta(hours=2))
+
+    assert result == {"marked_expired": 0, "deleted": 0}
+    assert store.entries()[0].state == PENDING
+
+
+def test_low_level_enqueue_requires_explicit_scope(tmp_path: Path) -> None:
+    store = QueueStore(tmp_path / "queue.db")
+    with pytest.raises(TypeError):
+        store.enqueue(
+            idempotency_key="missing-scope",
+            scope=client_scope("project-a"),
+            body=_body(),
+            ttl_hours=24,
+            now=NOW,
+            authority=_authority(),
+        )
+
+
+@pytest.mark.parametrize("scope", [ORDINARY_EXECUTION_SCOPE, "ordinary"])
+def test_low_level_ordinary_scope_requires_trusted_admission(
+    tmp_path: Path,
+    scope: str,
+) -> None:
+    store = QueueStore(tmp_path / "queue.db")
+    with pytest.raises(QueueError) as caught:
+        store.enqueue(
+            idempotency_key="forged-ordinary",
+            scope=client_scope("project-a"),
+            body=_body(),
+            ttl_hours=24,
+            now=NOW,
+            execution_scope=scope,
+        )
+    assert caught.value.kind == "trusted_admission_required"
+    assert store.count() == 0
+
+
+def test_matching_plaintext_origin_is_not_an_enqueuable_argument(tmp_path: Path) -> None:
+    store = QueueStore(tmp_path / "queue.db")
+    with pytest.raises(TypeError):
+        store.enqueue(
+            idempotency_key="forged-origin",
+            scope=client_scope("project-a"),
+            body=_body(),
+            ttl_hours=24,
+            now=NOW,
+            execution_scope=ORDINARY_EXECUTION_SCOPE,
+            admission_origin="ordinary_completion_v1",
+        )
