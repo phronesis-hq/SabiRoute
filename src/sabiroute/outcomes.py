@@ -269,6 +269,8 @@ def _decision_exists(
         return False
     if key_id is None and project_id is None:
         return True
+    if key_id is None or project_id is None:
+        return False
     owned_ids = _owned_request_ids(
         connection,
         key_id=key_id,

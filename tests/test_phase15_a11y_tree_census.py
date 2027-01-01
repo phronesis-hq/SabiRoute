@@ -71,7 +71,9 @@ def test_accessibility_tree_census() -> None:
 
     # imported late so a missing dependency fails this test, not collection
     import uvicorn
+    from conftest import with_deferred_features
 
+    from sabiroute.gateway import build_gateway_state
     from sabiroute.main import create_app
 
     port = _free_port()
@@ -93,7 +95,17 @@ def test_accessibility_tree_census() -> None:
     _spec.loader.exec_module(_harness)
     _harness.seed_traces()
 
-    app = create_app()
+    from dataclasses import replace
+
+    state = build_gateway_state()
+    app = create_app(
+        state=replace(
+            state,
+            config=with_deferred_features(
+                state.config, admin_extensions=True, mcp=True
+            ),
+        )
+    )
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error")
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)

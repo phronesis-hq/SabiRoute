@@ -10,7 +10,7 @@ is pinned here: the gates are separate rows and the payload carries no total.
 from __future__ import annotations
 
 import pytest
-from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
+from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config, with_deferred_features
 from fastapi.testclient import TestClient
 
 from sabiroute.gateway import build_gateway_state
@@ -23,7 +23,7 @@ HEADERS = {"Authorization": f"Bearer {ADMIN_KEY}"}
 def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setenv("SABIROUTE_ADMIN_KEY", ADMIN_KEY)
     state = build_gateway_state(
-        config=make_config(),
+        config=with_deferred_features(make_config(), admin_extensions=True),
         client=StubLiteLLMClient(),
         key_store=InMemoryApiKeyStore(),
     )

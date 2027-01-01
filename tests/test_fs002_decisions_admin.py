@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
 import pytest
-from conftest import StubLiteLLMClient, make_config
+from conftest import StubLiteLLMClient, make_config, with_deferred_features
 from fastapi.testclient import TestClient
 
 from sabiroute.decisions import (
@@ -39,7 +39,8 @@ def _make_app(monkeypatch, engine):
     """Isolated app whose key store carries a real engine, per project convention."""
     store = PostgresApiKeyStore("sqlite://", engine=engine)
     state = build_gateway_state(
-        config=make_config(), client=StubLiteLLMClient(), key_store=store
+        config=with_deferred_features(make_config(), admin_extensions=True),
+        client=StubLiteLLMClient(), key_store=store
     )
     monkeypatch.setenv("SABIROUTE_ADMIN_KEY", ADMIN_KEY)
     monkeypatch.delenv("LITELLM_MASTER_KEY", raising=False)

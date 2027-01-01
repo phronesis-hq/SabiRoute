@@ -18,6 +18,7 @@ from conftest import (
     StubLiteLLMClient,
     make_config,
     provision_test_key,
+    with_deferred_features,
 )
 from fastapi.testclient import TestClient
 
@@ -57,8 +58,11 @@ def _append(store: ConversationStore, text: str, **overrides: Any) -> bool:
 
 def _config(*, enabled: bool) -> Any:
     """The shared test config with the conversation store switched on or off."""
-    return make_config().model_copy(
-        update={"conversations": ConversationPolicy(enabled=enabled)}
+    return with_deferred_features(
+        make_config().model_copy(
+            update={"conversations": ConversationPolicy(enabled=enabled)}
+        ),
+        admin_extensions=True,
     )
 
 

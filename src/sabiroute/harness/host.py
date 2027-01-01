@@ -514,3 +514,18 @@ def run_seat_cli(argv: Sequence[str] | None = None) -> int:
     from ..seat_cli import run
 
     return run(argv)
+
+
+class OutboundUrlError(ValueError):
+    """Host-facade signal that an outbound request failed SSRF validation."""
+
+
+def fetch_validated_url(request: Any, *, timeout: float) -> Any:
+    """Open an outbound request through the host's SSRF safeguards."""
+    from ..security.outbound import OutboundUrlError as _OutboundUrlError
+    from ..security.outbound import validated_urlopen as _validated_urlopen
+
+    try:
+        return _validated_urlopen(request, timeout=timeout)
+    except _OutboundUrlError as exc:
+        raise OutboundUrlError(str(exc)) from exc

@@ -135,9 +135,10 @@ def test_oversized_index_body_is_refused(monkeypatch: pytest.MonkeyPatch) -> Non
         def __exit__(self, *exc: object) -> None:
             return None
 
-    import urllib.request
-
-    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: _Response())
+    monkeypatch.setattr(
+        "sabiroute.harness.plugin_registry.fetch_validated_url",
+        lambda *a, **k: _Response(),
+    )
     with pytest.raises(RegistryFetchError) as caught:
         fetch_index("https://example.invalid/index.json")
     assert caught.value.reason == "too_large"
@@ -158,9 +159,10 @@ def test_declared_oversized_content_length_is_refused(
         def __exit__(self, *exc: object) -> None:
             return None
 
-    import urllib.request
-
-    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: _Response())
+    monkeypatch.setattr(
+        "sabiroute.harness.plugin_registry.fetch_validated_url",
+        lambda *a, **k: _Response(),
+    )
     with pytest.raises(RegistryFetchError) as caught:
         fetch_index("https://example.invalid/index.json")
     assert caught.value.reason == "too_large"

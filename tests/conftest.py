@@ -71,7 +71,7 @@ def child_environment() -> dict[str, str]:
 
     return child_env()
 
-from sabiroute.config.models import SabiRouteConfig
+from sabiroute.config.models import DeferredFeaturesSettings, SabiRouteConfig
 from sabiroute.config.validation import validate_config
 from sabiroute.monitoring.usage_series import (
     aggregate_daily_usage as aggregate_usage_buckets,
@@ -542,6 +542,13 @@ def provision_test_key(state: Any, *, project_id: str = "project-test") -> str:
         state.key_store = store
     _, plaintext = issue_api_key(store, project_id=project_id, name="test key")
     return plaintext
+
+
+def with_deferred_features(config: SabiRouteConfig, **flags: bool) -> SabiRouteConfig:
+    """Opt into deferred routes for tests exercising the pre-gating route surface."""
+    return config.model_copy(
+        update={"deferred_features": DeferredFeaturesSettings(**flags)}
+    )
 
 
 def make_config() -> SabiRouteConfig:

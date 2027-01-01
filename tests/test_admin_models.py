@@ -10,7 +10,7 @@ window field exists; no non-GET method is declared; the admin key is required.
 from __future__ import annotations
 
 import pytest
-from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
+from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config, with_deferred_features
 from fastapi.testclient import TestClient
 
 from sabiroute.api.models_admin import router as models_router
@@ -29,7 +29,7 @@ def _client(monkeypatch: pytest.MonkeyPatch, state=None) -> TestClient:
     monkeypatch.setenv("SABIROUTE_ADMIN_KEY", ADMIN_KEY)
     if state is None:
         state = build_gateway_state(
-            config=make_config(),
+            config=with_deferred_features(make_config(), admin_extensions=True),
             client=StubLiteLLMClient(),
             key_store=InMemoryApiKeyStore(),
         )
@@ -40,7 +40,7 @@ def _client(monkeypatch: pytest.MonkeyPatch, state=None) -> TestClient:
 def seeded_state(monkeypatch: pytest.MonkeyPatch):
     """Real repo config/deployments with the shipped routes and combo loaded."""
     state = build_gateway_state(
-        config=load_config(DEFAULT_CONFIG_PATH),
+        config=with_deferred_features(load_config(DEFAULT_CONFIG_PATH), admin_extensions=True),
         client=StubLiteLLMClient(),
         key_store=InMemoryApiKeyStore(),
     )
@@ -108,7 +108,7 @@ def test_seeded_config_returns_seven_logical_models_in_order(client: TestClient)
 
 def _custom_state(monkeypatch: pytest.MonkeyPatch, policies, combos):
     state = build_gateway_state(
-        config=make_config(),
+        config=with_deferred_features(make_config(), admin_extensions=True),
         client=StubLiteLLMClient(),
         key_store=InMemoryApiKeyStore(),
     )
@@ -162,7 +162,7 @@ def test_unknown_price_is_null_and_priced_false_never_zero(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     state = build_gateway_state(
-        config=make_config(),
+        config=with_deferred_features(make_config(), admin_extensions=True),
         client=StubLiteLLMClient(),
         key_store=InMemoryApiKeyStore(),
     )

@@ -91,7 +91,9 @@ def test_read_index_dispatches_http(monkeypatch: pytest.MonkeyPatch) -> None:
         def read(self, size: int = -1) -> bytes:
             return payload
 
-    monkeypatch.setattr("urllib.request.urlopen", lambda url, timeout: _Response())
+    monkeypatch.setattr(
+        "sabiroute.harness.plugin_registry.fetch_validated_url", lambda url, timeout: _Response()
+    )
     index = read_index("https://example.invalid/index.json")
     assert index.source == "https://example.invalid/index.json"
     assert index.entries[0]["id"] == "sabiroute-mcp"
@@ -101,7 +103,9 @@ def test_network_failure_is_classified(monkeypatch: pytest.MonkeyPatch) -> None:
     def _boom(url: str, timeout: float) -> None:
         raise urllib.error.URLError("dns failure")
 
-    monkeypatch.setattr("urllib.request.urlopen", _boom)
+    monkeypatch.setattr(
+        "sabiroute.harness.plugin_registry.fetch_validated_url", _boom
+    )
     with pytest.raises(RegistryFetchError) as exc:
         fetch_index("https://example.invalid/index.json")
     assert exc.value.reason == "network"
@@ -111,7 +115,9 @@ def test_http_failure_is_classified(monkeypatch: pytest.MonkeyPatch) -> None:
     def _boom(url: str, timeout: float) -> None:
         raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
 
-    monkeypatch.setattr("urllib.request.urlopen", _boom)
+    monkeypatch.setattr(
+        "sabiroute.harness.plugin_registry.fetch_validated_url", _boom
+    )
     with pytest.raises(RegistryFetchError) as exc:
         fetch_index("https://example.invalid/index.json")
     assert exc.value.reason == "http"
@@ -121,7 +127,9 @@ def test_timeout_is_classified(monkeypatch: pytest.MonkeyPatch) -> None:
     def _boom(url: str, timeout: float) -> None:
         raise TimeoutError("slow")
 
-    monkeypatch.setattr("urllib.request.urlopen", _boom)
+    monkeypatch.setattr(
+        "sabiroute.harness.plugin_registry.fetch_validated_url", _boom
+    )
     with pytest.raises(RegistryFetchError) as exc:
         fetch_index("https://example.invalid/index.json")
     assert exc.value.reason == "timeout"
@@ -138,7 +146,9 @@ def test_bad_json_is_classified(monkeypatch: pytest.MonkeyPatch) -> None:
         def read(self, size: int = -1) -> bytes:
             return b"{not json"
 
-    monkeypatch.setattr("urllib.request.urlopen", lambda url, timeout: _Response())
+    monkeypatch.setattr(
+        "sabiroute.harness.plugin_registry.fetch_validated_url", lambda url, timeout: _Response()
+    )
     with pytest.raises(RegistryFetchError) as exc:
         fetch_index("https://example.invalid/index.json")
     assert exc.value.reason == "parse"

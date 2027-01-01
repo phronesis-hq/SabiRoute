@@ -44,7 +44,7 @@ def _portal_mounted(app: FastAPI) -> bool:
 
 
 def _app(enabled: bool) -> FastAPI:
-    from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
+    from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config, with_deferred_features
     from sqlalchemy import create_engine
     from sqlalchemy.pool import StaticPool
 
@@ -59,8 +59,12 @@ def _app(enabled: bool) -> FastAPI:
     )
     ensure_schema(engine, groups="full")
     state = build_gateway_state(
-        config=make_config().model_copy(
-            update={"cloud_account": CloudAccountSettings(enabled=enabled)}
+        config=with_deferred_features(
+            make_config().model_copy(
+                update={"cloud_account": CloudAccountSettings(enabled=enabled)}
+            ),
+            admin_extensions=True,
+            tenant=enabled,
         ),
         client=StubLiteLLMClient(),
         key_store=InMemoryApiKeyStore(),

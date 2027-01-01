@@ -21,6 +21,7 @@ from conftest import (
     StubLiteLLMClient,
     make_config,
     provision_test_key,
+    with_deferred_features,
 )
 from fastapi.testclient import TestClient
 
@@ -232,11 +233,14 @@ def _app(monkeypatch: pytest.MonkeyPatch) -> Any:
         )
         for entry in config.model_list
     ]
-    config = config.model_copy(
-        update={
-            "model_list": priced,
-            "response_cache": ResponseCacheSettings(enabled=True),
-        }
+    config = with_deferred_features(
+        config.model_copy(
+            update={
+                "model_list": priced,
+                "response_cache": ResponseCacheSettings(enabled=True),
+            }
+        ),
+        admin_extensions=True,
     )
     client = StubLiteLLMClient()
     state = build_gateway_state(config=config, client=client, key_store=InMemoryApiKeyStore())

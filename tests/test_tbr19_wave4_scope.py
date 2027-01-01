@@ -17,7 +17,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
+from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config, with_deferred_features
 from fastapi.testclient import TestClient
 from test_tbr19_wave3_scope import DOM_STUB, _run_node, _strip_function
 
@@ -45,7 +45,7 @@ def _client(monkeypatch: pytest.MonkeyPatch, state=None) -> TestClient:
     monkeypatch.setenv("SABIROUTE_ADMIN_KEY", ADMIN_KEY)
     if state is None:
         state = build_gateway_state(
-            config=make_config(),
+            config=with_deferred_features(make_config(), admin_extensions=True),
             client=StubLiteLLMClient(),
             key_store=InMemoryApiKeyStore(),
         )
@@ -56,7 +56,7 @@ def _client(monkeypatch: pytest.MonkeyPatch, state=None) -> TestClient:
 def repo_state() -> object:
     """The real repo config and its shipped deployments."""
     return build_gateway_state(
-        config=load_config(DEFAULT_CONFIG_PATH),
+        config=with_deferred_features(load_config(DEFAULT_CONFIG_PATH), admin_extensions=True),
         client=StubLiteLLMClient(),
         key_store=InMemoryApiKeyStore(),
     )
@@ -232,7 +232,7 @@ def test_latency_hydration_is_bounded_too() -> None:
 
 def test_admin_latency_read_carries_percentiles(monkeypatch: pytest.MonkeyPatch) -> None:
     state = build_gateway_state(
-        config=make_config(),
+        config=with_deferred_features(make_config(), admin_extensions=True),
         client=StubLiteLLMClient(),
         key_store=InMemoryApiKeyStore(),
     )

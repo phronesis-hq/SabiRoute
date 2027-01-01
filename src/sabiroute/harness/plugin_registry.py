@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any
 
 from .errors import ManifestLoadError, ManifestValidationError
+from .host import OutboundUrlError, fetch_validated_url
 from .model import MANIFEST_ID
 
 REGISTRY_FORMAT = 1
@@ -79,6 +80,7 @@ _URL = re.compile(r"^https?://", re.IGNORECASE)
 #: SEC-01: the index is fetched over https only. A plaintext fetch lets a
 #: network attacker rewrite both the entries and the ``index_sha256`` that
 #: is supposed to protect them, so http is refused before any socket opens.
+
 _HTTPS_URL = re.compile(r"^https://", re.IGNORECASE)
 
 #: SEC-01: hard cap on the index body. The committed index is a few KiB;
@@ -593,7 +595,6 @@ def fetch_index(url: str, *, timeout: float = 10.0) -> RegistryIndex:
     """
     import urllib.error
 
-    from ..security.outbound import OutboundUrlError, validated_urlopen
 
     if not _HTTPS_URL.match(url):
         raise RegistryFetchError(
@@ -602,7 +603,7 @@ def fetch_index(url: str, *, timeout: float = 10.0) -> RegistryIndex:
     try:
         from urllib.request import Request
 
-        with validated_urlopen(
+        with fetch_validated_url(
             Request(url, method="GET"), timeout=timeout
         ) as response:
             data = _read_capped(response, url)
@@ -646,7 +647,6 @@ def fetch_index_digest(url: str, *, timeout: float = 10.0) -> str:
     """
     import urllib.error
 
-    from ..security.outbound import OutboundUrlError, validated_urlopen
 
     if not _HTTPS_URL.match(url):
         raise RegistryFetchError(
@@ -655,7 +655,7 @@ def fetch_index_digest(url: str, *, timeout: float = 10.0) -> str:
     try:
         from urllib.request import Request
 
-        with validated_urlopen(
+        with fetch_validated_url(
             Request(url, method="GET"), timeout=timeout
         ) as response:
             data = _read_capped(response, url, limit=4096)

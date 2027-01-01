@@ -15,6 +15,7 @@ from conftest import (
     StubLiteLLMClient,
     make_config,
     provision_test_key,
+    with_deferred_features,
 )
 from fastapi.testclient import TestClient
 
@@ -34,8 +35,11 @@ ADMIN_KEY = "test-admin-console-writes-secret"
 
 
 def _state(*, writes: bool = False) -> Any:
-    config = make_config().model_copy(
-        update={"console": ConsoleSettings(writes_enabled=writes)}
+    config = with_deferred_features(
+        make_config().model_copy(
+            update={"console": ConsoleSettings(writes_enabled=writes)}
+        ),
+        admin_extensions=True,
     )
     return build_gateway_state(
         config=config,
