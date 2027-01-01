@@ -304,6 +304,8 @@ def test_od3_core_inventory_matches_contract():
         "sabiroute_wallet_reservations",
         "sabiroute_checkout_intents",
         "sabiroute_payment_events",
+        "sabiroute_idempotency_operations",
+        "sabiroute_idempotency_activation",
     }
     assert sabichat_product_table_names() == {
         "sabichat_users",

@@ -12,8 +12,21 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from sabiroute.config import loader
+
+
+def test_runtime_deployment_retries_are_disabled_for_sabiroute_fallback() -> None:
+    root = Path(__file__).resolve().parents[1]
+    raw = yaml.safe_load((root / "config" / "config.yaml").read_text(encoding="utf-8"))
+
+    entries = raw["model_list"]
+    assert entries
+    assert all(
+        entry["litellm_params"].get("num_retries") == 0
+        for entry in entries
+    )
 
 
 def test_non_string_values_pass_through_untouched() -> None:

@@ -56,3 +56,18 @@ tools/monitor/*.log
 
 # FS-012 eval run artefacts (not source)
 .sabiroute/eval/runs/
+
+# Local agent, tooling and runtime state (never part of the repository)
+.codex/
+.openrig/
+.coverage
+/audit/
+/business/
+rig.yaml
+rig-export.yaml
+OPENRIG_FACTORY_RIG.yaml
+*.pages
+docs/business.zip
+install.sh
+# Untracked audit logs only; tracked *.log and artifacts/**/*.png stay tracked
+artifacts/audit-*.log

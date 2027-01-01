@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 from dataclasses import asdict, replace
 
 import pytest
@@ -283,3 +284,20 @@ async def test_litellm_boundary_sends_internal_master_key_not_client_key(monkeyp
     }
     assert client_key not in repr(captured)
     assert internal_key not in repr(captured["payload"])
+
+
+def test_environment_secret_files_remain_ignored_and_untracked():
+    for path in (".env", ".env.backup"):
+        ignored = subprocess.run(
+            ["git", "check-ignore", "-q", "--no-index", path],
+            check=False,
+            capture_output=True,
+        )
+        assert ignored.returncode == 0
+
+        tracked = subprocess.run(
+            ["git", "ls-files", "--error-unmatch", path],
+            check=False,
+            capture_output=True,
+        )
+        assert tracked.returncode != 0

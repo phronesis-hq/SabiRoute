@@ -5,6 +5,7 @@ import re
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from ..security.outbound import OutboundUrlError, validate_outbound_url
 from .models import SabiRouteConfig
 
 _ENV_REFERENCE_PATTERN = re.compile(r"^os\.environ/[A-Za-z_][A-Za-z0-9_]*$")
@@ -145,13 +146,13 @@ def _validate_webhooks(webhooks: object) -> None:
 
         seen.add(name)
 
-        if not endpoint.url.startswith("https://") or len(endpoint.url) <= len(
-            "https://"
-        ):
+        try:
+            validate_outbound_url(endpoint.url, allowed_schemes=("https",))
+        except OutboundUrlError:
             # The URL is not echoed: it may carry a token in its path.
             raise ConfigValidationError(
                 f"Webhook endpoint {name!r} must use an https:// URL."
-            )
+            ) from None
 
         if not _ENV_REFERENCE_NAME.match(endpoint.secret_env):
             raise ConfigValidationError(

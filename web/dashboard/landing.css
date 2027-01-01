@@ -10,7 +10,7 @@
   --border-2: rgba(255,255,255,.12);
   --text: #e8edf5;
   --text-2: #9aa6b8;
-  --text-3: #6b7688;
+  --text-3: #8a96a8;
   --lime: #c8ff7a;
   --amber: #e3a73c;
   --red: #ff6b5e;
@@ -37,7 +37,7 @@ header.top { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
   font-weight: 700; color: var(--lime);
 }
 .top-note {
-  font: 500 11px/1 var(--mono); color: var(--text-3);
+  font: 500 12px/1 var(--mono); color: var(--text-3);
   border: 1px solid var(--border); border-radius: 999px; padding: 5px 10px;
 }
 h1 {
@@ -68,7 +68,7 @@ h1 em { font-style: normal; color: var(--lime); }
   text-transform: uppercase; color: var(--text-2);
 }
 .fixture {
-  font: 600 10px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase;
+  font: 600 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase;
   color: var(--amber); border: 1px solid rgba(227,167,60,.4);
   background: rgba(227,167,60,.08); border-radius: 999px; padding: 5px 9px;
 }
@@ -93,7 +93,7 @@ h1 em { font-style: normal; color: var(--lime); }
 .hub-core  { fill: #07080c; stroke: rgba(200,255,122,.35); stroke-width: 1.2; }
 .hub-halo  { fill: none; stroke: rgba(200,255,122,.14); stroke-dasharray: 2 6; }
 .hub-t     { font: 700 11px var(--mono); fill: #dfe8f6; text-anchor: middle; letter-spacing: .12em; }
-.hub-s     { font: 700 9px var(--mono); fill: #6f7c90; text-anchor: middle; letter-spacing: .08em; }
+.hub-s     { font: 700 11px var(--mono); fill: #6f7c90; text-anchor: middle; letter-spacing: .08em; }
 
 /* nodes */
 .node rect { fill: #0e1118; stroke: var(--border-2); stroke-width: 1.4; }
@@ -130,9 +130,9 @@ h1 em { font-style: normal; color: var(--lime); }
   border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
 }
 .stat { background: var(--panel); padding: 18px 20px; }
-.stat-k { font: 600 9.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); }
+.stat-k { font: 600 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); }
 .stat-v { margin-top: 9px; font-size: 26px; font-weight: 660; letter-spacing: -.02em; }
-.stat-n { margin-top: 5px; font: 500 10.5px/1.4 var(--mono); color: var(--text-3); }
+.stat-n { margin-top: 5px; font: 500 12px/1.4 var(--mono); color: var(--text-3); }
 
 footer {
   margin-top: 30px; padding-top: 18px; border-top: 1px solid var(--border);
