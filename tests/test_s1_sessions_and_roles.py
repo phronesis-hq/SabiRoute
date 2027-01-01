@@ -24,7 +24,7 @@ from sabiroute.api.tenant_admin import (
     tenant_auth_router,
     tenant_org_router,
 )
-from sabiroute.config.models import CloudAccountSettings
+from sabiroute.config.models import CloudAccountSettings, DeferredFeaturesSettings
 from sabiroute.gateway import build_gateway_state
 from sabiroute.main import create_app
 from sabiroute.security.store import _TENANT_SESSIONS, ensure_schema
@@ -60,7 +60,10 @@ class Env:
         self.store = SqlTenancyStore(self.engine)
         self.clock = Clock()
         config = make_config().model_copy(
-            update={"cloud_account": CloudAccountSettings(enabled=enabled)}
+            update={
+                "cloud_account": CloudAccountSettings(enabled=enabled),
+                "deferred_features": DeferredFeaturesSettings(tenant=enabled),
+            }
         )
         state = build_gateway_state(
             config=config, client=StubLiteLLMClient(), key_store=InMemoryApiKeyStore()
@@ -289,6 +292,41 @@ def test_session_idle_12h_and_absolute_7d_expiry(env: Env) -> None:
     assert client2.get("/admin/auth/me").status_code == 401
 
 
+def test_session_idle_expiry_boundary_uses_injected_clock(env: Env) -> None:
+    data = env.org_with_owner()
+    client = env.login("owner@example.com")
+    session = env.store.list_member_sessions(data["org"].id, data["member"].id)[0]
+
+    env.clock.now = session.idle_expires_at - timedelta(microseconds=1)
+    assert client.get("/admin/auth/me").status_code == 200
+    refreshed = env.store.list_member_sessions(data["org"].id, data["member"].id)[0]
+    assert refreshed.last_seen_at == env.clock.now
+    assert refreshed.idle_expires_at == env.clock.now + timedelta(hours=12)
+
+    env.clock.now = refreshed.idle_expires_at
+    assert client.get("/admin/auth/me").status_code == 401
+
+
+def test_session_absolute_expiry_boundary_does_not_slide(env: Env) -> None:
+    data = env.org_with_owner()
+    client = env.login("owner@example.com")
+    session = env.store.list_member_sessions(data["org"].id, data["member"].id)[0]
+    absolute_expiry = session.expires_at
+
+    for _ in range(15):
+        env.clock.advance(hours=11)
+        assert client.get("/admin/auth/me").status_code == 200
+
+    env.clock.now = absolute_expiry - timedelta(microseconds=1)
+    assert client.get("/admin/auth/me").status_code == 200
+    assert (
+        env.store.list_member_sessions(data["org"].id, data["member"].id)[0].expires_at
+        == absolute_expiry
+    )
+    env.clock.now = absolute_expiry
+    assert client.get("/admin/auth/me").status_code == 401
+
+
 def test_logout_revokes_current_session(env: Env) -> None:
     env.org_with_owner()
     client = env.login("owner@example.com")
@@ -412,6 +450,65 @@ def test_invitation_token_single_use_409_and_72h_expiry_410(env: Env) -> None:
         "/admin/auth/invitations/accept", json={"token": token2, "password": "another good pass"}
     )
     assert expired.status_code == 410
+    assert data["org"].id
+
+
+@pytest.mark.parametrize(
+    ("terminal_state", "lookup_status", "accept_status"),
+    [
+        ("expired", 404, 410),
+        ("revoked", 404, 404),
+        ("accepted", 404, 409),
+    ],
+)
+def test_invitation_terminal_states_are_enforced_through_api(
+    env: Env,
+    terminal_state: str,
+    lookup_status: int,
+    accept_status: int,
+) -> None:
+    data = env.org_with_owner()
+    owner = env.login("owner@example.com")
+    created = owner.post(
+        "/admin/org/members/invitations",
+        json={"email": f"{terminal_state}@example.com", "org_role": "org_viewer"},
+        headers=CSRF,
+    )
+    assert created.status_code == 201
+    invitation_id = created.json()["id"]
+    token = created.json()["token"]
+
+    if terminal_state == "expired":
+        env.clock.now = datetime.fromisoformat(created.json()["expires_at"])
+    elif terminal_state == "revoked":
+        revoked = owner.post(
+            f"/admin/org/invitations/{invitation_id}/revoke", headers=CSRF
+        )
+        assert revoked.status_code == 200
+    else:
+        accepted = env.new_client().post(
+            "/admin/auth/invitations/accept",
+            json={"token": token, "password": "another good pass"},
+        )
+        assert accepted.status_code == 201
+
+    owner = env.login("owner@example.com")
+    listing = owner.get("/admin/org/invitations")
+    assert listing.status_code == 200
+    invitation = next(
+        item for item in listing.json()["items"] if item["id"] == invitation_id
+    )
+    assert invitation["status"] == terminal_state
+    assert env.new_client().get(f"/admin/auth/invitations/{token}").status_code == lookup_status
+    assert (
+        env.new_client()
+        .post(
+            "/admin/auth/invitations/accept",
+            json={"token": token, "password": "another good pass"},
+        )
+        .status_code
+        == accept_status
+    )
     assert data["org"].id
 
 

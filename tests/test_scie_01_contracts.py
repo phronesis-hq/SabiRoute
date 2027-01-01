@@ -16,7 +16,7 @@ from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from sabiroute.config.models import SabiRouteConfig
+from sabiroute.config.models import DeferredFeaturesSettings, SabiRouteConfig
 from sabiroute.context_intelligence.classifier import classify_content
 from sabiroute.context_intelligence.config import ContextIntelligenceSettings
 from sabiroute.context_intelligence.contracts import (
@@ -617,6 +617,14 @@ def test_semantic_default_does_not_mutate_caller_dict():
 
 
 def _app(monkeypatch: pytest.MonkeyPatch, config: SabiRouteConfig):
+    config = config.model_copy(
+        update={
+            "deferred_features": DeferredFeaturesSettings(scie=True),
+            "context_intelligence": config.context_intelligence.model_copy(
+                update={"enabled": True}
+            ),
+        }
+    )
     state = build_gateway_state(
         config=config, client=StubLiteLLMClient(), key_store=InMemoryApiKeyStore()
     )
@@ -629,13 +637,13 @@ def test_policies_endpoint_requires_admin(monkeypatch):
         assert client.get("/internal/context/policies").status_code == 401
 
 
-def test_policies_endpoint_reports_disabled_by_default(monkeypatch):
+def test_policies_endpoint_reports_enabled_context_when_mounted(monkeypatch):
     with _app(monkeypatch, make_config()) as client:
         body = client.get(
             "/internal/context/policies",
             headers={"Authorization": f"Bearer {ADMIN_KEY}"},
         ).json()
-    assert body["enabled"] is False
+    assert body["enabled"] is True
     assert body["mode"] == "observe"
     # review-r1 MED 4 on PR #284: the effective policy reports every block.
     assert "token_accounting" in body and "cache" in body
@@ -650,7 +658,12 @@ def test_policies_endpoint_reflects_configured_block(monkeypatch):
     )
     monkeypatch.setenv("SABIROUTE_ADMIN_KEY", ADMIN_KEY)
     state = build_gateway_state(
-        config=config.model_copy(update={"context_intelligence": enabled}),
+        config=config.model_copy(
+            update={
+                "context_intelligence": enabled,
+                "deferred_features": DeferredFeaturesSettings(scie=True),
+            }
+        ),
         client=StubLiteLLMClient(),
         key_store=InMemoryApiKeyStore(),
     )

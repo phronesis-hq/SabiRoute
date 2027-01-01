@@ -55,8 +55,17 @@ def test_landing_keeps_demo_surface_and_reduced_motion() -> None:
     html = HTML.read_text(encoding="utf-8")
     assert "@media (prefers-reduced-motion: reduce)" in css
     assert ".ripple, .arrive, .trail { display: none; }" in css
+    assert 'href="#main-content"' in html
+    assert '<main class="wrap" id="main-content">' in html
     assert "demo surface" in html.lower()
     assert "injected fixture" in html.lower()
+
+
+def test_landing_topology_scroll_surface_preserves_mobile_label_size() -> None:
+    css = CSS.read_text(encoding="utf-8")
+    assert "#topo { overflow-x: auto; }" in css
+    assert "min-width: 720px" in css
+    assert "font-size: 13px" in css
 
 
 def test_scie06_e2e_evidence_is_present_and_honest() -> None:
@@ -78,3 +87,4 @@ def test_scie06_e2e_evidence_is_present_and_honest() -> None:
     doc = (ROOT / "docs" / "scie-06-developer-output-optimizer.md").read_text(encoding="utf-8")
     assert "rtk_not_available" in doc
     assert "artifacts/scie-06-e2e-2026-12-24/e2e-evidence.json" in doc
+    assert "Conservative UTF-8 byte upper bound" in doc

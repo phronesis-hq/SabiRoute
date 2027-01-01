@@ -9,6 +9,7 @@ credential path is exercised unchanged alongside it.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 from datetime import UTC, datetime, timedelta
@@ -26,6 +27,7 @@ from sabiroute.api.tenant_admin import COOKIE_NAME, CSRF_HEADER
 from sabiroute.config.models import (
     CloudAccountSettings,
     ConsoleSettings,
+    DeferredFeaturesSettings,
     SabiRouteConfig,
 )
 from sabiroute.config.validation import validate_config
@@ -138,7 +140,15 @@ class Env:
         self.key_store = InMemoryApiKeyStore()
         base = config or make_config()
         self.config = base.model_copy(
-            update={"cloud_account": CloudAccountSettings(enabled=enabled)}
+            update={
+                "cloud_account": CloudAccountSettings(enabled=enabled),
+                "deferred_features": DeferredFeaturesSettings(
+                    tenant=True,
+                    billing=True,
+                    shared_inference=True,
+                    admin_extensions=True,
+                ),
+            }
         )
         kwargs: dict[str, Any] = {
             "config": self.config,
@@ -200,7 +210,7 @@ class Env:
     ) -> tuple[ApiKeyRecord, str]:
         record, plaintext = issue_api_key(
             self.key_store,
-            project_id="proj",
+            project_id=workspace_id or "proj",
             name=name,
             organisation_id=organisation_id,
             workspace_id=workspace_id,
@@ -348,7 +358,7 @@ def test_own_workspace_all_writes_by_role(env: Env) -> None:
     }
     for role in ROLE_NAMES:
         client = env.login(emails[role])
-        body = {"project_id": "proj", "name": f"k-{role}", "workspace_id": ws1.id}
+        body = {"project_id": ws1.id, "name": f"k-{role}", "workspace_id": ws1.id}
         created = client.post("/admin/api-keys", json=body, headers=CSRF)
         if role in ALLOWED["create"]:
             assert created.status_code == 201, (role, created.text)
@@ -417,8 +427,19 @@ def test_own_workspace_all_writes_by_role(env: Env) -> None:
     )
     assert bad.status_code == 422
     assert _detail(bad)["type"] == "validation_error"
+    mismatch = oa.post(
+        "/admin/api-keys",
+        json={"project_id": "p", "name": "mismatch", "workspace_id": ws1.id},
+        headers=CSRF,
+    )
+    assert mismatch.status_code == 422
+    assert _detail(mismatch)["type"] == "validation_error"
     wm = env.login("wsmember@acme.example")
-    defaulted = wm.post("/admin/api-keys", json={"project_id": "p", "name": "d"}, headers=CSRF)
+    defaulted = wm.post(
+        "/admin/api-keys",
+        json={"project_id": ws1.id, "name": "d"},
+        headers=CSRF,
+    )
     assert defaulted.status_code == 201
 
 
@@ -497,7 +518,7 @@ def test_key_hash_and_secret_never_in_reads_or_dom(
     owner = env.login("owner@acme.example")
     created = owner.post(
         "/admin/api-keys",
-        json={"project_id": "p", "name": "secretive", "workspace_id": data["ws1"].id},
+        json={"project_id": data["ws1"].id, "name": "secretive", "workspace_id": data["ws1"].id},
         headers=CSRF,
     )
     assert created.status_code == 201
@@ -519,6 +540,70 @@ def test_key_hash_and_secret_never_in_reads_or_dom(
                 assert record.key_hash not in response.text
                 assert "api_key" not in response.text
     assert secret not in caplog.text
+
+
+def test_mismatched_tenant_project_record_fails_closed(env: Env) -> None:
+    data = env.org_with_owner()
+    mismatch_secret = "sr_live_" + "a" * 24 + "_" + "b" * 43
+    mismatch = ApiKeyRecord(
+        key_id="a" * 24,
+        key_hash=hashlib.sha256(mismatch_secret.encode("utf-8")).hexdigest(),
+        project_id="foreign-project",
+        name="mismatch",
+        created_at=env.clock.now,
+        organisation_id=data["org"].id,
+        workspace_id=data["ws"].id,
+    )
+    env.key_store.create(mismatch)
+    assert mismatch.organisation_id == data["org"].id
+    assert authenticate_api_key(env.key_store, mismatch_secret) is None
+
+    response = env.client.post(
+        "/v1/chat/completions",
+        json={"model": "primary", "messages": [{"role": "user", "content": "hi"}]},
+        headers={"Authorization": f"Bearer {mismatch_secret}"},
+    )
+    assert response.status_code == 401
+
+
+def test_missing_tenant_ownership_store_fails_closed(env: Env) -> None:
+    data = env.org_with_owner()
+    record, secret = issue_api_key(
+        env.key_store,
+        project_id=data["ws"].id,
+        name="ownership-unavailable",
+        organisation_id=data["org"].id,
+        workspace_id=data["ws"].id,
+    )
+    env.state.tenancy_store = None  # type: ignore[attr-defined]
+    response = env.client.post(
+        "/v1/chat/completions",
+        json={"model": "primary", "messages": [{"role": "user", "content": "hi"}]},
+        headers={"Authorization": f"Bearer {secret}"},
+    )
+    assert response.status_code == 503
+    assert response.json()["detail"]["error"]["type"] == "tenant_project_ownership_unavailable"
+
+
+def test_archived_tenant_workspace_refuses_existing_key(env: Env) -> None:
+    data = env.org_with_owner()
+    ws = env.add_workspace(data["org"].id, "archivable", "Archivable")
+    record, secret = issue_api_key(
+        env.key_store,
+        project_id=ws.id,
+        name="archived-workspace",
+        organisation_id=data["org"].id,
+        workspace_id=ws.id,
+    )
+    assert authenticate_api_key(env.key_store, secret) is not None
+    archived = env.tenancy.archive_workspace(data["org"].id, ws.id)
+    assert archived is not None
+    response = env.client.post(
+        "/v1/chat/completions",
+        json={"model": "primary", "messages": [{"role": "user", "content": "hi"}]},
+        headers={"Authorization": f"Bearer {secret}"},
+    )
+    assert response.status_code == 401
 
 
 def test_expired_key_refused_401_on_v1(env: Env) -> None:
@@ -884,7 +969,7 @@ def test_tenant_key_write_writes_one_tenant_audit_row_without_secret(env: Env) -
     owner = env.login("owner@acme.example")
     created = owner.post(
         "/admin/api-keys",
-        json={"project_id": "p", "name": "audited", "workspace_id": ws1.id},
+        json={"project_id": ws1.id, "name": "audited", "workspace_id": ws1.id},
         headers=CSRF,
     )
     assert created.status_code == 201

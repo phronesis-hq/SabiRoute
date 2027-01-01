@@ -50,7 +50,8 @@ def test_admin_reflects_live_request_traffic(monkeypatch):
     assert metrics["requests_failed"] == 1
     assert metrics["requests_by_model"]["primary"] == 1
 
-    assert "primary" in latency
+    assert "primary" not in latency
+    assert "secondary" in latency
     assert errors == {"server": 1}
     assert usage["totals"]["secondary"] == 5
     route_attempts = key_usage["items"][0]["routing_decisions"]

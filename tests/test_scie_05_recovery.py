@@ -26,6 +26,7 @@ from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
+from sabiroute.config.models import DeferredFeaturesSettings
 from sabiroute.context_intelligence.compression import DiffCompactor, JsonCompactor
 from sabiroute.context_intelligence.config import ContextIntelligenceSettings
 from sabiroute.context_intelligence.contracts import OptimizationContext
@@ -453,8 +454,15 @@ def _app_client(
     settings: ContextIntelligenceSettings | None = None,
 ) -> TestClient:
     config = make_config()
-    if settings is not None:
-        config = config.model_copy(update={"context_intelligence": settings})
+    context_settings = settings or config.context_intelligence.model_copy(
+        update={"enabled": True}
+    )
+    config = config.model_copy(
+        update={
+            "deferred_features": DeferredFeaturesSettings(scie=True),
+            "context_intelligence": context_settings,
+        }
+    )
     state = build_gateway_state(
         config=config, client=StubLiteLLMClient(), key_store=InMemoryApiKeyStore()
     )
@@ -556,7 +564,7 @@ def test_recovery_routes_retrieve_stats_purge_and_delete(monkeypatch):
 
 def test_recovery_routes_report_503_when_disabled(monkeypatch):
     settings = ContextIntelligenceSettings.model_validate(
-        {"enabled": False, "mode": "observe", "recovery": {"enabled": False}}
+        {"enabled": True, "mode": "observe", "recovery": {"enabled": False}}
     )
     with _app_client(monkeypatch, settings=settings) as client:
         response = client.get("/internal/context/recovery/stats", headers=HEADERS)
@@ -967,7 +975,7 @@ def test_disabled_recovery_rejects_explicit_and_cached_stores(monkeypatch):
     disabled = _settings_with_recovery("local")
     disabled = ContextIntelligenceSettings.model_validate(
         {
-            "enabled": False,
+            "enabled": True,
             "mode": "observe",
             "recovery": {"enabled": False, "backend": "local"},
         }

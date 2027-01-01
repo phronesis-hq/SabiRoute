@@ -2,6 +2,15 @@
 # SabiRoute — LiteLLM Proxy Configuration
 # ============================================================
 #
+# Deferred-router migration (INV-02):
+#   - Existing tenant deployments: set deferred_features.tenant=true.
+#   - Billing deployments: set deferred_features.tenant=true and
+#     deferred_features.billing=true, with billing.enabled=true.
+#   - Omitted deferred_features flags leave those routes absent (404).
+#   - MCP/admin/SCIE/shared-inference/legal have separate
+#     deferred_features.<flag>=true opt-ins.
+#   - This file intentionally contains no activation values.
+#
 # Purpose:
 #   Provider/model verification stage.
 #
@@ -12,6 +21,16 @@
 #   - Do not place API keys directly in this file.
 #
 # ============================================================
+#
+# Deferred routes are opt-in. Omitted flags leave routes absent (404):
+#   deferred_features:
+#     tenant: true          # tenant routes; also requires cloud_account.enabled
+#     billing: true         # billing routes; requires tenant + billing.enabled
+#     scie: true            # SCIE routes; context_intelligence.enabled is required
+#     mcp: true
+#     admin_extensions: true
+#     shared_inference: true
+#     legal: true
 
 model_list:
 
@@ -23,7 +42,7 @@ model_list:
     litellm_params:
       model: openai/gpt-4o-mini
       api_key: os.environ/OPENAI_API_KEY
-      num_retries: 1
+      num_retries: 0
     # price source: litellm map: gpt-4o-mini
     input_cost_per_million_tokens: 0.15
     output_cost_per_million_tokens: 0.60
@@ -50,7 +69,7 @@ model_list:
     litellm_params:
       model: gemini/gemini-3.8-flash
       api_key: os.environ/GEMINI_API_KEY
-      num_retries: 1
+      num_retries: 0
     # Runtime-verified 2026-10-08: non-empty text completion through LiteLLM.
     # No other Gemini capability is inferred from this chat-only probe.
     # price source: litellm map: gemini/gemini-3.8-flash
@@ -79,7 +98,7 @@ model_list:
     litellm_params:
       model: groq/openai/gpt-oss-120b
       api_key: os.environ/GROQ_API_KEY
-      num_retries: 1
+      num_retries: 0
     # Runtime-verified 2026-10-08: non-empty completion and incremental SSE
     # through SabiRoute -> LiteLLM using the configured Groq deployment.
     # price source: litellm map: groq/openai/gpt-oss-120b
@@ -108,7 +127,7 @@ model_list:
     litellm_params:
       model: together_ai/openai/gpt-oss-120B
       api_key: os.environ/TOGETHERAI_API_KEY
-      num_retries: 1
+      num_retries: 0
     # price source: litellm map: together_ai/openai/gpt-oss-120b
     input_cost_per_million_tokens: 0.15
     output_cost_per_million_tokens: 0.60
@@ -123,7 +142,7 @@ model_list:
     litellm_params:
       model: deepinfra/meta-llama/Meta-Llama-3-70B-Instruct
       api_key: os.environ/DEEPINFRA_API_KEY
-      num_retries: 1
+      num_retries: 0
     # price source: DeepInfra /models/list: Meta-Llama-3-70B-Instruct
     input_cost_per_million_tokens: 0.30
     output_cost_per_million_tokens: 0.40
@@ -138,7 +157,7 @@ model_list:
     litellm_params:
       model: moonshot/kimi-k3.1-pro
       api_key: os.environ/MOONSHOT_API_KEY
-      num_retries: 1
+      num_retries: 0
     # price source: litellm map: moonshot/kimi-k3.1-pro
     input_cost_per_million_tokens: 2.00
     output_cost_per_million_tokens: 10.00
@@ -153,7 +172,7 @@ model_list:
     litellm_params:
       model: minimax/MiniMax-M3
       api_key: os.environ/MINIMAX_API_KEY
-      num_retries: 1
+      num_retries: 0
       api_base: https://api.minimax.io/v1
     # price source: litellm map: minimax/MiniMax-M3
     input_cost_per_million_tokens: 0.30
@@ -169,7 +188,7 @@ model_list:
     litellm_params:
       model: cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast
       api_key: os.environ/CLOUDFLARE_API_KEY
-      num_retries: 1
+      num_retries: 0
       account_id: os.environ/CLOUDFLARE_ACCOUNT_ID
     # price source: litellm map: cloudflare llama-3.3-70b-fp8-fast
     input_cost_per_million_tokens: 0.293
@@ -197,7 +216,7 @@ model_list:
     litellm_params:
       model: openrouter/google/gemini-3.8-flash
       api_key: os.environ/OPENROUTER_API_KEY
-      num_retries: 1
+      num_retries: 0
     # C0 source typing (Operation Compass): upstream aggregator, SabiRoute-held
     # credential in the environment (AR-OD-A3, AR-OD-A5). price_source says the
     # numbers below are declared here, not a live provider feed.
@@ -232,7 +251,7 @@ model_list:
     litellm_params:
       model: huggingface/meta-llama/Llama-3.3-70B-Instruct
       api_key: os.environ/HF_TOKEN
-      num_retries: 1
+      num_retries: 0
     # price source: pass-through, no HF markup; provider rate = deepinfra llama-3.3-70b
     input_cost_per_million_tokens: 0.23
     output_cost_per_million_tokens: 0.40
@@ -247,7 +266,7 @@ model_list:
     litellm_params:
       model: cerebras/gpt-oss-120b
       api_key: os.environ/CEREBRAS_API_KEY
-      num_retries: 1
+      num_retries: 0
     # price source: litellm map: cerebras/gpt-oss-120b
     input_cost_per_million_tokens: 0.35
     output_cost_per_million_tokens: 0.75
@@ -263,7 +282,7 @@ model_list:
       model: nvidia_nim/nvidia/nemotron-3.5-bolt-e4b
       api_base: https://integrate.api.nvidia.com/v1
       api_key: os.environ/NVIDIA_NIM_API_KEY
-      num_retries: 1
+      num_retries: 0
     # price source: free NIM API catalog, no per-token charge
     input_cost_per_million_tokens: 0
     output_cost_per_million_tokens: 0
@@ -290,7 +309,7 @@ model_list:
     litellm_params:
       model: cohere_chat/command-a-03-2025
       api_key: os.environ/COHERE_API_KEY
-      num_retries: 1
+      num_retries: 0
     # price source: litellm map: command-a-03-2025
     input_cost_per_million_tokens: 2.50
     output_cost_per_million_tokens: 10.00
@@ -318,7 +337,7 @@ model_list:
       model: openai/openai
       api_base: https://gen.pollinations.ai/v1
       api_key: os.environ/POLLINATION_API_KEY
-      num_retries: 1
+      num_retries: 0
     # price source: free public API, no per-token charge
     input_cost_per_million_tokens: 0
     output_cost_per_million_tokens: 0
