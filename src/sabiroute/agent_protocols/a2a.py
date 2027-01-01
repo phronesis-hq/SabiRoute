@@ -84,12 +84,13 @@ def validate_a2a_peers(settings: A2ASettings) -> None:
 
 @dataclass
 class A2ATask:
-    """One task. ``result`` is whatever the caller asked for, unmodified."""
+    """One task; ownerless legacy entries are never exposed by the HTTP API."""
 
     id: str
     state: str
     model: str
     created_at: float
+    owner_key_id: str | None = None
     result: dict[str, Any] | None = None
     error: str | None = None
 
@@ -113,7 +114,9 @@ class TaskStore:
                 self._tasks.popitem(last=False)
                 self.evictions += 1
 
-    def get(self, task_id: str) -> A2ATask | None:
+    def get(self, task_id: str, *, owner_key_id: str) -> A2ATask | None:
+        if not owner_key_id:
+            return None
         now = time.monotonic()
         with self._lock:
             task = self._tasks.get(task_id)
@@ -122,6 +125,8 @@ class TaskStore:
             if now - task.created_at > self.ttl_seconds:
                 self._tasks.pop(task_id, None)
                 self.expirations += 1
+                return None
+            if getattr(task, "owner_key_id", None) != owner_key_id:
                 return None
             self._tasks.move_to_end(task_id)
             return task
@@ -234,6 +239,12 @@ def build_router(state: Any, settings: A2ASettings) -> APIRouter:
         request: Request,
     ) -> dict[str, Any]:
         identity = getattr(request.state, "api_identity", None)
+        owner_key_id = getattr(identity, "key_id", None)
+        if not isinstance(owner_key_id, str) or not owner_key_id.strip():
+            raise HTTPException(
+                status_code=401,
+                detail="authenticated API key identity required",
+            )
         allowed = getattr(identity, "allowed_models", None)
         if allowed is not None and payload.model not in allowed:
             raise HTTPException(
@@ -251,6 +262,7 @@ def build_router(state: Any, settings: A2ASettings) -> APIRouter:
             state=STATE_SUBMITTED,
             model=payload.model,
             created_at=time.monotonic(),
+            owner_key_id=owner_key_id,
         )
         store.put(task)
         # The task settles before the response: a peer that submits and polls
@@ -263,8 +275,12 @@ def build_router(state: Any, settings: A2ASettings) -> APIRouter:
         return {"id": task.id, "state": task.state, "model": task.model}
 
     @router.get("/a2a/tasks/{task_id}", dependencies=[Depends(require_client_key)])
-    def get_task(task_id: str) -> dict[str, Any]:
-        task = store.get(task_id)
+    def get_task(task_id: str, request: Request) -> dict[str, Any]:
+        identity = getattr(request.state, "api_identity", None)
+        owner_key_id = getattr(identity, "key_id", None)
+        if not isinstance(owner_key_id, str) or not owner_key_id.strip():
+            raise HTTPException(status_code=404, detail="task not found")
+        task = store.get(task_id, owner_key_id=owner_key_id)
         if task is None:
             raise HTTPException(status_code=404, detail="task not found")
         return {

@@ -14,6 +14,7 @@ from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config, provis
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
+from sabiroute.config.models import DeferredFeaturesSettings
 from sabiroute.freepool.eligibility import (
     SHARED_INFERENCE_DISABLED,
     FreePoolPolicy,
@@ -31,7 +32,17 @@ ENABLED_POLICY = FreePoolPolicy(enabled=True, eligible_deployments=frozenset({"p
 
 def make_client(stub, *, policy=ENABLED_POLICY, monkeypatch=None):
     state = build_gateway_state(
-        config=make_config(), client=stub, key_store=InMemoryApiKeyStore(), free_pool=policy
+        config=make_config().model_copy(
+            update={
+                "deferred_features": DeferredFeaturesSettings(
+                    admin_extensions=True,
+                    shared_inference=True,
+                )
+            }
+        ),
+        client=stub,
+        key_store=InMemoryApiKeyStore(),
+        free_pool=policy,
     )
     key = provision_test_key(state)
     if monkeypatch is not None:
@@ -379,7 +390,16 @@ def test_admin_mutation_without_store_is_503(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setenv("SABIROUTE_ADMIN_KEY", ADMIN_KEY)
     state = build_gateway_state(
-        config=make_config(), client=StubLiteLLMClient(), free_pool=ENABLED_POLICY
+        config=make_config().model_copy(
+            update={
+                "deferred_features": DeferredFeaturesSettings(
+                    admin_extensions=True,
+                    shared_inference=True,
+                )
+            }
+        ),
+        client=StubLiteLLMClient(),
+        free_pool=ENABLED_POLICY,
     )
     client = TestClient(create_app(state=state))
 

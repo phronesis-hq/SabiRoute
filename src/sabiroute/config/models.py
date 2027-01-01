@@ -1260,6 +1260,19 @@ class SavingsLedgerSettings(BaseModel):
         return value
 
 
+class DeferredFeaturesSettings(BaseModel):
+    """Explicit opt-ins for deferred, experimental and product surfaces."""
+
+    scie: bool = False
+    mcp: bool = False
+    admin_extensions: bool = False
+    shared_inference: bool = False
+    legal: bool = False
+    tenant: bool = False
+    billing: bool = False
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
 class SabiRouteConfig(BaseModel):
     """The full configuration shape used by SabiRoute."""
 
@@ -1338,6 +1351,11 @@ class SabiRouteConfig(BaseModel):
     # S1 (WP-02, Phase 58): tenant member OIDC verifier settings. Off by default.
     tenant_oidc: TenantOidcSettings = Field(default_factory=TenantOidcSettings)
     billing: BillingSettings = Field(default_factory=BillingSettings)
+    # INV-02: deferred/product surfaces remain absent unless explicitly enabled.
+    # These flags are not secrets and are never inferred from deployment state.
+    deferred_features: DeferredFeaturesSettings = Field(
+        default_factory=lambda: DeferredFeaturesSettings()
+    )
     free_pool: FreePoolSettings = Field(default_factory=FreePoolSettings)
     # SCIE-01 (phase 64): the context-intelligence engine. Off by default;
     # an absent block means disabled and behaviour is byte-identical to a
@@ -1352,6 +1370,36 @@ class SabiRouteConfig(BaseModel):
     # request path is byte-identical to a deployment without TE-2.
     cache_alignment: CacheAlignmentConfig = Field(default_factory=CacheAlignmentConfig)
     model_config = ConfigDict(extra="allow", frozen=True)
+
+    @model_validator(mode="after")
+    def _validate_deferred_feature_consistency(self) -> SabiRouteConfig:
+        deferred = self.deferred_features
+        if deferred.shared_inference and not deferred.admin_extensions:
+            raise ValueError(
+                "deferred_features.shared_inference requires "
+                "deferred_features.admin_extensions"
+            )
+        if deferred.tenant and not self.cloud_account.enabled:
+            raise ValueError(
+                "deferred_features.tenant requires cloud_account.enabled"
+            )
+        if deferred.billing and not deferred.tenant:
+            raise ValueError(
+                "deferred_features.billing requires deferred_features.tenant"
+            )
+        if deferred.billing and not self.billing.enabled:
+            raise ValueError(
+                "deferred_features.billing requires billing.enabled"
+            )
+        if deferred.scie and not self.context_intelligence.enabled:
+            raise ValueError(
+                "deferred_features.scie requires context_intelligence.enabled"
+            )
+        if self.context_intelligence.enabled and not deferred.scie:
+            raise ValueError(
+                "context_intelligence.enabled requires deferred_features.scie"
+            )
+        return self
 
     @classmethod
     def from_mapping(cls, raw: dict[str, Any]) -> SabiRouteConfig:

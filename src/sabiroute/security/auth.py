@@ -111,9 +111,41 @@ async def require_client_key(
         ) from None
     if record is None:
         raise _unauthorized()
+    project_id = record.project_id
+    if record.organisation_id is not None or record.workspace_id is not None:
+        if record.organisation_id is None or record.workspace_id is None:
+            raise _unauthorized()
+        if record.project_id != record.workspace_id:
+            raise _unauthorized()
+        state = getattr(request.app.state, "gateway", None)
+        tenancy = getattr(state, "tenancy_store", None)
+        if tenancy is None:
+            raise _unavailable(
+                "Tenant project ownership is unavailable.",
+                "tenant_project_ownership_unavailable",
+            )
+        try:
+            organisation = tenancy.get_organisation(record.organisation_id)
+            workspace = tenancy.get_workspace(
+                record.organisation_id,
+                record.workspace_id,
+            )
+        except Exception:  # noqa: BLE001 - ownership store faults fail closed
+            raise _unavailable(
+                "Tenant project ownership is unavailable.",
+                "tenant_project_ownership_unavailable",
+            ) from None
+        if (
+            organisation is None
+            or getattr(organisation, "status", None) != "active"
+            or workspace is None
+            or getattr(workspace, "archived_at", None) is not None
+        ):
+            raise _unauthorized()
+        project_id = workspace.id
     request.state.api_identity = ApiKeyIdentity(
         key_id=record.key_id,
-        project_id=record.project_id,
+        project_id=project_id,
         lineage_id=record.lineage_id,
         allowed_models=record.allowed_models,
         allowed_providers=record.allowed_providers,
