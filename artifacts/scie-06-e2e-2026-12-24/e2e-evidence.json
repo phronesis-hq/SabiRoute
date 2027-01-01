@@ -1,0 +1,735 @@
+{
+  "schema": "scie-06-e2e-evidence/1",
+  "recorded_at": "2026-12-24T16:48:28+00:00",
+  "repository": "SabiRoute",
+  "head": "0c101c5679c534365aa997cc8ef35aecc08667da",
+  "branch": "main",
+  "python": "3.11.15",
+  "executable": "[HOME]/My ML Hub/SabiRoute/.venv/bin/python",
+  "working_tree": "[HOME]/My ML Hub/SabiRoute",
+  "settings": {
+    "developer_output.enabled": true,
+    "developer_output.lossy_enabled": false
+  },
+  "api": "sabiroute.context_intelligence.developer_output.optimize_command_output",
+  "scope_note": [
+    "SCIE-06 is a local developer tool, default-off, not in the gateway request path. Captured outputs were sanitized ([HOME]) before writing this file."
+  ],
+  "rtk": {
+    "available": false,
+    "path": null,
+    "version": null,
+    "comparison": "rtk_not_available"
+  },
+  "rtk_note": "RTK is not installed and the license/API review is pending; no RTK comparison numbers are claimed.",
+  "cases": [
+    {
+      "name": "git_status_short",
+      "command": "git status --short",
+      "exit_status_raw": 0,
+      "exit_status_returned": 0,
+      "stdout_bytes_before": 6582,
+      "stdout_bytes_after": 6582,
+      "stdout_changed": false,
+      "stdout_sha256_before": "518519f1d27df9de3e2cd07051c5edcaa9be526335cb75eca64983c0409590b2",
+      "stdout_sha256_after": "518519f1d27df9de3e2cd07051c5edcaa9be526335cb75eca64983c0409590b2",
+      "stderr_bytes": 0,
+      "stderr_sha256_before": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256_after": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "before_token_estimate": 6582,
+      "after_token_estimate": 6582,
+      "tokens_saved": 0,
+      "failing_marker_count": 0,
+      "correctness": {
+        "exit_status_preserved": true,
+        "stderr_byte_equal": true,
+        "failing_names_present": true,
+        "recoverable": true,
+        "streams_not_merged": true,
+        "failed_run_not_summarised_to_failure_only": true
+      },
+      "correct": true,
+      "transform_record": {
+        "adapter": "git",
+        "applied": false,
+        "reason": "no_reduction",
+        "command": "git status --short",
+        "exit_status": 0,
+        "stdout_sha256": "518519f1d27df9de3e2cd07051c5edcaa9be526335cb75eca64983c0409590b2",
+        "stdout_bytes": 6582,
+        "stdout_bytes_after": 6582,
+        "stderr_bytes": 0,
+        "stderr_verbatim": true,
+        "exit_status_verbatim": true,
+        "lossy_requested": false,
+        "preview": false,
+        "fields": {
+          "command": "git status --short",
+          "exit_code": 0,
+          "stdout_sha256": "518519f1d27df9de3e2cd07051c5edcaa9be526335cb75eca64983c0409590b2",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stderr_verbatim": true,
+          "errors": [],
+          "warnings": [],
+          "file_references": [
+            {
+              "path": "PHASE_SWEEP_00-77_STATUS.md",
+              "line": null
+            },
+            {
+              "path": "README.md",
+              "line": null
+            },
+            {
+              "path": "docs/planning/PHASE_MAP.md",
+              "line": null
+            },
+            {
+              "path": "docs/scie-06-developer-output-optimizer.md",
+              "line": null
+            },
+            {
+              "path": "web/dashboard/landing.c",
+              "line": null
+            },
+            {
+              "path": "AGENTS.md",
+              "line": null
+            },
+            {
+              "path": "CULTURE.md",
+              "line": null
+            },
+            {
+              "path": "OPENRIG_CHEF_P_BOOTSTRAP.md",
+              "line": null
+            },
+            {
+              "path": "OPENRIG_FACTORY_RIG.yaml",
+              "line": null
+            },
+            {
+              "path": "PHASE_SWEEP_STATUS.md",
+              "line": null
+            },
+            {
+              "path": "SabiRoute-Developer-Master-Technical-Build-Report-Updated-2026-10-22-SabiChat-Updates.md",
+              "line": null
+            },
+            {
+              "path": "SabiRoute-Master-Build-Checklist-v1.2-CANDIDATE.md",
+              "line": null
+            },
+            {
+              "path": "SabiRoute-README-draft.md",
+              "line": null
+            },
+            {
+              "path": "SabiRoute_Developer_Workflow_Overhaul_Plan.md",
+              "line": null
+            },
+            {
+              "path": "SabiRoute_Master_Release_Prompt_UPDATED_2026-10-18.md",
+              "line": null
+            },
+            {
+              "path": "artifacts/PHASE-00-20-TO-DONE-2026-12-03.md",
+              "line": null
+            },
+            {
+              "path": "artifacts/a14-bump.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/a14-const.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-design-spec-20261128.md",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-1024.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-anim-final.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-anim.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-animctx.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-dom.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-fetch.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-key.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-light.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-measure.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-sep.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-sidebar.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-verdict.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-visual-spec-20261128.md",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v4-mock.h",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v4-plan.md",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v4.1-design-review-20261128.md",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v4.1-mock.h",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v4.1-spec.md",
+              "line": null
+            },
+            {
+              "path": "artifacts/dashboard-expansion/CORRECTIONS-LEDGER-2026-12-01.md",
+              "line": null
+            },
+            {
+              "path": "artifacts/drift-selector.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/loadtest-28348bd-20261205T173835.js",
+              "line": null
+            }
+          ],
+          "test_totals": [],
+          "failing_tests": [],
+          "recovery_reference": null
+        },
+        "optimizer": "terminal",
+        "optimizer_version": "1.0.0",
+        "loss_class": "lossless",
+        "failure": "none",
+        "reversible": true,
+        "recovery_ref": null,
+        "original_token_estimate": 6582,
+        "optimized_token_estimate": 6582,
+        "tokens_saved": 0,
+        "change_explanation": "terminal@1.0.0; unchanged; no_reduction",
+        "warnings": []
+      }
+    },
+    {
+      "name": "git_status_long",
+      "command": "git status",
+      "exit_status_raw": 0,
+      "exit_status_returned": 0,
+      "stdout_bytes_before": 6649,
+      "stdout_bytes_after": 6649,
+      "stdout_changed": false,
+      "stdout_sha256_before": "2a485c8ad51fd0edfe96cda75f68fb34ca6e26819f30db6559f6f4d032563737",
+      "stdout_sha256_after": "2a485c8ad51fd0edfe96cda75f68fb34ca6e26819f30db6559f6f4d032563737",
+      "stderr_bytes": 0,
+      "stderr_sha256_before": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256_after": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "before_token_estimate": 6649,
+      "after_token_estimate": 6649,
+      "tokens_saved": 0,
+      "failing_marker_count": 0,
+      "correctness": {
+        "exit_status_preserved": true,
+        "stderr_byte_equal": true,
+        "failing_names_present": true,
+        "recoverable": true,
+        "streams_not_merged": true,
+        "failed_run_not_summarised_to_failure_only": true
+      },
+      "correct": true,
+      "transform_record": {
+        "adapter": "git",
+        "applied": false,
+        "reason": "no_reduction",
+        "command": "git status",
+        "exit_status": 0,
+        "stdout_sha256": "2a485c8ad51fd0edfe96cda75f68fb34ca6e26819f30db6559f6f4d032563737",
+        "stdout_bytes": 6649,
+        "stdout_bytes_after": 6649,
+        "stderr_bytes": 0,
+        "stderr_verbatim": true,
+        "exit_status_verbatim": true,
+        "lossy_requested": false,
+        "preview": false,
+        "fields": {
+          "command": "git status",
+          "exit_code": 0,
+          "stdout_sha256": "2a485c8ad51fd0edfe96cda75f68fb34ca6e26819f30db6559f6f4d032563737",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stderr_verbatim": true,
+          "errors": [],
+          "warnings": [],
+          "file_references": [
+            {
+              "path": "PHASE_SWEEP_00-77_STATUS.md",
+              "line": null
+            },
+            {
+              "path": "README.md",
+              "line": null
+            },
+            {
+              "path": "docs/planning/PHASE_MAP.md",
+              "line": null
+            },
+            {
+              "path": "docs/scie-06-developer-output-optimizer.md",
+              "line": null
+            },
+            {
+              "path": "web/dashboard/landing.c",
+              "line": null
+            },
+            {
+              "path": "AGENTS.md",
+              "line": null
+            },
+            {
+              "path": "CULTURE.md",
+              "line": null
+            },
+            {
+              "path": "OPENRIG_CHEF_P_BOOTSTRAP.md",
+              "line": null
+            },
+            {
+              "path": "OPENRIG_FACTORY_RIG.yaml",
+              "line": null
+            },
+            {
+              "path": "PHASE_SWEEP_STATUS.md",
+              "line": null
+            },
+            {
+              "path": "SabiRoute-Developer-Master-Technical-Build-Report-Updated-2026-10-22-SabiChat-Updates.md",
+              "line": null
+            },
+            {
+              "path": "SabiRoute-Master-Build-Checklist-v1.2-CANDIDATE.md",
+              "line": null
+            },
+            {
+              "path": "SabiRoute-README-draft.md",
+              "line": null
+            },
+            {
+              "path": "SabiRoute_Developer_Workflow_Overhaul_Plan.md",
+              "line": null
+            },
+            {
+              "path": "SabiRoute_Master_Release_Prompt_UPDATED_2026-10-18.md",
+              "line": null
+            },
+            {
+              "path": "artifacts/PHASE-00-20-TO-DONE-2026-12-03.md",
+              "line": null
+            },
+            {
+              "path": "artifacts/a14-bump.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/a14-const.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-design-spec-20261128.md",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-1024.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-anim-final.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-anim.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-animctx.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-dom.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-fetch.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-key.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-light.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-measure.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-sep.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-sidebar.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-verdict.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v2-visual-spec-20261128.md",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v4-mock.h",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v4-plan.md",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v4.1-design-review-20261128.md",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v4.1-mock.h",
+              "line": null
+            },
+            {
+              "path": "artifacts/console-v4.1-spec.md",
+              "line": null
+            },
+            {
+              "path": "artifacts/dashboard-expansion/CORRECTIONS-LEDGER-2026-12-01.md",
+              "line": null
+            },
+            {
+              "path": "artifacts/drift-selector.js",
+              "line": null
+            },
+            {
+              "path": "artifacts/loadtest-28348bd-20261205T173835.js",
+              "line": null
+            }
+          ],
+          "test_totals": [],
+          "failing_tests": [],
+          "recovery_reference": null
+        },
+        "optimizer": "terminal",
+        "optimizer_version": "1.0.0",
+        "loss_class": "lossless",
+        "failure": "none",
+        "reversible": true,
+        "recovery_ref": null,
+        "original_token_estimate": 6649,
+        "optimized_token_estimate": 6649,
+        "tokens_saved": 0,
+        "change_explanation": "terminal@1.0.0; unchanged; no_reduction",
+        "warnings": []
+      }
+    },
+    {
+      "name": "pytest_verbose_pass",
+      "command": "python -m pytest -v tests/test_scie_06_developer_output.py",
+      "exit_status_raw": 0,
+      "exit_status_returned": 0,
+      "stdout_bytes_before": 9631,
+      "stdout_bytes_after": 628,
+      "stdout_changed": true,
+      "stdout_sha256_before": "a97faf21bddf034df55ee4e14ea12d7bf0352ab8a5a78ad04ec01f20e961be3b",
+      "stdout_sha256_after": "fa2e14a83d1f759246baead151a75a5a4f6ca805fb2fe91a771b38d3c5a44e7b",
+      "stderr_bytes": 0,
+      "stderr_sha256_before": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256_after": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "before_token_estimate": 9631,
+      "after_token_estimate": 628,
+      "tokens_saved": 9003,
+      "failing_marker_count": 1,
+      "correctness": {
+        "exit_status_preserved": true,
+        "stderr_byte_equal": true,
+        "failing_names_present": true,
+        "recoverable": true,
+        "streams_not_merged": true,
+        "failed_run_not_summarised_to_failure_only": true
+      },
+      "correct": true,
+      "transform_record": {
+        "adapter": "tests",
+        "applied": true,
+        "reason": "applied",
+        "command": "python -m pytest -v tests/test_scie_06_developer_output.py",
+        "exit_status": 0,
+        "stdout_sha256": "a97faf21bddf034df55ee4e14ea12d7bf0352ab8a5a78ad04ec01f20e961be3b",
+        "stdout_bytes": 9631,
+        "stdout_bytes_after": 628,
+        "stderr_bytes": 0,
+        "stderr_verbatim": true,
+        "exit_status_verbatim": true,
+        "lossy_requested": false,
+        "preview": false,
+        "fields": {
+          "command": "python -m pytest -v tests/test_scie_06_developer_output.py",
+          "exit_code": 0,
+          "stdout_sha256": "a97faf21bddf034df55ee4e14ea12d7bf0352ab8a5a78ad04ec01f20e961be3b",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stderr_verbatim": true,
+          "errors": [],
+          "warnings": [],
+          "file_references": [
+            {
+              "path": "pyproject.toml",
+              "line": null
+            },
+            {
+              "path": "tests/test_scie_06_developer_output.py",
+              "line": null
+            }
+          ],
+          "test_totals": [
+            "============================== 87 passed in 0.33s =============================="
+          ],
+          "failing_tests": [],
+          "recovery_reference": null
+        },
+        "optimizer": "terminal",
+        "optimizer_version": "1.0.0",
+        "loss_class": "lossless",
+        "failure": "none",
+        "reversible": true,
+        "recovery_ref": null,
+        "original_token_estimate": 9631,
+        "optimized_token_estimate": 628,
+        "tokens_saved": 9003,
+        "change_explanation": "terminal@1.0.0; command_family=1; exit_code_lines_preserved=0; failing_test_lines_preserved=0; lines_after=12; lines_before=98; passing_lines_summarised=87; repeated_groups=0; stderr_lines_preserved=0; lossless",
+        "warnings": [],
+        "lossless_original_sha256": "a97faf21bddf034df55ee4e14ea12d7bf0352ab8a5a78ad04ec01f20e961be3b",
+        "optimized_sha256": "fa2e14a83d1f759246baead151a75a5a4f6ca805fb2fe91a771b38d3c5a44e7b"
+      }
+    },
+    {
+      "name": "pytest_verbose_fail_harness_pin_drift",
+      "command": "python -m pytest -v tests/test_harness_conformance_r2b.py",
+      "exit_status_raw": 1,
+      "exit_status_returned": 1,
+      "stdout_bytes_before": 4460,
+      "stdout_bytes_after": 2916,
+      "stdout_changed": true,
+      "stdout_sha256_before": "3d7dd9d8740f2f7ba630e84616fa02fda697ca72cd2cf2c2aa7d53f02415612b",
+      "stdout_sha256_after": "1aa81780bd76807e2f3b38ce73a2f675a402d2f5a0d8d344a43e6d78a5a0f1d2",
+      "stderr_bytes": 0,
+      "stderr_sha256_before": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256_after": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "before_token_estimate": 4460,
+      "after_token_estimate": 2916,
+      "tokens_saved": 1544,
+      "failing_marker_count": 32,
+      "correctness": {
+        "exit_status_preserved": true,
+        "stderr_byte_equal": true,
+        "failing_names_present": true,
+        "recoverable": true,
+        "streams_not_merged": true,
+        "failed_run_not_summarised_to_failure_only": true
+      },
+      "correct": true,
+      "transform_record": {
+        "adapter": "tests",
+        "applied": true,
+        "reason": "applied",
+        "command": "python -m pytest -v tests/test_harness_conformance_r2b.py",
+        "exit_status": 1,
+        "stdout_sha256": "3d7dd9d8740f2f7ba630e84616fa02fda697ca72cd2cf2c2aa7d53f02415612b",
+        "stdout_bytes": 4460,
+        "stdout_bytes_after": 2916,
+        "stderr_bytes": 0,
+        "stderr_verbatim": true,
+        "exit_status_verbatim": true,
+        "lossy_requested": false,
+        "preview": false,
+        "fields": {
+          "command": "python -m pytest -v tests/test_harness_conformance_r2b.py",
+          "exit_code": 1,
+          "stdout_sha256": "3d7dd9d8740f2f7ba630e84616fa02fda697ca72cd2cf2c2aa7d53f02415612b",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stderr_verbatim": true,
+          "errors": [
+            "E       AssertionError: assert '2.1.357' == '2.1.347'",
+            "E         - 2.1.347",
+            "E         ?      ^",
+            "E         + 2.1.357",
+            "FAILED tests/test_harness_conformance_r2b.py::test_pinned_versions_are_what_the_runners_report",
+            "FAILED tests/test_harness_conformance_r2b.py::test_claude_code_conformance_passes"
+          ],
+          "warnings": [],
+          "file_references": [
+            {
+              "path": "pyproject.toml",
+              "line": null
+            },
+            {
+              "path": "tests/test_harness_conformance_r2b.py",
+              "line": null
+            },
+            {
+              "path": "tests/test_harness_conformance_r2b.py",
+              "line": 203
+            },
+            {
+              "path": "Verif...harness/manifests/claude-code.harness.yaml",
+              "line": null
+            },
+            {
+              "path": "evidence.c",
+              "line": null
+            },
+            {
+              "path": "evidence.h",
+              "line": null
+            },
+            {
+              "path": "tests/test_harness_conformance_r2b.py",
+              "line": 222
+            }
+          ],
+          "test_totals": [
+            "======================== 2 failed, 16 passed in 12.83s ========================="
+          ],
+          "failing_tests": [
+            "tests/test_harness_conformance_r2b.py::test_pinned_versions_are_what_the_runners_report",
+            "tests/test_harness_conformance_r2b.py::test_claude_code_conformance_passes"
+          ],
+          "recovery_reference": null
+        },
+        "optimizer": "terminal",
+        "optimizer_version": "1.0.0",
+        "loss_class": "lossless",
+        "failure": "none",
+        "reversible": true,
+        "recovery_ref": null,
+        "original_token_estimate": 4460,
+        "optimized_token_estimate": 2916,
+        "tokens_saved": 1544,
+        "change_explanation": "terminal@1.0.0; command_family=1; exit_code_lines_preserved=0; failing_test_lines_preserved=3; lines_after=58; lines_before=73; passing_lines_summarised=16; repeated_groups=0; stderr_lines_preserved=0; lossless",
+        "warnings": [],
+        "lossless_original_sha256": "3d7dd9d8740f2f7ba630e84616fa02fda697ca72cd2cf2c2aa7d53f02415612b",
+        "optimized_sha256": "1aa81780bd76807e2f3b38ce73a2f675a402d2f5a0d8d344a43e6d78a5a0f1d2"
+      }
+    },
+    {
+      "name": "ruff_check_developer_output",
+      "command": "ruff check src/sabiroute/context_intelligence/developer_output/",
+      "exit_status_raw": 0,
+      "exit_status_returned": 0,
+      "stdout_bytes_before": 19,
+      "stdout_bytes_after": 19,
+      "stdout_changed": false,
+      "stdout_sha256_before": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18",
+      "stdout_sha256_after": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18",
+      "stderr_bytes": 0,
+      "stderr_sha256_before": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256_after": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "before_token_estimate": 19,
+      "after_token_estimate": 19,
+      "tokens_saved": 0,
+      "failing_marker_count": 0,
+      "correctness": {
+        "exit_status_preserved": true,
+        "stderr_byte_equal": true,
+        "failing_names_present": true,
+        "recoverable": true,
+        "streams_not_merged": true,
+        "failed_run_not_summarised_to_failure_only": true
+      },
+      "correct": true,
+      "transform_record": {
+        "adapter": "linters",
+        "applied": false,
+        "reason": "no_reduction",
+        "command": "ruff check src/sabiroute/context_intelligence/developer_output/",
+        "exit_status": 0,
+        "stdout_sha256": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18",
+        "stdout_bytes": 19,
+        "stdout_bytes_after": 19,
+        "stderr_bytes": 0,
+        "stderr_verbatim": true,
+        "exit_status_verbatim": true,
+        "lossy_requested": false,
+        "preview": false,
+        "fields": {
+          "command": "ruff check src/sabiroute/context_intelligence/developer_output/",
+          "exit_code": 0,
+          "stdout_sha256": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stderr_verbatim": true,
+          "errors": [],
+          "warnings": [],
+          "file_references": [],
+          "test_totals": [],
+          "failing_tests": [],
+          "recovery_reference": null
+        },
+        "optimizer": "terminal",
+        "optimizer_version": "1.0.0",
+        "loss_class": "lossless",
+        "failure": "none",
+        "reversible": true,
+        "recovery_ref": null,
+        "original_token_estimate": 19,
+        "optimized_token_estimate": 19,
+        "tokens_saved": 0,
+        "change_explanation": "terminal@1.0.0; unchanged; no_reduction",
+        "warnings": []
+      }
+    }
+  ]
+}
