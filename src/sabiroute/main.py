@@ -422,29 +422,62 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
 
     app.include_router(health_router)
     app.include_router(completions_router)
+    config = getattr(state, "config", None)
+    deferred = getattr(config, "deferred_features", None)
+    context_intelligence = getattr(config, "context_intelligence", None)
+
+    scie_enabled = bool(
+        deferred is not None
+        and getattr(deferred, "scie", False)
+        and getattr(context_intelligence, "enabled", False)
+    )
+    admin_extensions_enabled = bool(
+        deferred is not None and getattr(deferred, "admin_extensions", False)
+    )
+    shared_inference_enabled = bool(
+        deferred is not None
+        and admin_extensions_enabled
+        and getattr(deferred, "shared_inference", False)
+    )
+    mcp_enabled = bool(deferred is not None and getattr(deferred, "mcp", False))
+    tenant_enabled = bool(
+        deferred is not None
+        and getattr(deferred, "tenant", False)
+        and getattr(getattr(config, "cloud_account", None), "enabled", False)
+    )
+    billing_enabled = bool(
+        deferred is not None
+        and tenant_enabled
+        and getattr(deferred, "billing", False)
+        and getattr(getattr(config, "billing", None), "enabled", False)
+    )
+    legal_enabled = bool(deferred is not None and getattr(deferred, "legal", False))
+
     # SCIE-01 (phase 64): read-only effective-policy endpoint. Carries its own
     # require_admin_key dependency, so it is admin-authenticated like its
     # neighbours; no new auth logic.
-    app.include_router(scie_policy_router)
-    # SCIE-05 (phase 68): admin-authenticated recovery store routes
-    # (retrieve/stats/purge/delete). Same require_admin_key dependency.
-    app.include_router(scie_recovery_router)
-    app.include_router(scie_mcp_router)
-    # SCIE-08 (phase 71): admin-authenticated query-aware retrieval routes.
-    app.include_router(scie_retrieval_router)
-    # SCIE-09 (phase 72): admin-authenticated codebase intelligence routes.
-    app.include_router(scie_codebase_router)
-    # SCIE-10 (phase 73): admin-authenticated conversation context routes.
-    app.include_router(scie_conversation_router)
-    app.include_router(scie_semantic_router)
-    # SCIE-12 (phase 75): read-only self-host control-plane hook status.
-    app.include_router(scie_control_plane_router)
+    if scie_enabled:
+        app.include_router(scie_policy_router)
+        # SCIE-05 (phase 68): admin-authenticated recovery store routes
+        # (retrieve/stats/purge/delete). Same require_admin_key dependency.
+        app.include_router(scie_recovery_router)
+        app.include_router(scie_mcp_router)
+        # SCIE-08 (phase 71): admin-authenticated query-aware retrieval routes.
+        app.include_router(scie_retrieval_router)
+        # SCIE-09 (phase 72): admin-authenticated codebase intelligence routes.
+        app.include_router(scie_codebase_router)
+        # SCIE-10 (phase 73): admin-authenticated conversation context routes.
+        app.include_router(scie_conversation_router)
+        app.include_router(scie_semantic_router)
+        # SCIE-12 (phase 75): read-only self-host control-plane hook status.
+        app.include_router(scie_control_plane_router)
     app.include_router(model_discovery_router)
     app.include_router(admin_router)
     # FS-002. Read-only capability and decision-record surface; carries its own
     # require_admin_key dependency, so it is admin-authenticated like admin_router.
-    app.include_router(decisions_admin_router)
-    app.include_router(cost_admin_router)
+    if admin_extensions_enabled:
+        app.include_router(decisions_admin_router)
+        app.include_router(cost_admin_router)
     # TBR-10: three read-only memory admin routes (status/counts/search), carrying
     # the same require_admin_key dependency as every other /admin surface.
     from sabiroute.api.agent_admin import router as agent_admin_router
@@ -468,12 +501,13 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
     from sabiroute.api.models_admin import router as models_admin_router
     from sabiroute.api.radar_admin import router as radar_admin_router
 
-    app.include_router(agent_admin_router)
-    app.include_router(config_admin_router)
-    app.include_router(config_summary_admin_router)
-    app.include_router(memory_admin_router)
-    app.include_router(memory_lifecycle_router)
-    app.include_router(memory_proposal_router)
+    if admin_extensions_enabled:
+        app.include_router(agent_admin_router)
+        app.include_router(config_admin_router)
+        app.include_router(config_summary_admin_router)
+        app.include_router(memory_admin_router)
+        app.include_router(memory_lifecycle_router)
+        app.include_router(memory_proposal_router)
     # FS-008 S2 (11): seat-scoped proposals. Seats propose; only admins accept.
     # Gated on the harness-plane flag: while it is off the seat surface must be
     # absent, not merely hidden (see test_harness_plane_adds_no_routes_or_commands).
@@ -500,13 +534,16 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
 
         app.add_middleware(SeatDashboard405LogMiddleware)
     # TBR-12 / TBR-13: read-only cache status and conversation metadata/delete.
-    app.include_router(cache_admin_router)
+    if admin_extensions_enabled:
+        app.include_router(cache_admin_router)
     # P-7 slice 3: submit / poll / cancel / pause over HTTP. The routes refuse
     # with a typed 503 unless queue.enabled is set, so an unconfigured
     # deployment has no job surface.
     from sabiroute.api.jobs_admin import router as jobs_admin_router
 
-    app.include_router(jobs_admin_router)
+    queue_enabled = bool(getattr(getattr(config, "queue", None), "enabled", False))
+    if admin_extensions_enabled and queue_enabled:
+        app.include_router(jobs_admin_router)
     # P-6 slice 3: the admin audit trail's read surface. The middleware that
     # fills it is added below, and only when SABIROUTE_ADMIN_AUDIT is set.
     from sabiroute.api.audit_admin import (
@@ -517,10 +554,11 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
         router as audit_admin_router,
     )
 
-    app.include_router(audit_admin_router)
-    app.include_router(conversations_admin_router)
-    app.include_router(radar_admin_router)
-    app.include_router(models_admin_router)
+    if admin_extensions_enabled:
+        app.include_router(audit_admin_router)
+        app.include_router(conversations_admin_router)
+        app.include_router(radar_admin_router)
+        app.include_router(models_admin_router)
     app.include_router(chat_router)
     from sabiroute.protocols.messages import (
         messages_protocol_enabled,
@@ -558,12 +596,13 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
 
     if responses_protocol_enabled():
         app.include_router(responses_router)
-    app.include_router(mcp_router)
-    app.include_router(shutdown_router)
+    if mcp_enabled:
+        app.include_router(mcp_router)
+    if shared_inference_enabled:
+        app.include_router(shutdown_router)
     # S1 (WP-02, Phase 58): tenant member routes, registered only when
     # cloud_account.enabled is true (default false -> routes absent).
-    _cloud_cfg = getattr(getattr(state, "config", None), "cloud_account", None)
-    if bool(getattr(_cloud_cfg, "enabled", False)):
+    if tenant_enabled:
         from sabiroute.api.tenant_admin import tenant_auth_router, tenant_org_router
         from sabiroute.api.tenant_budgets import router as tenant_budgets_router
 
@@ -572,8 +611,7 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
         app.include_router(tenant_budgets_router)
 
         # S4a (WP-05, Phase 84): wallet/checkout routes require BOTH flags.
-        _billing_cfg = getattr(getattr(state, "config", None), "billing", None)
-        if bool(getattr(_billing_cfg, "enabled", False)):
+        if billing_enabled:
             from sabiroute.api.tenant_wallet import router as tenant_wallet_router
             from sabiroute.api.tenant_wallet import webhook_router as billing_webhook_router
 
@@ -597,7 +635,8 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
         # beside the static mounts, outside the cloud_account/billing gates;
         # it reads owner-approved content records (docs/legal/) per request,
         # so an unapproved page stays 404 even with every flag on. No new flag.
-        app.include_router(legal_router)
+        if legal_enabled:
+            app.include_router(legal_router)
     app.add_middleware(DeadlineMiddleware, deadline_seconds=request_deadline_seconds())
     app.add_middleware(BodySizeMiddleware, max_body_bytes=request_max_body_bytes())
     # P-6 slice 3: audit admin writes when the owner opts in. Off by default,

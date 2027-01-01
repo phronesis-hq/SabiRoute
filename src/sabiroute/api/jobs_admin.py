@@ -19,7 +19,6 @@ facade's named reason, never a silent success.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -27,7 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..gateway import GatewayState
 from ..queue.jobs import JobFacade, JobRefusal, SubmitResult
-from ..queue.store import QueueError, QueueStore
+from ..queue.store import QueueStore
 from ..security.auth import require_admin_key
 from ..security.keys import authenticate_api_key
 
@@ -48,7 +47,7 @@ _REFUSAL_STATUS: dict[JobRefusal, int] = {
 class JobSubmitRequest(BaseModel):
     """One job submission. ``body`` is the request the job will replay."""
 
-    idempotency_key: str = Field(min_length=1, max_length=256)
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=256)
     body: dict[str, Any]
     ttl_hours: float | None = Field(default=None, gt=0, le=168)
     model_config = ConfigDict(extra="forbid")
@@ -169,21 +168,20 @@ def _project_for_client_key(request: Request) -> str | None:
 
 @router.post("/admin/jobs", status_code=201)
 def submit_job(request: Request, payload: JobSubmitRequest) -> dict[str, Any]:
-    """Enqueue one job. Resubmitting the same key returns the same job."""
-    facade = _facade(request)
-    try:
-        result = facade.submit(
-            idempotency_key=payload.idempotency_key,
-            scope=_scope_for(request),
-            body=payload.body,
-            ttl_hours=payload.ttl_hours,
-            now=datetime.now(UTC),
-        )
-    except QueueError as exc:
-        raise _refusal(SubmitResult(refusal=JobRefusal.QUEUE_ERROR, detail=exc.kind)) from None
-    if not result.accepted or result.job is None:
-        raise _refusal(result)
-    return {"job": result.job.as_dict()}
+    """Reject all new admin jobs until independent provenance exists."""
+    _facade(request)
+    raise HTTPException(
+        status_code=409,
+        detail={
+            "error": {
+                "message": (
+                    "Admin job replay is temporarily unavailable until "
+                    "independent provenance authority exists."
+                ),
+                "type": "job_admin_replay_not_supported",
+            }
+        },
+    )
 
 
 @router.get("/admin/jobs")

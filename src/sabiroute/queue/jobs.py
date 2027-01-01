@@ -37,16 +37,19 @@ from enum import StrEnum
 from typing import Any
 
 from .store import (
+    ADMIN_JOB_EXECUTION_SCOPE,
     CANCELLED,
     DELIVERED,
     EXPIRED,
     FAILED,
+    ORDINARY_EXECUTION_SCOPE,
     PAUSED,
     PENDING,
     REPLAYING,
     QueueEntry,
     QueueError,
     QueueStore,
+    new_queue_id,
 )
 
 __all__ = [
@@ -97,6 +100,7 @@ class JobRefusal(StrEnum):
     HEALTH = "health"
     DEADLINE = "deadline"
     QUEUE_ERROR = "queue_error"
+    PROVENANCE_UNAVAILABLE = "provenance_unavailable"
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,7 +122,7 @@ class JobView:
 
     job_id: str
     state: JobState
-    idempotency_key: str
+    idempotency_key: str | None
     client_scope: str
     attempts: int
     enqueued_at: str
@@ -130,7 +134,11 @@ class JobView:
         return cls(
             job_id=entry.queue_id,
             state=_QUEUE_TO_JOB.get(entry.state, JobState.FAILED),
-            idempotency_key=entry.idempotency_key,
+            idempotency_key=(
+                entry.idempotency_key
+                if entry.execution_scope != ADMIN_JOB_EXECUTION_SCOPE
+                else None
+            ),
             client_scope=entry.client_scope,
             attempts=entry.attempts,
             enqueued_at=entry.enqueued_at,
@@ -174,14 +182,17 @@ class JobFacade:
     def submit(
         self,
         *,
-        idempotency_key: str,
+        idempotency_key: str | None,
         scope: str,
         body: Any,
+        execution_scope: str,
         ttl_hours: float | None = None,
         deadline: datetime | None = None,
         budget_ok: Gate | None = None,
         health_ok: Gate | None = None,
         now: datetime | None = None,
+        authority_store: Any | None = None,
+        authority_identity: dict[str, str] | None = None,
     ) -> SubmitResult:
         """Enqueue one job, after the caller's gates pass.
 
@@ -190,6 +201,23 @@ class JobFacade:
         ``deadline``. Resubmitting an existing idempotency key returns
         the existing job, so submit is safe to retry.
         """
+        if execution_scope not in (ORDINARY_EXECUTION_SCOPE, ADMIN_JOB_EXECUTION_SCOPE):
+            return SubmitResult(
+                refusal=JobRefusal.QUEUE_ERROR,
+                detail="invalid_execution_scope",
+            )
+        if execution_scope == ADMIN_JOB_EXECUTION_SCOPE:
+            return SubmitResult(
+                refusal=JobRefusal.QUEUE_ERROR,
+                detail="admin_replay_not_supported",
+            )
+        elif not idempotency_key:
+            return SubmitResult(
+                refusal=JobRefusal.QUEUE_ERROR,
+                detail="idempotency_key_required",
+            )
+        else:
+            queue_key = idempotency_key
         if deadline is not None:
             moment = now or datetime.now(deadline.tzinfo)
             if deadline <= moment:
@@ -199,19 +227,132 @@ class JobFacade:
         if health_ok is not None and (reason := health_ok()) is not None:
             return SubmitResult(refusal=JobRefusal.HEALTH, detail=reason)
         try:
-            entry = self._store.enqueue(
-                idempotency_key=idempotency_key,
-                scope=scope,
-                body=body,
-                ttl_hours=(self._default_ttl_hours if ttl_hours is None else ttl_hours),
-                now=now,
-            )
+            if execution_scope == ADMIN_JOB_EXECUTION_SCOPE:
+                entry = self._store.enqueue_admin_job(
+                    idempotency_key=queue_key,
+                    scope=scope,
+                    body=body,
+                    ttl_hours=(self._default_ttl_hours if ttl_hours is None else ttl_hours),
+                    now=now,
+                )
+            else:
+                if (
+                    authority_store is None
+                    or not getattr(authority_store, "durable", False)
+                    or not callable(getattr(authority_store, "bind_queue_authority", None))
+                    or authority_identity is None
+                ):
+                    return SubmitResult(
+                        refusal=JobRefusal.QUEUE_ERROR,
+                        detail="durable_authority_unavailable",
+                    )
+                try:
+                    if not authority_store.ready():
+                        return SubmitResult(
+                            refusal=JobRefusal.QUEUE_ERROR,
+                            detail="durable_authority_unavailable",
+                        )
+                except Exception:
+                    return SubmitResult(
+                        refusal=JobRefusal.QUEUE_ERROR,
+                        detail="durable_authority_unavailable",
+                    )
+                organisation_id = authority_identity.get("organisation_id")
+                workspace_id = authority_identity.get("workspace_id")
+                lineage_id = authority_identity.get("lineage_id")
+                key_id = authority_identity.get("key_id")
+                if not all((organisation_id, workspace_id, lineage_id, key_id)):
+                    return SubmitResult(
+                        refusal=JobRefusal.QUEUE_ERROR,
+                        detail="durable_authority_unavailable",
+                    )
+                from ..idempotency import payload_fingerprint
+
+                moment = now or datetime.now()
+                queue_id = new_queue_id(moment)
+                fingerprint = payload_fingerprint(body)
+                try:
+                    outcome, authority = authority_store.bind_queue_authority(
+                        queue_id=queue_id,
+                        organisation_id=organisation_id,
+                        workspace_id=workspace_id,
+                        key_lineage_id=lineage_id,
+                        authenticated_key_id=key_id,
+                        operation_class="chat_completion",
+                        client_key=queue_key,
+                        fingerprint=fingerprint,
+                    )
+                except Exception:
+                    return SubmitResult(
+                        refusal=JobRefusal.QUEUE_ERROR,
+                        detail="durable_authority_unavailable",
+                    )
+                if outcome != "bound" or authority is None:
+                    return SubmitResult(
+                        refusal=JobRefusal.QUEUE_ERROR,
+                        detail="durable_authority_unavailable",
+                    )
+                authority = dict(authority)
+                authority.update(
+                    queue_id=queue_id,
+                    organisation_id=organisation_id,
+                    workspace_id=workspace_id,
+                    key_lineage_id=lineage_id,
+                    authenticated_key_id=key_id,
+                    fingerprint=fingerprint,
+                )
+                try:
+                    entry = self._store.enqueue_ordinary_completion(
+                        idempotency_key=queue_key,
+                        scope=scope,
+                        body=body,
+                        ttl_hours=(self._default_ttl_hours if ttl_hours is None else ttl_hours),
+                        now=moment,
+                        authority=authority,
+                    )
+                except QueueError:
+                    try:
+                        authority_store.release(
+                            authority["operation_id"],
+                            authority["reservation_owner"],
+                            authority["lease_id"],
+                            authority["fencing_generation"],
+                        )
+                    except Exception:
+                        pass
+                    raise
         except QueueError as exc:
             if exc.kind == "duplicate_idempotency_key":
-                existing = self._find_by_key(scope, idempotency_key)
+                existing = self._find_by_key(scope, queue_key)
                 if existing is not None:
                     return SubmitResult(job=JobView.from_entry(existing))
             return SubmitResult(refusal=JobRefusal.QUEUE_ERROR, detail=exc.kind)
+
+        # Phase 2 gap closure: the same signing/binding hook the normal
+        # enqueue path uses (queue/enqueue.py maybe_queue). When the
+        # offline provenance wiring is installed, this row is signed and
+        # bound before the job is returned; an admission refusal releases
+        # the queue authority and refuses with provenance_unavailable
+        # instead of leaving a claimable unsigned row. With no wiring
+        # installed nothing runs and behaviour is unchanged.
+        from .provenance_wiring import current_provenance_wiring
+
+        wiring = current_provenance_wiring()
+        if wiring is not None and wiring.admit(entry) is None:
+            if authority_store is not None:
+                try:
+                    authority_store.release(
+                        authority["operation_id"],
+                        authority["reservation_owner"],
+                        authority["lease_id"],
+                        authority["fencing_generation"],
+                    )
+                except Exception:
+                    pass
+            return SubmitResult(
+                refusal=JobRefusal.PROVENANCE_UNAVAILABLE,
+                detail="provenance_unavailable",
+            )
         return SubmitResult(job=JobView.from_entry(entry))
 
     # -- poll -------------------------------------------------------------

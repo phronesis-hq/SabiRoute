@@ -6,7 +6,12 @@ only after exhaustion, it never turns a failure into a success, and it never
 replays something it cannot replay honestly.
 """
 
-from .eligibility import Eligibility, check_eligibility
+from .eligibility import (
+    Eligibility,
+    check_eligibility,
+    is_origin_provenance_eligible,
+    is_replay_eligible,
+)
 from .store import (
     QueueEntry,
     QueueError,
@@ -22,6 +27,8 @@ __all__ = [
     "QueueError",
     "QueueStore",
     "check_eligibility",
+    "is_origin_provenance_eligible",
+    "is_replay_eligible",
     "client_scope",
     "default_path",
     "redact_body",

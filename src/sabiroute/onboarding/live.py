@@ -29,6 +29,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+from ..security.outbound import OutboundUrlError, validated_urlopen
+
 #: Fetch transport: (url, headers) -> response body text.
 FetchTransport = Callable[[str, Mapping[str, str]], str]
 #: Probe transport: (url, headers, payload) -> (status, body text).
@@ -148,9 +150,15 @@ def probe_model(
 def _urllib_fetch(url: str, headers: Mapping[str, str]) -> str:
     request = urllib.request.Request(url, headers=dict(headers), method="GET")
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+        with validated_urlopen(
+            request,
+            timeout=30,
+            allowed_schemes=("http", "https"),
+        ) as response:
             body: str = response.read().decode("utf-8")
             return body
+    except OutboundUrlError as exc:
+        raise ProviderError("unsafe_destination") from exc
     except urllib.error.HTTPError as exc:
         raise ProviderError(f"http_{exc.code}") from exc
     except urllib.error.URLError as exc:
@@ -167,8 +175,14 @@ def _urllib_probe(
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+        with validated_urlopen(
+            request,
+            timeout=30,
+            allowed_schemes=("http", "https"),
+        ) as response:
             return response.status, response.read().decode("utf-8")
+    except OutboundUrlError as exc:
+        raise ProviderError("unsafe_destination") from exc
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read().decode("utf-8", errors="replace")
 

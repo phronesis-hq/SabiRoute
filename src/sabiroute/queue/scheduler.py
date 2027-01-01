@@ -16,11 +16,13 @@ import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
+from .eligibility import is_origin_provenance_eligible
 from .jobs import JobFacade
+from .provenance_wiring import current_provenance_wiring
 from .store import QueueEntry
 
 Executor = Callable[[QueueEntry], bool]
@@ -82,6 +84,25 @@ class BatchScheduler:
                 self._in_flight += 1
                 self._peak = max(self._peak, self._in_flight)
             try:
+                if entry.execution_scope in ("ordinary", "admin_unkeyed"):
+                    # Phase 2 gap closure: the scheduler drain path supplies
+                    # the installed wiring's per-row resolving verifier,
+                    # exactly like the CLI drain site, so a row is never
+                    # claimed or state-mutated without provenance
+                    # verification. With no wiring installed this stays None
+                    # and behaviour is unchanged.
+                    _wiring = current_provenance_wiring()
+                    state = self._facade._store.drain_one(
+                        entry.queue_id,
+                        executor,
+                        now=datetime.now(UTC),
+                        provenance_verifier=(
+                            _wiring.call_site_verifier
+                            if _wiring is not None
+                            else None
+                        ),
+                    )
+                    return state == "delivered"
                 return bool(executor(entry))
             finally:
                 with self._lock:
@@ -95,6 +116,9 @@ class BatchScheduler:
         report = RunReport()
         eligible: list[QueueEntry] = []
         for entry in pending:
+            if entry.state != "pending" or not is_origin_provenance_eligible(entry):
+                report.refused.append(entry.queue_id)
+                continue
             if self._healthy is not None and not self._healthy(entry):
                 report.refused.append(entry.queue_id)
                 continue

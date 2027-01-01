@@ -39,6 +39,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from .outbound import OutboundUrlError, validated_urlopen
 from .permissions import AdminRole
 
 #: A JWKS document: ``{"keys": [{"kid": ..., "kty": ..., "n": ..., "e": ...}]}``.
@@ -268,8 +269,11 @@ def fetch_jwks_from(settings: OidcSettings) -> Jwks:
         raise OidcError("jwks_invalid", "OIDC issuer must use https for JWKS fetch")
     url = f"{issuer}/.well-known/jwks.json"
     try:
-        with urllib.request.urlopen(url, timeout=10) as response:  # noqa: S310
+        request = urllib.request.Request(url, method="GET")
+        with validated_urlopen(request, timeout=10) as response:
             raw = response.read()
+    except OutboundUrlError as exc:
+        raise OidcError("jwks_invalid", "OIDC JWKS destination is unsafe") from exc
     except Exception as exc:  # noqa: BLE001
         raise OidcError("jwks_unreachable", f"JWKS fetch failed: {exc}") from exc
     try:

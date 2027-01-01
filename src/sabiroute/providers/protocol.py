@@ -42,6 +42,10 @@ class EngineError(RuntimeError):
         self.timed_out = timed_out
 
 
+class ProviderOutcomeUnknown(EngineError):
+    """Provider outcome is ambiguous and must never be retried automatically."""
+
+
 def build_default_engine(
     *,
     base_url: str = "http://127.0.0.1:4000",

@@ -29,6 +29,7 @@ from typing import Any
 import httpx
 
 from ..config.models import WebhookEndpointConfig, WebhooksConfig
+from ..security.outbound import pinned_async_httpx_transport, validate_outbound_url
 
 logger = logging.getLogger(__name__)
 
@@ -266,7 +267,17 @@ class WebhookDispatcher:
                 result = await result
             return int(result)
 
-        async with httpx.AsyncClient(timeout=self.config.timeout_seconds) as client:
+        validate_outbound_url(url, allowed_schemes=("https",))
+        transport = pinned_async_httpx_transport(
+            verify=True,
+            trust_env=False,
+        )
+        async with httpx.AsyncClient(
+            timeout=self.config.timeout_seconds,
+            transport=transport,
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
             response = await client.post(url, content=body, headers=dict(headers))
             return response.status_code
 

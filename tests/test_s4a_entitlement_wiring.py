@@ -9,7 +9,11 @@ from sqlalchemy import text
 from test_s3_workspace_budgets import CSRF, Env, _priced_config, _v1
 
 from sabiroute.billing.ledger_store import WalletLedgerStore
-from sabiroute.config.models import BillingSettings, CloudAccountSettings
+from sabiroute.config.models import (
+    BillingSettings,
+    CloudAccountSettings,
+    DeferredFeaturesSettings,
+)
 from sabiroute.gateway import build_gateway_state
 from sabiroute.main import create_app
 from sabiroute.security.keys import issue_api_key
@@ -33,6 +37,12 @@ def _env(*, billing: bool = True, limiter: Any = None, cloud: bool = True) -> En
         update={
             "cloud_account": CloudAccountSettings(enabled=cloud),
             "billing": BillingSettings(enabled=billing),
+            "deferred_features": DeferredFeaturesSettings(
+                tenant=True,
+                billing=billing,
+                shared_inference=True,
+                admin_extensions=True,
+            ),
         }
     )
     env.wallet_store = WalletLedgerStore(
@@ -52,10 +62,10 @@ def _env(*, billing: bool = True, limiter: Any = None, cloud: bool = True) -> En
     return env
 
 
-def _tenant_key(env: Env, ws: str, org_id: str, project: str = "proj") -> tuple[str, str]:
+def _tenant_key(env: Env, ws: str, org_id: str, project: str | None = None) -> tuple[str, str]:
     rec, secret = issue_api_key(
         env.key_store,
-        project_id=project,
+        project_id=project or ws,
         name="ws-key",
         organisation_id=org_id,
         workspace_id=ws,

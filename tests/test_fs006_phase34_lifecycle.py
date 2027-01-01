@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect
 from sqlalchemy.pool import StaticPool
 
+from sabiroute.config.models import DeferredFeaturesSettings
 from sabiroute.gateway import build_gateway_state
 from sabiroute.main import create_app
 from sabiroute.memory import lifecycle
@@ -46,7 +47,15 @@ def client(engine, monkeypatch):
     key_store = PostgresApiKeyStore(str(engine.url), engine=engine)
     app = create_app(
         state=build_gateway_state(
-            config=make_config(), client=StubLiteLLMClient(), key_store=key_store
+            config=make_config().model_copy(
+                update={
+                    "deferred_features": DeferredFeaturesSettings(
+                        admin_extensions=True
+                    )
+                }
+            ),
+            client=StubLiteLLMClient(),
+            key_store=key_store,
         )
     )
     with TestClient(app) as test_client:

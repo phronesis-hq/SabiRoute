@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -285,6 +286,18 @@ def _queue(args: list[str]) -> int:
     settings = load_config().queue
     store = QueueStore(settings.path)
 
+    # Phase 2 drain site: when the offline provenance wiring is
+    # installed, every drain/replay decision point is supplied with the
+    # per-row resolving verifier (fail closed: absent/invalid/tampered/
+    # stale/unavailable records block, never fall through). With no
+    # wiring installed this stays None and behaviour is unchanged.
+    from .queue.provenance_wiring import current_provenance_wiring
+
+    _wiring = current_provenance_wiring()
+    provenance_verifier = (
+        _wiring.call_site_verifier if _wiring is not None else None
+    )
+
     if action == "status":
         # Status stays readable with the flag off: entries already on disk are
         # not deleted by a rollback (§8).
@@ -380,6 +393,7 @@ def _queue(args: list[str]) -> int:
                     entry.queue_id,
                     _replay_entry,
                     max_attempts=settings.max_attempts,
+                    provenance_verifier=provenance_verifier,
                 )
                 return result_state == _DELIVERED
 
@@ -396,6 +410,7 @@ def _queue(args: list[str]) -> int:
                 limit=limit,
                 dry_run=dry_run,
                 max_attempts=settings.max_attempts,
+                provenance_verifier=provenance_verifier,
             )
         except QueueError as exc:
             print(f"queue {exc.kind}: {exc.detail}", file=sys.stderr)
@@ -503,7 +518,16 @@ def _eval_report(args: list[str]) -> int:
     return EXIT_OK
 
 
-def _replay_entry(entry: object) -> bool:
+def _replay_entry(
+    entry: object,
+    *,
+    queue_store: object | None = None,
+    authority_store: Any | None = None,
+    now: datetime | None = None,
+    provenance_verifier: Any | None = None,
+    signed_admission_record: Any | None = None,
+    evidence_object_reference: str | None = None,
+) -> bool:
     """Replay one queued request through the gateway's own client.
 
     Returns ``True`` when the provider accepted it. A provider that already
@@ -513,15 +537,160 @@ def _replay_entry(entry: object) -> bool:
     The replay is the request that was stored (F44-1): every field the
     provider would have received — ``tools``, ``tool_choice``,
     ``response_format``, sampling parameters — is forwarded, not just the
-    model and messages. The client's ``Idempotency-Key`` travels with it
-    (F44-2), so a provider that honours it deduplicates the replay; one that
-    does not is the duplicate risk ``queue status`` already states.
+    model and messages. Ordinary exhaustion entries retain their provider
+    idempotency key (F44-2); an admin job's internal queue key is never
+    forwarded.
     """
     import asyncio
     import json
+    from datetime import UTC, datetime
 
-    from .providers.protocol import EngineError, build_default_engine
+    from .providers.protocol import (
+        EngineError,
+        ProviderOutcomeUnknown,
+        build_default_engine,
+    )
+    from .queue.eligibility import is_replay_eligible
+    from .queue.store import ADMIN_JOB_EXECUTION_SCOPE, ORDINARY_EXECUTION_SCOPE
     from .routing.router import RouteDecision
+
+    # The optional parameter is used by tests and embedders; the real CLI/lazy
+    # path still derives PostgreSQL from DATABASE_URL.
+    claim = None
+    execution_scope = getattr(entry, "execution_scope", None)
+    if execution_scope not in (ORDINARY_EXECUTION_SCOPE, ADMIN_JOB_EXECUTION_SCOPE):
+        return False
+    if execution_scope == ADMIN_JOB_EXECUTION_SCOPE:
+        return False
+    if not is_replay_eligible(
+        entry,
+        now=now or datetime.now(UTC),
+        provenance_verifier=provenance_verifier,
+        signed_admission_record=signed_admission_record,
+        evidence_object_reference=evidence_object_reference,
+    ):
+        return False
+    if execution_scope == ORDINARY_EXECUTION_SCOPE:
+        if queue_store is not None:
+            getter = getattr(queue_store, "get", None)
+            if callable(getter):
+                current = getter(getattr(entry, "queue_id", ""))
+                if current is None:
+                    return False
+                entry = current
+        if provenance_verifier is not None:
+            verification = provenance_verifier.verify(
+                entry,
+                signed_admission_record,
+                evidence_object_reference,
+            )
+            if getattr(verification, "status", None) != "verified":
+                return False
+        import hashlib
+        import os
+
+        from .idempotency import payload_fingerprint
+
+        database_url = os.environ.get("DATABASE_URL")
+        if authority_store is None and database_url:
+            try:
+                from .idempotency import PostgresIdempotencyStore
+
+                authority_store = PostgresIdempotencyStore(database_url)
+            except ProviderOutcomeUnknown:
+                raise
+            except Exception as exc:
+                raise ProviderOutcomeUnknown(
+                    "Provider response could not be durably persisted."
+                ) from exc
+        if authority_store is None or not getattr(authority_store, "durable", False):
+            return False
+        if not authority_store.ready():
+            return False
+
+        try:
+            body_for_fingerprint = json.loads(getattr(entry, "body", "{}"))
+        except ProviderOutcomeUnknown:
+            raise
+        except Exception as exc:
+            raise ProviderOutcomeUnknown(
+                "Provider response could not be durably persisted."
+            ) from exc
+        stored_body = getattr(entry, "body", "")
+        stored_hash = getattr(entry, "body_sha256", "")
+        if hashlib.sha256(stored_body.encode()).hexdigest() != stored_hash:
+            return False
+        fingerprint = payload_fingerprint(body_for_fingerprint)
+        authority_fingerprint = getattr(entry, "authority_fingerprint", None)
+        if not authority_fingerprint or fingerprint != authority_fingerprint:
+            return False
+        authority_fields = {
+            "organisation_id": getattr(entry, "authority_organisation_id", None),
+            "workspace_id": getattr(entry, "authority_workspace_id", None),
+            "key_lineage_id": getattr(entry, "authority_key_lineage_id", None),
+            "authenticated_key_id": getattr(entry, "authority_authenticated_key_id", None),
+            "fingerprint": fingerprint,
+        }
+        if not all(authority_fields.values()):
+            return False
+        outcome, claim = authority_store.claim_queue_authority(
+            queue_id=getattr(entry, "queue_id", ""),
+            organisation_id=authority_fields["organisation_id"],
+            workspace_id=authority_fields["workspace_id"],
+            key_lineage_id=authority_fields["key_lineage_id"],
+            authenticated_key_id=authority_fields["authenticated_key_id"],
+            operation_class="chat_completion",
+            fingerprint=fingerprint,
+            client_key=str(getattr(entry, "idempotency_key", "") or ""),
+        )
+        if outcome != "claimed" or claim is None:
+            return False
+        authorized = authority_store.authorize_queue_invocation(
+            queue_id=getattr(entry, "queue_id", ""),
+            operation_id=claim["operation_id"],
+            owner=claim["reservation_owner"],
+            lease_id=claim["lease_id"],
+            generation=int(claim["fencing_generation"]),
+            organisation_id=authority_fields["organisation_id"],
+            workspace_id=authority_fields["workspace_id"],
+            key_lineage_id=authority_fields["key_lineage_id"],
+            authenticated_key_id=authority_fields["authenticated_key_id"],
+            operation_class="chat_completion",
+            fingerprint=fingerprint,
+        )
+        if not authorized:
+            return False
+        if queue_store is not None:
+            getter = getattr(queue_store, "get", None)
+            if callable(getter):
+                final = getter(getattr(entry, "queue_id", ""))
+                if final is None:
+                    return False
+                if (
+                    final.execution_scope != ORDINARY_EXECUTION_SCOPE
+                    or final.queue_id != getattr(entry, "queue_id", "")
+                    or final.body_sha256 != getattr(entry, "body_sha256", "")
+                    or final.authority_operation_id
+                    != getattr(entry, "authority_operation_id", None)
+                    or final.authority_owner != getattr(entry, "authority_owner", None)
+                    or final.authority_lease_id
+                    != getattr(entry, "authority_lease_id", None)
+                    or final.authority_generation
+                    != getattr(entry, "authority_generation", None)
+                    or final.authority_fingerprint
+                    != getattr(entry, "authority_fingerprint", None)
+                    or final.idempotency_key != getattr(entry, "idempotency_key", None)
+                ):
+                    return False
+                entry = final
+        if provenance_verifier is not None:
+            verification = provenance_verifier.verify(
+                entry,
+                signed_admission_record,
+                evidence_object_reference,
+            )
+            if getattr(verification, "status", None) != "verified":
+                return False
 
     body = json.loads(getattr(entry, "body", "{}"))
     model = body.pop("model", None) or "default"
@@ -530,16 +699,41 @@ def _replay_entry(entry: object) -> bool:
     max_tokens = body.pop("max_tokens", None)
     # A client-supplied extra_headers in the stored body must not collide
     # with the explicit parameter below (duplicate-kwarg TypeError).
-    stored_headers = body.pop("extra_headers", None)
+    has_stored_headers = False
+    if execution_scope == ADMIN_JOB_EXECUTION_SCOPE:
+        header_keys = [
+            key for key in body if str(key).casefold() == "extra_headers"
+        ]
+        if len(header_keys) > 1:
+            return False
+        has_stored_headers = bool(header_keys)
+        stored_headers = body.pop(header_keys[0]) if header_keys else None
+    else:
+        stored_headers = body.pop("extra_headers", None)
     idempotency_key = getattr(entry, "idempotency_key", None)
     extra_headers: dict[str, str] = {}
+    if (
+        execution_scope == ADMIN_JOB_EXECUTION_SCOPE
+        and has_stored_headers
+        and not isinstance(stored_headers, dict)
+    ):
+        return False
     if isinstance(stored_headers, dict):
+        if execution_scope == ADMIN_JOB_EXECUTION_SCOPE and any(
+            str(key).casefold() == "idempotency-key" for key in stored_headers
+        ):
+            return False
         extra_headers.update({str(k): str(v) for k, v in stored_headers.items()})
-    if idempotency_key:
+    if execution_scope == ADMIN_JOB_EXECUTION_SCOPE and any(
+        str(key).casefold() in {"idempotency_key", "idempotency-key"}
+        for key in body
+    ):
+        return False
+    if idempotency_key and execution_scope == ORDINARY_EXECUTION_SCOPE:
         extra_headers["Idempotency-Key"] = str(idempotency_key)
     client = build_default_engine()
     try:
-        asyncio.run(
+        provider_response = asyncio.run(
             client.chat_completion(
                 RouteDecision(deployment=str(model), provider="litellm"),
                 messages,
@@ -549,6 +743,74 @@ def _replay_entry(entry: object) -> bool:
                 **body,
             )
         )
-    except EngineError:
+    except EngineError as exc_value:
+        if (
+            getattr(exc_value, "timed_out", False)
+            or getattr(exc_value, "status_code", None) is None
+            or isinstance(getattr(exc_value, "status_code", None), int)
+        ):
+            if (
+                execution_scope == ORDINARY_EXECUTION_SCOPE
+                and authority_store is not None
+                and claim is not None
+            ):
+                try:
+                    authority_store.mark_unknown(
+                        claim["operation_id"],
+                        claim["reservation_owner"],
+                        claim["lease_id"],
+                        int(claim["fencing_generation"]),
+                    )
+                except Exception:
+                    pass
+            raise ProviderOutcomeUnknown("Provider outcome is unknown.") from exc_value
         return False
+    except Exception as exc_value:
+        if (
+            execution_scope == ORDINARY_EXECUTION_SCOPE
+            and authority_store is not None
+            and claim is not None
+        ):
+            try:
+                authority_store.mark_unknown(
+                    claim["operation_id"],
+                    claim["reservation_owner"],
+                    claim["lease_id"],
+                    int(claim["fencing_generation"]),
+                )
+            except Exception:
+                pass
+        if (
+            execution_scope == ORDINARY_EXECUTION_SCOPE
+            and authority_store is not None
+            and claim is not None
+        ):
+            raise ProviderOutcomeUnknown(
+                "Provider outcome is unknown."
+            ) from exc_value
+        raise ProviderOutcomeUnknown("Provider outcome is unknown.") from exc_value
+    if (
+        execution_scope == ORDINARY_EXECUTION_SCOPE
+        and authority_store is not None
+        and claim is not None
+    ):
+        try:
+            completed = authority_store.complete(
+                claim["operation_id"],
+                claim["reservation_owner"],
+                claim["lease_id"],
+                int(claim["fencing_generation"]),
+                body=provider_response if isinstance(provider_response, dict) else {"choices": []},
+                deployment=str(model),
+            )
+            if not completed:
+                raise ProviderOutcomeUnknown(
+                    "Provider response could not be durably persisted."
+                )
+        except ProviderOutcomeUnknown:
+            raise
+        except Exception as exc:
+            raise ProviderOutcomeUnknown(
+                "Provider response could not be durably persisted."
+            ) from exc
     return True

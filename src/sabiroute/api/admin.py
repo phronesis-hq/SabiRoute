@@ -472,6 +472,24 @@ async def _resolve_tenant_workspace(
         raise _validation_error("Invalid workspace_id.")
     return workspace_id
 
+def _resolve_tenant_project_id(
+    request: Request,
+    caller: Any,
+    *,
+    workspace_id: str,
+    body_project_id: str,
+) -> str:
+    """Tenant project identity is the verified workspace, never caller text."""
+    if body_project_id != workspace_id:
+        raise _validation_error(
+            "project_id must match the verified workspace_id.",
+            field="project_id",
+        )
+    workspace = getattr(caller, "organisation", None)
+    if workspace is None:
+        raise _validation_error("Tenant ownership cannot be established.")
+    return workspace_id
+
 def _write_tenant_key_audit(
     request: Request,
     caller: Any,
@@ -1742,11 +1760,17 @@ async def create_client_api_key(
         workspace_id = await _resolve_tenant_workspace(
             request, caller, payload.workspace_id
         )
+        project_id = _resolve_tenant_project_id(
+            request,
+            caller,
+            workspace_id=workspace_id,
+            body_project_id=payload.project_id,
+        )
         record, plaintext = await _run_store(
             state,
             issue_api_key,
             store,
-            project_id=payload.project_id,
+            project_id=project_id,
             name=payload.name,
             metadata=payload.metadata,
             allowed_models=allowlist,

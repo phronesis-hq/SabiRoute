@@ -560,6 +560,18 @@ def _new_key_record(
     return record, plaintext
 
 
+def canonical_tenant_project_id(record: ApiKeyRecord) -> str:
+    """Return the canonical project scope for a tenant key, or refuse it."""
+    tenant_fields = record.organisation_id is not None, record.workspace_id is not None
+    if tenant_fields == (False, False):
+        return record.project_id
+    if tenant_fields != (True, True):
+        raise ValueError("Incomplete tenant ownership.")
+    if record.project_id != record.workspace_id:
+        raise ValueError("Mismatched tenant project ownership.")
+    return record.workspace_id
+
+
 def issue_api_key(
     store: ApiKeyStore,
     *,
@@ -573,6 +585,12 @@ def issue_api_key(
     allowed_providers: tuple[str, ...] | None = None,
     expires_at: datetime | None = None,
 ) -> tuple[ApiKeyRecord, str]:
+    tenant_fields = organisation_id is not None, workspace_id is not None
+    if tenant_fields != (False, False):
+        if tenant_fields != (True, True):
+            raise ValueError("Tenant keys require organisation_id and workspace_id.")
+        if project_id != workspace_id:
+            raise ValueError("Tenant project_id must equal workspace_id.")
     """Create a random key and persist only its SHA-256 digest.
 
     ``allowed_models=None`` and ``allowed_providers=None`` issue an
@@ -615,6 +633,10 @@ def rotate_api_key(
         or old_record.revoked_at is not None
         or (old_expires is not None and at >= old_expires)
     ):
+        return None
+    try:
+        canonical_tenant_project_id(old_record)
+    except ValueError:
         return None
 
     # NULL-lineage legacy keys: establish a fresh lineage row in the same
@@ -661,6 +683,10 @@ def authenticate_api_key(
     key_id = match.group(1)
     record = store.get(key_id)
     if record is None or record.revoked_at is not None:
+        return None
+    try:
+        canonical_tenant_project_id(record)
+    except ValueError:
         return None
     expires = _as_aware_utc(record.expires_at)
     if expires is not None and at >= expires:

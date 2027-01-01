@@ -36,7 +36,7 @@ from sabiroute.agent_protocols.acp import (
     UnknownPeerError,
     validate_peers,
 )
-from sabiroute.config.models import AgentProtocolsSettings
+from sabiroute.config.models import AgentProtocolsSettings, DeferredFeaturesSettings
 from sabiroute.gateway import build_gateway_state
 from sabiroute.main import create_app
 from sabiroute.security.keys import issue_api_key
@@ -48,6 +48,7 @@ def _config(*, a2a: bool = False, acp: bool = False, peers: Any = None) -> Any:
     config = make_config()
     return config.model_copy(
         update={
+            "deferred_features": DeferredFeaturesSettings(admin_extensions=True),
             "agent_protocols": AgentProtocolsSettings(
                 a2a=A2ASettings(enabled=a2a),
                 acp=AcpSettings(enabled=acp, peers=peers or []),
@@ -152,22 +153,27 @@ def test_task_store_evicts_the_oldest_at_the_cap() -> None:
                 state=STATE_SUBMITTED,
                 model="m",
                 created_at=time.monotonic(),
+                owner_key_id="owner",
             )
         )
     assert store.status()["tasks"] == 2
     assert store.status()["evictions"] == 1
-    assert store.get("t0") is None
+    assert store.get("t0", owner_key_id="owner") is None
 
 
 def test_task_store_expires_past_ttl() -> None:
     store = TaskStore(max_tasks=10, ttl_seconds=0.01)
     store.put(
         A2ATask(
-            id="t1", state=STATE_SUBMITTED, model="m", created_at=time.monotonic()
+            id="t1",
+            state=STATE_SUBMITTED,
+            model="m",
+            created_at=time.monotonic(),
+            owner_key_id="owner",
         )
     )
     time.sleep(0.02)
-    assert store.get("t1") is None
+    assert store.get("t1", owner_key_id="owner") is None
     assert store.status()["expirations"] == 1
 
 

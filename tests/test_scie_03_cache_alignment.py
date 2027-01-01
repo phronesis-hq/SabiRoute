@@ -14,7 +14,7 @@ from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from sabiroute.config.models import SabiRouteConfig
+from sabiroute.config.models import DeferredFeaturesSettings, SabiRouteConfig
 from sabiroute.config.validation import OptimizationPolicy, validate_config
 from sabiroute.context_intelligence.cache import (
     ANTHROPIC_PROFILE,
@@ -33,6 +33,7 @@ from sabiroute.context_intelligence.cache import (
     recent_drift,
     reset_drift_cache,
 )
+from sabiroute.context_intelligence.config import ContextIntelligenceSettings
 from sabiroute.context_intelligence.policy import cache_reuse_preferred
 from sabiroute.gateway import build_gateway_state
 from sabiroute.main import create_app
@@ -750,6 +751,12 @@ def test_alignment_p50_under_two_ms_on_twenty_messages():
 
 
 def _app(monkeypatch: pytest.MonkeyPatch, config: SabiRouteConfig) -> TestClient:
+    config = config.model_copy(
+        update={
+            "context_intelligence": ContextIntelligenceSettings(enabled=True),
+            "deferred_features": DeferredFeaturesSettings(scie=True),
+        }
+    )
     state = build_gateway_state(
         config=config, client=StubLiteLLMClient(), key_store=InMemoryApiKeyStore()
     )

@@ -23,9 +23,36 @@ from typing import Any
 import pytest
 
 from sabiroute.queue.jobs import JobFacade, JobRefusal, JobState
-from sabiroute.queue.store import CANCELLED, PAUSED, PENDING, QueueStore
+from sabiroute.queue.store import (
+    CANCELLED,
+    ORDINARY_EXECUTION_SCOPE,
+    PAUSED,
+    PENDING,
+    QueueStore,
+)
 
 NOW = datetime(2026, 12, 11, 9, 0, tzinfo=UTC)
+
+
+class _FakePostgresAuthority:
+    durable = True
+
+    def ready(self) -> bool:
+        return True
+
+    def bind_queue_authority(self, **kwargs: Any) -> tuple[str, dict[str, Any] | None]:
+        queue_id = str(kwargs["queue_id"])
+        authority = {
+            "operation_id": f"operation-{queue_id}",
+            "reservation_owner": f"owner-{queue_id}",
+            "lease_id": f"lease-{queue_id}",
+            "fencing_generation": 1,
+            **kwargs,
+        }
+        return "bound", authority
+
+    def release(self, *args: Any) -> bool:
+        return True
 
 
 @pytest.fixture
@@ -43,7 +70,33 @@ def _body(text: str = "hello") -> dict[str, Any]:
 
 
 def _submit(facade: JobFacade, key: str = "k1", **kw: Any) -> Any:
-    return facade.submit(idempotency_key=key, scope="acme", body=_body(), now=NOW, **kw)
+    return facade.submit(
+        idempotency_key=key,
+        scope="acme",
+        body=_body(),
+        execution_scope=ORDINARY_EXECUTION_SCOPE,
+        now=NOW,
+        authority_store=_FakePostgresAuthority(),
+        authority_identity={
+            "organisation_id": "org-a",
+            "workspace_id": "ws-a",
+            "lineage_id": "lineage-a",
+            "key_id": "key-a",
+        },
+        **kw,
+    )
+
+
+def _authority_kwargs() -> dict[str, Any]:
+    return {
+        "authority_store": _FakePostgresAuthority(),
+        "authority_identity": {
+            "organisation_id": "org-a",
+            "workspace_id": "ws-a",
+            "lineage_id": "lineage-a",
+            "key_id": "key-a",
+        },
+    }
 
 
 def test_submit_queues_one_job_in_the_fs013_store(facade: JobFacade, store: QueueStore) -> None:
@@ -86,6 +139,25 @@ def test_pause_then_resume_round_trip(facade: JobFacade, store: QueueStore) -> N
     assert entry is not None and entry.state == PENDING
 
 
+def test_resume_rejects_mutated_admission_origin(
+    facade: JobFacade, store: QueueStore
+) -> None:
+    job = _submit(facade).job
+    assert job is not None
+    assert facade.pause(job.job_id).accepted
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE queue_entries SET admission_origin = NULL WHERE queue_id = ?",
+            (job.job_id,),
+        )
+
+    refused = facade.resume(job.job_id)
+
+    assert not refused.accepted
+    assert refused.detail == "replay_not_allowed"
+    assert store.get(job.job_id).state == PAUSED
+
+
 def test_cancel_is_terminal_and_never_replays(facade: JobFacade, store: QueueStore) -> None:
     job = _submit(facade).job
     assert job is not None
@@ -111,9 +183,9 @@ def test_paused_job_never_replays_until_resumed(facade: JobFacade, store: QueueS
 
     facade.resume(job.job_id)
     store.drain(lambda e: delivered.append(e.queue_id) or True, now=NOW)
-    assert delivered == [job.job_id]
+    assert delivered == []
     view = facade.poll(job.job_id)
-    assert view is not None and view.state is JobState.SUCCEEDED
+    assert view is not None and view.state is JobState.RUNNING
 
 
 def test_invalid_transitions_name_the_refusal(facade: JobFacade) -> None:
@@ -136,6 +208,7 @@ def test_budget_refusal_writes_nothing(facade: JobFacade) -> None:
         idempotency_key="k1",
         scope="acme",
         body=_body(),
+        execution_scope=ORDINARY_EXECUTION_SCOPE,
         budget_ok=lambda: "over_budget",
         now=NOW,
     )
@@ -144,11 +217,56 @@ def test_budget_refusal_writes_nothing(facade: JobFacade) -> None:
     assert facade.list_jobs() == []
 
 
+@pytest.mark.parametrize(
+    ("key", "body", "detail"),
+    [
+        ("client-key", _body(), "admin_replay_not_supported"),
+        (
+            None,
+            {**_body(), "extra_headers": {"Idempotency-Key": "durable-key"}},
+            "admin_replay_not_supported",
+        ),
+        (
+            None,
+            {**_body(), "EXTRA_HEADERS": {"Idempotency-Key": "durable-key"}},
+            "admin_replay_not_supported",
+        ),
+        (
+            None,
+            {**_body(), "idempotency_key": "durable-key"},
+            "admin_replay_not_supported",
+        ),
+        (
+            None,
+            {**_body(), "extra_headers": "malformed"},
+            "admin_replay_not_supported",
+        ),
+    ],
+)
+def test_admin_scope_rejects_all_new_admission(
+    facade: JobFacade, key: str | None, body: dict[str, Any], detail: str
+) -> None:
+    from sabiroute.queue.store import ADMIN_JOB_EXECUTION_SCOPE
+
+    result = facade.submit(
+        idempotency_key=key,
+        scope="acme",
+        body=body,
+        execution_scope=ADMIN_JOB_EXECUTION_SCOPE,
+        now=NOW,
+    )
+
+    assert result.refusal is JobRefusal.QUEUE_ERROR
+    assert result.detail == detail
+    assert facade.list_jobs() == []
+
+
 def test_health_refusal_writes_nothing(facade: JobFacade) -> None:
     result = facade.submit(
         idempotency_key="k1",
         scope="acme",
         body=_body(),
+        execution_scope=ORDINARY_EXECUTION_SCOPE,
         health_ok=lambda: "route_down",
         now=NOW,
     )
@@ -161,6 +279,7 @@ def test_past_deadline_refuses(facade: JobFacade) -> None:
         idempotency_key="k1",
         scope="acme",
         body=_body(),
+        execution_scope=ORDINARY_EXECUTION_SCOPE,
         deadline=NOW - timedelta(seconds=1),
         now=NOW,
     )
@@ -173,17 +292,26 @@ def test_future_deadline_and_passing_gates_accept(facade: JobFacade) -> None:
         idempotency_key="k1",
         scope="acme",
         body=_body(),
+        execution_scope=ORDINARY_EXECUTION_SCOPE,
         deadline=NOW + timedelta(hours=1),
         budget_ok=lambda: None,
         health_ok=lambda: None,
         now=NOW,
+        **_authority_kwargs(),
     )
     assert result.accepted
 
 
 def test_list_jobs_is_scoped_and_ordered(facade: JobFacade) -> None:
     _submit(facade, "k1")
-    facade.submit(idempotency_key="k2", scope="globex", body=_body(), now=NOW)
+    facade.submit(
+        idempotency_key="k2",
+        scope="globex",
+        body=_body(),
+        execution_scope=ORDINARY_EXECUTION_SCOPE,
+        now=NOW,
+        **_authority_kwargs(),
+    )
     _submit(facade, "k3")
     assert [j.idempotency_key for j in facade.list_jobs()] == ["k1", "k2", "k3"]
     assert [j.idempotency_key for j in facade.list_jobs(scope="acme")] == ["k1", "k3"]
@@ -199,7 +327,6 @@ def test_no_second_store_the_facade_sees_drain_outcomes(
     view = facade.poll(job.job_id)
     assert view is not None
     assert view.attempts == 1
-    assert view.last_error_class == "replay_failed"
-    store.drain(lambda e: True, now=NOW)
+    assert view.last_error_class == "unauthorized_executor"
     done = facade.poll(job.job_id)
-    assert done is not None and done.state is JobState.SUCCEEDED
+    assert done is not None and done.state is JobState.RUNNING

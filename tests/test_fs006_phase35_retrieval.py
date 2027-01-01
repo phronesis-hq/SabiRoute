@@ -33,7 +33,11 @@ from sqlalchemy import (
 )
 from sqlalchemy.pool import StaticPool
 
-from sabiroute.config.models import MemoryPolicy, SabiRouteConfig
+from sabiroute.config.models import (
+    DeferredFeaturesSettings,
+    MemoryPolicy,
+    SabiRouteConfig,
+)
 from sabiroute.config.validation import validate_config
 from sabiroute.gateway import build_gateway_state
 from sabiroute.main import create_app
@@ -85,7 +89,10 @@ def make_p35_config(
         entry("primary", "openai/gpt-4o-mini", "OPENAI_API_KEY"),
         entry("secondary", "groq/llama-3.1-8b-instant", "GROQ_API_KEY"),
     ]
-    payload: dict = {"model_list": model_list}
+    payload: dict = {
+        "model_list": model_list,
+        "deferred_features": DeferredFeaturesSettings(admin_extensions=True),
+    }
     if memory_policy is not None:
         payload["memory_policy"] = memory_policy
     return validate_config(SabiRouteConfig.from_mapping(payload))

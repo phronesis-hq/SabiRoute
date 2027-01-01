@@ -24,6 +24,7 @@ from conftest import (
 from fastapi.testclient import TestClient
 
 from sabiroute.api.audit_admin import AUDIT_ENV, audit_enabled
+from sabiroute.config.models import DeferredFeaturesSettings
 from sabiroute.gateway import build_gateway_state
 from sabiroute.main import create_app
 from sabiroute.security.audit import (
@@ -201,7 +202,15 @@ def _app(monkeypatch: pytest.MonkeyPatch, *, audit: bool) -> Any:
         monkeypatch.delenv(AUDIT_ENV, raising=False)
     client = StubLiteLLMClient()
     state = build_gateway_state(
-        config=make_config(), client=client, key_store=InMemoryApiKeyStore()
+        config=make_config().model_copy(
+            update={
+                "deferred_features": DeferredFeaturesSettings(
+                    admin_extensions=True
+                )
+            }
+        ),
+        client=client,
+        key_store=InMemoryApiKeyStore(),
     )
     app = create_app(state=state)
     app.state.stub_client = client

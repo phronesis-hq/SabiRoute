@@ -20,6 +20,7 @@ from sqlalchemy.pool import StaticPool
 from sabiroute.api.tenant_admin import CSRF_HEADER
 from sabiroute.config.models import (
     CloudAccountSettings,
+    DeferredFeaturesSettings,
     SabiRouteConfig,
     WebhookEndpointConfig,
     WebhooksConfig,
@@ -96,7 +97,15 @@ class Env:
         self.clock_now = datetime(2026, 12, 23, 12, 0, tzinfo=UTC)
         self.key_store = PostgresApiKeyStore("sqlite://", engine=self.engine)
         cfg = make_config().model_copy(
-            update={"cloud_account": CloudAccountSettings(enabled=enabled)}
+            update={
+                "cloud_account": CloudAccountSettings(enabled=enabled),
+                "deferred_features": DeferredFeaturesSettings(
+                    tenant=True,
+                    billing=True,
+                    shared_inference=True,
+                    admin_extensions=True,
+                ),
+            }
         )
         self.config = cfg
         self.state = build_gateway_state(
@@ -456,7 +465,7 @@ def _priced_env() -> tuple[Env, Any, str, str]:
     o = env.owner()
     record, secret = issue_api_key(
         env.key_store,
-        project_id="proj",
+        project_id=o["ws"].id,
         name="ws-key",
         organisation_id=o["org"].id,
         workspace_id=o["ws"].id,
@@ -466,7 +475,17 @@ def _priced_env() -> tuple[Env, Any, str, str]:
 
 def test_consolidated_workspace_refusal_403_golden_body() -> None:
     env = Env(enabled=True)
-    cfg = _priced_config().model_copy(update={"cloud_account": CloudAccountSettings(enabled=True)})
+    cfg = _priced_config().model_copy(
+        update={
+            "cloud_account": CloudAccountSettings(enabled=True),
+            "deferred_features": DeferredFeaturesSettings(
+                tenant=True,
+                billing=True,
+                shared_inference=True,
+                admin_extensions=True,
+            ),
+        }
+    )
     env.config = cfg
     env.state = build_gateway_state(
         config=cfg, client=StubLiteLLMClient(), key_store=env.key_store
@@ -479,7 +498,7 @@ def test_consolidated_workspace_refusal_403_golden_body() -> None:
     ws = o["ws"].id
     _, secret = issue_api_key(
         env.key_store,
-        project_id="proj",
+        project_id=ws,
         name="ws-key",
         organisation_id=o["org"].id,
         workspace_id=ws,
@@ -538,7 +557,17 @@ class _DenyAllLimiter:
 
 def _consolidated_env(*, limiter: Any = None, webhooks: Any = None) -> tuple[Env, str, str, str, str]:  # noqa: E501
     env = Env(enabled=True)
-    cfg = _priced_config().model_copy(update={"cloud_account": CloudAccountSettings(enabled=True)})
+    cfg = _priced_config().model_copy(
+        update={
+            "cloud_account": CloudAccountSettings(enabled=True),
+            "deferred_features": DeferredFeaturesSettings(
+                tenant=True,
+                billing=True,
+                shared_inference=True,
+                admin_extensions=True,
+            ),
+        }
+    )
     env.state = build_gateway_state(
         config=cfg,
         client=StubLiteLLMClient(),
@@ -555,7 +584,7 @@ def _consolidated_env(*, limiter: Any = None, webhooks: Any = None) -> tuple[Env
     ws = o["ws"].id
     rec, secret = issue_api_key(
         env.key_store,
-        project_id="proj",
+        project_id=ws,
         name="ws-key",
         organisation_id=o["org"].id,
         workspace_id=ws,
@@ -657,7 +686,7 @@ def test_activity_route_content_and_scope() -> None:
     other_ws = env.tenancy.create_workspace(org_id, "Other", "other", now=env.clock_now)
     rec_other, _secret_other = issue_api_key(
         env.key_store,
-        project_id="proj",
+        project_id=other_ws.id,
         name="other-key",
         organisation_id=org_id,
         workspace_id=other_ws.id,

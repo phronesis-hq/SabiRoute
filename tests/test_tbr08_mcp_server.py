@@ -8,6 +8,7 @@ from typing import Any
 from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config, provision_test_key
 from fastapi.testclient import TestClient
 
+from sabiroute.config.models import DeferredFeaturesSettings
 from sabiroute.gateway import build_gateway_state
 from sabiroute.main import create_app
 from sabiroute.mcp.server import CAPABILITY_NAME, MODELS_CAPABILITY_NAME
@@ -17,8 +18,9 @@ PATH = "/mcp"
 
 
 def _client(stub: StubLiteLLMClient | None = None) -> tuple[TestClient, Any]:
+    config = _mcp_config()
     state = build_gateway_state(
-        config=make_config(),
+        config=config,
         client=stub or StubLiteLLMClient(),
         key_store=InMemoryApiKeyStore(),
     )
@@ -26,6 +28,12 @@ def _client(stub: StubLiteLLMClient | None = None) -> tuple[TestClient, Any]:
     return (
         TestClient(create_app(state=state), headers={"Authorization": f"Bearer {key}"}),
         state,
+    )
+
+
+def _mcp_config() -> Any:
+    return make_config().model_copy(
+        update={"deferred_features": DeferredFeaturesSettings(mcp=True)}
     )
 
 
@@ -40,7 +48,7 @@ def _call(
 
 def test_unauthenticated_calls_are_rejected() -> None:
     state = build_gateway_state(
-        config=make_config(),
+        config=_mcp_config(),
         client=StubLiteLLMClient(),
         key_store=InMemoryApiKeyStore(),
     )
@@ -131,7 +139,7 @@ def test_models_capability_matches_the_v1_models_payload() -> None:
 
 def test_models_capability_respects_the_key_allowlist() -> None:
     state = build_gateway_state(
-        config=make_config(),
+        config=_mcp_config(),
         client=StubLiteLLMClient(),
         key_store=InMemoryApiKeyStore(),
     )
@@ -150,6 +158,39 @@ def test_models_capability_respects_the_key_allowlist() -> None:
     assert [row["id"] for row in payload["data"]] == ["primary"]
 
 
+def test_chat_capability_respects_the_key_model_allowlist() -> None:
+    stub = StubLiteLLMClient()
+    state = build_gateway_state(
+        config=_mcp_config(),
+        client=stub,
+        key_store=InMemoryApiKeyStore(),
+    )
+    assert isinstance(state.key_store, InMemoryApiKeyStore)
+    _, restricted = issue_api_key(
+        state.key_store,
+        project_id="project-test",
+        name="restricted",
+        allowed_models=("secondary",),
+    )
+    client = TestClient(
+        create_app(state=state),
+        headers={"Authorization": f"Bearer {restricted}"},
+    )
+
+    response = _call(
+        client,
+        "tools/call",
+        {
+            "name": CAPABILITY_NAME,
+            "arguments": {"prompt": "hi", "model": "primary"},
+        },
+    )
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == -32000
+    assert stub.calls == []
+
+
 def test_models_capability_takes_no_arguments() -> None:
     client, _ = _client()
     response = _call(
@@ -164,7 +205,7 @@ def test_models_capability_refuses_an_admin_credential(
     monkeypatch: Any,
 ) -> None:
     state = build_gateway_state(
-        config=make_config(),
+        config=_mcp_config(),
         client=StubLiteLLMClient(),
         key_store=InMemoryApiKeyStore(),
     )
