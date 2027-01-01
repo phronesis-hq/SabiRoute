@@ -1,0 +1,29 @@
+# Local-only SabiRoute config for D04c. Keeps production config/config.yaml untouched.
+# Start SabiRoute with:
+#   SABIROUTE_CONFIG_PATH=config/sabiroute-mock.yaml \
+#   SABIROUTE_ROUTES_PATH=config/mock-routes \
+#   SABIROUTE_LITELLM_URL=http://127.0.0.1:4000
+model_list:
+  - model_name: mock-model
+    litellm_params:
+      model: openai/mock-model
+      api_key: os.environ/MOCK_PROVIDER_KEY
+      num_retries: 0
+    capabilities:
+      chat: true
+      coding: unknown
+      reasoning: unknown
+      vision: unknown
+      long_context: unknown
+      tool_use: unknown
+      structured_output: unknown
+      json: unknown
+      streaming: true
+      low_latency: unknown
+      embedding: unknown
+      multimodal: unknown
+
+litellm_settings:
+  request_timeout: 120
+  drop_params: true
+  set_verbose: false

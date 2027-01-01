@@ -137,7 +137,7 @@ def _billing_golden_env(limiter: Any = None) -> tuple[TestClient, Any, str, str,
     from sabiroute.security.keys import issue_api_key
 
     rec, secret = issue_api_key(
-        env.key_store, project_id="p", name="k", organisation_id=org_id, workspace_id=ws
+        env.key_store, project_id=ws, name="k", organisation_id=org_id, workspace_id=ws
     )
     return env.client, env, org_id, ws, secret, rec.key_id
 

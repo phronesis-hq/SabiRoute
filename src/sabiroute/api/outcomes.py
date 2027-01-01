@@ -110,6 +110,9 @@ def write_outcome(
             payload=payload,
             retention_days=settings["retention_days"],
             max_records_per_request=settings["max_records_per_request"],
+            owner_key_id=_record.key_id,
+            owner_project_id=_record.project_id,
+            owner_lineage_id=_record.lineage_id,
         )
     except outcomes.OutcomeError as exc:
         raise _http_error(exc) from exc
@@ -131,7 +134,13 @@ def read_outcomes(
     """
     engine = _engine(request)
     try:
-        records = outcomes.records_for(engine, logical_request_id)
+        records = outcomes.records_for(
+            engine,
+            logical_request_id,
+            owner_key_id=_record.key_id,
+            owner_project_id=_record.project_id,
+            owner_lineage_id=_record.lineage_id,
+        )
     except SQLAlchemyError as exc:
         raise _unavailable(exc) from exc
     return {
@@ -161,8 +170,18 @@ def query_outcomes(
             outcome=outcome,
             limit=limit,
             offset=offset,
+            owner_key_id=_record.key_id,
+            owner_project_id=_record.project_id,
+            owner_lineage_id=_record.lineage_id,
         )
-        aggregates = outcomes.aggregate(engine, since=since, until=until)
+        aggregates = outcomes.aggregate(
+            engine,
+            since=since,
+            until=until,
+            owner_key_id=_record.key_id,
+            owner_project_id=_record.project_id,
+            owner_lineage_id=_record.lineage_id,
+        )
     except SQLAlchemyError as exc:
         raise _unavailable(exc) from exc
     return {"records": records, "aggregates": aggregates}

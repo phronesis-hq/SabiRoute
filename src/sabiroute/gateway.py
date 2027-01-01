@@ -21,7 +21,7 @@ from .config.validation import OptimizationSettings, load_optimization_settings
 from .conversations.store import ConversationPolicy, ConversationStore
 from .evidence import build_evidence_from_config
 from .freepool.eligibility import FreePoolPolicy
-from .idempotency import IdempotencyStore
+from .idempotency import IdempotencyStore, PostgresIdempotencyStore
 from .monitoring.errors import ErrorTracker
 from .monitoring.latency import LatencyTracker
 from .monitoring.metrics import Metrics
@@ -213,7 +213,7 @@ class GatewayState:
     # PL12-T5: Idempotency-Key dedupe store. Always present but consulted
     # only when a request carries the header, so headerless requests are
     # byte-for-byte the pre-PL12-T5 path.
-    idempotency: IdempotencyStore = field(default_factory=IdempotencyStore)
+    idempotency: Any | None = None
 
 
 class AllowlistStartupError(RuntimeError):
@@ -341,6 +341,7 @@ def build_gateway_state(
     rate_limiter: RedisTokenBucket | None = None,
     free_pool: FreePoolPolicy | None = None,
     chat_store: SabiChatStore | None = None,
+    idempotency: Any | None = None,
     quota_policy: QuotaPolicy | None = None,
     wallet_store: Any = None,
     paystack_initiator: Any = None,
@@ -502,6 +503,18 @@ def build_gateway_state(
     if key_store is None:
         database_url = os.environ.get("DATABASE_URL")
         key_store = PostgresApiKeyStore(database_url) if database_url else None
+
+    idempotency_store = idempotency
+    if idempotency_store is None:
+        database_url = os.environ.get("DATABASE_URL")
+        if key_store is not None and not hasattr(key_store, "_engine"):
+            # Test and embedding injection only. Production with no PostgreSQL
+            # URL has no process-local durable fallback.
+            idempotency_store = IdempotencyStore()
+        elif database_url:
+            idempotency_store = PostgresIdempotencyStore(database_url)
+        else:
+            idempotency_store = None
 
     redis_client: Any = None
     if rate_limiter is None:
@@ -676,6 +689,7 @@ def build_gateway_state(
         usage=usage,
         client=client,
         key_store=key_store,
+        idempotency=idempotency_store,
         rate_limiter=rate_limiter,
         redis_client=redis_client,
         free_pool=free_pool,
@@ -761,5 +775,6 @@ def empty_gateway_state(*, client: EngineClient | None = None) -> GatewayState:
         usage=UsageTracker(),
         client=client or LiteLLMClient(),
         key_store=None,
+        idempotency=None,
         rate_limiter=None,
     )

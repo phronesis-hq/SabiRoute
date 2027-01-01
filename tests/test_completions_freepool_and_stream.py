@@ -191,6 +191,7 @@ def test_a_stream_without_a_done_frame_is_recorded_as_interrupted() -> None:
     assert [record.message for record in state.errors.records] == [
         "Provider stream ended without [DONE]."
     ]
+    assert state.latency.scoring_observation("primary") == (0, None, None)
 
 
 def test_a_stream_that_completes_without_usage_is_treated_as_unknown() -> None:

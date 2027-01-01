@@ -34,7 +34,7 @@ from typing import Any
 from sqlalchemy import select
 
 from .memory.lifecycle import _as_utc
-from .security.store import _OUTCOMES, _ROUTE_DECISION
+from .security.store import _API_KEYS, _OUTCOMES, _REQUEST_USAGE, _ROUTE_DECISION
 
 #: Section 1.1 -- closed. ``unknown`` is the default and is never success.
 OUTCOMES: frozenset[str] = frozenset(
@@ -252,13 +252,70 @@ def _row_to_dict(row: Any) -> dict[str, Any]:
     }
 
 
-def _decision_exists(connection: Any, logical_request_id: str) -> bool:
+def _decision_exists(
+    connection: Any,
+    logical_request_id: str,
+    *,
+    key_id: str | None = None,
+    project_id: str | None = None,
+    lineage_id: str | None = None,
+) -> bool:
     row = connection.execute(
         select(_ROUTE_DECISION.c.decision_id).where(
             _ROUTE_DECISION.c.logical_request_id == logical_request_id
         )
     ).first()
-    return row is not None
+    if row is None:
+        return False
+    if key_id is None and project_id is None:
+        return True
+    owned_ids = _owned_request_ids(
+        connection,
+        key_id=key_id,
+        project_id=project_id,
+        lineage_id=lineage_id,
+    )
+    return logical_request_id in owned_ids
+
+
+def _owned_key_ids(
+    connection: Any,
+    *,
+    key_id: str,
+    project_id: str,
+    lineage_id: str | None,
+) -> set[str]:
+    if lineage_id is None:
+        return {key_id}
+    rows = connection.execute(
+        select(_API_KEYS.c.key_id).where(
+            _API_KEYS.c.project_id == project_id,
+            _API_KEYS.c.lineage_id == lineage_id,
+        )
+    ).all()
+    return {str(row.key_id) for row in rows} or {key_id}
+
+
+def _owned_request_ids(
+    connection: Any,
+    *,
+    key_id: str,
+    project_id: str,
+    lineage_id: str | None = None,
+) -> list[str]:
+    owned_key_ids = _owned_key_ids(
+        connection,
+        key_id=key_id,
+        project_id=project_id,
+        lineage_id=lineage_id,
+    )
+    rows = connection.execute(
+        select(_REQUEST_USAGE.c.request_id).where(
+            _REQUEST_USAGE.c.key_id.in_(owned_key_ids),
+            _REQUEST_USAGE.c.project_id == project_id,
+        )
+    ).all()
+    return [str(row.request_id) for row in rows]
 
 
 def _history(connection: Any, logical_request_id: str, source: str) -> list[Any]:
@@ -281,6 +338,9 @@ def record(
     retention_days: int = DEFAULT_RETENTION_DAYS,
     max_records_per_request: int = DEFAULT_MAX_RECORDS_PER_REQUEST,
     now: datetime | None = None,
+    owner_key_id: str | None = None,
+    owner_project_id: str | None = None,
+    owner_lineage_id: str | None = None,
 ) -> tuple[int, dict[str, Any]]:
     """Store one outcome, returning ``(status, record)``.
 
@@ -308,7 +368,13 @@ def record(
         raise OutcomeError("expired", "recorded_at")
 
     with engine.begin() as connection:
-        if not _decision_exists(connection, values["logical_request_id"]):
+        if not _decision_exists(
+            connection,
+            values["logical_request_id"],
+            key_id=owner_key_id,
+            project_id=owner_project_id,
+            lineage_id=owner_lineage_id,
+        ):
             raise OutcomeError("unknown_request", "logical_request_id")
         history = _history(
             connection, values["logical_request_id"], values["source"]
@@ -347,9 +413,27 @@ def record(
     return 201, _row_to_dict(stored)
 
 
-def records_for(engine: Any, logical_request_id: str) -> list[dict[str, Any]]:
+def records_for(
+    engine: Any,
+    logical_request_id: str,
+    *,
+    owner_key_id: str | None = None,
+    owner_project_id: str | None = None,
+    owner_lineage_id: str | None = None,
+) -> list[dict[str, Any]]:
     """Every record for one request, newest first."""
     with engine.connect() as connection:
+        if owner_key_id is not None or owner_project_id is not None:
+            if owner_key_id is None or owner_project_id is None:
+                return []
+            owned_ids = _owned_request_ids(
+                connection,
+                key_id=owner_key_id,
+                project_id=owner_project_id,
+                lineage_id=owner_lineage_id,
+            )
+            if logical_request_id not in owned_ids:
+                return []
         rows = connection.execute(
             select(_OUTCOMES)
             .where(_OUTCOMES.c.logical_request_id == logical_request_id)
@@ -376,9 +460,15 @@ def query(
     outcome: str | None = None,
     limit: int = 100,
     offset: int = 0,
+    owner_key_id: str | None = None,
+    owner_project_id: str | None = None,
+    owner_lineage_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """A bounded, paginated read, newest first."""
     statement = select(_OUTCOMES)
+    if owner_key_id is not None or owner_project_id is not None:
+        if owner_key_id is None or owner_project_id is None:
+            return []
     if since is not None:
         statement = statement.where(_OUTCOMES.c.recorded_at >= since)
     if until is not None:
@@ -393,6 +483,18 @@ def query(
         .offset(offset)
     )
     with engine.connect() as connection:
+        if owner_key_id is not None and owner_project_id is not None:
+            owned_ids = _owned_request_ids(
+                connection,
+                key_id=owner_key_id,
+                project_id=owner_project_id,
+                lineage_id=owner_lineage_id,
+            )
+            if not owned_ids:
+                return []
+            statement = statement.where(
+                _OUTCOMES.c.logical_request_id.in_(owned_ids)
+            )
         rows = connection.execute(statement).all()
     return [_row_to_dict(row) for row in rows]
 
@@ -419,6 +521,9 @@ def aggregate(
     *,
     since: datetime | None = None,
     until: datetime | None = None,
+    owner_key_id: str | None = None,
+    owner_project_id: str | None = None,
+    owner_lineage_id: str | None = None,
 ) -> dict[str, Any]:
     """Read-time aggregate over *decisions*, not over outcome rows (D-6).
 
@@ -437,8 +542,41 @@ def aggregate(
             statement = statement.where(_ROUTE_DECISION.c.created_at >= since)
         if until is not None:
             statement = statement.where(_ROUTE_DECISION.c.created_at <= until)
+        if owner_key_id is not None or owner_project_id is not None:
+            if owner_key_id is None or owner_project_id is None:
+                return {
+                    "format": 1,
+                    "records": 0,
+                    "counts": {name: 0 for name in sorted(OUTCOMES)},
+                    "success_numerator": 0,
+                    "denominator": 0,
+                    "success_rate": None,
+                }
+            owned_ids = _owned_request_ids(
+                connection,
+                key_id=owner_key_id,
+                project_id=owner_project_id,
+                lineage_id=owner_lineage_id,
+            )
+            if not owned_ids:
+                return {
+                    "format": 1,
+                    "records": 0,
+                    "counts": {name: 0 for name in sorted(OUTCOMES)},
+                    "success_numerator": 0,
+                    "denominator": 0,
+                    "success_rate": None,
+                }
+            statement = statement.where(
+                _ROUTE_DECISION.c.logical_request_id.in_(owned_ids)
+            )
         decisions = connection.execute(statement).all()
-        rows = connection.execute(select(_OUTCOMES)).all()
+        outcome_statement = select(_OUTCOMES)
+        if owner_key_id is not None and owner_project_id is not None:
+            outcome_statement = outcome_statement.where(
+                _OUTCOMES.c.logical_request_id.in_(owned_ids)
+            )
+        rows = connection.execute(outcome_statement).all()
 
     newest: dict[str, Any] = {}
     for row in rows:

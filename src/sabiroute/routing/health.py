@@ -61,6 +61,15 @@ class HealthRegistry:
         default=None, repr=False, compare=False
     )
 
+    _NON_PROVIDER_FAILURE_CLASSES = frozenset(
+        {
+            "client",
+            "auth",
+            "client_cancelled",
+            "deadline_exceeded",
+        }
+    )
+
     def __post_init__(self) -> None:
         # Hydrate observations that survived a restart. Cooldown state
         # (healthy / consecutive_failures / cooldown_until) is deliberately not
@@ -110,6 +119,9 @@ class HealthRegistry:
         self.backend.append_health(model_name, observed_at, True)
 
     def mark_failure(self, model_name: str, failure_class: str | None = None) -> None:
+        if failure_class in self._NON_PROVIDER_FAILURE_CLASSES:
+            return
+
         self.register(model_name)
 
         health = self.deployments[model_name]

@@ -34,6 +34,8 @@ def _database_url() -> str:
 
 def main() -> int:
     url = _database_url()
+    args = sys.argv[1:]
+    activate_idempotency = "--activate-idempotency" in args
     engine = _connect(url, None)
     try:
         groups = resolve_schema_groups()
@@ -58,6 +60,20 @@ def main() -> int:
     except Exception as exc:
         print(f"Migration failed: {exc}", file=sys.stderr)
         return 1
+    if activate_idempotency:
+        if dialect != "postgresql":
+            print("Idempotency activation requires PostgreSQL.", file=sys.stderr)
+            return 1
+        from .idempotency import PostgresIdempotencyStore
+
+        store = PostgresIdempotencyStore(url)
+        if not store.activate():
+            print(
+                "Idempotency activation failed; verify the blind-index key "
+                "and activation state.",
+                file=sys.stderr,
+            )
+            return 1
     print(f"Migrations applied (groups={groups}).")
     return 0
 

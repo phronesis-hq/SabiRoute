@@ -16,6 +16,7 @@ import base64
 import hashlib
 import hmac
 import json
+import time
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -179,7 +180,8 @@ def _create(
     )
 
 
-def _polar_sig(raw: bytes, event_id: str = "msg_1", ts: str = "1798027200") -> dict[str, str]:
+def _polar_sig(raw: bytes, event_id: str = "msg_1", ts: str | None = None) -> dict[str, str]:
+    ts = ts or str(int(time.time()))
     signed = f"{event_id}.{ts}.".encode() + raw
     sig = base64.b64encode(hmac.new(b"secret", signed, hashlib.sha256).digest()).decode()
     return {"webhook-id": event_id, "webhook-timestamp": ts, "webhook-signature": f"v1,{sig}"}

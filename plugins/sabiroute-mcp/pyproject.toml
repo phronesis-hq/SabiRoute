@@ -9,7 +9,7 @@ description = "SabiRoute MCP server: stdio bridge to the SabiRoute gateway MCP s
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
 license = { text = "Proprietary" }
-dependencies = ["mcp>=2.4,<3"]
+dependencies = ["mcp>=2.4,<3", "httpx2>=2.13.1"]
 
 [project.scripts]
 sabiroute-mcp = "sabiroute_mcp.cli:main"

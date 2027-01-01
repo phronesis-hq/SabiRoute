@@ -133,6 +133,7 @@ async def run_hedged(
     primary: str,
     primary_branch: Branch[T],
     hedge_branch: Branch[T],
+    durable_idempotent: bool = False,
 ) -> RaceResult[T]:
     """Race the primary against the hedge branch; the first success wins.
 
@@ -142,6 +143,8 @@ async def run_hedged(
     to hedge, and quietly sending one branch would hide that the decision was
     refused.
     """
+    if durable_idempotent:
+        raise ValueError("durable idempotent operations cannot enter a hedge race")
     if not plan.armed or plan.second_deployment is None:
         raise ValueError(f"hedge plan is not armed: {plan.reason.value}")
     if plan.second_deployment == primary:

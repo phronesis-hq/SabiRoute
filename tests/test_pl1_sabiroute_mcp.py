@@ -290,7 +290,7 @@ def test_packaging_manifest_matches_index_shape() -> None:
     assert meta["name"] == "sabiroute-mcp"
     assert meta["version"] == __version__
     assert meta["requires-python"] == ">=3.11,<3.14"
-    assert meta["dependencies"] == ["mcp>=2.4,<3"]
+    assert meta["dependencies"] == ["mcp>=2.4,<3", "httpx2>=2.13.1"]
     assert meta["scripts"] == {"sabiroute-mcp": "sabiroute_mcp.cli:main"}
     assert meta["entry-points"]["sabiroute.harness_plugins"] == {
         "sabiroute-mcp": "sabiroute_mcp.plugin:plugin"

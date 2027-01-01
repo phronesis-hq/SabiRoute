@@ -494,7 +494,7 @@ def test_r5_f7_success_telemetry_marks_health_metrics_latency() -> None:
 
 
 def test_r5_f7_retryable_failure_telemetry_is_honest() -> None:
-    """R5-F7: 500 failure records failure health, error category, and 502."""
+    """R5-F7: 500 failure records health/error/502 but no success latency."""
     stub = StubLiteLLMClient(failures={"primary": 1}, failure_status=500)
     client, state = _client(stub)
 
@@ -506,7 +506,7 @@ def test_r5_f7_retryable_failure_telemetry_is_honest() -> None:
     assert response.status_code == 502
     assert state.health.snapshot()["primary"]["total_failures"] == 1
     assert state.metrics.snapshot()["requests_failed"] == 1
-    assert len(state.latency.samples["primary"]) == 1
+    assert state.latency.scoring_observation("primary") == (0, None, None)
     event = _event(state)
     assert event.final_status == 502
     assert event.failure_category == "server"

@@ -14,6 +14,7 @@ import base64
 import hashlib
 import hmac
 import json
+import time
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -423,16 +424,20 @@ def test_polar_initiate_verify_and_unit_normalisation() -> None:
         )
 
 
-def _polar_headers(raw: bytes, event_id: str = "msg_1", ts: str = "1798027200") -> dict[str, str]:
+def _polar_headers(raw: bytes, event_id: str = "msg_1", ts: str | None = None) -> dict[str, str]:
+    ts = ts or str(int(time.time()))
     key = base64.b64decode("c2VjcmV0")
     signed = f"{event_id}.{ts}.".encode() + raw
     sig = base64.b64encode(hmac.new(key, signed, hashlib.sha256).digest()).decode()
     return {"webhook-id": event_id, "webhook-timestamp": ts, "webhook-signature": f"v1,{sig}"}
 
 
-def test_polar_webhook_verifies_svix_signature_and_normalises() -> None:
+def test_polar_webhook_verifies_svix_signature_and_normalises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     secret = "polar_whs_" + base64.b64encode(b"secret").decode()
     adapter = PolarAdapter(access_token=None, webhook_secret=secret, client=_Client({}))
+    monkeypatch.setattr("sabiroute.billing.providers.polar.time.time", lambda: 1798027200)
     payload = {
         "type": "order.paid",
         "data": {
@@ -454,6 +459,20 @@ def test_polar_webhook_verifies_svix_signature_and_normalises() -> None:
     ):
         with pytest.raises(InvalidSignature):
             adapter.verify_webhook(raw, headers)
+    for stale_ts in (
+        str(int(time.time()) - 301),
+        str(int(time.time()) + 301),
+    ):
+        with pytest.raises(InvalidSignature):
+            adapter.verify_webhook(raw, _polar_headers(raw, ts=stale_ts))
+    assert adapter.verify_webhook(
+        raw,
+        _polar_headers(raw, ts=str(1798027200 - 300)),
+    ).event_id == "msg_1"
+    assert adapter.verify_webhook(
+        raw,
+        _polar_headers(raw, ts=str(1798027200 + 300)),
+    ).event_id == "msg_1"
     # No configured secret means every webhook is refused.
     with pytest.raises(InvalidSignature):
         PolarAdapter(access_token=None, webhook_secret=None, client=_Client({})).verify_webhook(
@@ -477,13 +496,14 @@ def test_polar_webhook_accepts_whsec_and_legacy_raw_secret_keys() -> None:
     assert event.amount_minor == 700 and event.currency == "RWF"
     # Poles original HMAC keyed by the raw full secret string still verifies.
     legacy_secret = "polar_whs_" + base64.b64encode(b"other").decode()
+    ts = str(int(time.time()))
     legacy_key = legacy_secret.encode()
     legacy_sig = base64.b64encode(
-        hmac.new(legacy_key, b"msg_1.1798027200." + raw, hashlib.sha256).digest()
+        hmac.new(legacy_key, f"msg_1.{ts}.".encode() + raw, hashlib.sha256).digest()
     ).decode()
     headers = {
         "webhook-id": "msg_1",
-        "webhook-timestamp": "1798027200",
+        "webhook-timestamp": ts,
         "webhook-signature": f"v1,{legacy_sig}",
     }
     assert (

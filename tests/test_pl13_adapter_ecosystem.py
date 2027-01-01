@@ -219,4 +219,4 @@ def test_adapter_auth_failure_class_recorded() -> None:
         health, "reference/model", EngineError("nope", status_code=401)
     )
     assert cls == "auth"
-    assert health.snapshot()["reference/model"]["last_failure_class"] == "auth"
+    assert "reference/model" not in health.snapshot()

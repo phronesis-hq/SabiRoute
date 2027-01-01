@@ -46,6 +46,38 @@ def test_non_retryable_400_does_not_fallback():
     assert stub.calls == ["primary"]
 
 
+def test_non_retryable_400_does_not_damage_health_or_latency():
+    stub = StubLiteLLMClient(failures={"primary": 1}, failure_status=400)
+    client, state, _ = _client(stub)
+
+    response = client.post(
+        "/v1/chat/completions",
+        json={"model": "fast", "messages": [{"role": "user", "content": "hi"}]},
+    )
+
+    assert response.status_code == 502
+    snapshot = state.health.snapshot()["primary"]
+    assert snapshot["healthy"] is None
+    assert snapshot["total_failures"] == 0
+    assert snapshot["available"] is True
+    assert state.latency.scoring_observation("primary") == (0, None, None)
+
+
+def test_server_500_failure_does_not_enter_latency_scoring():
+    stub = StubLiteLLMClient(failures={"primary": 1}, failure_status=500)
+    client, state, _ = _client(stub)
+
+    response = client.post(
+        "/v1/chat/completions",
+        json={"model": "fast", "messages": [{"role": "user", "content": "hi"}]},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["X-SabiRoute-Deployment"] == "secondary"
+    assert state.health.snapshot()["primary"]["total_failures"] == 1
+    assert state.latency.scoring_observation("primary") == (0, None, None)
+
+
 def test_all_deployments_fail_terminal_error():
     stub = StubLiteLLMClient(failures={"primary": 1, "secondary": 1})
     client, state, _ = _client(stub)
