@@ -16,6 +16,7 @@ import urllib.request
 from collections.abc import Mapping
 from typing import Any
 
+from ...security.outbound import OutboundUrlError, validated_urlopen
 from ..config import SemanticBackendSettings
 from .backend import BackendUnavailable, BackendUsage, SemanticOutput
 
@@ -74,8 +75,10 @@ class LLMLingua2Adapter:
             )
             try:
                 timeout = self.settings.timeout_ms / 1000.0
-                with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+                with validated_urlopen(request, timeout=timeout) as response:
                     body = json.loads(response.read().decode("utf-8"))
+            except OutboundUrlError:
+                raise BackendUnavailable("remote_endpoint_unsafe") from None
             except Exception as exc:  # noqa: BLE001
                 raise BackendUnavailable("remote_call_failed") from exc
             wall_ms = (time.monotonic() - started) * 1000.0
