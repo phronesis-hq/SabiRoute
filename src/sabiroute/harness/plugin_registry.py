@@ -592,15 +592,24 @@ def fetch_index(url: str, *, timeout: float = 10.0) -> RegistryIndex:
     digest included — and the body is capped at :data:`MAX_INDEX_BYTES`.
     """
     import urllib.error
-    import urllib.request
+
+    from ..security.outbound import OutboundUrlError, validated_urlopen
 
     if not _HTTPS_URL.match(url):
         raise RegistryFetchError(
             f"{url}: registry index must be fetched over https", reason="insecure"
         )
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as response: # noqa: S310
+        from urllib.request import Request
+
+        with validated_urlopen(
+            Request(url, method="GET"), timeout=timeout
+        ) as response:
             data = _read_capped(response, url)
+    except OutboundUrlError as exc:
+        raise RegistryFetchError(
+            f"{url}: registry index destination is unsafe", reason="insecure"
+        ) from exc
     except urllib.error.HTTPError as exc:
         raise RegistryFetchError(
             f"{url}: HTTP {exc.code} fetching registry index", reason="http"
@@ -636,15 +645,24 @@ def fetch_index_digest(url: str, *, timeout: float = 10.0) -> str:
     recomputed entries digest by :func:`verify_index_digest`.
     """
     import urllib.error
-    import urllib.request
+
+    from ..security.outbound import OutboundUrlError, validated_urlopen
 
     if not _HTTPS_URL.match(url):
         raise RegistryFetchError(
             f"{url}: index digest must be fetched over https", reason="insecure"
         )
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as response: # noqa: S310
+        from urllib.request import Request
+
+        with validated_urlopen(
+            Request(url, method="GET"), timeout=timeout
+        ) as response:
             data = _read_capped(response, url, limit=4096)
+    except OutboundUrlError as exc:
+        raise RegistryFetchError(
+            f"{url}: registry index digest destination is unsafe", reason="insecure"
+        ) from exc
     except urllib.error.HTTPError as exc:
         raise RegistryFetchError(
             f"{url}: HTTP {exc.code} fetching index digest", reason="http"
