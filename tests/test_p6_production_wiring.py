@@ -13,7 +13,7 @@ import json
 import time
 from typing import Any
 
-from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
+from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config, with_deferred_features
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from fastapi.testclient import TestClient
@@ -96,7 +96,7 @@ def _oidc_settings() -> OidcSettings:
 
 
 def _state(**config_overrides: Any) -> Any:
-    cfg = make_config()
+    cfg = with_deferred_features(make_config(), admin_extensions=True)
     if config_overrides:
         cfg = cfg.model_copy(update=config_overrides)
     return build_gateway_state(

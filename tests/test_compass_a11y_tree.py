@@ -48,7 +48,7 @@ def _require(name: str, path: str) -> str:
 
 def _seed_enabled_app():
     """Build a real app with cloud_account.enabled=True and the Compass mount."""
-    from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
+    from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config, with_deferred_features
     from sqlalchemy import create_engine
     from sqlalchemy.pool import StaticPool
 
@@ -65,8 +65,12 @@ def _seed_enabled_app():
     ensure_schema(engine, groups="full")
     store = SqlTenancyStore(engine)
     state = build_gateway_state(
-        config=make_config().model_copy(
-            update={"cloud_account": CloudAccountSettings(enabled=True)}
+        config=with_deferred_features(
+            make_config().model_copy(
+                update={"cloud_account": CloudAccountSettings(enabled=True)}
+            ),
+            admin_extensions=True,
+            tenant=True,
         ),
         client=StubLiteLLMClient(),
         key_store=InMemoryApiKeyStore(),

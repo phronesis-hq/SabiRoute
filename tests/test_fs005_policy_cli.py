@@ -243,7 +243,7 @@ def test_cli_setup_dry_run_is_the_default_and_starts_no_traffic() -> None:
 
 def _app_with_real_policy(monkeypatch, policy_path: Path):
     """An app whose policy came from the real load, not an injected attribute."""
-    from conftest import InMemoryApiKeyStore, StubLiteLLMClient
+    from conftest import InMemoryApiKeyStore, StubLiteLLMClient, with_deferred_features
     from fastapi.testclient import TestClient
 
     from sabiroute.config.loader import load_config
@@ -252,7 +252,7 @@ def _app_with_real_policy(monkeypatch, policy_path: Path):
 
     monkeypatch.setenv("SABIROUTE_ADMIN_KEY", "fs005-admin-key")
     monkeypatch.setenv("SABIROUTE_POLICY_FILE", str(policy_path))
-    config = load_config()
+    config = with_deferred_features(load_config(), admin_extensions=True)
     state = build_gateway_state(
         config=config,
         client=StubLiteLLMClient(),

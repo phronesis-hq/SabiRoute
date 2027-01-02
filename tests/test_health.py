@@ -80,8 +80,6 @@ def test_client_and_auth_failures_do_not_change_provider_health():
 
 
 def test_server_and_rate_limit_failures_still_trip_provider_cooldown():
-    health = HealthRegistry(failure_threshold=3, cooldown_seconds=30)
-
     for failure_class in ("server", "transport", "timeout", "rate_limit"):
         registry = HealthRegistry(failure_threshold=3, cooldown_seconds=30)
         for _ in range(3):

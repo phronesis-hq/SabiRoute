@@ -12,7 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
+from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config, with_deferred_features
 from fastapi.testclient import TestClient
 
 from sabiroute.config.models import SabiRouteConfig
@@ -27,7 +27,9 @@ HEADERS = {"Authorization": f"Bearer {ADMIN_KEY}"}
 def _client(monkeypatch: pytest.MonkeyPatch, config: object | None = None) -> TestClient:
     monkeypatch.setenv("SABIROUTE_ADMIN_KEY", ADMIN_KEY)
     state = build_gateway_state(
-        config=config if config is not None else make_config(),
+        config=with_deferred_features(
+            config if config is not None else make_config(), admin_extensions=True
+        ),
         client=StubLiteLLMClient(),
         key_store=InMemoryApiKeyStore(),
     )

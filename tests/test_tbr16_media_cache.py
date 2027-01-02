@@ -16,6 +16,7 @@ from conftest import (
     StubLiteLLMClient,
     make_config,
     provision_test_key,
+    with_deferred_features,
 )
 from fastapi.testclient import TestClient
 
@@ -180,11 +181,14 @@ def _config(*, enabled: bool) -> Any:
     would hide the media block this file is here to check.
     """
     config = make_config()
-    return config.model_copy(
-        update={
-            "media_cache": MediaCacheSettings(enabled=enabled),
-            "response_cache": ResponseCacheSettings(enabled=True),
-        }
+    return with_deferred_features(
+        config.model_copy(
+            update={
+                "media_cache": MediaCacheSettings(enabled=enabled),
+                "response_cache": ResponseCacheSettings(enabled=True),
+            }
+        ),
+        admin_extensions=True,
     )
 
 

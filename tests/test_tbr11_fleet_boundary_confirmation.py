@@ -5,8 +5,11 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from conftest import with_deferred_features
+
 from sabiroute import gateway, main
 from sabiroute.config.models import SabiRouteConfig
+from sabiroute.gateway import build_gateway_state
 from sabiroute.main import create_app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,7 +43,14 @@ def test_no_fleet_specific_database_tables() -> None:
 
 
 def test_supported_interfaces_are_setup_templates_and_v1() -> None:
-    app = create_app()
+    from dataclasses import replace
+
+    state = build_gateway_state()
+    app = create_app(
+        state=replace(
+            state, config=with_deferred_features(state.config, mcp=True)
+        )
+    )
     paths = set(app.openapi()["paths"])
     assert not any(word in path for path in paths for word in FORBIDDEN)
     assert "/v1/chat/completions" in paths

@@ -14,7 +14,7 @@ import time
 from typing import Any
 
 import pytest
-from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
+from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config, with_deferred_features
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
@@ -115,7 +115,12 @@ def test_flag_off_has_no_tenant_route_registered() -> None:
 
 
 def test_flag_on_registers_exactly_the_24_routes() -> None:
-    config = make_config().model_copy(update={"cloud_account": CloudAccountSettings(enabled=True)})
+    config = with_deferred_features(
+        make_config().model_copy(
+            update={"cloud_account": CloudAccountSettings(enabled=True)}
+        ),
+        tenant=True,
+    )
     state = build_gateway_state(
         config=config, client=StubLiteLLMClient(), key_store=InMemoryApiKeyStore()
     )

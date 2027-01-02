@@ -12,7 +12,7 @@ from datetime import date
 from typing import Any
 
 import pytest
-from conftest import StubLiteLLMClient, make_config
+from conftest import StubLiteLLMClient, make_config, with_deferred_features
 from fastapi.testclient import TestClient
 
 from sabiroute.config.models import MemoryPolicy
@@ -175,7 +175,10 @@ ADMIN_KEY = "test-admin-memory-secret"
 def _make_app(monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setenv("SABIROUTE_ADMIN_KEY", ADMIN_KEY)
     monkeypatch.delenv("LITELLM_MASTER_KEY", raising=False)
-    state = build_gateway_state(config=make_config(), client=StubLiteLLMClient())
+    state = build_gateway_state(
+        config=with_deferred_features(make_config(), admin_extensions=True),
+        client=StubLiteLLMClient(),
+    )
     state.memory_store = MemoryStore()
     return create_app(state=state)
 
@@ -219,7 +222,10 @@ def test_admin_memory_routes_require_auth(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("SABIROUTE_ADMIN_KEY", ADMIN_KEY)
     monkeypatch.delenv("LITELLM_MASTER_KEY", raising=False)
     app = create_app(
-        state=build_gateway_state(config=make_config(), client=StubLiteLLMClient())
+        state=build_gateway_state(
+        config=with_deferred_features(make_config(), admin_extensions=True),
+        client=StubLiteLLMClient(),
+    )
     )
     with TestClient(app) as client:
         response = client.get("/admin/memory/status", params={"tenant_id": "t"})

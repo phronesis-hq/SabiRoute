@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
+from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config, with_deferred_features
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
@@ -47,8 +47,11 @@ class Env:
         ensure_schema(self.engine, groups="full")
         self.store = SqlTenancyStore(self.engine)
         self.clock = Clock()
-        config = make_config().model_copy(
-            update={"cloud_account": CloudAccountSettings(enabled=True)}
+        config = with_deferred_features(
+            make_config().model_copy(
+                update={"cloud_account": CloudAccountSettings(enabled=True)}
+            ),
+            tenant=True,
         )
         state = build_gateway_state(
             config=config, client=StubLiteLLMClient(), key_store=InMemoryApiKeyStore()
