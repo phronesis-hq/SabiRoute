@@ -1875,3 +1875,19 @@ The project must not claim:
 The current priority is to investigate and remediate the remaining defects and security findings while preserving all existing IDs, owner decisions, evidence and remediation history.
 
 **No OSS v1 implementation GO is implied or granted by this register.**
+
+---
+
+## 22. Owner acceptance note — U-02 / AUTH-01-04 (2027-01-02, additive; remains OPEN)
+
+On 2027-01-02 the owner accepted the U-02 independent re-review verdict
+`ACCEPTED WITH CONDITIONS` and confirmed both conditions are closed: (a) the
+conditional-route authorization note is in this canonical WP00 register
+(§U-02 conditional-route authorization evidence, line 690; §U-02 SCIE
+injected-state mount guard, line 709); (b) the SCIE injected-state mount guard
+is in `src/sabiroute/main.py` with its regression test.
+
+**U-02 / AUTH-01-04 remains OPEN.** This note records owner acceptance of the
+two stated conditions only; it is not a finding closure, not a
+production-readiness claim, and not a paid-plan-enforcement claim. PG-gated
+verification and the org-archive fixture gap remain outstanding.

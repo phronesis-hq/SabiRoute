@@ -1493,3 +1493,19 @@ The correct project direction remains:
 - Preserve historical evidence and identifiers.
 - Keep durable idempotency and queue replay behind their owner-approved gates.
 - Do not proceed with OSS v1 implementation unless the owner explicitly changes that decision.
+
+---
+
+## 15. Owner acceptance note — U-02 / AUTH-01-04 (2027-01-02, additive; remains OPEN)
+
+On 2027-01-02 the owner accepted the U-02 independent re-review verdict
+`ACCEPTED WITH CONDITIONS` and confirmed both conditions are closed: (a) the
+conditional-route authorization note is recorded in the canonical WP00 register
+(`SABIROUTE_WP00_MASTER_DEFECT_REGISTER.md`, §U-02 conditional-route evidence
+and §U-02 SCIE injected-state mount guard); (b) the SCIE injected-state mount
+guard is in `src/sabiroute/main.py` with its regression test.
+
+**U-02 / AUTH-01-04 remains OPEN.** This note records owner acceptance of the
+two stated conditions only; it is not a finding closure, not a
+production-readiness claim, and not a paid-plan-enforcement claim. PG-gated
+verification and the org-archive fixture gap remain outstanding.
