@@ -12,6 +12,7 @@ from conftest import InMemoryApiKeyStore, StubLiteLLMClient, make_config
 from fastapi.testclient import TestClient
 
 from sabiroute.chat.store import SabiChatStore, digest_token
+from sabiroute.config.models import SabiChatSettings
 from sabiroute.freepool.eligibility import FreePoolPolicy
 from sabiroute.gateway import build_gateway_state
 from sabiroute.main import create_app
@@ -30,7 +31,9 @@ def make_summary_client(stub, tmp_path, *, pilot=()):
     policy = FreePoolPolicy(enabled=True, eligible_deployments=frozenset({"primary"}))
     chat_store = SabiChatStore(f"sqlite:///{tmp_path / 'quota-summary.sqlite'}")
     state = build_gateway_state(
-        config=make_config(),
+        config=make_config().model_copy(
+            update={"sabichat": SabiChatSettings(registration_enabled=True)}
+        ),
         client=stub,
         key_store=InMemoryApiKeyStore(),
         free_pool=policy,

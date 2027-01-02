@@ -20,6 +20,7 @@ from sabiroute.chat.passwords import (
     verify_password,
 )
 from sabiroute.chat.store import SabiChatStore, digest_token
+from sabiroute.config.models import SabiChatSettings
 from sabiroute.freepool.eligibility import FreePoolPolicy
 from sabiroute.gateway import build_gateway_state
 from sabiroute.main import create_app
@@ -32,7 +33,9 @@ def make_chat_client(stub, tmp_path, *, eligible=("primary",)):
     policy = FreePoolPolicy(enabled=True, eligible_deployments=frozenset(eligible))
     chat_store = SabiChatStore(f"sqlite:///{tmp_path / 'chat.sqlite'}")
     state = build_gateway_state(
-        config=make_config(),
+        config=make_config().model_copy(
+            update={"sabichat": SabiChatSettings(registration_enabled=True)}
+        ),
         client=stub,
         key_store=InMemoryApiKeyStore(),
         free_pool=policy,
@@ -512,7 +515,9 @@ def test_chat_unavailable_without_store(monkeypatch, tmp_path):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     stub = StubLiteLLMClient()
     state = build_gateway_state(
-        config=make_config(),
+        config=make_config().model_copy(
+            update={"sabichat": SabiChatSettings(registration_enabled=True)}
+        ),
         client=stub,
         key_store=InMemoryApiKeyStore(),
         free_pool=FreePoolPolicy(),

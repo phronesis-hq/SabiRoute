@@ -99,6 +99,10 @@ def test_snapshot_exposes_the_documented_keys() -> None:
         "last_failure_class",
         "cooldown_until",
         "cooldown_remaining_seconds",
+        "auth_cooldown_until",
+        "auth_cooldown_remaining_seconds",
+        "auth_cooldown_reason",
+        "auth_cooldown_scope",
     }
 
 

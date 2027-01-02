@@ -69,6 +69,7 @@ from ..memory.trust import Capability as MemoryCapability
 from ..memory.trust import can_read as memory_can_read
 from ..monitoring.request_log import REQUEST_LOG
 from ..providers.protocol import EngineError
+from ..providers.registry import credential_route_id
 
 if TYPE_CHECKING:
     from ..providers.litellm_client import LiteLLMStream
@@ -3771,10 +3772,15 @@ async def chat_completions(
                 owner = idem_claim["owner"]
                 lease_id = idem_claim["lease_id"]
                 generation = int(idem_claim["generation"])
-                if idem_store is not None and exc.status_code is None:
-                    idem_store.mark_unknown(operation_id, owner, lease_id, generation)
-                elif idem_store is not None:
-                    idem_store.mark_confirmed_failure(
+                # IDEM-06R-04: a status-bearing EngineError here is not
+                # proof that the provider did not execute — the response
+                # may have been lost after acceptance, and an HTTP status
+                # alone cannot distinguish the two. Classify every
+                # EngineError on a durable claim as UNKNOWN (owner-led
+                # recovery), matching the S4-D2-02 replay path; only
+                # proven pre-send outcomes may be confirmed failures.
+                if idem_store is not None:
+                    idem_store.mark_unknown(
                         operation_id, owner, lease_id, generation
                     )
             if stream_session is not None:
@@ -3786,17 +3792,56 @@ async def chat_completions(
             elapsed_ms = (time.perf_counter() - started) * 1000
             # A4: carry the classified reason, so the health console can say
             # *why* a deployment is resting instead of only that it is.
-            state.health.mark_failure(route_decision.deployment, _error_category(exc))
+            error_category = _error_category(exc)
+            if exc.status_code in {401, 403}:
+                # SEC-A8 owner policy: 401 cools the shared credential route,
+                # 403 cools the model route. Neither is retried with the same
+                # key/route, and the provider response body is never logged or
+                # persisted (it may echo a credential).
+                deployment_obj = None
+                try:
+                    deployment_obj = state.registry.get(route_decision.deployment)
+                except Exception:
+                    deployment_obj = None
+                credential_id = (
+                    credential_route_id(deployment_obj)
+                    if deployment_obj is not None
+                    else route_decision.deployment
+                )
+                members: list[str] = []
+                for entry in state.registry.list_deployments():
+                    try:
+                        if credential_route_id(entry) == credential_id:
+                            members.append(entry.name)
+                    except Exception:
+                        continue
+                cooldown = state.health.mark_auth_failure(
+                    route_decision.deployment,
+                    exc.status_code,
+                    credential_scope=credential_id,
+                    member_deployments=members,
+                )
+                logger.warning(
+                "provider_auth_failure deployment=%s status=%d class=auth "
+                "scope=%s ttl_seconds=%d",
+                    route_decision.deployment,
+                    exc.status_code,
+                    cooldown.scope,
+                    int((cooldown.until - cooldown.set_at).total_seconds()),
+                )
+                state.errors.record(
+                    "auth",
+                    route_decision.deployment,
+                    "Provider authentication failed (HTTP 401/403); "
+                    + redact_secrets(str(exc)),
+                )
+            else:
+                state.health.mark_failure(route_decision.deployment, error_category)
+                state.errors.record(
+                    error_category, route_decision.deployment, redact_secrets(exc)
+                )
             state.metrics.record_failure()
-            # D-R3-3 names provider errors and telemetry explicitly. The
-            # tracker stores this message verbatim and `/admin/errors` exposes
-            # only counts today, so this is a latent channel rather than a
-            # live one — but a provider that echoes a credential in its error
-            # body would be persisted here in cleartext.
-            state.errors.record(
-                _error_category(exc), route_decision.deployment, redact_secrets(exc)
-            )
-            last_error_category = _error_category(exc)
+            last_error_category = error_category
             failure_usage = _actual_tokens(exc.response_body)
             _cache_part = _cache_usage(exc.response_body)
             if _cache_part is not None:

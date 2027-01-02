@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from .api.admin import router as admin_router
@@ -208,6 +209,19 @@ def _seat_dashboard_enabled(state: GatewayState | None = None) -> bool:
     except Exception:  # noqa: BLE001 - absence is the safe answer here
         return False
 
+
+
+def _resolve_cors_settings(state: Any) -> Any:
+    """SEC-A14: loaded CORS policy, or None. Unreadable config fails closed."""
+    config = getattr(state, "config", None)
+    if config is None:
+        try:
+            from sabiroute.config.loader import load_config
+
+            config = load_config(os.environ.get("SABIROUTE_CONFIG_PATH") or None)
+        except Exception: # noqa: BLE001 - CORS stays same-origin only
+            return None
+    return getattr(config, "cors", None)
 
 def create_app(state: GatewayState | None = None) -> FastAPI:
     """Create the SabiRoute app.
@@ -645,6 +659,18 @@ def create_app(state: GatewayState | None = None) -> FastAPI:
         trail = AuditTrail()
         app.state.audit_trail = trail
         app.add_middleware(AdminAuditMiddleware, trail=trail)
+    # SEC-A14: same-origin by default (no CORS middleware at all). An explicit
+    # allowlist adds the middleware; wildcard origins are rejected by config.
+    cors_settings = _resolve_cors_settings(state)
+    if cors_settings is not None and cors_settings.allowed_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(cors_settings.allowed_origins),
+            allow_methods=list(cors_settings.allowed_methods),
+            allow_headers=list(cors_settings.allowed_headers),
+            allow_credentials=bool(cors_settings.allow_credentials),
+            max_age=int(cors_settings.max_age_seconds),
+        )
     # Added last so it is the outermost user middleware: the headers are
     # attached to responses produced by the body-limit and deadline layers too.
     app.add_middleware(SecurityHeadersMiddleware)

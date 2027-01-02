@@ -1,0 +1,32 @@
+exceptions:
+  - id: CVE-2026-23949
+    package: jaraco.context
+    purl: pkg:pypi/jaraco.context@5.3.0
+    scope: container-base
+    reason: >-
+      Vendored by setuptools in the pinned Python base image; no fixed image
+      digest containing the verified patched package has been established.
+    expires: 2027-04-02
+  - id: CVE-2026-24049
+    package: wheel
+    purl: pkg:pypi/wheel@0.45.1
+    scope: container-base
+    reason: >-
+      Vendored by setuptools in the pinned Python base image; no fixed image
+      digest containing the verified patched package has been established.
+    expires: 2027-04-02
+vulnerabilities:
+  - id: CVE-2026-23949
+    purls:
+      - pkg:pypi/jaraco.context@5.3.0
+    expired_at: 2027-04-02
+    statement: >-
+      Temporary container-base exception pending verification of a Python image
+      digest containing jaraco.context 6.1.0 or later.
+  - id: CVE-2026-24049
+    purls:
+      - pkg:pypi/wheel@0.45.1
+    expired_at: 2027-04-02
+    statement: >-
+      Temporary container-base exception pending verification of a Python image
+      digest containing wheel 0.46.2 or later.

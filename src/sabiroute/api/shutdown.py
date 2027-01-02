@@ -34,12 +34,41 @@ router = APIRouter(
 
 
 class SharedInferenceRequest(BaseModel):
-    """Kill-switch change request. No secrets, no content, no credentials."""
+    """Kill-switch change request. No secrets, no content, no credentials.
 
-    model_config = ConfigDict(str_strip_whitespace=True)
+    SEC-A9: the setting is platform-global. Tenant/workspace selectors are
+    rejected rather than silently ignored, so one tenant cannot attempt to
+    steer another tenant's routing through this surface.
+    """
+
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     enabled: StrictBool
     reason: str | None = Field(default=None, max_length=280)
+    revert: StrictBool = False
+
+_CROSS_TENANT_QUERY_KEYS = frozenset(
+    {"tenant_id", "tenant", "organisation_id", "organization_id", "workspace_id"}
+)
+
+def _reject_cross_tenant(request: Request) -> None:
+    params = getattr(request, "query_params", None)
+    if params is None:
+        return
+    supplied = sorted(key for key in params if key.lower() in _CROSS_TENANT_QUERY_KEYS)
+    if supplied:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": {
+                    "message": (
+                        "Shared inference is platform-global; "
+                        "tenant-scoped changes are rejected."
+                    ),
+                    "type": "cross_tenant_shared_inference_rejected",
+                }
+            },
+        )
 
 
 def _state(request: Request) -> GatewayState:
@@ -65,6 +94,7 @@ def _key_store(request: Request) -> ApiKeyStore:
 @router.get("/shared-inference")
 async def shared_inference_status(request: Request) -> dict[str, Any]:
     """Report the kill-switch state (safe snapshot only, no secrets)."""
+    _reject_cross_tenant(request)
     store = _key_store(request)
     try:
         return await _state(request).store_executor.run(store.shared_inference_status)
@@ -91,10 +121,42 @@ async def set_shared_inference(
     carrying actor, action, reason length, and outcome — never secrets or
     conversation content.
     """
+    _reject_cross_tenant(request)
     store = _key_store(request)
+    actor = getattr(getattr(request, "state", None), "admin_actor", "admin")
+    role = getattr(getattr(request, "state", None), "admin_role", "admin")
+    role_name = getattr(role, "value", role)
+    target_enabled = payload.enabled
+    if payload.revert:
+        try:
+            previous = await _state(request).store_executor.run(
+                store.previous_shared_inference
+            )
+        except Exception as exc:
+            logger.error("Shared-inference reversal lookup failed.")
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "error": {
+                        "message": "Shared-inference state is unavailable.",
+                        "type": "shared_inference_unavailable",
+                    }
+                },
+            ) from exc
+        if previous is None:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "error": {
+                        "message": "No previous shared-inference state is recorded.",
+                        "type": "no_previous_state",
+                    }
+                },
+            )
+        target_enabled = previous
     try:
         await _state(request).store_executor.run(
-            store.set_shared_inference, payload.enabled, "admin"
+            store.set_shared_inference, target_enabled, str(actor)
         )
         status: dict[str, Any] = await _state(request).store_executor.run(
             store.shared_inference_status
@@ -111,8 +173,11 @@ async def set_shared_inference(
             },
         ) from exc
     logger.info(
-        "Shared inference %s by admin (reason chars: %d).",
-        "enabled" if payload.enabled else "disabled",
+        "Shared inference %s by %s (role=%s, reason chars: %d, reverted=%s).",
+        "enabled" if target_enabled else "disabled",
+        actor,
+        role_name,
         len(payload.reason or ""),
+        payload.revert,
     )
     return status

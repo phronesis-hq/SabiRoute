@@ -1,6 +1,6 @@
 # Keep secrets, local state, caches, and dev-only bulk out of the image.
-# src/, config/, web/, pyproject.toml, uv.lock, and LICENSE must stay
-# included — the runtime needs all of them.
+# src/, config/, web/ (except Compass mockups), pyproject.toml, uv.lock, and
+# LICENSE must stay included — the runtime needs all of them.
 .env
 .env.*
 !.env.example
@@ -24,5 +24,6 @@ brag-output/
 reports/
 docs/
 tests/
+web/compass/
 monitoring/
 sprint13-429-drill/

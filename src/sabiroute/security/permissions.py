@@ -29,7 +29,13 @@ _ADMIN_WRITE_PREFIXES = (
     "/admin/gateway/restart",
     "/admin/gateway/shutdown",
     "/admin/config",
+    # SEC-A8: only an owner/admin credential may clear an auth cooldown.
+    "/admin/routing/auth-cooldowns",
 )
+
+#: SEC-A9: the platform-global shared-inference control surface is admin-only
+#: for reads as well as writes (owner decision 2027-01-02).
+_ADMIN_ONLY_PATHS = ("/admin/shared-inference",)
 
 
 class AdminRole(StrEnum):
@@ -70,6 +76,8 @@ def required_role(method: str, path: str) -> AdminRole:
     Reads are viewer. Writes are operator, except the sensitive writes
     (gateway lifecycle, config surfaces), which are admin.
     """
+    if any(path == prefix or path.startswith(prefix + "/") for prefix in _ADMIN_ONLY_PATHS):
+        return AdminRole.ADMIN
     if method.upper() in _READ_METHODS:
         return AdminRole.VIEWER
     if any(path.startswith(prefix) for prefix in _ADMIN_WRITE_PREFIXES):

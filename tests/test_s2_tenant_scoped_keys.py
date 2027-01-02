@@ -1042,9 +1042,24 @@ def test_operator_admin_key_does_not_open_tenant_path_and_vice_versa(env: Env) -
 
 def test_tbr14_flag_off_behaviour_unchanged(env: Env) -> None:
     from sabiroute.api import admin as admin_module
+    from sabiroute.security.permissions import AdminRole, required_role
 
     routes = [(r.path, r.methods) for r in admin_module.router.routes]
-    assert len(routes) == 38
+    assert len(routes) == 39
+    cooldown_reset = next(
+        route
+        for route in admin_module.router.routes
+        if route.path == "/admin/routing/auth-cooldowns/reset"
+    )
+    assert cooldown_reset.methods == {"POST"}
+    assert cooldown_reset.include_in_schema is False
+    assert (
+        required_role("POST", "/admin/routing/auth-cooldowns/reset")
+        is AdminRole.ADMIN
+    )
+    assert (
+        "/admin/routing/auth-cooldowns/reset" not in env.app.openapi()["paths"]
+    )
     assert ("/admin/api-keys/{key_id}", {"GET"}) in routes
     assert not any("PATCH" in (m or set()) for _, m in routes)
     mutating = {(m, p) for p, methods in routes for m in (methods or set()) if m != "GET"}

@@ -37,6 +37,7 @@ from conftest import InMemoryApiKeyStore, StubLiteLLMClient, enable_shared_infer
 from fastapi.testclient import TestClient
 
 from sabiroute.chat.store import SabiChatStore
+from sabiroute.config.models import SabiChatSettings
 from sabiroute.freepool.eligibility import FreePoolPolicy
 from sabiroute.gateway import build_gateway_state
 from sabiroute.main import create_app
@@ -451,7 +452,9 @@ def _chat_client(tmp_path: Any) -> tuple[TestClient, Any]:
     policy = FreePoolPolicy(enabled=True, eligible_deployments=frozenset({"primary"}))
     store = SabiChatStore(f"sqlite:///{tmp_path / 'chat.sqlite'}")
     state = build_gateway_state(
-        config=make_config(),
+        config=make_config().model_copy(
+            update={"sabichat": SabiChatSettings(registration_enabled=True)}
+        ),
         client=StubLiteLLMClient(),
         key_store=InMemoryApiKeyStore(),
         free_pool=policy,

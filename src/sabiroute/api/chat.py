@@ -524,6 +524,21 @@ def _client_ip(request: Request) -> str:
 
 @router.post("/v1/auth/register", status_code=201)
 async def register(payload: RegisterRequest, request: Request) -> dict[str, Any]:
+    # INV-01 / SEC-A1: public registration is off by default. A deployment
+    # must explicitly opt in with sabichat.registration_enabled; while off,
+    # the surface behaves as absent (404) rather than a disabled endpoint.
+    gateway = getattr(request.app.state, "gateway", None)
+    sabichat_settings = getattr(getattr(gateway, "config", None), "sabichat", None)
+    if not bool(getattr(sabichat_settings, "registration_enabled", False)):
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": {
+                    "message": "Registration is disabled.",
+                    "type": "registration_disabled",
+                }
+            },
+        )
     service = _service(request)
     store = _chat_store(request)
     retry_after = await _check_limit(
@@ -554,6 +569,7 @@ async def register(payload: RegisterRequest, request: Request) -> dict[str, Any]
                 }
             },
         ) from None
+    logger.info("sabichat_registration outcome=success")
     return await _issue_session_response(request, store, user)
 
 

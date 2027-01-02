@@ -1,0 +1,258 @@
+name: Security
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-scan:
+    name: Dependency scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Set up uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with:
+          python-version: "3.11"
+      - name: Install locked environment
+        run: uv sync --frozen
+      - name: Audit locked Python environment
+        run: |
+          uv run --locked --with pip-audit==2.9.0 python - <<'PY'
+          from datetime import date, datetime
+          from pathlib import Path
+          import re
+          import shutil
+          import subprocess
+          import sys
+          import yaml
+
+          data = yaml.safe_load(Path(".github/security-exceptions.yaml").read_text())
+          if not isinstance(data, dict) or not isinstance(data.get("exceptions"), list):
+              raise SystemExit("security exception file must contain an exceptions list")
+
+          ignore_ids = []
+          identifier_pattern = re.compile(
+              r"^(?:CVE-\d{4}-\d+|GHSA-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4})$"
+          )
+          for item in data["exceptions"]:
+              if not isinstance(item, dict):
+                  raise SystemExit("each security exception must be a mapping")
+              identifier = item.get("id")
+              reason = item.get("reason")
+              expires = item.get("expires")
+              if not isinstance(identifier, str) or not identifier_pattern.fullmatch(identifier):
+                  raise SystemExit("security exception id must be a CVE or GHSA identifier")
+              if not isinstance(reason, str) or len(reason.strip()) < 12:
+                  raise SystemExit(f"security exception {identifier} needs a specific reason")
+              if isinstance(expires, datetime):
+                  expires = expires.date()
+              elif isinstance(expires, str):
+                  expires = date.fromisoformat(expires)
+              if not isinstance(expires, date) or expires <= date.today():
+                  raise SystemExit(f"security exception {identifier} is expired or has an invalid expiry")
+              scope = item.get("scope", "python-dependency")
+              if scope not in {"python-dependency", "container-base"}:
+                  raise SystemExit(f"security exception {identifier} has an invalid scope")
+              if scope == "container-base":
+                  package = item.get("package")
+                  if not isinstance(package, str) or not package.strip():
+                      raise SystemExit(f"container exception {identifier} needs a package name")
+              else:
+                  ignore_ids.extend(["--ignore-vuln", identifier])
+
+          executable = shutil.which("pip-audit")
+          if executable is None:
+              raise SystemExit("pinned pip-audit executable was not installed")
+          command = [
+              executable,
+              "--local",
+              "--format", "json",
+              "--output", str(Path.cwd() / "pip-audit-report.json"),
+              *ignore_ids,
+          ]
+          result = subprocess.run(command, check=False)
+          sys.exit(result.returncode)
+          PY
+      - name: Verify dependency audit report exists
+        if: always()
+        run: test -s pip-audit-report.json
+      - name: Upload dependency audit report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pip-audit-${{ github.sha }}
+          path: pip-audit-report.json
+          if-no-files-found: error
+          retention-days: 30
+
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan tracked files and commit history with pinned Gitleaks
+        env:
+          GITLEAKS_EVENT_BEFORE: ${{ github.event.before || '' }}
+          GITLEAKS_PR_BASE: ${{ github.event.pull_request.base.sha || '' }}
+        run: |
+          set -euo pipefail
+          scan_dir="$(mktemp -d)"
+          trap 'rm -rf "$scan_dir"' EXIT
+          git archive --format=tar HEAD | tar -xf - -C "$scan_dir"
+          run_gitleaks() {
+            go run github.com/zricethezav/gitleaks/v8@d5c275d6b2140fcb59bc3f58b8dd5350f5b19df6 "$@"
+          }
+
+          set +e
+          run_gitleaks dir --config "$GITHUB_WORKSPACE/.gitleaks.toml" \
+            --redact --report-format json \
+            --report-path "$GITHUB_WORKSPACE/gitleaks-current-tree.json" \
+            --no-banner --log-level error "$scan_dir"
+          tree_status=$?
+
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            if [[ -z "$GITLEAKS_PR_BASE" ]]; then
+              printf '%s\n' "pull request base SHA is required for history scan" >&2
+              exit 1
+            fi
+            log_opts="${GITLEAKS_PR_BASE}..${GITHUB_SHA}"
+          elif [[ "$GITLEAKS_EVENT_BEFORE" =~ ^0+$ ]] || \
+            ! git cat-file -e "${GITLEAKS_EVENT_BEFORE}^{commit}" 2>/dev/null; then
+            log_opts="--all"
+          else
+            log_opts="${GITLEAKS_EVENT_BEFORE}..${GITHUB_SHA}"
+          fi
+          run_gitleaks git --config "$GITHUB_WORKSPACE/.gitleaks.toml" \
+            --log-opts="$log_opts" --redact --report-format json \
+            --report-path "$GITHUB_WORKSPACE/gitleaks-history.json" \
+            --no-banner --log-level error
+          history_status=$?
+          set -e
+
+          if [[ "$tree_status" -ne 0 || "$history_status" -ne 0 ]]; then
+            exit 1
+          fi
+      - name: Verify secret scan reports exist
+        if: always()
+        run: |
+          test -s gitleaks-current-tree.json
+          test -s gitleaks-history.json
+      - name: Upload Gitleaks reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: gitleaks-${{ github.sha }}
+          path: |
+            gitleaks-current-tree.json
+            gitleaks-history.json
+          if-no-files-found: error
+          retention-days: 30
+
+  container-scan:
+    name: Container scan and SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build image for scanning
+        run: docker build --tag "sabiroute-ci:${GITHUB_SHA}" .
+      - name: Scan built image for fixed HIGH and CRITICAL vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: sabiroute-ci:${{ github.sha }}
+          version: v0.76.2
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .github/security-exceptions.yaml
+          exit-code: "1"
+          format: table
+      - name: Write Trivy JSON report for fixed HIGH and CRITICAL vulnerabilities
+        if: always()
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: sabiroute-ci:${{ github.sha }}
+          version: v0.76.2
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .github/security-exceptions.yaml
+          exit-code: "1"
+          format: json
+          output: trivy-report.json
+      - name: Generate CycloneDX SBOM for scanned image
+        if: always()
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: sabiroute-ci:${{ github.sha }}
+          version: v0.76.2
+          format: cyclonedx
+          output: sabiroute-sbom.cdx.json
+          exit-code: "0"
+      - name: Verify container reports exist
+        if: always()
+        run: |
+          test -s trivy-report.json
+          test -s sabiroute-sbom.cdx.json
+      - name: Upload Trivy report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trivy-${{ github.sha }}
+          path: trivy-report.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload commit-bound SBOM
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sabiroute-sbom-${{ github.sha }}
+          path: sabiroute-sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 30
+
+  workflow-lint:
+    name: Workflow static analysis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install pinned zizmor
+        run: cargo install zizmor --git https://github.com/zizmorcore/zizmor.git --rev b5334ce37892278e78864a0315a44eb6f12d47ba --locked --root "$RUNNER_TEMP/zizmor"
+      - name: Analyze workflow security
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          "$RUNNER_TEMP/zizmor/bin/zizmor" --persona pedantic --format sarif \
+            .github/workflows > zizmor.sarif
+      - name: Verify workflow lint report exists
+        if: always()
+        run: test -s zizmor.sarif
+      - name: Upload zizmor SARIF report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: zizmor-${{ github.sha }}
+          path: zizmor.sarif
+          if-no-files-found: error
+          retention-days: 30

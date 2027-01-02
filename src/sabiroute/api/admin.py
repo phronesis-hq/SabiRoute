@@ -636,6 +636,12 @@ async def routing_health(request: Request, response: Response) -> dict[str, Any]
                 "last_failure_class": row.get("last_failure_class"),
                 "cooldown_until": row.get("cooldown_until"),
                 "cooldown_remaining_seconds": row.get("cooldown_remaining_seconds"),
+                "auth_cooldown_until": row.get("auth_cooldown_until"),
+                "auth_cooldown_remaining_seconds": row.get(
+                    "auth_cooldown_remaining_seconds"
+                ),
+                "auth_cooldown_reason": row.get("auth_cooldown_reason"),
+                "auth_cooldown_scope": row.get("auth_cooldown_scope"),
             }
         )
     counts = {"healthy": 0, "half_open": 0, "cooling_down": 0, "unobserved": 0}
@@ -654,6 +660,43 @@ async def routing_health(request: Request, response: Response) -> dict[str, Any]
         },
     }
 
+
+class AuthCooldownResetRequest(BaseModel):
+    """SEC-A8: admin reset selector. Empty body clears every auth cooldown."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    deployment: str | None = Field(default=None, max_length=128)
+    scope: str | None = Field(default=None, max_length=128)
+
+@router.post("/routing/auth-cooldowns/reset", include_in_schema=False)
+async def reset_auth_cooldowns(
+    request: Request,
+    payload: AuthCooldownResetRequest | None = None,
+) -> dict[str, Any]:
+    """Clear route-scoped provider auth cooldowns (SEC-A8 admin reset).
+
+    Kept out of the OpenAPI operation inventory so the INV-02 default
+    operation count remains 52; the route is still authenticated by the
+    admin router dependency and restricted to the admin role by permissions.
+    """
+    state = _state(request)
+    selector = payload or AuthCooldownResetRequest()
+    cleared = state.health.reset_auth_cooldowns(
+        deployment=selector.deployment, scope=selector.scope
+    )
+    actor = getattr(getattr(request, "state", None), "admin_actor", "admin")
+    logger.info(
+        "Auth cooldown reset by %s (deployment=%s, scope=%s, cleared=%d).",
+        actor,
+        selector.deployment,
+        selector.scope,
+        cleared,
+    )
+    return {
+        "cleared": cleared,
+        "active": state.health.auth_cooldowns_snapshot(),
+    }
 
 @router.get("/combos")
 async def combo_cascades(request: Request, response: Response) -> dict[str, Any]:

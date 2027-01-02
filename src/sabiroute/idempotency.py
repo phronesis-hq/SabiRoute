@@ -306,6 +306,28 @@ class PostgresIdempotencyStore:
             return False
         now = datetime.now(UTC)
         with self._engine.begin() as connection:
+            existing = connection.execute(
+                select(_IDEMPOTENCY_ACTIVATION).where(
+                    _IDEMPOTENCY_ACTIVATION.c.id == "batch-a"
+                )
+            ).mappings().one_or_none()
+            # shortcut: refuse incompatible activation; key rotation needs a separate migration.
+            if existing is not None and (
+                (
+                    existing["blind_index_key_fingerprint"] is not None
+                    and existing["blind_index_key_fingerprint"] != self._key_fingerprint
+                )
+                or (
+                    existing["state"] == "ACTIVATED"
+                    and (
+                        existing["schema_revision"] != IDEMPOTENCY_SCHEMA_REVISION
+                        or existing["protocol_version"] != IDEMPOTENCY_PROTOCOL_VERSION
+                        or existing["hedge_policy_digest"]
+                        != IDEMPOTENCY_HEDGE_POLICY_DIGEST
+                    )
+                )
+            ):
+                return False
             result = connection.execute(
                 update(_IDEMPOTENCY_ACTIVATION)
                 .where(_IDEMPOTENCY_ACTIVATION.c.id == "batch-a")
