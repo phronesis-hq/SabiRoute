@@ -103,6 +103,7 @@ class InMemoryApiKeyStore:
         self.fail_finalize_usage_writes = False
         self.shared_inference: bool | None = None
         self.shared_inference_by: str | None = None
+        self._shared_inference_history: list[dict[str, Any]] = []
         self.fail_policy_reads = False
         self.fail_quota_reads = False
         self.quota_windows: dict[tuple[str, str], tuple[int, int]] = {}
@@ -210,8 +211,23 @@ class InMemoryApiKeyStore:
         with self._lock:
             if self.fail_policy_reads:
                 raise RuntimeError("test policy store unavailable")
+            self._shared_inference_history.insert(
+                0,
+                {"enabled": enabled, "updated_by": actor, "updated_at": None},
+            )
+            self._shared_inference_history = self._shared_inference_history[:100]
             self.shared_inference = enabled
             self.shared_inference_by = actor
+
+    def previous_shared_inference(self) -> bool | None:
+        with self._lock:
+            if self.fail_policy_reads:
+                raise RuntimeError("test policy store unavailable")
+            history = getattr(self, "_shared_inference_history", [])
+            if len(history) < 2:
+                return None
+            value = history[1].get("enabled")
+            return value if isinstance(value, bool) else None
 
     def shared_inference_status(self) -> dict[str, object]:
         with self._lock:

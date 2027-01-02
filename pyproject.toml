@@ -29,7 +29,6 @@ classifiers = [
 
 dependencies = [
     "litellm>=1.110.2",
-    "mcp>=2.4,<3",
     "cryptography>=50.0.0",
     "httpx2>=2.13.1",
     "fastapi>=0.115.0",
@@ -60,6 +59,10 @@ test = [
     "pytest-asyncio>=0.25.0",
     "pytest-cov>=6.0.0",
     "httpx>=0.28.0"
+]
+
+mcp = [
+    "mcp>=2.4,<3"
 ]
 
 # FS-001 M5b: optional OpenTelemetry export. Deliberately an extra, not a
@@ -122,5 +125,9 @@ dev = [
     # the `otel` extra that production installs.
     "opentelemetry-api>=1.27.0",
     "opentelemetry-sdk>=1.27.0",
-    "opentelemetry-exporter-otlp-proto-http>=1.27.0"
+    "opentelemetry-exporter-otlp-proto-http>=1.27.0",
+    # PL-1 MCP plugin tests import the optional mcp extra. CI runs
+    # `uv sync --frozen`, which installs this group and nothing else, so
+    # mcp must be present here as well as in the optional extra.
+    "mcp>=2.4,<3"
 ]

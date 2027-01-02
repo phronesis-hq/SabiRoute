@@ -2370,9 +2370,34 @@ class PostgresApiKeyStore:
         return value if isinstance(value, bool) else None
 
     def set_shared_inference(self, enabled: bool, actor: str) -> None:
-        """Upsert the kill-switch state with audit metadata (no secrets)."""
+        """Upsert the kill-switch state with audit metadata (no secrets).
+
+        Audit history rows reuse the same policy table with unique 16-hex ids
+        (the current row keeps id 'shared'). This is additive and needs no
+        schema change; history is bounded to the newest 100 records.
+        """
         now = datetime.now(UTC)
         with self._engine.begin() as connection:
+            current = (
+                connection.execute(
+                    select(_SHARED_INFERENCE).where(_SHARED_INFERENCE.c.id == "shared")
+                )
+                .mappings()
+                .first()
+            )
+            if (
+                current is not None
+                and isinstance(current["enabled"], bool)
+                and current["enabled"] != enabled
+            ):
+                connection.execute(
+                    insert(_SHARED_INFERENCE).values(
+                        id=uuid4().hex[:16],
+                        enabled=current["enabled"],
+                        updated_at=current["updated_at"] or now,
+                        updated_by=str(current["updated_by"] or actor)[:128],
+                    )
+                )
             result = connection.execute(
                 update(_SHARED_INFERENCE)
                 .where(_SHARED_INFERENCE.c.id == "shared")
@@ -2387,6 +2412,66 @@ class PostgresApiKeyStore:
                         updated_by=actor[:128],
                     )
                 )
+            connection.execute(
+                insert(_SHARED_INFERENCE).values(
+                    id=uuid4().hex[:16],
+                    enabled=enabled,
+                    updated_at=now,
+                    updated_by=actor[:128],
+                )
+            )
+            history_ids: list[str] = list(
+                connection.execute(
+                    select(_SHARED_INFERENCE.c.id)
+                    .where(_SHARED_INFERENCE.c.id != "shared")
+                    .order_by(_SHARED_INFERENCE.c.updated_at.desc())
+                ).scalars()
+            )
+            for stale_id in history_ids[100:]:
+                connection.execute(
+                    delete(_SHARED_INFERENCE).where(_SHARED_INFERENCE.c.id == stale_id)
+                )
+
+    def previous_shared_inference(self) -> bool | None:
+        """Return the state before the most recent effective change, if known."""
+        with self._engine.connect() as connection:
+            rows = (
+                connection.execute(
+                    select(_SHARED_INFERENCE)
+                    .where(_SHARED_INFERENCE.c.id != "shared")
+                    .order_by(_SHARED_INFERENCE.c.updated_at.desc())
+                    .limit(2)
+                )
+                .mappings()
+                .all()
+            )
+        if len(rows) < 2:
+            return None
+        value = rows[1]["enabled"]
+        return value if isinstance(value, bool) else None
+
+    def shared_inference_history(self, limit: int = 20) -> list[dict[str, Any]]:
+        """Newest-first audit trail of shared-inference mutations."""
+        with self._engine.connect() as connection:
+            rows = (
+                connection.execute(
+                    select(_SHARED_INFERENCE)
+                    .where(_SHARED_INFERENCE.c.id != "shared")
+                    .order_by(_SHARED_INFERENCE.c.updated_at.desc())
+                    .limit(max(1, min(int(limit), 100)))
+                )
+                .mappings()
+                .all()
+            )
+        return [
+            {
+                "id": row["id"],
+                "enabled": row["enabled"] is True,
+                "updated_at": row["updated_at"],
+                "updated_by": row["updated_by"],
+            }
+            for row in rows
+        ]
 
     def shared_inference_status(self) -> dict[str, Any]:
         """Safe status snapshot for the admin endpoint (no secrets)."""

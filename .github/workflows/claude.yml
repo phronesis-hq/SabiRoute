@@ -8,12 +8,14 @@ on:
 
 permissions:
   contents: read
-  issues: write
-  pull-requests: write
-  id-token: write
 
 jobs:
   claude:
+    name: Claude comment responder
+    permissions:
+      contents: write # Required for the action to create branches and commit code changes.
+      issues: write # Required to reply to issue comments.
+      pull-requests: write # Required to reply to pull-request review comments.
     if: >-
       contains(github.event.comment.body, '@claude') &&
       (github.event.comment.author_association == 'OWNER' ||
@@ -23,7 +25,7 @@ jobs:
 
     steps:
       - name: Run Claude Code
-        uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19  # v1
+        uses: anthropics/claude-code-action@c3d45e8e941e1b2ad7b278c57482d9c5bf1f35b3 # v1.0.99
         env:
           ANTHROPIC_BASE_URL: https://brewkeg.dev
           ANTHROPIC_AUTH_TOKEN: ${{ secrets.BREWKEG_API_KEY }}

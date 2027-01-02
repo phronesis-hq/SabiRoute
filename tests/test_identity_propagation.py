@@ -17,6 +17,7 @@ from conftest import (
 )
 from fastapi.testclient import TestClient
 
+from sabiroute.config.models import SabiChatSettings
 from sabiroute.gateway import build_gateway_state
 from sabiroute.main import create_app
 from sabiroute.security.keys import SABI_USER_ID_FIELD, issue_api_key
@@ -38,7 +39,12 @@ def make_service_state(stub, *, eligible=("primary",)):
     policy = FreePoolPolicy(enabled=True, eligible_deployments=frozenset(eligible))
     store = InMemoryApiKeyStore()
     state = build_gateway_state(
-        config=make_config(), client=stub, key_store=store, free_pool=policy
+        config=make_config().model_copy(
+            update={"sabichat": SabiChatSettings(registration_enabled=True)}
+        ),
+        client=stub,
+        key_store=store,
+        free_pool=policy,
     )
     record, plaintext = issue_api_key(
         store, project_id="sabichat-service", name="sabichat-service"

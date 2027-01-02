@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Iterable, Iterator
 from typing import Any, cast
 
@@ -114,6 +115,30 @@ class ProviderRegistry:
     @staticmethod
     def _normalize_name(value: str) -> str:
         return value.strip().lower()
+
+
+
+def credential_route_id(deployment: ProviderDeployment) -> str:
+    """SEC-A8: redacted identifier for the credential used by a deployment.
+
+    Deployments sharing provider, api_base and credential share one credential
+    route: a 401 cools all of them. The identifier is a fingerprint so a
+    literal secret is never stored in health state or logs.
+    """
+    provider = str(deployment.provider or "").strip().lower()
+    api_base = str(getattr(deployment, "api_base", None) or "").rstrip("/")
+    env_name = getattr(deployment, "api_key_env", None)
+    literal = getattr(deployment, "api_key", None)
+    if env_name:
+        credential_part = f"env:{env_name}"
+    elif literal:
+        credential_part = "literal:" + hashlib.sha256(
+            str(literal).encode("utf-8")
+        ).hexdigest()[:16]
+    else:
+        credential_part = "none"
+    raw = f"{provider}|{api_base}|{credential_part}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
 def registry_from_config(config: SabiRouteConfig) -> ProviderRegistry:

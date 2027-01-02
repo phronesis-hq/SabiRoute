@@ -141,7 +141,6 @@ async def readiness(request: Request) -> JSONResponse:
     if getattr(idem_store, "durable", False):
         if idem_store is None or not idem_store.ready():
             return JSONResponse(status_code=503, content={"status": "not_ready"})
-        return JSONResponse(status_code=503, content={"status": "not_ready"})
     if _schema_failures(request, gateway):
         return JSONResponse(status_code=503, content={"status": "not_ready"})
     return JSONResponse(status_code=200, content={"status": "ready"})

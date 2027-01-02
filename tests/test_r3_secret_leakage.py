@@ -19,6 +19,7 @@ No live credential is used anywhere; the canary is a synthetic literal.
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any
 
@@ -139,7 +140,9 @@ def test_provider_error_absent_from_admin_error_snapshot() -> None:
     assert "Incorrect API key" not in snap.text
 
 
-def test_provider_error_stored_in_telemetry_is_redacted() -> None:
+def test_provider_error_stored_in_telemetry_is_redacted(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """The endpoint exposes counts only, so assert on what is *stored*.
 
     ``/admin/errors`` returns ``counts()`` and never the message, which is why
@@ -147,6 +150,7 @@ def test_provider_error_stored_in_telemetry_is_redacted() -> None:
     ``ErrorTracker.records[].message`` unmasked, one future debug endpoint away
     from being served. D-R3-3 covers telemetry and provider errors directly.
     """
+    caplog.set_level(logging.DEBUG)
     client, state, stub = make_client()
     client.post("/v1/chat/completions", json={"model": "fast", "messages": MESSAGES})
 
@@ -159,6 +163,18 @@ def test_provider_error_stored_in_telemetry_is_redacted() -> None:
     # the masked carrier being present proves the message really was stored
     # and that redaction — not an empty field — is what removed the canary.
     assert "sk-***" in stored
+    # SEC-A8 adds health/auth-carrier paths. The raw token must be absent from
+    # every observable carrier, while the redacted error remains diagnosable.
+    health_payload = json.dumps(
+        {
+            "health": state.health.snapshot(),
+            "auth_cooldowns": state.health.auth_cooldowns_snapshot(),
+        },
+        default=str,
+    )
+    assert CANARY not in health_payload, "credential persisted in health state"
+    assert CANARY not in caplog.text, "credential reached the auth log path"
+    assert state.health.snapshot()["primary"]["auth_cooldown_reason"] == "auth_401"
 
 
 def test_provider_error_absent_from_application_logs(

@@ -214,8 +214,22 @@ def test_no_route_added_or_changed_openapi_contract() -> None:
     from sabiroute.api import admin
 
     routes = [(route.path, getattr(route, "methods", None)) for route in admin.router.routes]
-    # S2 (P-S2-02): the one new read GET /admin/api-keys/{key_id} joins the 37.
-    assert len(routes) == 38
+    # S2 (P-S2-02) added GET /admin/api-keys/{key_id}; SEC-A8 adds the hidden
+    # admin-only POST /admin/routing/auth-cooldowns/reset route.
+    assert len(routes) == 39
+    from sabiroute.security.permissions import AdminRole, required_role
+
+    cooldown_reset = next(
+        route
+        for route in admin.router.routes
+        if route.path == "/admin/routing/auth-cooldowns/reset"
+    )
+    assert cooldown_reset.methods == {"POST"}
+    assert cooldown_reset.include_in_schema is False
+    assert (
+        required_role("POST", "/admin/routing/auth-cooldowns/reset")
+        is AdminRole.ADMIN
+    )
     assert ("/admin/api-keys/{key_id}", {"GET"}) in routes
     paths = {path for path, _ in routes}
     assert "/admin/api-keys" in paths

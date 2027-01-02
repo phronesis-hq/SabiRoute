@@ -8,7 +8,7 @@
 # Secrets come from the environment at run time — never baked in, never
 # copied (see .dockerignore). Static UI ships from web/ at /app/.
 
-FROM python:3.11-slim AS runtime
+FROM python:3.11-slim@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d AS runtime
 
 # A wheel install relocates the package away from its sibling directories,
 # so file-based configuration is pinned explicitly instead of relying on

@@ -6,6 +6,7 @@ import ipaddress
 import re
 from decimal import Decimal
 from typing import Any, Literal, cast
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -1273,6 +1274,66 @@ class DeferredFeaturesSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class CorsSettings(BaseModel):
+    """SEC-A14: explicit browser-origin policy. Empty means same-origin only."""
+
+    allowed_origins: list[str] = Field(default_factory=list)
+    allowed_methods: list[str] = Field(
+        default_factory=lambda: ["GET", "POST", "OPTIONS"]
+    )
+    allowed_headers: list[str] = Field(
+        default_factory=lambda: ["Authorization", "Content-Type"]
+    )
+    allow_credentials: bool = False
+    max_age_seconds: int = Field(default=600, ge=0, le=86400)
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    @field_validator("allowed_origins")
+    @classmethod
+    def validate_allowed_origins(cls, value: list[str]) -> list[str]:
+        normalised: list[str] = []
+        for raw in value:
+            origin = raw.strip()
+            if not origin:
+                raise ValueError("CORS origin cannot be empty")
+            if "*" in origin or origin.lower() == "null":
+                raise ValueError("Wildcard or null CORS origins are not allowed")
+            parts = urlsplit(origin)
+            if (
+                parts.scheme not in {"http", "https"}
+                or not parts.netloc
+                or parts.username is not None
+                or parts.password is not None
+                or parts.path not in {"", "/"}
+                or parts.query
+                or parts.fragment
+            ):
+                raise ValueError(
+                    "CORS origin must be an exact scheme://host[:port] value"
+                )
+            canonical = f"{parts.scheme}://{parts.netloc}".lower()
+            if canonical not in normalised:
+                normalised.append(canonical)
+        return normalised
+
+    @model_validator(mode="after")
+    def validate_credentialed_headers(self) -> CorsSettings:
+        if self.allow_credentials and any(
+            "*" in item for item in (*self.allowed_methods, *self.allowed_headers)
+        ):
+            raise ValueError(
+                "Wildcard CORS methods/headers are not allowed with credentials"
+            )
+        return self
+
+
+class SabiChatSettings(BaseModel):
+    """SabiChat product-surface controls. Registration is off by default."""
+
+    registration_enabled: bool = False
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
 class SabiRouteConfig(BaseModel):
     """The full configuration shape used by SabiRoute."""
 
@@ -1369,6 +1430,8 @@ class SabiRouteConfig(BaseModel):
     # TE-2 (phase 66): prompt-cache alignment. Off by default; while off the
     # request path is byte-identical to a deployment without TE-2.
     cache_alignment: CacheAlignmentConfig = Field(default_factory=CacheAlignmentConfig)
+    cors: CorsSettings = Field(default_factory=CorsSettings)
+    sabichat: SabiChatSettings = Field(default_factory=SabiChatSettings)
     model_config = ConfigDict(extra="allow", frozen=True)
 
     @model_validator(mode="after")

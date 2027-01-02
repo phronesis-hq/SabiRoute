@@ -227,6 +227,7 @@ async def require_admin_key(
         )
     supplied = _credentials(credentials)
     role = _admin_role_for(supplied)
+    actor = role.value if role is not None else "admin"
     if role is None and not _constant_time_equal(expected, supplied):
         # Phase 54 slice 2: an OIDC bearer may authenticate when enabled.
         # Local keys above stay the fallback (D-P6-B); a failed OIDC login
@@ -235,7 +236,12 @@ async def require_admin_key(
         if identity is None:
             raise _unauthorized()
         role = identity.role
+        actor = identity.subject
     if role is None:
         role = AdminRole.ADMIN
     if not allows(role, request.method, request.url.path):
         raise _forbidden()
+    state = getattr(request, "state", None)
+    if state is not None:
+        state.admin_role = role
+        state.admin_actor = actor

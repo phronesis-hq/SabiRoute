@@ -1,0 +1,176 @@
+title = "SabiRoute tracked-source secret scanning"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Exact synthetic credential values used by tests"
+regexTarget = "secret"
+regexes = [
+  '''^sk-abcdef1234567890$''',
+  '''^AKIAABCDEFGHIJKLMNOP$''',
+  '''^sr_live_000000000000000000000000_$''',
+  '''^sr_live_0123456789abcdef01234567$''',
+  '''^sr_live_abc123secret$''',
+  '''^sr_live_abcdef0123456789$''',
+  '''^sr_live_admin-namespace-secret$''',
+  '''^sr_live_api-key$''',
+  '''^sr_live_client-secret-must-not-be-forwarded$''',
+  '''^sr_live_conformance_must_not_leak$''',
+  '''^sr_live_f6client9f2c$''',
+  '''^sr_live_not_admin$''',
+  '''^sr_live_r2b_must_not_leak$''',
+  '''^sr_live_r3_canary_shape$''',
+  '''^not_admin$''',
+  '''^abc123secret$''',
+  '''^api-key$''',
+  '''^conformance_must_not_leak$''',
+  '''^r2b_must_not_leak$''',
+  '''^\*{3}$''',
+  '''^abcdef0123456789$''',
+  '''^f6client9f2c$''',
+  '''^r3_canary_shape$''',
+  '''^000000000000000000000000_$''',
+  '''^admin-namespace-secret$''',
+  '''^client-secret-must-not-be-forwarded$''',
+  '''^0123456789abcdef01234567$''',
+]
+
+[[rules]]
+id = "generic-api-key"
+  [[rules.allowlists]]
+  description = "Path-bound verified SHA-256 inventory literals; unverified origins excluded."
+  condition = "AND"
+  regexTarget = "secret"
+  paths = ["^.*artifacts/operation\\-compass\\-cwp01\\-2026\\-12\\-22/pre_hashes\\.json$"]
+  regexes = [
+    "^0afd29c803132dc6594718954e441bda22aacb20ae50b73ba08aa0f3af8af3e6$",
+    "^0be9700c90ce49a47a5087c47884d9f95075f0817b08ec8936d38b4e2a09d48e$",
+    "^15560919e3c3e3e94ba72bd8af9f5e2a5c514ab2c9a4a08016bb5462f4885a5d$",
+    "^18874f0589cc0920880cc07079b6e86538e28189af504349e5d04de5ef01728e$",
+    "^285587f223af5a5a91fd4f96e196b9998acf939ca3b17272e4589a9621925216$",
+    "^32d8b068b0b0aeb0d49dffd16001c397164b36f0c119463494a064616d3b1633$",
+    "^35c1acebfab220dd0e0f4c43e2f778ea9e7f02b68647f76e78c9248c4b3c03ee$",
+    "^48a06c8645aed028e592cfe1b94b80abffc500ef55e8918cd77d543438f92745$",
+    "^56b9d9f60369ae1807f3c96fc600596c820b818835a6b152c92fa63873eff54c$",
+    "^58f0756f69712f43b87f5c73da5dd57a63c2a64386e379d34cf5516855599090$",
+    "^65d9f93ba248e2e11220b04728490e5ffacb108ae455a15abb3ec9ada974e446$",
+    "^699ae34728f3b5efccce9cc8731f9a755b13e3f95600bb506ab03d263ec4bd94$",
+    "^6e9890f14a3c90d46a448eb0f6b8dca376aa2a15ac19d9cd2aad95520c17515d$",
+    "^6fb3dd0739160c52c7db556d3da9dd68cd3d167d65fc2baff4319509f34927fd$",
+    "^83bb01c49ccb6cbd2814e58cda6b00246d3e0a1c65b2c995598b5fe7dcf675c9$",
+    "^868b6928ed0cf78d142ca086840ab1b59b97fdba5625ba22b8c0fb012bef1908$",
+    "^8c149190ab3c94200601c3f00e6e407d0e801e9159abb6a7015210ed40a64c9e$",
+    "^8d092ff6aab425b539a8a5a007c36353ad3a6929d95adf58ea2f525909b5de46$",
+    "^9db0c5aa660e8608cf78a863ae8473c363458b1cfec00bef5ea7da06f4e05bed$",
+    "^aa71f9d16c1ea7bdc26058846787a4cb75328ac27f4601ff75033d1f09ced4fc$",
+    "^c55f8b5241cb78cf46de7147f53a7751f142cd4290e6b7992bd474389e458ea0$",
+    "^cc3b2a7448068d71eab1c3da0a351e307b40977483c085c7e33f272ef928c058$",
+    "^ced95486a5bf034a8e9f3688798a5a078b21eeecf22e2b1cc8c90458ec07acb7$",
+    "^d3f5327b45c2fce4fa63f0d184d1dfb3def14911097b4c94f1fe84bd1cdd1cd0$",
+    "^d5afbc8819934491e46ab587a9364167f30e611864dad7c78a7802a6656ad8c6$",
+    "^e62299ead694c1385b314e2dab71a56e7a70b1ed00186fdad1b5c0948d7023c4$",
+    "^f864a6a251196a5fcb485f057eff938b4933f3afd9d8ce648096c87076aa9262$",
+    "^feb9d347e61d7b1b1b0645570eb485f57d358348ecf645d325707921012fc0e0$",
+  ]
+  [[rules.allowlists]]
+  description = "Path-bound verified SHA-256 inventory literals; unverified origins excluded."
+  condition = "AND"
+  regexTarget = "secret"
+  paths = ["^.*artifacts/operation\\-compass\\-cwp05\\-2026\\-12\\-23/pre_post_hashes\\.json$"]
+  regexes = [
+    "^479f4bac9ebbbaf7d969563b14e09da264b0e858314ad9adf4a21b9edc3bd24c$",
+  ]
+  [[rules.allowlists]]
+  description = "Path-bound validated fixture or generated false positive: artifacts/plugins-pl1-pl16-2026-12-23/pl1-mcp-server/live/run_live_proof.sh"
+  condition = "AND"
+  regexTarget = "secret"
+  paths = ["^.*artifacts/plugins\\-pl1\\-pl16\\-2026\\-12\\-23/pl1\\-mcp\\-server/live/run_live_proof\\.sh$"]
+  regexes = ["^pl1\\-wrong\\-key$"]
+  [[rules.allowlists]]
+  description = "Path-bound validated fixture or generated false positive: docs/benchmarks/scie-06-rtk-comparison.json"
+  condition = "AND"
+  regexTarget = "secret"
+  paths = ["^.*docs/benchmarks/scie\\-06\\-rtk\\-comparison\\.json$"]
+  regexes = ["^scie04_utf8_byte_upper_bound$"]
+  [[rules.allowlists]]
+  description = "Path-bound validated fixture or generated false positive: security-reports/bandit.json"
+  condition = "AND"
+  regexTarget = "secret"
+  paths = ["^.*security\\-reports/bandit\\.json$"]
+  regexes = ["^sk\\-R3\\-CANARY\\-9f3ab7$"]
+  [[rules.allowlists]]
+  description = "Path-bound validated fixture or generated false positive: security-reports/baseline/bandit.json"
+  condition = "AND"
+  regexTarget = "secret"
+  paths = ["^.*security\\-reports/baseline/bandit\\.json$"]
+  regexes = ["^sk\\-R3\\-CANARY\\-9f3ab7$"]
+  [[rules.allowlists]]
+  description = "Path-bound validated fixture or generated false positive: security-reports/baseline/osv.json"
+  condition = "AND"
+  regexTarget = "secret"
+  paths = ["^.*security\\-reports/baseline/osv\\.json$"]
+  regexes = ["^42cc890a86c300dd889f1376d9995abf$"]
+  [[rules.allowlists]]
+  description = "Path-bound validated fixture or generated false positive: security-reports/osv.json"
+  condition = "AND"
+  regexTarget = "secret"
+  paths = ["^.*security\\-reports/osv\\.json$"]
+  regexes = ["^42cc890a86c300dd889f1376d9995abf$"]
+  [[rules.allowlists]]
+  description = "Path-bound validated fixture or generated false positive: src/sabiroute/context_intelligence/developer_output/benchmark.py"
+  condition = "AND"
+  regexTarget = "secret"
+  paths = ["^.*src/sabiroute/context_intelligence/developer_output/benchmark\\.py$"]
+  regexes = ["^scie04_utf8_byte_upper_bound$"]
+  [[rules.allowlists]]
+  description = "Path-bound validated fixture or generated false positive: tests/test_adr001_memory_trust.py"
+  condition = "AND"
+  regexTarget = "secret"
+  paths = ["^.*tests/test_adr001_memory_trust\\.py$"]
+  regexes = ["^CANARY\\-9f3a\\-7b21$"]
+  [[rules.allowlists]]
+  description = "Path-bound validated fixture or generated false positive: tests/test_phase17_redaction.py"
+  condition = "AND"
+  regexTarget = "secret"
+  paths = ["^.*tests/test_phase17_redaction\\.py$"]
+  regexes = ["^AIzaSyD\\-1234567890abcdefghijklmnopqrs$", "^hf_aBcDeFgHiJkLmNoPqRsTuVwXyZ012345$"]
+  [[rules.allowlists]]
+  description = "Path-bound validated fixture or generated false positive: tests/test_r3_byok_boundary.py"
+  condition = "AND"
+  regexTarget = "secret"
+  paths = ["^.*tests/test_r3_byok_boundary\\.py$"]
+  regexes = ["^sk\\-R3\\-CANARY\\-9f3ab7$"]
+  [[rules.allowlists]]
+  description = "Path-bound validated fixture or generated false positive: tests/test_tbr13_conversations.py"
+  condition = "AND"
+  regexTarget = "secret"
+  paths = ["^.*tests/test_tbr13_conversations\\.py$"]
+  regexes = ["^sk\\-abcdef0123456789abcdef$"]
+
+  [[rules.allowlists]]
+  description = "Owner-confirmed exact false positive or synthetic fixture: docs/r6-t9-capability-recovery-review.md"
+  condition = "AND"
+  regexTarget = "secret"
+  paths = ["^.*docs/r6\\-t9\\-capability\\-recovery\\-review\\.md$"]
+  regexes = ["^retrieval/chunk$"]
+
+  [[rules.allowlists]]
+  description = "Owner-confirmed exact false positive or synthetic fixture: tests/test_scie_11_semantic_backend.py"
+  condition = "AND"
+  regexTarget = "secret"
+  paths = ["^.*tests/test_scie_11_semantic_backend\\.py$"]
+  regexes = ["^sk\\-live\\-12345$"]
+  [[rules.allowlists]]
+  description = "Owner-confirmed synthetic per-run test keys; exact path and literals only."
+  condition = "AND"
+  regexTarget = "secret"
+  paths = ["^.*artifacts/operation\\-compass\\-cwp02\\-2026\\-12\\-22/full_suite_excl_pindrift\\.log$"]
+  regexes = [
+    "^sr_live_38bc33cea95022bd2a1746ca_Yu33Mh5uT38wLwnAYram5llHZgtW5adGe2auym13cZ8$",
+    "^sr_live_487189d38fbb468e6e48c5fb_F-NMRUlNBk-s8Aryz3Oyy66aKovSGOSKsvxB2hb_Xfs$",
+    "^sr_live_98316c37e2aad0f3d55f851b_h7fRmb8Ig-Xu-ZVtFYrCiKbae_ImOCfDDW5xJYAPsJ0$",
+    "^sr_live_a08353252ec15e5ec3ed7bb1_2t3lmXKsJoNMe8orV338h9NGwffgTIitLZji2gwEhmo$",
+    "^sr_live_cdfb37452138ff0aad238088_9jmDfA6GUmN7mVgFsCMrq_0xXR8ZZcsRf1oqoZgbPlM$",
+    "^sr_live_f9760815d9ce889a4e4b4fee_9o4aMd6CgGmI6XbdtIDJITc8fjgnhd04qd4yp2uSg98$",
+  ]
