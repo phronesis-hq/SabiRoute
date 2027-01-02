@@ -546,9 +546,13 @@ def provision_test_key(state: Any, *, project_id: str = "project-test") -> str:
 
 def with_deferred_features(config: SabiRouteConfig, **flags: bool) -> SabiRouteConfig:
     """Opt into deferred routes for tests exercising the pre-gating route surface."""
-    return config.model_copy(
-        update={"deferred_features": DeferredFeaturesSettings(**flags)}
+    validated = SabiRouteConfig.model_validate(
+        {**config.model_dump(), "deferred_features": DeferredFeaturesSettings(**flags)}
     )
+    # load_config() attaches runtime policy/routes outside the model fields.
+    for name in config.__dict__.keys() - SabiRouteConfig.model_fields.keys():
+        object.__setattr__(validated, name, getattr(config, name))
+    return validated
 
 
 def make_config() -> SabiRouteConfig:
