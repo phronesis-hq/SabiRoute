@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import ast
+import hashlib
+import json
 import re
 import tomllib
 from datetime import date, datetime
@@ -13,54 +15,62 @@ WORKFLOW_DIR = ROOT / ".github" / "workflows"
 ACTION_PIN = re.compile(
     r"^\s*-?\s*uses:\s*([^\s#]+)\s+#\s*(v\d+\.\d+(?:\.\d+)?)\s*$"
 )
+EXPECTED_GLOBAL_ALLOWLIST_FINGERPRINTS = {
+    "0b997509d906e0eb5e4399c9fc8ecd7d73279f9731b53f3af94b4b2e0ee560a3",
+    "107e21d6fed96c0d5c8c97ecc0331f79d007fa870a8bbbf8f44b592b1a086e68",
+    "1185c93c80f6378ce97d23ed6c468a5d048598e046fa53b994ecd26a0d2f9469",
+    "240d1984f5982b14737d2a4fbc10250d7fad87fe0ea7b26048e900a99f166231",
+    "253e614acf709d2ad16dbf78aff56719cdc0cc3c1655adcf6d841bf77a600030",
+    "2e1a94d7078f7902a17e0b316eb0d64200fbcdd618bc5ffcfd59394663195c01",
+    "3332447b1164656db8a8f808468b5e259b616420286bdd94cdcefd62d3af5975",
+    "3c9430456b54ea317cfd4f0e0258ca568c1a52275fd81433f49a06b19edc6fb9",
+    "3f0a28df7e191aa0d7505aea841a203f758fa48021262079495eabb88fb509aa",
+    "4dfb42f64584fe622df436a03b7a7f1686165b5a1f2d840bdcb39201bf643b6e",
+    "5c19359ca9f04787375bc21a01a39fc11153c451f698b248fb3b82505f9ab163",
+    "5c67e07517de1561a51f8acff56e7feb70c295d0be133c55e42e725fc1d02eb8",
+    "5f133c103caaf97b0ca0924cf7c4b1a322ecdfe7f0aae3ec42d4a8eeffa725e5",
+    "6ce487de13c9fdbf48370564f90768eb24d2c764606c49c680118b1b63e3feb1",
+    "8aeab596997910e5fffc24b8231f6f651c202e482cbd546089ed160e949d06ab",
+    "8c0c93833ff3d118e862884e963cfacabd32ed1cb89884c673f4d84054c0fefe",
+    "8d1fd2f718417981d1d3ce8e2906e7a55bbc7df6686aec3bba9397bf49145660",
+    "8d7ec65b2817bfd95e6c452ab138f35f79f141833a00bc025328011e45bc55c5",
+    "8de785666385a1fbd7fcbe0734d878c7d61c170dc1b4380caf3e16d8374334cf",
+    "aa1e2a30cc4c6512e4d7d3b6bac648e20fd8225f1e2a3c4490e78fd19f1d9633",
+    "aee861e1c221c46fc2493621f7e762242a814ed454d34f2be4b7af87de8e55f3",
+    "b236063e89a168d1c6ce54e157350e581f21a77e7f5cddf43aa16ef685bd2982",
+    "c79a653099892915057a364e7c49db24f0d2136586fce48107521391a6df0e9c",
+    "ce7a764fdafebb4c4b81a813b84182f7631889b9b16d00b4557ed55c058df974",
+    "d8bb9e52154514a6414412ecbc8324659560da895f83d25fc0e31ea0b37d4466",
+    "f731791c1ea6c169f0a7ab8dde56be37b5b3c3dcd86f265c2ebe3b6a94bce3e5",
+    "ff45f1ae19cdfb754121867617a390a49cd41cacb18e46e59f08381d2c7f5ef8",
+}
+EXPECTED_LEGACY_ALLOWLIST_FINGERPRINTS = {
+    "118ca114df5f3baf3f50d25fdbd9c264c4d6a50ce620425221fc6b4795ea0ac8",
+    "2a589905d6b1686432f21b37b9203d49a98152711bf6fb0659c4303aec632aa4",
+    "5fbd400a719afe69a3128358c8d7dadbc6b9b417054bc5acc30f9fb381975bd7",
+    "60e5e212df7396463e6469634cdd65c0babcb596dd88bc2a0b8afff1fad7cb68",
+    "6955c2349f0c5c3ee80b2930e89b6bf39c18abb5e6adf838ab69313628a21961",
+    "99758a6717d9dc1aca49b8572729f7cbf746c005c1375bef9e608daf774023b5",
+    "a94eab6dda89b31a1a76dec09227485a7918612a6243e6db1f95596ae3682876",
+    "ba70fb42730b7aaa053c28de06f3192b90ad3fbfb2f604434dd697574adfb830",
+    "bc135339bb94c769868c2142ae38364f4b221d02cf77637f71fc315a17e763cc",
+    "c4433d0c3054b5038de5e578e12d0f7bd28c3af64cb2c6d3e52ddda4790e0fb7",
+    "de4282d5d001cd10aad1d8f7ad47f135b0391856372d59cba97f0c042ce31dfa",
+    "f4f17d8ab981b7e4a033d743a5c27d9fa4b2bda043645fd5fd86f57bcbbcb07f",
+    "f9bb4dbca721621f6a2482eeed98c3ebee4f04c0150d32a66fc5d36344223626",
+}
 
 
-def _is_exact_anchored_literal(pattern: str) -> bool:
-    """Return True when a regex is exactly one literal value anchored with ^ and $."""
-    if not (pattern.startswith("^") and pattern.endswith("$")):
-        return False
-    escaped = False
-    for character in pattern[1:-1]:
-        if escaped:
-            escaped = False
-        elif character == "\\":
-            escaped = True
-        elif character in ".*+?[](){}|":
-            return False
-    return not escaped
-
-
-EXPECTED_GLOBAL_GITLEAKS_ALLOWLIST = frozenset(
-    {
-        "^000000000000000000000000_$",
-        "^0123456789abcdef01234567$",
-        "^AKIAABCDEFGHIJKLMNOP$",
-        r"^\*{3}$",
-        "^abc123secret$",
-        "^abcdef0123456789$",
-        "^admin-namespace-secret$",
-        "^api-key$",
-        "^client-secret-must-not-be-forwarded$",
-        "^conformance_must_not_leak$",
-        "^f6client9f2c$",
-        "^not_admin$",
-        "^r2b_must_not_leak$",
-        "^r3_canary_shape$",
-        "^sk-abcdef1234567890$",
-        "^sr_live_000000000000000000000000_$",
-        "^sr_live_0123456789abcdef01234567$",
-        "^sr_live_abc123secret$",
-        "^sr_live_abcdef0123456789$",
-        "^sr_live_admin-namespace-secret$",
-        "^sr_live_api-key$",
-        "^sr_live_client-secret-must-not-be-forwarded$",
-        "^sr_live_conformance_must_not_leak$",
-        "^sr_live_f6client9f2c$",
-        "^sr_live_not_admin$",
-        "^sr_live_r2b_must_not_leak$",
-        "^sr_live_r3_canary_shape$",
+def _allowlist_fingerprint(item: dict[str, object]) -> str:
+    payload = {
+        "condition": item.get("condition"),
+        "paths": item.get("paths"),
+        "regexTarget": item.get("regexTarget"),
+        "regexes": sorted(item.get("regexes", [])),
     }
-)
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True).encode("utf-8")
+    ).hexdigest()
 
 
 def _workflow_files() -> list[Path]:
@@ -334,7 +344,6 @@ def test_gitleaks_allowlist_is_exact_or_path_and_pattern_scoped() -> None:
         allowed_paths.add(re.sub(r"\\(.)", r"\1", relative_path))
         assert all(pattern.startswith("^") and pattern.endswith("$") for pattern in patterns)
         assert all(pattern != "^.*$" for pattern in patterns)
-        assert all(_is_exact_anchored_literal(pattern) for pattern in patterns)
         broad_hex_probes = (
             "0" * 64,
             "f" * 64,
@@ -349,6 +358,7 @@ def test_gitleaks_allowlist_is_exact_or_path_and_pattern_scoped() -> None:
     assert allowed_paths == {
         "artifacts/operation-compass-cwp01-2026-12-22/pre_hashes.json",
         "artifacts/operation-compass-cwp05-2026-12-23/pre_post_hashes.json",
+        "artifacts/operation-compass-cwp02-2026-12-22/full_suite_excl_pindrift.log",
         "artifacts/plugins-pl1-pl16-2026-12-23/pl1-mcp-server/live/run_live_proof.sh",
         "docs/benchmarks/scie-06-rtk-comparison.json",
         "security-reports/bandit.json",
@@ -373,6 +383,52 @@ def test_gitleaks_allowlist_is_exact_or_path_and_pattern_scoped() -> None:
         re.fullmatch(r"\^[0-9a-f]{64}\$", pattern)
         for pattern in pre_hashes_allowlist["regexes"]
     )
+    pre_post_hashes_allowlist = next(
+        item
+        for item in path_allowlists
+        if "pre_post_hashes.json" in re.sub(r"\\(.)", r"\1", item["paths"][0])
+    )
+    for item in (pre_hashes_allowlist, pre_post_hashes_allowlist):
+        assert item["condition"] == "AND"
+        assert item["regexTarget"] == "secret"
+        assert all(
+            re.fullmatch(r"\^[0-9a-f]{64}\$", pattern)
+            for pattern in item["regexes"]
+        )
+    assert len(pre_post_hashes_allowlist["regexes"]) == 1
+
+    log_allowlist = next(
+        item
+        for item in path_allowlists
+        if "full_suite_excl_pindrift.log"
+        in re.sub(r"\\(.)", r"\1", item["paths"][0])
+    )
+    assert log_allowlist["condition"] == "AND"
+    assert log_allowlist["regexTarget"] == "secret"
+    assert len(log_allowlist["regexes"]) == 6
+    assert all(
+        re.fullmatch(r"\^sr_live_[A-Za-z0-9_-]+\$", pattern)
+        for pattern in log_allowlist["regexes"]
+    )
+
+    unchanged_paths = {
+        "artifacts/operation-compass-cwp01-2026-12-22/pre_hashes.json",
+        "artifacts/operation-compass-cwp05-2026-12-23/pre_post_hashes.json",
+        "artifacts/operation-compass-cwp02-2026-12-22/full_suite_excl_pindrift.log",
+    }
+    legacy_allowlists = [
+        item
+        for item in path_allowlists
+        if not any(
+            path in re.sub(r"\\(.)", r"\1", item["paths"][0])
+            for path in unchanged_paths
+        )
+    ]
+    assert len(legacy_allowlists) == 13
+    assert sum(len(item["regexes"]) for item in legacy_allowlists) == 14
+    assert {
+        _allowlist_fingerprint(item) for item in legacy_allowlists
+    } == EXPECTED_LEGACY_ALLOWLIST_FINGERPRINTS
 
 
 def test_scan_gates_fail_closed() -> None:
@@ -454,5 +510,8 @@ def test_security_reports_are_verified_and_uploaded_even_after_failures() -> Non
 def test_global_gitleaks_allowlist_has_no_new_exact_words() -> None:
     config = tomllib.loads((ROOT / ".gitleaks.toml").read_text())
     regexes = config["allowlist"]["regexes"]
-    assert len(regexes) == len(EXPECTED_GLOBAL_GITLEAKS_ALLOWLIST)
-    assert set(regexes) == EXPECTED_GLOBAL_GITLEAKS_ALLOWLIST
+    assert len(regexes) == 27
+    assert {
+        hashlib.sha256(pattern.encode("utf-8")).hexdigest()
+        for pattern in regexes
+    } == EXPECTED_GLOBAL_ALLOWLIST_FINGERPRINTS

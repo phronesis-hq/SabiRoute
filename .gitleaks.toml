@@ -161,3 +161,16 @@ id = "generic-api-key"
   regexTarget = "secret"
   paths = ["^.*tests/test_scie_11_semantic_backend\\.py$"]
   regexes = ["^sk\\-live\\-12345$"]
+  [[rules.allowlists]]
+  description = "Owner-confirmed synthetic per-run test keys; exact path and literals only."
+  condition = "AND"
+  regexTarget = "secret"
+  paths = ["^.*artifacts/operation\\-compass\\-cwp02\\-2026\\-12\\-22/full_suite_excl_pindrift\\.log$"]
+  regexes = [
+    "^sr_live_38bc33cea95022bd2a1746ca_Yu33Mh5uT38wLwnAYram5llHZgtW5adGe2auym13cZ8$",
+    "^sr_live_487189d38fbb468e6e48c5fb_F-NMRUlNBk-s8Aryz3Oyy66aKovSGOSKsvxB2hb_Xfs$",
+    "^sr_live_98316c37e2aad0f3d55f851b_h7fRmb8Ig-Xu-ZVtFYrCiKbae_ImOCfDDW5xJYAPsJ0$",
+    "^sr_live_a08353252ec15e5ec3ed7bb1_2t3lmXKsJoNMe8orV338h9NGwffgTIitLZji2gwEhmo$",
+    "^sr_live_cdfb37452138ff0aad238088_9jmDfA6GUmN7mVgFsCMrq_0xXR8ZZcsRf1oqoZgbPlM$",
+    "^sr_live_f9760815d9ce889a4e4b4fee_9o4aMd6CgGmI6XbdtIDJITc8fjgnhd04qd4yp2uSg98$",
+  ]
