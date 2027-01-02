@@ -80,7 +80,6 @@ _URL = re.compile(r"^https?://", re.IGNORECASE)
 #: SEC-01: the index is fetched over https only. A plaintext fetch lets a
 #: network attacker rewrite both the entries and the ``index_sha256`` that
 #: is supposed to protect them, so http is refused before any socket opens.
-
 _HTTPS_URL = re.compile(r"^https://", re.IGNORECASE)
 
 #: SEC-01: hard cap on the index body. The committed index is a few KiB;
@@ -595,7 +594,6 @@ def fetch_index(url: str, *, timeout: float = 10.0) -> RegistryIndex:
     """
     import urllib.error
 
-
     if not _HTTPS_URL.match(url):
         raise RegistryFetchError(
             f"{url}: registry index must be fetched over https", reason="insecure"
@@ -646,7 +644,6 @@ def fetch_index_digest(url: str, *, timeout: float = 10.0) -> str:
     recomputed entries digest by :func:`verify_index_digest`.
     """
     import urllib.error
-
 
     if not _HTTPS_URL.match(url):
         raise RegistryFetchError(
