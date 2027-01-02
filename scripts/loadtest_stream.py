@@ -38,7 +38,7 @@ try:
     import httpx
 except ModuleNotFoundError:  # pragma: no cover - environment check
     print("httpx is required: run with `uv run python scripts/loadtest_stream.py`", file=sys.stderr)
-    raise SystemExit(2)
+    raise SystemExit(2) from None
 
 
 def _git_sha() -> str:
@@ -148,7 +148,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="SabiRoute streaming load test")
     parser.add_argument("--rungs", default="1,10,100", help="comma-separated concurrency levels")
     parser.add_argument("--per-rung", type=int, default=50, help="requests per rung")
-    parser.add_argument("--out", default="", help="evidence path (default artifacts/loadtest-<sha>-<ts>.json)")
+    parser.add_argument(
+        "--out", default="", help="evidence path (default artifacts/loadtest-<sha>-<ts>.json)"
+    )
     args = parser.parse_args()
 
     base = os.environ.get("SABIROUTE_BASE_URL", "http://127.0.0.1:8000")
